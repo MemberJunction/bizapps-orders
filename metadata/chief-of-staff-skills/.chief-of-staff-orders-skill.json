@@ -1,0 +1,44 @@
+[
+  {
+    "fields": {
+      "Name": "Orders, Billing & Subscriptions",
+      "Description": "Inspect customer orders, receivables balances, invoices, payments, subscriptions, renewals, entitlements, access overrides, and concessions via RunView and render customer-facing invoices with Generate Invoice. Installed by the BizApps Orders app.",
+      "Instructions": "@file:templates/orders-chief-of-staff.skill.md",
+      "Status": "Active",
+      "ActivationMode": "Auto",
+      "Category": "Commerce",
+      "IconClass": "fa-solid fa-cart-shopping",
+      "CreatedByUserID": "@lookup:MJ: Users.Name=System"
+    },
+    "relatedEntities": {
+      "MJ: AI Agent Skills": [
+        {
+          "fields": {
+            "AgentID": "@lookup:MJ: AI Agents.Name=Chief of Staff",
+            "SkillID": "@parent:ID",
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "D90FCB5E-340E-495A-8FAB-B56A5258CF12"
+          }
+        }
+      ],
+      "MJ: AI Skill Actions": [
+        {
+          "fields": {
+            "SkillID": "@parent:ID",
+            "ActionID": "@lookup:MJ: Actions.Name=Generate Invoice",
+            "Role": "Tool",
+            "ExposeToModel": true
+          },
+          "primaryKey": {
+            "ID": "D1E6D02B-7EEA-4465-8AB9-B116B719EBB8"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "DFA75A45-573C-4D7D-95D0-F7A671398A9A"
+    }
+  }
+]
