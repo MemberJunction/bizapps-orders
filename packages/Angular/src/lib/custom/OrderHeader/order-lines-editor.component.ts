@@ -85,6 +85,8 @@ import {
     ExtendOutcomeFor,
     FindInstalmentsBeforeMovedTerms,
     HoldingSubscriberFor,
+    ORDER_LINE_DESCRIPTION_MAX_LENGTH,
+    SetLineDescription,
     TodayAsDateValue,
     ToISODate,
     type ExtendChoiceText,
@@ -558,6 +560,31 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         const target = event.target;
         if (!(target instanceof HTMLTextAreaElement)) return;
         line.CoverageOverlapReason = target.value;
+    }
+
+    /** `OrderLine.Description` is 500 characters; the input stops there so nothing is cut on save. */
+    public readonly DescriptionMaxLength = ORDER_LINE_DESCRIPTION_MAX_LENGTH;
+
+    /**
+     * The line's own wording, which the invoice and the invoicing rail print after the product
+     * name. Written on every keystroke, so the order shows as unsaved while the user is still
+     * in the field; the box itself is left alone until they leave it, or a typed space would
+     * be taken back out from under the cursor.
+     */
+    public TypeDescription(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineDescription(line, target.value);
+    }
+
+    /** On leaving the field: store the text and show it as stored (one line, trimmed). */
+    public SetDescription(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineDescription(line, target.value);
+        target.value = line.Description ?? '';
     }
 
     private async refreshCoverage(): Promise<void> {
@@ -1444,9 +1471,8 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
                 return line.Extension.Entity;
             }
             if (line.IsSaved && !this.hydratingLineIds.has(line.ID)) {
-                const extName = this.ProductFor(line)?.OrderLineExtensionEntity;
-                if (extName) {
-                    void this.hydrateSingleLine(line, extName);
+                if (this.ProductFor(line)?.OrderLineExtensionEntity) {
+                    void this.hydrateSingleLine(line);
                 }
             }
             return null;
@@ -1690,20 +1716,22 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     private async addExtendedLine(product: MJOProductOption): Promise<void> {
         if (!this._order || !product.OrderLineExtensionEntity) return;
-        CachedExtensionEntityInfo(this.metadata, product.OrderLineExtensionEntity);
         const line = (await this._order.Lines.Create()) as OrderLineEntity;
         line.ProductID = product.ID;
         line.Quantity = ClampLineQuantity(1, product.MaxQuantityPerLine);
-        await line.EnsureISAChild(product.OrderLineExtensionEntity);
+        const child = await line.EnsureISAChild();
+        CachedExtensionEntityInfo(this.metadata, child?.EntityInfo?.Name ?? product.OrderLineExtensionEntity);
         this.expandedLineIds.add(line.ID);
     }
 
-    private async hydrateSingleLine(line: OrderLineEntity, extName: string): Promise<void> {
+    private async hydrateSingleLine(line: OrderLineEntity): Promise<void> {
         if (this.hydratingLineIds.has(line.ID)) return;
         this.hydratingLineIds.add(line.ID);
         try {
-            CachedExtensionEntityInfo(this.metadata, extName);
-            await line.EnsureISAChild(extName);
+            const child = await line.EnsureISAChild();
+            if (child?.EntityInfo?.Name) {
+                CachedExtensionEntityInfo(this.metadata, child.EntityInfo.Name);
+            }
             this.cdr.detectChanges();
         } finally {
             this.hydratingLineIds.delete(line.ID);
@@ -1714,12 +1742,11 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         if (!this._order) return;
         if (this.Catalog.length === 0) await this.loadCatalog();
         for (const line of this.Lines) {
-            const extName = this.ProductFor(line)?.OrderLineExtensionEntity;
-            if (extName && line.IsSaved) {
+            if (this.ProductFor(line)?.OrderLineExtensionEntity && line.IsSaved) {
                 if (line instanceof OrderLineEntity) {
-                    await this.hydrateSingleLine(line, extName);
+                    await this.hydrateSingleLine(line);
                 } else if ((line as unknown as OrderLineEntity).Extension) {
-                    await this.hydrateSingleLine(line as unknown as OrderLineEntity, extName);
+                    await this.hydrateSingleLine(line as unknown as OrderLineEntity);
                 }
             }
         }
