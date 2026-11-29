@@ -285,12 +285,14 @@ describe('BizApps Orders Chief of Staff skill', () => {
             const activeActionNames = new Set(actionsMeta.map((a) => a.fields.Name));
 
             const skillActions = skill.relatedEntities['MJ: AI Skill Actions'] ?? [];
-            expect(skillActions).toHaveLength(1);
-            expect(skillActions[0].primaryKey.ID).toMatch(UUID_V4_UPPER);
-            expect(skillActions[0].fields.SkillID).toBe('@parent:ID');
-            const boundActionName = skillActions[0].fields.ActionID.replace('@lookup:MJ: Actions.Name=', '');
-            expect(boundActionName).toBe('Generate Invoice');
-            expect(activeActionNames.has(boundActionName)).toBe(true);
+            expect(skillActions).toHaveLength(3);
+            for (const sa of skillActions) {
+                expect(sa.primaryKey.ID).toMatch(UUID_V4_UPPER);
+                expect(sa.fields.SkillID).toBe('@parent:ID');
+            }
+            const boundActionNames = skillActions.map((sa) => sa.fields.ActionID.replace('@lookup:MJ: Actions.Name=', ''));
+            expect(boundActionNames).toEqual(expect.arrayContaining(['Generate Invoice', 'Get Records', 'Get Record']));
+            expect(activeActionNames.has('Generate Invoice')).toBe(true);
 
             const invoiceActionSource = readFileSync(
                 resolve(REPO_ROOT, 'packages/Server/src/custom/generate-invoice.action.ts'),
