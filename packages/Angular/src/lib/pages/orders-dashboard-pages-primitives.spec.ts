@@ -6,12 +6,46 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Metadata } from '@memberjunction/core';
-import { Today } from '@mj-biz-apps/orders-entities';
+import { Metadata, type EntityInfo } from '@memberjunction/core';
+import { Today, type mjBizAppsOrdersOrderHeaderEntity, type mjBizAppsOrdersPaymentHeaderEntity } from '@mj-biz-apps/orders-entities';
+
+interface MockDashboardOrderRow {
+    ID: string;
+    OrderNumber: string;
+    Status: mjBizAppsOrdersOrderHeaderEntity['Status'];
+    FulfillmentStatus: mjBizAppsOrdersOrderHeaderEntity['FulfillmentStatus'];
+    OrderDate: string;
+    DueDate: string | null;
+    NextDueDate?: string | null;
+    TotalGross: number;
+    Balance: number;
+    BillToOrganizationID: string | null;
+    BillToOrganization: string | null;
+    BillToPersonID: string | null;
+    BillToPerson: string | null;
+}
+
+interface MockOpenInstalmentRow {
+    OrderHeaderID: string;
+    DueDate: string | null;
+    Balance: number;
+}
+
+interface MockPaymentRow {
+    ID: string;
+    Status: mjBizAppsOrdersPaymentHeaderEntity['Status'];
+    Amount: number;
+    ProcessingFeeAmount: number;
+    PaymentType: string;
+    PaymentDate: string;
+}
 
 const mocks = vi.hoisted(() => ({
-    ordersResult: { Orders: [] as Array<Record<string, unknown>>, Instalments: [] as Array<Record<string, unknown>> },
-    paymentsResult: [] as Array<Record<string, unknown>>,
+    ordersResult: {
+        Orders: [] as MockDashboardOrderRow[],
+        Instalments: [] as MockOpenInstalmentRow[],
+    },
+    paymentsResult: [] as MockPaymentRow[],
 }));
 
 vi.mock('@mj-biz-apps/tasks-ng', () => import('../panels/__tests__/approval-inbox.stub'));
@@ -25,7 +59,7 @@ vi.mock('../data/orders-queries', async (importOriginal) => {
 });
 vi.mock('../data/order-views', () => ({
     LoadOrdersWorkingView: vi.fn(async () => ({ ID: 'view-1', Name: 'Orders: Working', GridState: null })),
-    NewPresetView: vi.fn(async (_entity: unknown, name: string, whereClause: string) => ({
+    NewPresetView: vi.fn(async (_entity: EntityInfo, name: string, whereClause: string) => ({
         ID: `preset-${name}`,
         Name: name,
         WhereClause: whereClause,
