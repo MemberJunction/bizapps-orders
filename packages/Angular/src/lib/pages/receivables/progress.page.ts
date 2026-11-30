@@ -22,6 +22,7 @@ import {
     CompaniesToAddress,
     ExportFileName,
     FilterByCompanies,
+    GetUserSettingStorage,
     MatchesText,
     NextSort,
     ReadWorklistState,
@@ -136,7 +137,7 @@ export function MatchesAttestationFilter(row: { LastMeasurementDate?: string | n
                 [Pressed]="DueOnly"
                 Hint="Show lines with no observation this month"
                 Label="Not attested this month"
-                Icon="fa-regular fa-calendar-xmark"
+                Icon="fa-solid fa-calendar-xmark"
                 [Tone]="DueCount ? 'alert' : 'default'"
                 [Value]="String(DueCount)"
                 [Detail]="DueCount ? NeverCount + ' never attested' : 'Every open line is attested'"
@@ -391,7 +392,7 @@ export class MJOProgressPageComponent implements OnInit {
     });
 
     public async ngOnInit(): Promise<void> {
-        const saved = ReadWorklistState(globalThis.localStorage, PROGRESS_STATE_KEY);
+        const saved = ReadWorklistState(GetUserSettingStorage(), PROGRESS_STATE_KEY);
         if (saved) this.Sort = RestoreSort(saved.Sort, this.Columns);
         this.adoptAddress();
         await this.load();
@@ -445,7 +446,7 @@ export class MJOProgressPageComponent implements OnInit {
 
     public OnCompanies(picks: string[]): void {
         this.companyChoice = picks;
-        WriteSharedCompanies(globalThis.localStorage, picks);
+        WriteSharedCompanies(GetUserSettingStorage(), picks);
         this.AddressChanged.emit(this.companyKey.Write(CompaniesToAddress(picks)));
         this.applyView();
     }
@@ -462,7 +463,7 @@ export class MJOProgressPageComponent implements OnInit {
 
     public OnSort(key: string): void {
         this.Sort = NextSort(this.Sort, key, this.Columns);
-        WriteWorklistState(globalThis.localStorage, PROGRESS_STATE_KEY, { Window: null, Sort: this.Sort });
+        WriteWorklistState(GetUserSettingStorage(), PROGRESS_STATE_KEY, { Window: null, Sort: this.Sort });
         this.applyView();
     }
 
@@ -622,7 +623,7 @@ export class MJOProgressPageComponent implements OnInit {
 
     /** Take the company choice from the tab's address; see the Billing worklist for the rule. */
     private adoptAddress(): void {
-        const picks = AdoptCompanyChoice(this.companyKey, this.address, globalThis.localStorage);
+        const picks = AdoptCompanyChoice(this.companyKey, this.address, GetUserSettingStorage());
         if (!SameChoice(picks, this.companyChoice)) this.companyChoice = picks;
     }
 

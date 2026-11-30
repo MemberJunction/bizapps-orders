@@ -27,6 +27,7 @@ import {
     DaysBetween,
     ExportFileName,
     FilterByCompanies,
+    GetUserSettingStorage,
     InDayRange,
     MatchesText,
     NextSort,
@@ -177,7 +178,7 @@ const PRESET_LABELS: Record<BillingPreset, string> = { all: 'All', pastdue: 'Pas
                 [Pressed]="Preset === 'week'"
                 Hint="Show installments due today or in the next 7 days"
                 Label="Due in the next 7 days"
-                Icon="fa-regular fa-calendar"
+                Icon="fa-solid fa-calendar"
                 [Value]="String(Week.Count)"
                 [Detail]="Week.Count ? money(Week.Amount) : 'Nothing due this week'"
                 (Clicked)="OnPreset('week')" />
@@ -433,7 +434,7 @@ export class MJOBillingPageComponent implements OnInit {
     });
 
     public async ngOnInit(): Promise<void> {
-        const saved = ReadWorklistState(globalThis.localStorage, BILLING_STATE_KEY);
+        const saved = ReadWorklistState(GetUserSettingStorage(), BILLING_STATE_KEY);
         if (saved) {
             this.Window = RestoreWindow(saved.Window, BILLING_WINDOWS, DEFAULT_WINDOW);
             this.Sort = RestoreSort(saved.Sort, this.Columns);
@@ -541,7 +542,7 @@ export class MJOBillingPageComponent implements OnInit {
 
     public OnCompanies(picks: string[]): void {
         this.companyChoice = picks;
-        WriteSharedCompanies(globalThis.localStorage, picks);
+        WriteSharedCompanies(GetUserSettingStorage(), picks);
         this.AddressChanged.emit(this.companyKey.Write(CompaniesToAddress(picks)));
         this.applyView();
     }
@@ -553,7 +554,7 @@ export class MJOBillingPageComponent implements OnInit {
 
     public OnSort(key: string): void {
         this.Sort = NextSort(this.Sort, key, this.Columns);
-        WriteWorklistState(globalThis.localStorage, BILLING_STATE_KEY, { Window: this.Window, Sort: this.Sort });
+        WriteWorklistState(GetUserSettingStorage(), BILLING_STATE_KEY, { Window: this.Window, Sort: this.Sort });
         this.applyView();
     }
 
@@ -781,13 +782,13 @@ export class MJOBillingPageComponent implements OnInit {
      * @returns Whether the window changed, which needs a reload.
      */
     private adoptAddress(): boolean {
-        const picks = AdoptCompanyChoice(this.companyKey, this.address, globalThis.localStorage);
+        const picks = AdoptCompanyChoice(this.companyKey, this.address, GetUserSettingStorage());
         if (!SameChoice(picks, this.companyChoice)) this.companyChoice = picks;
         const window = AdoptWindow(this.dueKey, this.address, BILLING_WINDOWS, this.Window, DEFAULT_WINDOW);
         if (SameWindow(window, this.Window)) return false;
         this.Window = window;
         // Saved as well, so the next visit opens on what the address last said, as it does for the company.
-        WriteWorklistState(globalThis.localStorage, BILLING_STATE_KEY, { Window: this.Window, Sort: this.Sort });
+        WriteWorklistState(GetUserSettingStorage(), BILLING_STATE_KEY, { Window: this.Window, Sort: this.Sort });
         return true;
     }
 
@@ -818,7 +819,7 @@ export class MJOBillingPageComponent implements OnInit {
     }
 
     private saveView(): void {
-        WriteWorklistState(globalThis.localStorage, BILLING_STATE_KEY, { Window: this.Window, Sort: this.Sort });
+        WriteWorklistState(GetUserSettingStorage(), BILLING_STATE_KEY, { Window: this.Window, Sort: this.Sort });
         this.AddressChanged.emit(this.dueKey.Write(SameWindow(this.Window, DEFAULT_WINDOW) ? null : WindowToAddress(this.Window)));
     }
 

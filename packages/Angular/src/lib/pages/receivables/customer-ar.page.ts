@@ -18,7 +18,7 @@ import { GroupInstalmentsByOrder, MJOAgingBarComponent } from '../../panels/agin
 import { FormatDate, FormatMoney, Initials } from '../../panels/money-format';
 import { MJOMultiSelectComponent } from '../../panels/multi-select.component';
 import { MJOStatTileComponent } from '../../panels/stat-tile.component';
-import { AddressKey, AdoptCompanyChoice, COMPANY_ADDRESS_KEY, CompaniesToAddress, SameChoice, WriteSharedCompanies } from './worklist-view.model';
+import { AddressKey, AdoptCompanyChoice, COMPANY_ADDRESS_KEY, CompaniesToAddress, GetUserSettingStorage, SameChoice, WriteSharedCompanies } from './worklist-view.model';
 import {
     GetCustomerPaymentsAndSubscriptions,
     GetInvoiceServiceByCompany,
@@ -1227,7 +1227,7 @@ export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
     }
 
     public async ngOnInit(): Promise<void> {
-        const saved = ReadPageState(globalThis.localStorage);
+        const saved = ReadPageState(GetUserSettingStorage());
         if (saved) {
             this.SortKey = saved.SortKey;
             this.SortDescending = saved.SortDescending;
@@ -1270,7 +1270,7 @@ export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
      * @returns Whether the choice changed.
      */
     private adoptCompanyChoice(): boolean {
-        const picks = AdoptCompanyChoice(this.companyKey, this.address, globalThis.localStorage);
+        const picks = AdoptCompanyChoice(this.companyKey, this.address, GetUserSettingStorage());
         if (SameChoice(picks, this.companyChoice)) return false;
         this.companyChoice = picks;
         return true;
@@ -1465,7 +1465,7 @@ export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
 
     public OnCompanies(ids: string[]): void {
         this.companyChoice = ids;
-        WriteSharedCompanies(globalThis.localStorage, ids);
+        WriteSharedCompanies(GetUserSettingStorage(), ids);
         this.AddressChanged.emit(this.companyKey.Write(CompaniesToAddress(ids)));
         this.rebuild();
     }
@@ -1756,7 +1756,7 @@ export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
     }
 
     private saveView(): void {
-        WritePageState(globalThis.localStorage, { Companies: this.CompanyPicks, SortKey: this.SortKey, SortDescending: this.SortDescending });
+        WritePageState(GetUserSettingStorage(), { Companies: this.CompanyPicks, SortKey: this.SortKey, SortDescending: this.SortDescending });
     }
 
     private tick(): void {
