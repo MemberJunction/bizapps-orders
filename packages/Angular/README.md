@@ -56,6 +56,10 @@ Read-only Overview and Header panels under `src/lib/form-panels/` wrap in `<mj-s
 - **Explicitly Skipped (Out of Scope):**
   - `payment-header.panel.ts` (payment flow header) and `overview-load.ts` (data-loading utility)
 
+## Visual Verification
+
+Visual verification is performed in the live MJ Explorer app (pending live-Explorer review); standalone harnesses are not used.
+
 ## Build
 
 `pnpm run build` in this package, or the root build, runs:
