@@ -17,13 +17,25 @@ service layer.
 | `sections/` | The five Explorer tabs (Orders, Payments, Receivables, Subscriptions, Catalog) and `MJOSectionShellComponent`, composing `<mj-page-layout>`, `<mj-surface>`, `<mj-badge>`, and `UserInfoEngine`-backed active-page persistence. Each registers under the `DriverClass` named by the Orders application's nav items. |
 | `pages/` | The screens inside those tabs, one folder per tab; primary Orders & Payments dashboards compose `@memberjunction/ui-primitives-core/angular` (`<mj-surface>`, `<mj-stat-tile>`, `<mj-card>`, `<mj-row>`, `<mj-badge>`, `<mj-icon>`) with semantic `--mj-*` tokens, FA6 Free Solid icons, and `UserInfoEngine`-persisted worklist preferences. |
 | `panels/` | The shared panel library the screens are built from: worklist table, stat tile, money strip, status stepper, decomposition ladder, review queue, consequence chips, and stated values backed by `@memberjunction/ui-primitives-core/angular`. |
+| `widgets/` | Pluggable compiled Angular dashboard widgets (`OrdersRevenuePipelineWidgetComponent` and `OrdersFulfillmentExceptionsWidgetComponent`) registered under `BaseDashboardPart` with `WidgetDiscoveryMetadata` and `WidgetHostProps`, composed from `@memberjunction/ui-primitives-core/angular`. |
 | `services/` | `MJOPricingScheduler`, which prices a draft as the user types, and save-error formatting. |
 | `data/` | Entity names, the reads the list and detail screens make (`orders-queries.ts`), and grid view and column state. |
 | `checkout-widget/` | The checkout widget and the public host page behind `GET /checkout/:slug`. |
 | `styles/orders-kit.css` | This app's own component CSS, for classes MJ does not ship. The mockups import the same file. |
 
-`src/public-api.ts` loads the forms, form panels and sections so their decorators fire, and exports
+`src/public-api.ts` loads the forms, form panels, sections, and pluggable widgets so their decorators fire, and exports
 the rest. `LoadBizAppsOrdersClient()` is the `startupExport` that `mj-app.json` names for MJExplorer.
+
+## Pluggable Dashboard Widgets
+
+`@mj-biz-apps/orders-ng` exports two standalone compiled Angular dashboard widgets registered with `@RegisterClass(BaseDashboardPart, ...)` and retained in `LoadBizAppsOrdersClient()`:
+
+| Widget Class | Registration Key | Icon | Supported Surfaces | Default Span | Description |
+|---|---|---|---|---|---|
+| `OrdersRevenuePipelineWidgetComponent` | `OrdersRevenuePipelineWidget` | `fa-solid fa-cart-shopping` | `home`, `dashboard`, `desktop-widget` | `6 × 2` (`md`) | Commercial revenue pipeline across Draft, Quoted, Confirmed, and Overdue stages with interactive stage filtering, pipeline/receivable `<mj-metric>` totals, and upward `onOpenRecord` / `NavigationService` navigation. |
+| `OrdersFulfillmentExceptionsWidgetComponent` | `OrdersFulfillmentExceptionsWidget` | `fa-solid fa-triangle-exclamation` | `home`, `dashboard`, `mobile`, `tray` | `4 × 2` (`sm`) | Physical order lines pending fulfillment, partially fulfilled orders, delayed SLA exceptions, and returned lines backed by a single batched `RunViews` query (`OrderHeader` + `OrderLine`, `ResultType: 'simple'`). |
+
+Both widgets implement `WidgetHostProps` (`OrdersWidgetHostProps`), declare `WidgetDiscoveryMetadata` (`kind: 'compiled-angular'`, `sourceApp: 'Orders'`, `category: 'Orders'`), compose strictly `@memberjunction/ui-primitives-core/angular` primitives on a bare, frameless, padding-none `<mj-surface>`, and use semantic `--mj-*` CSS design tokens with Font Awesome 6 Free Solid icons.
 
 ## Build
 
