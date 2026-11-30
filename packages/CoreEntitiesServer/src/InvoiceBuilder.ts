@@ -28,6 +28,7 @@ import {
     type InvoiceAdjustmentFacts,
     type InvoiceChargeFacts,
     type InvoiceCreditFacts,
+    type InvoiceRevisionFacts,
     type InvoiceDocument,
     type InvoiceInstalmentFacts,
     type InvoiceLineFacts,
@@ -218,7 +219,7 @@ export async function BuildInvoiceDocuments(
     // none of it depends on any of the rest.
     const productIDs = uuidList(lineRows.map((l) => l.ProductID as string | null), 'ProductID');
     const addressIDs = uuidList([order.BillToAddressID as string | null, order.ShipToAddressID as string | null], 'AddressID');
-    const [[chargeResult, adjustmentResult, paymentLineResult, productResult, addressResult, concessionResult]] = await Promise.all([
+    const [[chargeResult, adjustmentResult, paymentLineResult, productResult, addressResult, concessionResult, revisionResult]] = await Promise.all([
         viewBatch(provider, user, [
             { EntityName: ORDER_CHARGE_ENTITY, ExtraFilter: `OrderHeaderID = '${id}'`, OrderBy: 'Sequence' },
             { EntityName: ORDER_ADJUSTMENT_ENTITY, ExtraFilter: `OrderHeaderID = '${id}'`, OrderBy: 'Sequence' },
@@ -231,13 +232,19 @@ export async function BuildInvoiceDocuments(
                 ExtraFilter: `OrderHeaderID = '${id}' AND Status = 'Approved' AND (ScheduleReduction > 0 OR CreditMemoAmount > 0)`,
                 OrderBy: 'DecidedAt',
             },
+            // Approved changes to dates or terms that left the amount alone: the document's "Revised" section (golive #221).
+            {
+                EntityName: ORDER_CONCESSION_ENTITY,
+                ExtraFilter: `OrderHeaderID = '${id}' AND Status = 'Approved' AND DeliveryForm IN ('Duration','Shift','Shorten','Terms')`,
+                OrderBy: 'DecidedAt',
+            },
         ]),
         // Terms and charge types come from the lookup cache instead of two of the round trips this
         // batch used to make — they are seeded reference data, and an invoice render read both.
         LoadOrdersEngine(provider, user),
     ]);
 
-    const readError = [chargeResult, adjustmentResult, paymentLineResult, productResult, addressResult, concessionResult]
+    const readError = [chargeResult, adjustmentResult, paymentLineResult, productResult, addressResult, concessionResult, revisionResult]
         .map((r) => r.error)
         .find(Boolean);
     if (readError) return { Success: false, Message: `Could not assemble the invoice — ${readError}`, Documents: [] };
@@ -483,6 +490,7 @@ export async function BuildInvoiceDocuments(
         OnlyCompanyID: onlyCompanyID,
         Instalment: instalment ? withCredits(instalment, instalmentResult.credited, options?.PaymentScheduleID ?? null, concessionResult.rows) : null,
         Credits: instalment ? [] : [...OrderCredits(concessionResult.rows), ...ReturnScheduleCredits(lineRows, orderFacts.ReversesOrderNumber)],
+        Revisions: revisionResult.rows.map(RevisionFacts),
     });
 
     if (onlyCompanyID && !documents.length) {
@@ -704,4 +712,19 @@ export function OrderCredits(concessions: Array<Record<string, unknown>>): Invoi
         if (reduced > 0) credits.push({ Label: 'Lower amount on instalments not yet invoiced', Amount: reduced });
     }
     return credits;
+}
+
+/** An approved date or terms concession, as the document's "Revised" section reads it (golive #221). */
+export function RevisionFacts(row: Record<string, unknown>): InvoiceRevisionFacts {
+    const day = (v: unknown): string | null => ToISODate(v) ?? null;
+    return {
+        DeliveryForm: String(row.DeliveryForm ?? ''),
+        DecidedAt: day(row.DecidedAt) ?? '',
+        PriorStartDate: day(row.PriorStartDate),
+        PriorEndDate: day(row.PriorEndDate),
+        NewStartDate: day(row.NewStartDate),
+        NewEndDate: day(row.NewEndDate),
+        PriorPaymentTerms: (row.PriorPaymentTermsType as string | null) ?? null,
+        NewPaymentTerms: (row.NewPaymentTermsType as string | null) ?? null,
+    };
 }

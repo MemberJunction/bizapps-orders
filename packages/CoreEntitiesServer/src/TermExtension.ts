@@ -56,6 +56,7 @@ import {
     TASK_TYPE_ENTITY,
     type ApprovalTaskContext,
 } from './ConcessionApprovalTask.js';
+import { WithRevisedInvoiceNote } from './RevisedInvoiceNotice.js';
 import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { MarkAsOrdersOwnWrite } from './OrderLineEntityServer.js';
 import { OrdersSettings } from './OrdersSettings.js';
@@ -547,7 +548,8 @@ export async function RaiseRecutAcknowledgment(facts: RecutAcknowledgment, ctx: 
     task.NewRecord();
     task.TypeID = typeID;
     task.Name = facts.Name;
-    task.Description = facts.Description;
+    // Every re-cut moves a service period on the invoice; say so when it already went out (golive #221).
+    task.Description = await WithRevisedInvoiceNote(facts.Description, facts.OrderHeaderID, ctx);
     task.Priority = 'High';
     task.Status = 'Open';
     if (!(await task.Save())) {

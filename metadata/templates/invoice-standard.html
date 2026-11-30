@@ -402,6 +402,7 @@
         {% if doc.ExternalDocumentNumber %}<dt>Your ref</dt><dd>{{ doc.ExternalDocumentNumber }}</dd>{% endif %}
         {% if doc.ReversesOrderNumber %}<dt>Against</dt><dd>{{ doc.ReversesOrderNumber }}</dd>{% endif %}
         {% if doc.DocumentNumber != doc.OrderNumber %}<dt>Order</dt><dd>{{ doc.OrderNumber }}</dd>{% endif %}
+        {% if doc.RevisedOnText %}<dt>Revised</dt><dd>{{ doc.RevisedOnText }}</dd>{% endif %}
       </dl>
 
       <div class="chips">
@@ -434,6 +435,13 @@
     </div>
     {% endif %}
   </div>
+
+  {% if doc.Revisions and doc.Revisions.length %}
+  <div class="banner">
+    <strong>Revised {{ doc.Kind | lower }}. The amount due has not changed.</strong>
+    {% for r in doc.Revisions %}<div>{{ r.DateText }}: {{ r.Text }}</div>{% endfor %}
+  </div>
+  {% endif %}
 
   {% if doc.ReversesOrderNumber %}
   <div class="banner">
