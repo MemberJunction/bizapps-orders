@@ -337,6 +337,33 @@ describe('a timing chosen at cancellation', () => {
         expect(JSON.parse(String(rec.events[0].EventData)).Timing).toBe('Immediate');
     });
 
+    it('Immediate on a term not invoiced yet reverses what it has not delivered (golive #384)', async () => {
+        seed(ROLLING, [T1]);
+        mocks.schedules.set(L1, [{ Status: 'Scheduled', DocumentNumber: null }]);
+        const { out, rec } = await cancel({ RequestDate: '2025-12-15', Timing: 'Immediate' });
+
+        expect(out.Success, out.Message).toBe(true);
+        expect(rec.orders[0].Lines).toHaveLength(1);
+        const [line] = rec.orders[0].Lines;
+        expect([line.ReversesOrderLineID, line.Quantity]).toEqual([L1, -1]);
+        expect(out.TotalRefundAmount).toBe(1200);
+        expect(rec.terms.get(T1)?.Status).toBe('Canceled');
+    });
+
+    it('Immediate on a partly invoiced term refuses before writing anything (golive #384)', async () => {
+        seed(ROLLING, [T1]);
+        mocks.schedules.set(L1, [
+            { Status: 'Invoiced', DocumentNumber: 'INV-1' },
+            { Status: 'Scheduled', DocumentNumber: null },
+        ]);
+        const { out, rec } = await cancel({ RequestDate: '2026-07-01', Timing: 'Immediate' });
+
+        expect(out.Success).toBe(false);
+        expect(out.Message).toMatch(/Term 1 has been partly invoiced/);
+        expect(rec.tx).toEqual([]);
+        expect(rec.orders).toEqual([]);
+    });
+
     it('EndOfTerm ends access on the term\'s last day without the type\'s grace, and the event records the choice', async () => {
         seed({ ...ROLLING, CancellationMode: 'Immediate' }, [T1]);
         const { out, rec } = await cancel({ RequestDate: '2026-07-01', Timing: 'EndOfTerm' });

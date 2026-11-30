@@ -476,7 +476,20 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         // Completed at their own end, as the old rule stamped the term it ended with. Without this they kept Active
         // under a Canceled subscription (#989 review).
         const servedBefore = term.ID === covering.ID ? [] : openTerms.filter((t) => t.ID !== term.ID && new Date(t.StartDate).getTime() < new Date(term.StartDate).getTime());
-        const cancellation = { Rules: rules, RequestDate: requestDate, Term: this.cancellableTerm(term) };
+        // A NO-REFUND TERM NOT INVOICED YET HAS NO MONEY TO KEEP (golive #384), so the behaviour reverses
+        // what it has not delivered; read only for that type, and never for a gateway's term, whose
+        // charge the gateway rules below decide. Part invoiced is refused, as for a later term.
+        const affectedBilling = !gatewayBilled && rules.CancellationRefundMode === 'NoRefund' && Number(term.Amount) > 0 ? await this.laterTermBilling(provider, user, term) : undefined;
+        if (affectedBilling === 'PartInvoiced') {
+            return {
+                Success: false,
+                Message:
+                    `Term ${term.TermNumber} has been partly invoiced and this subscription type does not refund, so ` +
+                    `its invoiced amount is kept and its remaining instalments would have to be withdrawn on their own. ` +
+                    `That is not supported yet. Reverse the order line that sold the term instead.`,
+            };
+        }
+        const cancellation = { Rules: rules, RequestDate: requestDate, Term: this.cancellableTerm(term), Billing: affectedBilling };
         let decision = behavior.DecideCancellation(cancellation);
         if (refundedSkipped.length) {
             const named = refundedSkipped

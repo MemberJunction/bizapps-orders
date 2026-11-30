@@ -157,6 +157,8 @@ import {
     type SubscriptionTypeRules,
     OverlappingCoverage,
     CoverageEndOf,
+    CoverageEndOfTerms,
+    type CoverageTermRow,
     type CoverageOverlap,
     type CoverageOverlapDecision,
     type FamilyCoverageTerm,
@@ -5261,13 +5263,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const sub = rows[0];
         if (!sub) return null;
 
-        const terms = await rv.RunView<{ EndDate: string; TermNumber: number }>(
+        // Every term, not just the latest: a canceled subscription's coverage ends where its terms'
+        // cancellations cut them, which the latest term's sold end does not say (golive #384).
+        const terms = await rv.RunView<CoverageTermRow & { TermNumber: number }>(
             {
                 EntityName: SUBSCRIPTION_TERM_ENTITY,
                 ExtraFilter: `SubscriptionID='${sub.ID}'`,
-                Fields: ['EndDate', 'TermNumber'],
+                Fields: ['StartDate', 'EndDate', 'Status', 'CancellationEffectiveDate', 'TermNumber'],
                 OrderBy: 'TermNumber DESC',
-                MaxRows: 1,
                 ResultType: 'simple',
                 BypassCache: true,
             },
@@ -5280,6 +5283,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             HolderOrganizationID: sub.HolderOrganizationID,
             BeneficiaryPersonID: sub.BeneficiaryPersonID,
             LatestTermEnd: latest?.EndDate ? new Date(latest.EndDate) : null,
+            ...(sub.Status === 'Canceled' ? { CoverageEnd: CoverageEndOfTerms(terms?.Results ?? []) } : {}),
             LatestTermNumber: latest?.TermNumber ?? 0,
             ProviderSubscriptionID: sub.ProviderSubscriptionID,
             SubscriptionNumber: sub.SubscriptionNumber,

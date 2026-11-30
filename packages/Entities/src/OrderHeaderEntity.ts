@@ -48,6 +48,7 @@ import { DescendantLines } from './bundle-lines';
 import { DescribeStatedTermLength, StatedTermLengthOf } from './subscription-term-length';
 import { RequireUUID } from './sql-guards';
 
+const SUBSCRIPTION_TERM_ENTITY = 'MJ_BizApps_Orders: Subscription Terms';
 const SUBSCRIPTION_EVENT_ENTITY = 'MJ_BizApps_Orders: Subscription Events';
 const PAYMENT_SCHEDULE_ENTITY = 'MJ_BizApps_Orders: Order Header Payment Schedules';
 
@@ -907,6 +908,36 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
         return (result.Results ?? [])
             .map((row) => ParseDisplacedTermStart(row.EventData, lines))
             .filter((d): d is DisplacedTermStart => d !== null);
+    }
+
+    /**
+     * The subscriptions this order's lines added a term to, as IDs (golive #384). An order that
+     * extends or reopens a subscription sold earlier creates no subscription of its own: the term is
+     * on this order's line, the subscription points at the line that first sold it. The order's
+     * Subscriptions list adds these, or it shows none for such an order. Empty for an unsaved order
+     * or one whose lines are not loaded.
+     */
+    public async LoadTermSubscriptionIDs(): Promise<string[]> {
+        if (!this.IsSaved || !this.Lines.IsLoaded) return [];
+        const lineIDs = this.Lines.Items.map((l) => l.ID).filter((id): id is string => !!id);
+        if (lineIDs.length === 0) return [];
+        const provider = this.ProviderToUse as unknown as IRunViewProvider;
+        if (!provider) return [];
+        const result = await new RunView(provider).RunView<{ SubscriptionID: string }>(
+            {
+                EntityName: SUBSCRIPTION_TERM_ENTITY,
+                ExtraFilter: `OrderLineID IN (${lineIDs.map((id) => `'${RequireUUID(id, 'OrderLineID')}'`).join(',')})`,
+                Fields: ['SubscriptionID'],
+                ResultType: 'simple',
+            },
+            this.ContextCurrentUser,
+        );
+        if (!result?.Success) {
+            throw new Error(`Could not read this order's subscription terms: ${result?.ErrorMessage ?? 'unknown error'}`);
+        }
+        const ids: string[] = [];
+        for (const r of result.Results ?? []) if (r.SubscriptionID && !ids.some((id) => UUIDsEqual(id, r.SubscriptionID))) ids.push(r.SubscriptionID);
+        return ids;
     }
 
     /**

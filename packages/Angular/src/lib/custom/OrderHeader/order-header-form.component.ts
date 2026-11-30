@@ -229,6 +229,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         await this.refreshAccountingIfNeeded();
         await this.loadDisplacedStartNotices();
         await this.loadInstalments();
+        await this.loadTermSubscriptionIDs();
         this.watchRecordForReadiness();
         void this.RefreshConfirmReadiness();
 
@@ -827,7 +828,20 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     }
 
     public get SubscriptionParams(): RunViewParams | null {
-        return SubscriptionViewParams(this.lineIDs);
+        return SubscriptionViewParams(this.lineIDs, this.termSubscriptionIDs);
+    }
+
+    /** Subscriptions this order's lines added a term to; read for the Subscriptions tab (golive #384). */
+    private termSubscriptionIDs: string[] = [];
+
+    /** A failed read leaves the list to the subscriptions the order created, as before. */
+    private async loadTermSubscriptionIDs(): Promise<void> {
+        if (!this.record?.IsBookedOrder) return;
+        try {
+            this.termSubscriptionIDs = await this.record.LoadTermSubscriptionIDs();
+        } catch (error) {
+            console.warn("Could not read the subscriptions this order's lines added terms to", error);
+        }
     }
 
     private get lineIDs(): string[] {
@@ -872,6 +886,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         const refreshed = await super.RefreshRecord();
         if (refreshed) {
             await this.loadInstalments();
+            await this.loadTermSubscriptionIDs();
             this.cdr.detectChanges();
         }
         return refreshed;
