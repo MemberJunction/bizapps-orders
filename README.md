@@ -132,7 +132,7 @@ The CLI automatically resolves [BizApps Common](https://github.com/MemberJunctio
 | **`@mj-biz-apps/orders-actions`** | Generated MemberJunction Action subclasses |
 | **`@mj-biz-apps/orders-core-entities-server`** | Server `Save()` hooks (confirm-to-book, numbering, totals, balance/fulfillment maintenance), `OrderJournalEntryFactory`, Remote Operations & payment drivers |
 | **`@mj-biz-apps/orders-server`** | Server bootstrap (`LoadBizAppsOrdersServer`), GraphQL resolvers, checkout edge & webhook extensions, and `Generate Invoice` / renewal actions |
-| **`@mj-biz-apps/orders-ng`** | 5-section Explorer application (`Orders`, `Payments`, `Receivables`, `Subscriptions`, `Catalog`), custom forms, party overview panels & embeddable Checkout Widget |
+| **`@mj-biz-apps/orders-ng`** | 5-section Explorer application (`Orders`, `Payments`, `Receivables`, `Subscriptions`, `Catalog`) built on `@memberjunction/ui-primitives-core/angular` & `@memberjunction/ng-dashboard-viewer` with `UserInfoEngine`-backed view preferences, custom forms, party overview panels & embeddable Checkout Widget |
 
 ---
 

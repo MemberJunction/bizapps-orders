@@ -1,8 +1,21 @@
-import { ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { MJOStatTileComponent, MJOBarListComponent, type MJOBarRow } from '../../panels/stat-tile.component';
+import { MJOBarListComponent, type MJOBarRow } from '../../panels/stat-tile.component';
 import { MJODayBarsComponent, type MJODayBar } from '../../panels/day-bars.component';
 import { BuildDayBars } from '../../panels/day-bars';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJIconComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowTrailingDirective,
+    MJStatTileComponent,
+    MJSurfaceBodyDirective,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
 
 import { FormatMoney, MJOMoneyPipe } from '../../panels/money-format';
 import { MJAlertComponent } from '@memberjunction/ng-ui-components';
@@ -35,85 +48,124 @@ type OpenRecordRequest = { entity: EntityInfo; record: Record<string, unknown> }
 @Component({
     selector: 'mjo-payments-dashboard-page',
     standalone: true,
+    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         CommonModule,
-        MJOStatTileComponent,
         MJOBarListComponent,
         MJODayBarsComponent,
         MJAlertComponent,
-        EntityViewerModule
+        EntityViewerModule,
+        MJSurfaceComponent,
+        MJSurfaceBodyDirective,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJStatTileComponent,
+        MJBadgeComponent,
+        MJRowComponent,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+        MJIconComponent,
     ],
     template: `
-        <div class="mj-stat-grid">
-            <mjo-stat-tile
-                Label="Cash received"
-                Icon="fa-solid fa-hand-holding-dollar"
-                [Value]="CapturedTotal"
-                [Detail]="CapturedDetail" />
+        <mj-surface Level="base" [Frameless]="true" Padding="none" aria-label="Payments overview metrics">
+            <div mjSurfaceBody class="mj-stat-grid">
+                <mj-stat-tile
+                    Label="Cash received"
+                    IconName="check"
+                    IconTone="success"
+                    Level="elevated"
+                    Elevation="sm"
+                    Size="md"
+                    [Value]="CapturedTotal"
+                    [BadgeText]="CapturedDetail"
+                    BadgeTone="success"
+                    BadgeVariant="subtle" />
 
-            <mjo-stat-tile
-                Label="Unallocated"
-                Icon="fa-solid fa-equals"
-                Value="$0.00"
-                Detail="Captured payments are fully applied" />
+                <mj-stat-tile
+                    Label="Unallocated"
+                    IconName="check"
+                    IconTone="success"
+                    Level="elevated"
+                    Elevation="sm"
+                    Size="md"
+                    Value="$0.00"
+                    BadgeText="Fully applied"
+                    BadgeTone="neutral"
+                    BadgeVariant="outline" />
 
-            <mjo-stat-tile
-                Label="Awaiting capture"
-                Icon="fa-solid fa-clock"
-                [Value]="PendingTotal"
-                [Detail]="PendingDetail" />
+                <mj-stat-tile
+                    Label="Awaiting capture"
+                    IconName="info"
+                    IconTone="info"
+                    Level="elevated"
+                    Elevation="sm"
+                    Size="md"
+                    [Value]="PendingTotal"
+                    [BadgeText]="PendingDetail"
+                    BadgeTone="info"
+                    BadgeVariant="subtle" />
 
-            <mjo-stat-tile
-                Label="Processor fees"
-                Icon="fa-solid fa-receipt"
-                [Value]="FeeTotal"
-                Detail="Recorded as an expense, not deducted from customer balances" />
-        </div>
+                <mj-stat-tile
+                    Label="Processor fees"
+                    IconName="chart-line"
+                    IconTone="neutral"
+                    Level="elevated"
+                    Elevation="sm"
+                    Size="md"
+                    [Value]="FeeTotal"
+                    BadgeText="Recorded as expense"
+                    BadgeTone="neutral"
+                    BadgeVariant="outline" />
+            </div>
+        </mj-surface>
 
         <div class="mjo-pd__split mjo-pd__split--three">
-            <div class="mj-card">
-                <div class="mj-card-head">
+            <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                <div mjCardHeader class="mj-card-head">
                     <i class="fa-solid fa-credit-card" aria-hidden="true"></i>
                     <h3>Cash received per day</h3>
-                    <span class="right small muted">last 7 days</span>
+                    <span class="right">
+                        <mj-badge Tone="neutral" Variant="subtle" Size="xs">last 7 days</mj-badge>
+                    </span>
                 </div>
-                <div class="mj-card-pad">
+                <div mjCardBody class="mj-card-pad">
                     <mjo-day-bars [Bars]="CashPerDay" Unit="received" />
                 </div>
-            </div>
+            </mj-card>
 
-            <div class="mj-card">
-                <div class="mj-card-head">
+            <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                <div mjCardHeader class="mj-card-head">
                     <i class="fa-solid fa-credit-card" aria-hidden="true"></i>
                     <h3>Payments by method</h3>
                 </div>
-                <div class="mj-card-pad">
+                <div mjCardBody class="mj-card-pad">
                     <mjo-bar-list [Rows]="TenderMix" EmptyText="No payments yet." />
                 </div>
-            </div>
+            </mj-card>
 
-            <div class="mj-card">
-                <div class="mj-card-head">
+            <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                <div mjCardHeader class="mj-card-head">
                     <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                     <h3>Reconciliation</h3>
                 </div>
-                <div class="mj-card-pad">
+                <div mjCardBody class="mj-card-pad">
                     <mj-alert Variant="success" Icon="fa-solid fa-circle-check">
                             <strong>Every captured payment is fully applied to orders.</strong>
                             Refunds, chargebacks and reversals are recorded as separate payments and appear
                             in the refunds list. The original payment is not changed.
                     </mj-alert>
                 </div>
-            </div>
+            </mj-card>
         </div>
 
         <div class="mjo-pd__split">
-            <div class="mj-card mjo-pd__viewer-card">
-                <div class="mj-card-head">
+            <mj-card class="mjo-pd__viewer-card" Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                <div mjCardHeader class="mj-card-head">
                     <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
                     <h3>Payments</h3>
                 </div>
-                <div class="mjo-pd__viewer-host">
+                <div mjCardBody class="mjo-pd__viewer-host">
                     @if (PaymentEntityInfo) {
                         <mj-view-workspace
                             [Entity]="PaymentEntityInfo"
@@ -125,27 +177,28 @@ type OpenRecordRequest = { entity: EntityInfo; record: Record<string, unknown> }
                         <div class="small muted" style="padding: 24px;">Loading payments...</div>
                     }
                 </div>
-            </div>
+            </mj-card>
 
-            <div class="mj-card">
-                <div class="mj-card-head">
+            <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                <div mjCardHeader class="mj-card-head">
                     <i class="fa-solid fa-receipt" aria-hidden="true"></i>
                     <h3>Processing fees</h3>
                 </div>
-                <div class="mj-card-pad">
-                    <div class="mjo-pd__row">
-                        <span class="small muted">Fees on captured payments</span>
-                        <b class="mj-num">{{ FeeTotal }}</b>
-                    </div>
-                    <div class="mjo-pd__row">
-                        <span class="small muted">Effective fee rate</span>
-                        <b class="mj-num">{{ EffectiveRate }}</b>
-                    </div>
+                <div mjCardBody class="mj-card-pad">
+                    <mj-row Density="sm" class="mjo-pd__row">
+                        <span mjRowContent class="small muted">Fees on captured payments</span>
+                        <b mjRowTrailing class="mj-num">{{ FeeTotal }}</b>
+                    </mj-row>
+                    <mj-row Density="sm" class="mjo-pd__row">
+                        <span mjRowContent class="small muted">Effective fee rate</span>
+                        <b mjRowTrailing class="mj-num">{{ EffectiveRate }}</b>
+                    </mj-row>
                     <div class="small muted mjo-pd__note">
+                        <mj-icon Name="info" Size="xs" Tone="info" [Decorative]="true" />
                         Fees are recorded as an expense. Customer balances are not reduced by fees.
                     </div>
                 </div>
-            </div>
+            </mj-card>
         </div>
     `,
     styles: [
@@ -304,7 +357,7 @@ export class MJOPaymentsDashboardPageComponent implements OnInit {
 
     /** Who paid, however they are recorded. */
     public payerOf(payment: mjBizAppsOrdersPaymentHeaderEntity): string {
-        return (payment.BillToOrganization ?? payment.BillToPerson ?? '—') as string;
+        return payment.BillToOrganization ?? payment.BillToPerson ?? '—';
     }
 
     /**
@@ -325,7 +378,7 @@ export class MJOPaymentsDashboardPageComponent implements OnInit {
     public get TenderMix(): MJOBarRow[] {
         const totals = new Map<string, number>();
         for (const payment of this.captured) {
-            const key = (payment.PaymentType as string) ?? 'Other';
+            const key = payment.PaymentType ?? 'Other';
             totals.set(key, (totals.get(key) ?? 0) + (payment.Amount ?? 0));
         }
         return [...totals.entries()]

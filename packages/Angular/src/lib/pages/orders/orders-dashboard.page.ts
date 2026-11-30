@@ -1,8 +1,23 @@
-import { ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MJODayBarsComponent, type MJODayBar } from '../../panels/day-bars.component';
 import { BuildDayBars } from '../../panels/day-bars';
-import { MJOStatTileComponent, MJOBarListComponent, type MJOBarRow } from '../../panels/stat-tile.component';
+import { MJOBarListComponent, type MJOBarRow } from '../../panels/stat-tile.component';
+import type { PrimitiveTone } from '@memberjunction/ui-primitives-core';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJIconComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJRowTrailingDirective,
+    MJStatTileComponent,
+    MJSurfaceBodyDirective,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
 
 import { DaysSince, FormatMoney, MJOMoneyPipe } from '../../panels/money-format';
 import { AddOrderToAgingBuckets, EmptyAgingBuckets, GroupInstalmentsByOrder, NextDueDayOf, PastDueAmountOf, type MJOAgingBuckets } from '../../panels/aging-bar.component';
@@ -66,16 +81,28 @@ interface MJOAttentionItem {
 @Component({
     selector: 'mjo-orders-dashboard-page',
     standalone: true,
+    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         CommonModule,
         MJTabNavComponent,
         EntityViewerModule,
         MJAlertComponent,
         MJEmptyStateComponent,
-        MJOStatTileComponent,
         MJOBarListComponent,
         MJODayBarsComponent,
-        MJOOrderReviewQueueComponent
+        MJOOrderReviewQueueComponent,
+        MJSurfaceComponent,
+        MJSurfaceBodyDirective,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJStatTileComponent,
+        MJBadgeComponent,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+        MJIconComponent,
     ],
     template: `
         <div class="mjo-dashboard-container">
@@ -84,147 +111,207 @@ interface MJOAttentionItem {
             </div>
 
             @if (ActiveTab === 'overview') {
-                <div class="mj-stat-grid">
-                    <mjo-stat-tile
-                        Label="Open orders"
-                        Icon="fa-solid fa-file-invoice-dollar"
-                        [Value]="OpenCountDisplay"
-                        [Detail]="OpenValueDisplay"
-                        (Clicked)="OpenExplorerPreset('all')" />
+                <mj-surface Level="base" [Frameless]="true" Padding="none" aria-label="Orders overview metrics">
+                    <div mjSurfaceBody class="mj-stat-grid">
+                        <mj-stat-tile
+                            Label="Open orders"
+                            IconName="activity"
+                            IconTone="info"
+                            Level="elevated"
+                            Elevation="sm"
+                            Size="md"
+                            [Interactive]="true"
+                            [Value]="OpenCountDisplay"
+                            [BadgeText]="OpenValueDisplay"
+                            BadgeTone="info"
+                            BadgeVariant="subtle"
+                            (AfterActivate)="OpenExplorerPreset('all')" />
 
-                    <mjo-stat-tile
-                        Label="Open balance"
-                        Icon="fa-solid fa-scale-balanced"
-                        [Value]="OpenBalanceDisplay"
-                        Detail="Unpaid balance on confirmed orders"
-                        (Clicked)="OpenExplorerPreset('unpaid')" />
+                        <mj-stat-tile
+                            Label="Open balance"
+                            IconName="chart-line"
+                            IconTone="info"
+                            Level="elevated"
+                            Elevation="sm"
+                            Size="md"
+                            [Interactive]="true"
+                            [Value]="OpenBalanceDisplay"
+                            BadgeText="Unpaid balance"
+                            BadgeTone="neutral"
+                            BadgeVariant="outline"
+                            (AfterActivate)="OpenExplorerPreset('unpaid')" />
 
-                    <mjo-stat-tile
-                        Label="Overdue"
-                        Icon="fa-solid fa-hourglass-half"
-                        Tone="alert"
-                        [Value]="OverdueValueDisplay"
-                        [Detail]="OverdueDetail"
-                        (Clicked)="OpenExplorerPreset('overdue')" />
+                        <mj-stat-tile
+                            Label="Overdue"
+                            IconName="alert-triangle"
+                            IconTone="error"
+                            Tone="error"
+                            Level="elevated"
+                            Elevation="sm"
+                            Size="md"
+                            [Interactive]="true"
+                            [Value]="OverdueValueDisplay"
+                            [BadgeText]="OverdueDetail"
+                            BadgeTone="error"
+                            BadgeVariant="subtle"
+                            (AfterActivate)="OpenExplorerPreset('overdue')" />
 
-                    <mjo-stat-tile
-                        Label="Credits held"
-                        Icon="fa-solid fa-piggy-bank"
-                        [Value]="CreditsDisplay"
-                        Detail="Customer credit available to apply"
-                        (Clicked)="OpenExplorerPreset('credits')" />
-                </div>
+                        <mj-stat-tile
+                            Label="Credits held"
+                            IconName="check"
+                            IconTone="success"
+                            Level="elevated"
+                            Elevation="sm"
+                            Size="md"
+                            [Interactive]="true"
+                            [Value]="CreditsDisplay"
+                            BadgeText="Available to apply"
+                            BadgeTone="success"
+                            BadgeVariant="subtle"
+                            (AfterActivate)="OpenExplorerPreset('credits')" />
+                    </div>
+                </mj-surface>
 
                 <!-- Order Review tasks waiting on the signed-in user (bc-aidp-next-golive#442). -->
                 <mjo-order-review-queue />
 
                 <div class="mjo-dash__split">
-                    <div class="mj-card">
-                        <div class="mj-card-head">
+                    <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                        <div mjCardHeader class="mj-card-head">
                             <i class="fa-solid fa-list-check" aria-hidden="true"></i>
                             <h3>Work queues</h3>
                         </div>
-                        <div class="mj-card-pad mjo-dash__queues">
+                        <div mjCardBody class="mj-card-pad mjo-dash__queues">
                             @for (queue of Queues; track queue.Label) {
-                                <a href="#" class="mjo-dash__queue" (click)="goQueue($event, queue)">
-                                    <span class="mjo-dash__icon" [class]="'mjo-tone-' + queue.Tone">
+                                <mj-row
+                                    Density="md"
+                                    [Interactive]="true"
+                                    class="mjo-dash__queue"
+                                    (AfterSelect)="goQueue(queue)">
+                                    <span mjRowLeading class="mjo-dash__icon" [class]="'mjo-tone-' + queue.Tone">
                                         <i [class]="queue.Icon" aria-hidden="true"></i>
                                     </span>
-                                    <span class="mjo-dash__queue-body">
+                                    <span mjRowContent class="mjo-dash__queue-body">
                                         <span class="mjo-dash__queue-label">{{ queue.Label }}</span>
                                         @if (queue.Note) {
                                             <span class="small muted mjo-dash__queue-note">{{ queue.Note }}</span>
                                         }
                                     </span>
-                                    <b class="mj-num mjo-dash__count">{{ queue.Count }}</b>
-                                    <i class="fa-solid fa-chevron-right muted tiny" aria-hidden="true"></i>
-                                </a>
+                                    <span mjRowTrailing class="mjo-dash__queue-trailing">
+                                        <mj-badge [Tone]="queueBadgeTone(queue.Tone)" Variant="subtle" Size="xs" Pill>
+                                            {{ queue.Count }}
+                                        </mj-badge>
+                                        <i class="fa-solid fa-chevron-right muted tiny" aria-hidden="true"></i>
+                                    </span>
+                                </mj-row>
                             } @empty {
                                 <div class="small muted">No open work items.</div>
                             }
                         </div>
-                    </div>
+                    </mj-card>
 
-                    <div class="mj-card">
-                        <div class="mj-card-head">
+                    <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                        <div mjCardHeader class="mj-card-head">
                             <i class="fa-solid fa-chart-simple" aria-hidden="true"></i>
                             <h3>Orders per day</h3>
-                            <span class="right small muted">last 7 days</span>
+                            <span class="right">
+                                <mj-badge Tone="neutral" Variant="subtle" Size="xs">last 7 days</mj-badge>
+                            </span>
                         </div>
-                        <div class="mj-card-pad">
+                        <div mjCardBody class="mj-card-pad">
                             <mjo-day-bars [Bars]="OrdersPerDay" Unit="orders" />
                         </div>
-                    </div>
+                    </mj-card>
 
-                    <div class="mj-card">
-                        <div class="mj-card-head">
+                    <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                        <div mjCardHeader class="mj-card-head">
                             <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                             <h3>Orders by status</h3>
                         </div>
-                        <div class="mj-card-pad">
+                        <div mjCardBody class="mj-card-pad">
                             <mjo-bar-list [Rows]="StatusMix" EmptyText="No orders yet." />
                         </div>
-                    </div>
+                    </mj-card>
                 </div>
 
                 <div class="mjo-dash__split mjo-dash__split--two">
-                    <div class="mj-card">
-                        <div class="mj-card-head">
+                    <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                        <div mjCardHeader class="mj-card-head">
                             <i class="fa-solid fa-building" aria-hidden="true"></i>
                             <h3>Top organization customers</h3>
-                            <span class="right small muted">by order total</span>
+                            <span class="right">
+                                <mj-badge Tone="neutral" Variant="subtle" Size="xs">by order total</mj-badge>
+                            </span>
                         </div>
-                        <div class="mj-card-pad mjo-dash__leaderboard">
+                        <div mjCardBody class="mj-card-pad mjo-dash__leaderboard">
                             @for (org of TopOrganizations; track (org.ID ?? org.Name); let idx = $index) {
-                                <div class="mjo-dash__leader-row" (click)="OnCustomerClick('Organization', org.ID)">
-                                    <span class="mjo-dash__rank">{{ idx + 1 }}</span>
-                                    <div class="mjo-dash__leader-info">
+                                <mj-row
+                                    Density="md"
+                                    [Interactive]="true"
+                                    class="mjo-dash__leader-row"
+                                    (AfterSelect)="OnCustomerClick('Organization', org.ID)">
+                                    <span mjRowLeading class="mjo-dash__rank" [class.is-top]="idx === 0">
+                                        {{ idx + 1 }}
+                                    </span>
+                                    <div mjRowContent class="mjo-dash__leader-info">
                                         <span class="mjo-dash__leader-name" [title]="org.Name">{{ org.Name }}</span>
                                         <span class="small muted">{{ org.OrderCount }} order{{ org.OrderCount === 1 ? '' : 's' }}</span>
                                     </div>
-                                    <b class="mj-num mjo-dash__leader-amount">{{ org.FormattedTotal }}</b>
-                                    <i class="fa-solid fa-chevron-right muted tiny" aria-hidden="true"></i>
-                                </div>
+                                    <span mjRowTrailing class="mjo-dash__leader-trailing">
+                                        <b class="mj-num mjo-dash__leader-amount">{{ org.FormattedTotal }}</b>
+                                        <i class="fa-solid fa-chevron-right muted tiny" aria-hidden="true"></i>
+                                    </span>
+                                </mj-row>
                             } @empty {
                                 <div class="small muted">No organization orders recorded.</div>
                             }
                         </div>
-                    </div>
+                    </mj-card>
 
-                    <div class="mj-card">
-                        <div class="mj-card-head">
+                    <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                        <div mjCardHeader class="mj-card-head">
                             <i class="fa-solid fa-users" aria-hidden="true"></i>
                             <h3>Top individual customers</h3>
-                            <span class="right small muted">by order total</span>
+                            <span class="right">
+                                <mj-badge Tone="neutral" Variant="subtle" Size="xs">by order total</mj-badge>
+                            </span>
                         </div>
-                        <div class="mj-card-pad mjo-dash__leaderboard">
+                        <div mjCardBody class="mj-card-pad mjo-dash__leaderboard">
                             @for (person of TopPeople; track (person.ID ?? person.Name); let idx = $index) {
-                                <div class="mjo-dash__leader-row" (click)="OnCustomerClick('Person', person.ID)">
-                                    <span class="mjo-dash__rank">{{ idx + 1 }}</span>
-                                    <div class="mjo-dash__leader-info">
+                                <mj-row
+                                    Density="md"
+                                    [Interactive]="true"
+                                    class="mjo-dash__leader-row"
+                                    (AfterSelect)="OnCustomerClick('Person', person.ID)">
+                                    <span mjRowLeading class="mjo-dash__rank" [class.is-top]="idx === 0">
+                                        {{ idx + 1 }}
+                                    </span>
+                                    <div mjRowContent class="mjo-dash__leader-info">
                                         <span class="mjo-dash__leader-name" [title]="person.Name">{{ person.Name }}</span>
                                         <span class="small muted">{{ person.OrderCount }} order{{ person.OrderCount === 1 ? '' : 's' }}</span>
                                     </div>
-                                    <b class="mj-num mjo-dash__leader-amount">{{ person.FormattedTotal }}</b>
-                                    <i class="fa-solid fa-chevron-right muted tiny" aria-hidden="true"></i>
-                                </div>
+                                    <span mjRowTrailing class="mjo-dash__leader-trailing">
+                                        <b class="mj-num mjo-dash__leader-amount">{{ person.FormattedTotal }}</b>
+                                        <i class="fa-solid fa-chevron-right muted tiny" aria-hidden="true"></i>
+                                    </span>
+                                </mj-row>
                             } @empty {
                                 <div class="small muted">No customer orders recorded.</div>
                             }
                         </div>
-                    </div>
+                    </mj-card>
                 </div>
 
                 <div class="mjo-dash__split mjo-dash__split--wide">
-                    <div class="mj-card mjo-dash__viewer-card">
-                        <div class="mj-card-head">
+                    <mj-card class="mjo-dash__viewer-card" Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                        <div mjCardHeader class="mj-card-head">
                             <i class="fa-solid fa-table-list" aria-hidden="true"></i>
                             <h3>Active Orders</h3>
                             <span class="right">
-                                <a href="#" class="small" (click)="OnTabChange('explorer')">Open in Orders Explorer</a>
+                                <a href="#" class="small" (click)="OnTabChange('explorer', $event)">Open in Orders Explorer</a>
                             </span>
                         </div>
-                        <div class="mjo-dash__viewer-host">
+                        <div mjCardBody class="mjo-dash__viewer-host">
                             @if (ViewError) {
                                 <mj-alert Variant="error" Icon="fa-solid fa-triangle-exclamation" role="alert">{{ ViewError }}</mj-alert>
                             } @else if (OrderEntityInfo && WorkingView) {
@@ -239,14 +326,14 @@ interface MJOAttentionItem {
                                 <div class="small muted" style="padding: 24px;">Loading order metadata...</div>
                             }
                         </div>
-                    </div>
+                    </mj-card>
 
-                    <div class="mj-card">
-                        <div class="mj-card-head">
+                    <mj-card Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                        <div mjCardHeader class="mj-card-head">
                             <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                             <h3>Attention needed</h3>
                         </div>
-                        <div class="mj-card-pad">
+                        <div mjCardBody class="mj-card-pad">
                             @for (item of WorthALook; track item.Order.ID) {
                                 <mj-alert [Variant]="item.Tone" [Icon]="item.Icon" Role="note">
                                     <strong>{{ item.Headline }}</strong>
@@ -260,7 +347,7 @@ interface MJOAttentionItem {
                                     Size="compact" />
                             }
                         </div>
-                    </div>
+                    </mj-card>
                 </div>
             } @else if (ActiveTab === 'explorer') {
                 <div class="mjo-explorer-wrapper">
@@ -281,7 +368,7 @@ interface MJOAttentionItem {
             } @else if (ActiveTab === 'fulfillment') {
                 <div class="mjo-fulfillment-pane">
                     <p class="mjo-note mjo-fq__note">
-                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        <mj-icon Name="info" Size="xs" Tone="info" [Decorative]="true" />
                         Order lines waiting to ship. Marking a line fulfilled updates shipping status only. It does not change the order's accounting.
                     </p>
                     <div class="mjo-explorer-wrapper">
@@ -300,42 +387,67 @@ interface MJOAttentionItem {
                 </div>
             } @else if (ActiveTab === 'aging') {
                 <div class="mjo-aging-pane">
-                    <div class="mj-stat-grid">
-                        <mjo-stat-tile
-                            Label="Current"
-                            Icon="fa-solid fa-check"
-                            [Value]="AgingCurrentDisplay"
-                            Detail="Not yet due" />
-                        <mjo-stat-tile
-                            Label="1–30 days"
-                            Icon="fa-solid fa-clock"
-                            Tone="default"
-                            [Value]="Aging1To30Display"
-                            Detail="First reminder" />
-                        <mjo-stat-tile
-                            Label="31–60 days"
-                            Icon="fa-solid fa-triangle-exclamation"
-                            Tone="alert"
-                            [Value]="Aging31To60Display"
-                            Detail="Second reminder" />
-                        <mjo-stat-tile
-                            Label="61+ days"
-                            Icon="fa-solid fa-circle-xmark"
-                            Tone="alert"
-                            [Value]="Aging61PlusDisplay"
-                            Detail="At risk" />
-                    </div>
+                    <mj-surface Level="base" [Frameless]="true" Padding="none" aria-label="Receivables aging metrics">
+                        <div mjSurfaceBody class="mj-stat-grid">
+                            <mj-stat-tile
+                                Label="Current"
+                                IconName="check"
+                                IconTone="success"
+                                Level="elevated"
+                                Elevation="sm"
+                                Size="md"
+                                [Value]="AgingCurrentDisplay"
+                                BadgeText="Not yet due"
+                                BadgeTone="success"
+                                BadgeVariant="subtle" />
+                            <mj-stat-tile
+                                Label="1–30 days"
+                                IconName="info"
+                                IconTone="info"
+                                Level="elevated"
+                                Elevation="sm"
+                                Size="md"
+                                [Value]="Aging1To30Display"
+                                BadgeText="First reminder"
+                                BadgeTone="info"
+                                BadgeVariant="subtle" />
+                            <mj-stat-tile
+                                Label="31–60 days"
+                                IconName="alert-triangle"
+                                IconTone="warning"
+                                Tone="warning"
+                                Level="elevated"
+                                Elevation="sm"
+                                Size="md"
+                                [Value]="Aging31To60Display"
+                                BadgeText="Second reminder"
+                                BadgeTone="warning"
+                                BadgeVariant="subtle" />
+                            <mj-stat-tile
+                                Label="61+ days"
+                                IconName="alert-triangle"
+                                IconTone="error"
+                                Tone="error"
+                                Level="elevated"
+                                Elevation="sm"
+                                Size="md"
+                                [Value]="Aging61PlusDisplay"
+                                BadgeText="At risk"
+                                BadgeTone="error"
+                                BadgeVariant="subtle" />
+                        </div>
+                    </mj-surface>
 
                     <div class="mjo-dash__split mjo-dash__split--wide" style="margin-top: var(--mj-space-6);">
-                        <div class="mj-card mjo-dash__viewer-card" style="grid-column: 1 / -1; height: 600px;">
-                            <div class="mj-card-head">
+                        <mj-card class="mjo-dash__viewer-card" style="grid-column: 1 / -1; height: 600px;" Level="elevated" Elevation="sm" Padding="none" Gap="none">
+                            <div mjCardHeader class="mj-card-head">
                                 <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
                                 <h3>Overdue Collections Worklist</h3>
                                 <span class="right">
-                                    <a href="#" class="small" (click)="OpenExplorerPreset('overdue')">Open in Orders Explorer</a>
+                                    <a href="#" class="small" (click)="OpenExplorerPreset('overdue', $event)">Open in Orders Explorer</a>
                                 </span>
                             </div>
-                            <div class="mjo-dash__viewer-host" style="min-height: 520px;">
+                            <div mjCardBody class="mjo-dash__viewer-host" style="min-height: 520px;">
                                 @if (ViewError) {
                                     <mj-alert Variant="error" Icon="fa-solid fa-triangle-exclamation" role="alert">{{ ViewError }}</mj-alert>
                                 } @else if (OrderEntityInfo && AgingOverdueView) {
@@ -350,7 +462,7 @@ interface MJOAttentionItem {
                                     <div class="small muted" style="padding: 24px;">Loading order metadata...</div>
                                 }
                             </div>
-                        </div>
+                        </mj-card>
                     </div>
                 </div>
             }
@@ -459,7 +571,7 @@ interface MJOAttentionItem {
                 transition: background-color 150ms ease;
             }
             .mjo-dash__leader-row:hover {
-                background: var(--mj-bg-surface-hover, rgba(0, 0, 0, 0.04));
+                background: var(--mj-bg-surface-hover);
             }
             .mjo-dash__rank {
                 width: 24px;
@@ -474,9 +586,9 @@ interface MJOAttentionItem {
                 justify-content: center;
                 flex-shrink: 0;
             }
-            .mjo-dash__leader-row:first-child .mjo-dash__rank {
-                background: var(--mj-brand-primary-light, #e0e7ff);
-                color: var(--mj-brand-primary, #4338ca);
+            .mjo-dash__rank.is-top {
+                background: var(--mj-status-info-bg);
+                color: var(--mj-status-info-text);
             }
             .mjo-dash__leader-info {
                 flex: 1;
@@ -495,6 +607,13 @@ interface MJOAttentionItem {
             .mjo-dash__leader-row:hover .mjo-dash__leader-name {
                 color: var(--mj-brand-primary);
             }
+            .mjo-dash__leader-trailing,
+            .mjo-dash__queue-trailing {
+                display: inline-flex;
+                align-items: center;
+                gap: var(--mj-space-2);
+                flex-shrink: 0;
+            }
             .mjo-dash__leader-amount {
                 font-size: 14px;
                 font-weight: var(--mj-font-semibold, 600);
@@ -504,16 +623,12 @@ interface MJOAttentionItem {
                 display: flex;
                 align-items: center;
                 gap: var(--mj-space-3);
-                padding: var(--mj-space-3) 0;
                 border-bottom: 1px solid var(--mj-border-subtle);
                 color: inherit;
                 cursor: pointer;
             }
             .mjo-dash__queue:last-child {
                 border-bottom: none;
-            }
-            .mjo-dash__queue:hover {
-                text-decoration: none;
             }
             .mjo-dash__queue:hover .mjo-dash__queue-label {
                 color: var(--mj-brand-primary);
@@ -627,7 +742,8 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
         this.cdr.detectChanges();
     }
 
-    public OnTabChange(tabKey: string): void {
+    public OnTabChange(tabKey: string, event?: Event): void {
+        event?.preventDefault();
         this.ActiveTab = tabKey;
         if (tabKey !== 'explorer') {
             this.ExplorerView = null;
@@ -635,7 +751,8 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
         this.cdr.detectChanges();
     }
 
-    public async OpenExplorerPreset(preset: string): Promise<void> {
+    public async OpenExplorerPreset(preset: string, event?: Event): Promise<void> {
+        event?.preventDefault();
         const today = Today();
         let whereClause: string | null = null;
         let presetName = 'All Orders';
@@ -819,7 +936,7 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
     }
 
     public customerOf(order: MJODashboardOrderRow): string {
-        return (order.BillToOrganization ?? order.BillToPerson ?? '—') as string;
+        return order.BillToOrganization ?? order.BillToPerson ?? '—';
     }
 
     protected statusClass(order: MJODashboardOrderRow): string {
@@ -976,14 +1093,18 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
             .map((s) => ({ Label: s, Value: counts.get(s)!, Display: String(counts.get(s)) }));
     }
 
-    protected goQueue(event: Event, queue: MJOQueue): void {
-        event.preventDefault();
+    protected queueBadgeTone(tone: MJOQueue['Tone']): PrimitiveTone {
+        if (tone === 'violet') return 'info';
+        return tone;
+    }
+
+    protected goQueue(queue: MJOQueue): void {
         if (queue.PageId === 'fulfillment') {
             this.OnTabChange('fulfillment');
             return;
         }
         if (queue.Preset) {
-            this.OpenExplorerPreset(queue.Preset);
+            void this.OpenExplorerPreset(queue.Preset);
         } else {
             this.NavigateRequested.emit(queue.PageId);
         }

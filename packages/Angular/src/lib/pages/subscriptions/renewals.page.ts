@@ -24,6 +24,7 @@ import { MJOStatedValueComponent } from '../../panels/chips.component';
 import { MJOMultiSelectComponent } from '../../panels/multi-select.component';
 import { MJOWorklistTableComponent, type MJOColumn, type MJOPreset } from '../../panels/worklist-table.component';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
+import { GetUserSettingStorage } from '../receivables/worklist-view.model';
 import {
     AppliedFacets,
     BuildRenewalsExport,
@@ -896,7 +897,7 @@ export class MJORenewalsPageComponent implements OnInit {
         // The Explorer's refresh re-creates the page, so what a person set comes back from storage:
         // the window, the company and product picks, and the quick filter. Picks no longer in the
         // window are dropped once the rows are in.
-        const saved = ReadPageState(globalThis.localStorage);
+        const saved = ReadPageState(GetUserSettingStorage());
         if (saved) {
             this.WindowDays = saved.WindowDays;
             this.Facets = { Companies: saved.Companies, Products: saved.Products };
@@ -907,7 +908,7 @@ export class MJORenewalsPageComponent implements OnInit {
     }
 
     private remember(): void {
-        WritePageState(globalThis.localStorage, { WindowDays: this.WindowDays, Companies: this.Facets.Companies, Products: this.Facets.Products, Preset: this.Preset });
+        WritePageState(GetUserSettingStorage(), { WindowDays: this.WindowDays, Companies: this.Facets.Companies, Products: this.Facets.Products, Preset: this.Preset });
     }
 
     /* ── Tiles ──────────────────────────────────────────────────────────── */
