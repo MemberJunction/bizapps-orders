@@ -93,6 +93,12 @@ export interface ExistingSubscription {
     BeneficiaryPersonID?: string | null;
     /** End of the latest term, if any. */
     LatestTermEnd?: Date | null;
+    /**
+     * For a canceled subscription, the last day its paid coverage actually ran to: a cancelled term's
+     * cancellation date rather than the end it was sold with, and nothing for a term cancelled before it
+     * started (golive #384). Null when no term covered a day. Absent means `LatestTermEnd`.
+     */
+    CoverageEnd?: Date | null;
     LatestTermNumber?: number | null;
     /** The gateway's id when a payment gateway bills it (E2b): another order must not change it unseen. */
     ProviderSubscriptionID?: string | null;
@@ -202,12 +208,19 @@ export interface CancellationContext {
     RequestDate: Date;
     /** The term whose window covers the request (or the latest one). */
     Term: CancellableTerm;
+    /**
+     * What has been invoiced for that term, when the caller read it. Only a `NoRefund` type reads it
+     * (golive #384): such a term not invoiced yet has no money to keep, so its unused part is reversed.
+     * Absent means invoiced, the rule before it was read.
+     */
+    Billing?: LaterTermBilling;
 }
 
 /**
- * How much of a later term has been invoiced (#560). An order with no payment schedule invoices in
- * full when it is confirmed; a scheduled one invoices instalment by instalment.
- *   Invoiced      every live instalment has gone out, or the order has no schedule
+ * How much of a term has been invoiced (#560). An order with no payment schedule is invoiced in full
+ * once its invoice went out on the company's rail or anything was paid on it, and at confirm when the
+ * company has no rail (golive #384); a scheduled one invoices instalment by instalment.
+ *   Invoiced      every live instalment has gone out, or the unscheduled order was sent or paid
  *   NotInvoiced   no instalment has gone out
  *   PartInvoiced  some have and some are still to come
  */
@@ -441,6 +454,38 @@ export function CoverageEndOf(decision: SubscriptionDecision): Date | null {
     return terms.length ? terms[terms.length - 1].EndDate : null;
 }
 
+/** A term as {@link CoverageEndOfTerms} reads it; dates as the database hands them over. */
+export interface CoverageTermRow {
+    StartDate: Date | string;
+    EndDate: Date | string;
+    Status: string;
+    CancellationEffectiveDate?: Date | string | null;
+}
+
+/**
+ * The last day a canceled subscription's terms actually covered, or null when none covered a day
+ * (golive #384).
+ *
+ * A term cut short by a cancellation covers through its `CancellationEffectiveDate`, not the end it was
+ * sold with; one cancelled on or before its start covers nothing (a cancel before a term begins is
+ * stamped effective on its first day). Every other term covers to its `EndDate`.
+ */
+export function CoverageEndOfTerms(terms: CoverageTermRow[]): Date | null {
+    let last: Date | null = null;
+    for (const t of terms) {
+        const start = utcDay(new Date(t.StartDate));
+        let end = utcDay(new Date(t.EndDate));
+        if (t.Status === 'Canceled') {
+            if (!t.CancellationEffectiveDate) continue;
+            const cut = utcDay(new Date(t.CancellationEffectiveDate));
+            if (cut.getTime() <= start.getTime()) continue;
+            if (cut.getTime() < end.getTime()) end = cut;
+        }
+        if (!last || end.getTime() > last.getTime()) last = end;
+    }
+    return last;
+}
+
 /**
  * Snap to UTC midnight — the ONLY safe basis for this arithmetic.
  *
@@ -570,7 +615,11 @@ export class SubscriptionBehavior {
             RequestedStartDate: rawContext.RequestedStartDate ? utcDay(rawContext.RequestedStartDate) : null,
             RequestedEndDate: rawContext.RequestedEndDate ? utcDay(rawContext.RequestedEndDate) : null,
             Existing: rawContext.Existing
-                ? { ...rawContext.Existing, LatestTermEnd: rawContext.Existing.LatestTermEnd ? utcDay(rawContext.Existing.LatestTermEnd) : null }
+                ? {
+                      ...rawContext.Existing,
+                      LatestTermEnd: rawContext.Existing.LatestTermEnd ? utcDay(rawContext.Existing.LatestTermEnd) : null,
+                      ...(rawContext.Existing.CoverageEnd !== undefined ? { CoverageEnd: rawContext.Existing.CoverageEnd ? utcDay(rawContext.Existing.CoverageEnd) : null } : {}),
+                  }
                 : rawContext.Existing,
         };
 
@@ -603,7 +652,10 @@ export class SubscriptionBehavior {
             action === 'ExtendExisting' ||
             (action === 'Reactivate' &&
                 (this.CanceledCoverageRunning(ctx) || (!!ctx.GatewayRenewal && !!ctx.Existing?.LatestTermEnd)));
-        const existingCoverageEnd = extending ? (ctx.Existing?.LatestTermEnd ?? null) : null;
+        // A reactivation over running coverage continues from where that coverage ACTUALLY ends (golive
+        // #384); an extension, and a gateway renewal, from the latest term's end as before.
+        const reactivatingOverCoverage = action === 'Reactivate' && !ctx.GatewayRenewal && !!ctx.Existing && this.CanceledCoverageRunning(ctx);
+        const existingCoverageEnd = !extending ? null : reactivatingOverCoverage ? this.CanceledCoverageEnd(ctx.Existing!) : (ctx.Existing?.LatestTermEnd ?? null);
         const start = existingCoverageEnd
             ? addDays(existingCoverageEnd, 1)
             : utcDay(this.ComputeStartDate(ctx));
@@ -895,7 +947,8 @@ export class SubscriptionBehavior {
                 return 'Reactivate';
             case 'ReactivateWithinWindow': {
                 const window = ctx.Rules.ReactivationWindowDays ?? 0;
-                const end = existing.LatestTermEnd ? new Date(existing.LatestTermEnd) : null;
+                const lastCovered = existing.Status === 'Canceled' ? this.CanceledCoverageEnd(existing) : (existing.LatestTermEnd ?? null);
+                const end = lastCovered ? new Date(lastCovered) : null;
                 const withinWindow = end != null && daysBetween(end, ctx.PurchaseDate) <= window;
                 return withinWindow ? 'Reactivate' : 'CreateNew';
             }
@@ -908,8 +961,19 @@ export class SubscriptionBehavior {
      */
     protected CanceledCoverageRunning(ctx: SubscriptionPurchaseContext): boolean {
         const existing = ctx.Existing;
-        if (!existing || existing.Status !== 'Canceled' || !existing.LatestTermEnd) return false;
-        return utcDay(existing.LatestTermEnd).getTime() >= ctx.PurchaseDate.getTime();
+        const end = existing ? this.CanceledCoverageEnd(existing) : null;
+        if (!existing || existing.Status !== 'Canceled' || !end) return false;
+        return utcDay(end).getTime() >= ctx.PurchaseDate.getTime();
+    }
+
+    /**
+     * Where a canceled subscription's paid coverage ended: `CoverageEnd` when the caller read it, else
+     * the latest term's end. An immediate cancel ends coverage on its effective date, not on the date
+     * the term was sold to run to, so a later purchase neither waits for that date nor reopens the
+     * subscription over it (golive #384).
+     */
+    protected CanceledCoverageEnd(existing: ExistingSubscription): Date | null {
+        return existing.CoverageEnd !== undefined ? existing.CoverageEnd : (existing.LatestTermEnd ?? null);
     }
 
     /**
@@ -1249,13 +1313,19 @@ export class SubscriptionBehavior {
         const { Rules: rules, Term: term } = ctx;
 
         switch (rules.CancellationRefundMode) {
-            case 'NoRefund':
+            case 'NoRefund': {
+                // "No refund" keeps money the customer was invoiced. A term not invoiced yet has none,
+                // so what it has not delivered is reversed, as a later term's is (#560, golive #384):
+                // otherwise the order keeps a balance, the revenue stays scheduled and the invoice can
+                // still go out for a cancelled term.
+                if (ctx.Billing === 'NotInvoiced') return this.UninvoicedRefund(ctx, effective);
                 return {
                     amount: 0,
                     explanation:
                         `Coverage ends ${isoDay(effective)} (${rules.CancellationMode}). This subscription ` +
                         `type does not refund, so nothing is reversed: ${KEPT_REVENUE}`,
                 };
+            }
 
             case 'FullRefund':
                 return {
@@ -1304,6 +1374,32 @@ export class SubscriptionBehavior {
                 };
             }
         }
+    }
+
+    /**
+     * What a `NoRefund` term not invoiced yet gives back: all of it when the cancel is asked for before
+     * the term starts, else the part after coverage ends, counted as `ProrateUnused` counts it.
+     */
+    protected UninvoicedRefund(ctx: CancellationContext, effective: Date): { amount: number; explanation: string } {
+        const nothingInvoiced = 'Nothing has been invoiced for this term yet, so there is no money to keep';
+        if (ctx.RequestDate.getTime() < ctx.Term.StartDate.getTime()) {
+            return {
+                amount: ctx.Term.Amount,
+                explanation: `Coverage ends before the term starts on ${isoDay(ctx.Term.StartDate)}. ${nothingInvoiced}: its full ${ctx.Term.Amount} is reversed and its instalments withdrawn.`,
+            };
+        }
+        const totalDays = daysBetween(ctx.Term.StartDate, ctx.Term.EndDate) + 1;
+        const unusedDays = daysBetween(effective, ctx.Term.EndDate);
+        if (totalDays <= 0 || unusedDays <= 0) {
+            return { amount: 0, explanation: `Coverage ends ${isoDay(effective)} with no unused period remaining.` };
+        }
+        const fraction = unusedDays / totalDays;
+        return {
+            amount: ctx.Term.Amount * fraction,
+            explanation:
+                `Coverage ends ${isoDay(effective)}. ${nothingInvoiced}: the ${unusedDays} of ${totalDays} day(s) not delivered ` +
+                `(${Math.round(fraction * 1000) / 10}% of the term) are reversed.`,
+        };
     }
 }
 

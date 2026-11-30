@@ -79,6 +79,9 @@ import {
     mjBizAppsOrdersSubscriptionTermEntity,
 } from '@mj-biz-apps/orders-entities';
 import type { OrderEntityServer } from './OrderEntityServer.js';
+import { EXTERNAL_INVOICE_ENTITY } from './entity-names.js';
+import { FindInvoiceRailProviderID } from './InvoiceRailResolver.js';
+import { RunViewsBatch } from './run-views-batch.js';
 import { RequireOptionalDay, RequireUUID } from './sql-guards.js';
 import { CalendarDayOrToday } from './calendar-day.js';
 import { RevokeGrantsForCanceledSubscription, type CancelAccessEnd } from './EntitlementEngine.js';
@@ -494,7 +497,20 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         // Completed at their own end, as the old rule stamped the term it ended with. Without this they kept Active
         // under a Canceled subscription (#989 review).
         const servedBefore = term.ID === covering.ID ? [] : openTerms.filter((t) => t.ID !== term.ID && new Date(t.StartDate).getTime() < new Date(term.StartDate).getTime());
-        const cancellation = { Rules: rules, RequestDate: requestDate, Term: this.cancellableTerm(term) };
+        // A NO-REFUND TERM NOT INVOICED YET HAS NO MONEY TO KEEP (golive #384), so the behaviour reverses
+        // what it has not delivered; read only for that type, and never for a gateway's term, whose
+        // charge the gateway rules below decide. Part invoiced is refused, as for a later term.
+        const affectedBilling = !gatewayBilled && rules.CancellationRefundMode === 'NoRefund' && Number(term.Amount) > 0 ? await this.termBilling(provider, user, term) : undefined;
+        if (affectedBilling === 'PartInvoiced') {
+            return {
+                Success: false,
+                Message:
+                    `Term ${term.TermNumber} has been partly invoiced and this subscription type does not refund, so ` +
+                    `its invoiced amount is kept and its remaining instalments would have to be withdrawn on their own. ` +
+                    `That is not supported yet. Reverse the order line that sold the term instead.`,
+            };
+        }
+        const cancellation = { Rules: rules, RequestDate: requestDate, Term: this.cancellableTerm(term), Billing: affectedBilling };
         let decision = behavior.DecideCancellation(cancellation);
         if (refundedSkipped.length) {
             const named = refundedSkipped
@@ -517,7 +533,7 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
             .sort((a, b) => a.TermNumber - b.TermNumber);
         const later: TermCancellation[] = [];
         for (const t of laterRows) {
-            const billing = await this.laterTermBilling(provider, user, t);
+            const billing = await this.termBilling(provider, user, t);
             const laterDecision = behavior.DecideLaterTermCancellation({
                 Rules: rules,
                 Term: this.cancellableTerm(t),
@@ -922,19 +938,55 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
     }
 
     /**
-     * How much of a later term has been invoiced, read from the order that sold it (#560). An order
-     * with no payment schedule was invoiced in full at confirm. On a scheduled one, an instalment
+     * How much of a term has been invoiced, read from the order that sold it (#560). An order with no
+     * payment schedule is invoiced in full once it was sent or paid ({@link wholeOrderBilling}). On a scheduled one, an instalment
      * was invoiced when it carries a document number, which is frozen at invoicing.
      */
-    private async laterTermBilling(provider: IMetadataProvider, user: UserInfo, term: TermRow): Promise<LaterTermBilling> {
+    private async termBilling(provider: IMetadataProvider, user: UserInfo, term: TermRow): Promise<LaterTermBilling> {
         const context = await LoadReversalContext(term.OrderLineID, provider, user);
         // A missing line is read as nothing kept: the reversal then refuses it by name.
         if (!context) return 'NotInvoiced';
-        if (!context.OriginScheduled) return 'Invoiced';
+        if (!context.OriginScheduled) return this.wholeOrderBilling(context.Origin.OrderHeaderID ?? null, provider, user);
         const invoiced = context.ScheduleRows.some((r) => r.DocumentNumber);
         const toCome = InstalmentsToCancel(context.ScheduleRows).length > 0;
         if (!invoiced) return 'NotInvoiced';
         return toCome ? 'PartInvoiced' : 'Invoiced';
+    }
+
+    /**
+     * Whether an order with no payment schedule has been invoiced (golive #384, g384.4). It is invoiced
+     * once its invoice went out on the company's rail (an external invoice `Sending` or `Sent`) or once
+     * anything has been paid on it. An order whose company has no rail is invoiced at confirm, as before:
+     * there is no other moment to wait for. A queued order not yet sent is not invoiced, so cancelling
+     * its term reverses what was not delivered instead of leaving it to be billed.
+     *
+     * A missing order is read as invoiced, keeping the money as the rule did before. A read that fails
+     * throws, before anything is written.
+     */
+    private async wholeOrderBilling(orderID: string | null, provider: IMetadataProvider, user: UserInfo): Promise<LaterTermBilling> {
+        if (!orderID) return 'Invoiced';
+        const id = RequireUUID(orderID, 'OrderHeaderID');
+        const [orders, invoices] = await RunViewsBatch(
+            provider as unknown as IRunViewProvider,
+            [
+                { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${id}'`, Fields: ['ID', 'CompanyID', 'AmountPaid'], ResultType: 'simple', BypassCache: true },
+                {
+                    EntityName: EXTERNAL_INVOICE_ENTITY,
+                    ExtraFilter: `OrderHeaderID='${id}' AND OrderHeaderPaymentScheduleID IS NULL AND Status IN ('Sending','Sent')`,
+                    Fields: ['ID'],
+                    ResultType: 'simple',
+                    BypassCache: true,
+                },
+            ],
+            user,
+        );
+        if (!orders?.Success || !invoices?.Success) {
+            throw new Error(`Could not read whether order ${id} has been invoiced: ${orders?.ErrorMessage ?? invoices?.ErrorMessage ?? 'unknown error'}`);
+        }
+        const order = (orders.Results as { CompanyID: string; AmountPaid: number | null }[] | undefined)?.[0];
+        if (!order) return 'Invoiced';
+        if (Number(order.AmountPaid ?? 0) > 0 || (invoices.Results ?? []).length > 0) return 'Invoiced';
+        return (await FindInvoiceRailProviderID(order.CompanyID, provider, user)) ? 'NotInvoiced' : 'Invoiced';
     }
 
     private cancellableTerm(term: TermRow): CancellableTerm {

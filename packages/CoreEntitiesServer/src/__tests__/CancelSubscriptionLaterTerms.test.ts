@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
     rows: new Map<string, Record<string, unknown>[]>(),
     /** Instalments of the order behind each line billed by instalment; a line absent here has no schedule. */
     schedules: new Map<string, { Status: string; DocumentNumber: string | null }[]>(),
+    /** The origin each unscheduled line reports, when a test needs its order (golive #384). */
+    origins: new Map<string, Record<string, unknown>>(),
 }));
 
 // The finance gate (bc-aidp-next-golive#454) has its own tests; these drive what comes after it.
@@ -43,7 +45,7 @@ vi.mock('../ReversalResolver.js', () => ({
         Promise.resolve(
             mocks.schedules.has(lineID)
                 ? { OriginScheduled: true, Origin: { OrderNumber: 'ORD-0002' }, ScheduleRows: mocks.schedules.get(lineID) }
-                : { OriginScheduled: false, Origin: {}, ScheduleRows: [] },
+                : { OriginScheduled: false, Origin: mocks.origins.get(lineID) ?? {}, ScheduleRows: [] },
         ),
     ),
 }));
@@ -335,6 +337,68 @@ describe('a timing chosen at cancellation', () => {
         expect(rec.terms.get(T1)?.Status).toBe('Canceled');
         expect(rec.orders).toEqual([]);
         expect(JSON.parse(String(rec.events[0].EventData)).Timing).toBe('Immediate');
+    });
+
+    it('Immediate on a term not invoiced yet reverses what it has not delivered (golive #384)', async () => {
+        seed(ROLLING, [T1]);
+        mocks.schedules.set(L1, [{ Status: 'Scheduled', DocumentNumber: null }]);
+        const { out, rec } = await cancel({ RequestDate: '2025-12-15', Timing: 'Immediate' });
+
+        expect(out.Success, out.Message).toBe(true);
+        expect(rec.orders[0].Lines).toHaveLength(1);
+        const [line] = rec.orders[0].Lines;
+        expect([line.ReversesOrderLineID, line.Quantity]).toEqual([L1, -1]);
+        expect(out.TotalRefundAmount).toBe(1200);
+        expect(rec.terms.get(T1)?.Status).toBe('Canceled');
+    });
+
+    it('Immediate on a partly invoiced term refuses before writing anything (golive #384)', async () => {
+        seed(ROLLING, [T1]);
+        mocks.schedules.set(L1, [
+            { Status: 'Invoiced', DocumentNumber: 'INV-1' },
+            { Status: 'Scheduled', DocumentNumber: null },
+        ]);
+        const { out, rec } = await cancel({ RequestDate: '2026-07-01', Timing: 'Immediate' });
+
+        expect(out.Success).toBe(false);
+        expect(out.Message).toMatch(/Term 1 has been partly invoiced/);
+        expect(rec.tx).toEqual([]);
+        expect(rec.orders).toEqual([]);
+    });
+
+    describe('on an order with no payment schedule (golive #384, g384.4)', () => {
+        const ORDER = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+        const COMPANY = '9b2f1c4e-5a3d-4e8f-b6a7-1c2d3e4f5a6b';
+        const RAIL_TYPE = '0f8fad5b-d9cb-469f-a165-70867728950e';
+        const unscheduled = (opts: { paid?: number; sent?: boolean; rail?: boolean }) => {
+            seed(ROLLING, [T1]);
+            mocks.origins.set(L1, { OrderHeaderID: ORDER });
+            mocks.rows.set('Order Headers', [{ ID: ORDER, CompanyID: COMPANY, AmountPaid: opts.paid ?? 0 }]);
+            mocks.rows.set('External Invoices', opts.sent ? [{ ID: 'ei-1' }] : []);
+            mocks.rows.set('Payment Provider Types', [{ ID: RAIL_TYPE, Code: 'BillCom' }]);
+            mocks.rows.set('Payment Providers', opts.rail === false ? [] : [{ ID: 'pp-1' }]);
+        };
+        beforeEach(() => mocks.origins.clear());
+
+        it('queued for the rail and not sent: an immediate cancel reverses the term', async () => {
+            unscheduled({});
+            const { out, rec } = await cancel({ RequestDate: '2025-12-15', Timing: 'Immediate' });
+            expect(out.Success, out.Message).toBe(true);
+            expect(rec.orders[0].Lines).toHaveLength(1);
+            expect(out.TotalRefundAmount).toBe(1200);
+        });
+
+        it.each([
+            ['sent on the rail', { sent: true }],
+            ['paid', { paid: 100 }],
+            ['on a company with no rail', { rail: false }],
+        ])('%s: invoiced, so nothing is reversed', async (_, opts) => {
+            unscheduled(opts);
+            const { out, rec } = await cancel({ RequestDate: '2025-12-15', Timing: 'Immediate' });
+            expect(out.Success, out.Message).toBe(true);
+            expect(rec.orders).toEqual([]);
+            expect(rec.terms.get(T1)?.Status).toBe('Canceled');
+        });
     });
 
     it('EndOfTerm ends access on the term\'s last day without the type\'s grace, and the event records the choice', async () => {

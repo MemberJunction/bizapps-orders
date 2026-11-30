@@ -1847,12 +1847,15 @@ function rollupLabels(
 }
 
 /** What this order started, as grid params. Null when the order has no lines. */
-export function SubscriptionViewParams(orderLineIDs: string[]): RunViewParams | null {
+export function SubscriptionViewParams(orderLineIDs: string[], termSubscriptionIDs: string[] = []): RunViewParams | null {
     const list = uuidList(orderLineIDs);
     if (!list) return null;
+    // The subscriptions the order's lines added a term to (golive #384): extending or reopening one
+    // sold earlier leaves the subscription pointing at that earlier line.
+    const added = uuidList(termSubscriptionIDs);
     return {
         EntityName: MJO_ENTITIES.Subscription,
-        ExtraFilter: `OrderLineID IN (${list})`,
+        ExtraFilter: added ? `(OrderLineID IN (${list}) OR ID IN (${added}))` : `OrderLineID IN (${list})`,
         OrderBy: 'StartDate DESC',
         ResultType: 'entity_object',
     };

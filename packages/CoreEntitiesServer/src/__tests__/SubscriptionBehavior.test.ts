@@ -17,6 +17,7 @@ import {
     MonthsCovered,
     MultiTermLineMonths,
     WholeMonthsBetween,
+    CoverageEndOfTerms,
     type CoverageOverlap,
     type LaterTermBilling,
     type SubscriptionTypeRules,
@@ -1340,5 +1341,86 @@ describe('seat count from the line quantity (#589)', () => {
 
     it('records more than one seat on a type that benefits one named person', () => {
         expect(behavior.SeatCount(rules({ BenefitModel: 'Individual', Code: 'SEAT' }), 10)).toEqual({ Seats: 10 });
+    });
+});
+
+describe('a no-refund term not invoiced yet is reversed (golive #384)', () => {
+    const term = { StartDate: new Date('2026-12-01T00:00:00Z'), EndDate: new Date('2027-11-30T00:00:00Z'), Amount: 8000, TermNumber: 1 };
+    const cancel = (request: string, billing?: LaterTermBilling) =>
+        new SubscriptionBehavior().DecideCancellation({
+            Rules: rules({ CancellationMode: 'Immediate', CancellationRefundMode: 'NoRefund' }),
+            RequestDate: new Date(`${request}T00:00:00Z`),
+            Term: term,
+            Billing: billing,
+        });
+
+    it('in full when the cancel comes before the term starts', () => {
+        const d = cancel('2026-10-23', 'NotInvoiced');
+        expect(d.RefundAmount).toBe(8000);
+        expect(d.ReversalFraction).toBe(1);
+        expect(d.TermStatus).toBe('Canceled');
+        expect(d.Explanation).toMatch(/Nothing has been invoiced/);
+    });
+
+    it('the part not delivered when it comes mid-term', () => {
+        const d = cancel('2027-06-01', 'NotInvoiced');
+        expect(d.ReversalFraction).toBeGreaterThan(0.4);
+        expect(d.ReversalFraction).toBeLessThan(0.5);
+        expect(d.RefundAmount).toBe(Math.round(8000 * d.ReversalFraction * 100) / 100);
+    });
+
+    it.each([['Invoiced' as const], [undefined]])('nothing once invoiced (billing %s)', (billing) => {
+        const d = cancel('2026-10-23', billing);
+        expect(d.RefundAmount).toBe(0);
+        expect(d.ReversalFraction).toBe(0);
+        expect(d.Explanation).toMatch(/does not refund/);
+    });
+});
+
+describe('where a canceled subscription\'s coverage ended (golive #384)', () => {
+    const t = (StartDate: string, EndDate: string, Status: string, CancellationEffectiveDate: string | null = null) => ({ StartDate, EndDate, Status, CancellationEffectiveDate });
+
+    it('a term cut short covers through its cancellation date', () => {
+        expect(iso(CoverageEndOfTerms([t('2026-01-01', '2026-12-31', 'Canceled', '2026-06-15')])!)).toBe('2026-06-15');
+    });
+
+    it('a term cancelled before it started covers nothing', () => {
+        expect(CoverageEndOfTerms([t('2026-12-01', '2027-11-30', 'Canceled', '2026-12-01')])).toBeNull();
+    });
+
+    it('a term ridden out covers to its end, and the latest coverage wins', () => {
+        expect(iso(CoverageEndOfTerms([t('2025-01-01', '2025-12-31', 'Completed'), t('2026-01-01', '2026-12-31', 'Canceled', '2026-03-31')])!)).toBe('2026-03-31');
+        expect(iso(CoverageEndOfTerms([t('2026-01-01', '2026-12-31', 'Completed'), t('2027-01-01', '2027-12-31', 'Canceled', '2027-01-01')])!)).toBe('2026-12-31');
+    });
+});
+
+describe('buying again after an immediate cancel (golive #384)', () => {
+    const PURCHASE = new Date('2026-10-26T00:00:00Z');
+    const FEB = new Date('2027-02-01T00:00:00Z');
+    /** Term 1 sold to run Dec 2026 – Nov 2027, cancelled before it started. */
+    const canceledUnstarted = { ID: 'sub-1', Status: 'Canceled', LatestTermEnd: new Date('2027-11-30T00:00:00Z'), LatestTermNumber: 1, CoverageEnd: null };
+
+    it('is not held to the cancelled term: reactivation starts on the stated date', () => {
+        const d = decide(rules({ ReactivationMode: 'ReactivateExisting' }), PURCHASE, 8000, { Existing: canceledUnstarted, RequestedStartDate: FEB });
+        expect(d.Action).toBe('Reactivate');
+        expect(iso(d.Term!.StartDate)).toBe('2027-02-01');
+        expect(d.Term!.TermNumber).toBe(2);
+    });
+
+    it('starts a new subscription when the type says so', () => {
+        expect(decide(rules({ ReactivationMode: 'AlwaysCreateNew' }), PURCHASE, 8000, { Existing: canceledUnstarted, RequestedStartDate: FEB }).Action).toBe('CreateNew');
+    });
+
+    it('continues from the cancellation date while cut-short coverage still runs', () => {
+        const cut = { ...canceledUnstarted, CoverageEnd: new Date('2026-11-15T00:00:00Z') };
+        const d = decide(rules({ ReactivationMode: 'ReactivateExisting' }), PURCHASE, 8000, { Existing: cut });
+        expect(d.Action).toBe('Reactivate');
+        expect(iso(d.Term!.StartDate)).toBe('2026-11-16');
+    });
+
+    it('without CoverageEnd read, keeps the latest term end (#737)', () => {
+        const { CoverageEnd: _drop, ...noCoverage } = canceledUnstarted;
+        void _drop;
+        expect(iso(decide(rules({ ReactivationMode: 'ReactivateExisting' }), PURCHASE, 8000, { Existing: noCoverage }).Term!.StartDate)).toBe('2027-12-01');
     });
 });
