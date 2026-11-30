@@ -519,6 +519,12 @@ describe('cancelling a subscription the payment gateway bills (E2b)', () => {
         });
         it('control: a subscription Orders bills keeps #406: EndOfTerm ends with the term covering the request, the later one cancelled', async () => {
             withTerm2(false);
+            // Real line IDs: a term Orders bills that keeps its money has its recognition read (golive #380),
+            // and that read takes UUIDs only.
+            mocks.rows.set(
+                'Subscription Terms',
+                (mocks.rows.get('Subscription Terms') ?? []).map((t, i) => ({ ...t, OrderLineID: `e1b2c3d4-000${i + 1}-4000-8000-000000000001` })),
+            );
             const { out } = await cancel({ RequestDate: '2026-07-01', Timing: 'EndOfTerm' });
             expect(out.Success, out.Message).toBe(true);
             expect(out.SubscriptionTermID).toBe(T1);

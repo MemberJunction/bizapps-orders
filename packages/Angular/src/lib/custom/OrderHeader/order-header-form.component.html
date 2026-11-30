@@ -560,6 +560,16 @@
             </div>
         }
 
+        @if (record.IsSaved) {
+            <mjo-cancel-order-dialog
+                [Order]="record"
+                [Provider]="ProviderToUse"
+                [Visible]="CancelOrderVisible"
+                (Closed)="CancelOrderVisible = false"
+                (Done)="OnOrderCancelled()">
+            </mjo-cancel-order-dialog>
+        }
+
         <mj-export-dialog
             [visible]="AccountingExportVisible"
             [config]="AccountingExportConfig"

@@ -403,6 +403,16 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
      * "choose the original order" empty state and offered nothing to choose with.
      */
     @Input() OriginOrderID: string | null = null;
+    /**
+     * A reason chosen before the page opened, such as "Booked in error" from an order's Cancel order
+     * action (golive #380). The select starts on it; the person can still change it.
+     */
+    @Input() PresetReason: string | null = null;
+    /**
+     * Start every line at everything still returnable, for a full unwind (golive #380). The quantities
+     * stay editable; the server caps them either way.
+     */
+    @Input() ReturnAll = false;
 
     /**
      * The order actually being returned against — the component's own state, NOT the `@Input`.
@@ -479,6 +489,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     public async ngOnInit(): Promise<void> {
         // The input is copied in, never written back — see `selectedOriginID`.
         this.selectedOriginID = this.OriginOrderID;
+        if (this.PresetReason) this.Reason = this.PresetReason;
         await this.LoadReturnableOrders();
         await this.LoadOrigin();
     }
@@ -637,6 +648,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
                 TaxRate: net ? tax / net : 0,
             };
         });
+        if (this.ReturnAll) this.Lines = this.Lines.map((l) => ({ ...l, Returning: this.remaining(l) }));
         this.cdr.detectChanges();
     }
 

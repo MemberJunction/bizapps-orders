@@ -149,6 +149,14 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     /** The Export dialog on Rolled up and By line. Built when opened, from what the view shows. */
     public AccountingExportVisible = false;
     public AccountingExportConfig: ExportDialogConfig | null = null;
+    /** The Cancel order dialog (golive #380). */
+    public CancelOrderVisible = false;
+
+    /** A return was booked or a subscription ended from the Cancel order dialog: show the order as it now stands. */
+    public async OnOrderCancelled(): Promise<void> {
+        await this.RefreshRecord();
+        this.cdr.detectChanges();
+    }
 
     public Confirming = false;
     public CheckingExternalPayments = false;
@@ -271,6 +279,25 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             },
             OnClick: async () => {
                 await this.RunStatusChange('Voided', 'The order could not be voided.');
+            },
+        });
+
+        // A BOOKED order is undone, never voided (golive #380): by a return that reverses everything when
+        // it was booked in error, or by ending its subscription going forward. The dialog asks which.
+        this.RegisterToolbarItem({
+            Key: 'cancel-order',
+            Text: 'Cancel order',
+            Icon: 'fa-solid fa-ban',
+            Variant: 'secondary',
+            Mode: 'both',
+            Order: 6,
+            Visible: (record) => {
+                const ord = record as OrderHeaderEntity;
+                return !!ord?.IsSaved && !!ord.IsBookedOrder && !ord.ReversesOrderHeaderID;
+            },
+            OnClick: async () => {
+                this.CancelOrderVisible = true;
+                this.cdr.detectChanges();
             },
         });
 

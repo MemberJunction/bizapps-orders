@@ -36,6 +36,7 @@ import {
     mjBizAppsOrdersOrderHeaderEntity,
     mjBizAppsOrdersPaymentDetailEntity,
     type mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
+    type mjBizAppsOrdersSubscriptionEntity,
 } from './generated/entity_subclasses';
 import { CanOfferConfirm, CanTransition, IsBooked, type TransitionVerdict } from './OrderStatusBehavior';
 import { ResolveActiveEmployerOrganization } from './PartyAffiliationBehavior';
@@ -48,6 +49,7 @@ import { DescendantLines } from './bundle-lines';
 import { DescribeStatedTermLength, StatedTermLengthOf } from './subscription-term-length';
 import { RequireUUID } from './sql-guards';
 
+const SUBSCRIPTION_ENTITY = 'MJ_BizApps_Orders: Subscriptions';
 const SUBSCRIPTION_TERM_ENTITY = 'MJ_BizApps_Orders: Subscription Terms';
 const SUBSCRIPTION_EVENT_ENTITY = 'MJ_BizApps_Orders: Subscription Events';
 const PAYMENT_SCHEDULE_ENTITY = 'MJ_BizApps_Orders: Order Header Payment Schedules';
@@ -938,6 +940,35 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
         const ids: string[] = [];
         for (const r of result.Results ?? []) if (r.SubscriptionID && !ids.some((id) => UUIDsEqual(id, r.SubscriptionID))) ids.push(r.SubscriptionID);
         return ids;
+    }
+
+    /**
+     * The subscriptions this order sold or added a term to that can still be cancelled, as entity
+     * objects (golive #380: the Cancel order action's "Ended going forward"). Empty for an unsaved
+     * order or one whose lines are not loaded.
+     */
+    public async LoadCancellableSubscriptions(): Promise<mjBizAppsOrdersSubscriptionEntity[]> {
+        if (!this.IsSaved || !this.Lines.IsLoaded) return [];
+        const lineIDs = this.Lines.Items.map((l) => l.ID).filter((id): id is string => !!id);
+        if (lineIDs.length === 0) return [];
+        const provider = this.ProviderToUse as unknown as IRunViewProvider;
+        if (!provider) return [];
+        const added = await this.LoadTermSubscriptionIDs();
+        const sold = `OrderLineID IN (${lineIDs.map((id) => `'${RequireUUID(id, 'OrderLineID')}'`).join(',')})`;
+        const reached = added.length ? `(${sold} OR ID IN (${added.map((id) => `'${RequireUUID(id, 'SubscriptionID')}'`).join(',')}))` : sold;
+        const result = await new RunView(provider).RunView<mjBizAppsOrdersSubscriptionEntity>(
+            {
+                EntityName: SUBSCRIPTION_ENTITY,
+                ExtraFilter: `${reached} AND Status IN ('Active','Trialing','Paused')`,
+                OrderBy: 'SubscriptionNumber',
+                ResultType: 'entity_object',
+            },
+            this.ContextCurrentUser,
+        );
+        if (!result?.Success) {
+            throw new Error(`Could not read this order's subscriptions: ${result?.ErrorMessage ?? 'unknown error'}`);
+        }
+        return result.Results ?? [];
     }
 
     /**

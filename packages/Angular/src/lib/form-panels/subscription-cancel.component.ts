@@ -1,4 +1,7 @@
-import { ChangeDetectorRef, Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import type { IMetadataProvider } from '@memberjunction/core';
 import {
     OrdersCancelSubscriptionOperation,
@@ -10,6 +13,7 @@ import {
     type mjBizAppsOrdersSubscriptionEntity,
 } from '@mj-biz-apps/orders-entities';
 import { LoadCancelRefundDefault, type MJOCancelRefundDefault } from '../data/cancel-refund-default';
+import { MJOMoneyPipe } from '../panels/money-format';
 
 /**
  * What the person cancelling picks: the subscription type's own rule (`Type`, which sends no timing),
@@ -47,12 +51,15 @@ const CANCELLABLE_STATUSES = new Set(['Active', 'Trialing', 'Paused']);
  * ```
  */
 @Component({
-    standalone: false,
+    // Standalone so an order's Cancel order dialog can host it too (golive #380); the subscription form's
+    // module imports it as before.
+    standalone: true,
+    imports: [CommonModule, FormsModule, MJButtonDirective, MJOMoneyPipe],
     selector: 'mjo-subscription-cancel',
     templateUrl: './subscription-cancel.component.html',
     styleUrls: ['./subscription-cancel.component.css'],
 })
-export class MJOSubscriptionCancelComponent {
+export class MJOSubscriptionCancelComponent implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);
 
     @Input({ required: true }) Record!: mjBizAppsOrdersSubscriptionEntity;
@@ -62,6 +69,17 @@ export class MJOSubscriptionCancelComponent {
     @Input() EditMode = false;
     /** Emits after a confirmed cancellation, so the host can reload the record. */
     @Output() Canceled = new EventEmitter<CancelSubscriptionOutput>();
+    /**
+     * Open the panel at once instead of showing the Cancel button first: a host that is already
+     * cancelling, such as an order's Cancel order dialog (golive #380).
+     */
+    @Input() StartOpen = false;
+    /** The timing the panel starts on; the person can still change it. */
+    @Input() InitialTiming: MJOCancelTiming = 'Type';
+
+    public async ngOnInit(): Promise<void> {
+        if (this.StartOpen) await this.Start();
+    }
 
     public Open = false;
     public Busy = false;
@@ -119,7 +137,7 @@ export class MJOSubscriptionCancelComponent {
     public async Start(): Promise<void> {
         if (this.EditMode) return;
         this.Open = true;
-        this.Timing = 'Type';
+        this.Timing = this.InitialTiming ?? 'Type';
         this.Refund = 'Type';
         this.RefundDefault = null;
         this.Reason = '';

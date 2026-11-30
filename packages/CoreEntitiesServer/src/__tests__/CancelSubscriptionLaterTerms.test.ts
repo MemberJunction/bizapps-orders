@@ -52,16 +52,33 @@ vi.mock('../ReversalResolver.js', () => ({
 vi.mock('../EntitlementEngine.js', () => ({ RevokeGrantsForCanceledSubscription: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../OrderLineEntityServer.js', () => ({ MarkAsOrdersOwnWrite: vi.fn() }));
 
-import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
+import { BaseRemotableOperation, type IMetadataProvider, type RemoteOpResult, type UserInfo } from '@memberjunction/core';
+import { RegisterClass } from '@memberjunction/global';
 import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
 import { CancelSubscriptionOperation, type CancelSubscriptionOutput } from '../CancelSubscriptionOperation.js';
 import { RevokeGrantsForCanceledSubscription } from '../EntitlementEngine.js';
 
 const SUB = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
-const T1 = 'term-1';
-const T2 = 'term-2';
-const L1 = 'line-1';
-const L2 = 'line-2';
+const T1 = 'b1b2c3d4-0001-4000-8000-000000000001';
+const T2 = 'b1b2c3d4-0002-4000-8000-000000000002';
+// UUIDs: the recognition read behind a cancel that keeps the money refuses anything else (golive #380).
+const L1 = 'a1b2c3d4-0001-4000-8000-000000000001';
+const L2 = 'a1b2c3d4-0002-4000-8000-000000000002';
+
+/** Every call orders made to accounting's re-date, and how the next one answers (golive #380). */
+const redates: { EffectiveDate: string; JournalEntryIDs: string[] }[] = [];
+let redateRefusal: string | null = null;
+type RedateOut = { EffectiveDate: string; Changed: unknown[]; UnchangedJournalEntryIDs: string[] };
+@RegisterClass(BaseRemotableOperation, 'Accounting.RedatePendingJournalEntries')
+class FakeRedate extends BaseRemotableOperation<{ EffectiveDate: string; JournalEntryIDs: string[] }, RedateOut> {
+    public readonly OperationKey = 'Accounting.RedatePendingJournalEntries';
+    public override Execute(input: { EffectiveDate: string; JournalEntryIDs: string[] }): Promise<RemoteOpResult<RedateOut>> {
+        redates.push(input);
+        if (redateRefusal) return Promise.resolve({ Success: false, ResultCode: 'REFUSED', ErrorMessage: redateRefusal });
+        return Promise.resolve({ Success: true, ResultCode: 'SUCCESS', Output: { EffectiveDate: input.EffectiveDate, Changed: [], UnchangedJournalEntryIDs: [] } });
+    }
+}
+void FakeRedate;
 
 const day = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d));
 
@@ -398,6 +415,66 @@ describe('a timing chosen at cancellation', () => {
             expect(out.Success, out.Message).toBe(true);
             expect(rec.orders).toEqual([]);
             expect(rec.terms.get(T1)?.Status).toBe('Canceled');
+        });
+    });
+
+    describe('revenue kept on a term cut short is recognised when coverage ends (golive #380, g380.3)', () => {
+        const TYPE = '5e1f0000-0000-4000-8000-0000000000a1';
+        const entry = (id: string, date: string, extra: Record<string, unknown> = {}) => ({
+            ID: id, EntryNumber: `JE-${date}`, EffectiveDate: date, Status: 'Pending', JournalEntryBatchID: null,
+            ReversesJournalEntryID: null, ReversedByJournalEntryID: null, LinkedRecordID: L1, ...extra,
+        });
+        const JULY = '00000000-0000-4000-8000-000000000007';
+        const AUG = '00000000-0000-4000-8000-000000000008';
+        const SEP = '00000000-0000-4000-8000-000000000009';
+        const seedRecognition = (sepExtra: Record<string, unknown> = {}) => {
+            seed(ROLLING, [T1]);
+            mocks.rows.set('Journal Entry Types', [{ ID: TYPE }]);
+            mocks.rows.set('Journal Entries', [entry(JULY, '2026-06-30'), entry(AUG, '2026-08-31'), entry(SEP, '2026-09-30', sepExtra)]);
+            mocks.rows.set('Journal Entry Lines', []);
+        };
+        beforeEach(() => {
+            redates.length = 0;
+            redateRefusal = null;
+        });
+
+        it('moves the pending entries after the cancellation date to it, and says so', async () => {
+            seedRecognition();
+            const { out, rec } = await cancel({ RequestDate: '2026-07-01', Timing: 'Immediate' });
+            expect(out.Success, out.Message).toBe(true);
+            expect(rec.orders).toEqual([]);
+            expect(redates).toEqual([{ EffectiveDate: '2026-07-01', JournalEntryIDs: [AUG, SEP] }]);
+            expect(out.Message).toMatch(/2 recognition entries still to come move to 2026-07-01/);
+        });
+
+        it('leaves an entry already batched where it is, and names it', async () => {
+            seedRecognition({ Status: 'Batched', JournalEntryBatchID: 'b-1' });
+            const { out } = await cancel({ RequestDate: '2026-07-01', Timing: 'Immediate' });
+            expect(redates).toEqual([{ EffectiveDate: '2026-07-01', JournalEntryIDs: [AUG] }]);
+            expect(out.Message).toMatch(/1 later recognition entry has already been batched or posted/);
+        });
+
+        it('a preview describes the move and moves nothing', async () => {
+            seedRecognition();
+            const { out } = await cancel({ RequestDate: '2026-07-01', Timing: 'Immediate', Preview: true });
+            expect(out.Message).toMatch(/move to 2026-07-01/);
+            expect(redates).toEqual([]);
+        });
+
+        it('a refusal from accounting keeps the cancel and says the entries stay', async () => {
+            seedRecognition();
+            redateRefusal = 'The books are closed through 2026-07-31.';
+            const { out, rec } = await cancel({ RequestDate: '2026-07-01', Timing: 'Immediate' });
+            expect(out.Success, out.Message).toBe(true);
+            expect(rec.tx).toEqual(['begin', 'commit']);
+            expect(out.Message).toMatch(/could not be moved \(The books are closed through 2026-07-31\.\); they stay on their dates/);
+        });
+
+        it('a term whose money is reversed moves nothing', async () => {
+            seedRecognition();
+            mocks.rows.set('Subscription Types', [{ ...mocks.rows.get('Subscription Types')![0], CancellationRefundMode: 'ProrateUnused' }]);
+            await cancel({ RequestDate: '2026-07-01', Timing: 'Immediate' });
+            expect(redates).toEqual([]);
         });
     });
 
