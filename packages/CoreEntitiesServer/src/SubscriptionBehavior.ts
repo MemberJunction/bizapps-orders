@@ -192,9 +192,10 @@ export interface CancellationContext {
 }
 
 /**
- * How much of a later term has been invoiced (#560). An order with no payment schedule invoices in
- * full when it is confirmed; a scheduled one invoices instalment by instalment.
- *   Invoiced      every live instalment has gone out, or the order has no schedule
+ * How much of a term has been invoiced (#560). An order with no payment schedule is invoiced in full
+ * once its invoice went out on the company's rail or anything was paid on it, and at confirm when the
+ * company has no rail (golive #384); a scheduled one invoices instalment by instalment.
+ *   Invoiced      every live instalment has gone out, or the unscheduled order was sent or paid
  *   NotInvoiced   no instalment has gone out
  *   PartInvoiced  some have and some are still to come
  */
