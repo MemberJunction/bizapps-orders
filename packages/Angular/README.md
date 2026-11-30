@@ -13,7 +13,7 @@ service layer.
 |---|---|
 | `generated/` | A CodeGen form per entity, driven by the same metadata that produces the entity classes, including field descriptions lifted from the migration's extended properties. Do not edit; see the Entities package README for the regeneration cycle. |
 | `custom/` | Hand-written form components, one folder per entity. Four replace the generated form: `OrderHeader`, `PaymentHeader` and `EventOrderLine`, plus `Product` through `product-save-guard-form.component.ts`, each with `@RegisterClass` at an explicit priority; `custom-forms.module.ts` loads after the generated module. `Product/widgets/` holds the Product widgets the form panels mount. |
-| `form-panels/` | Panels contributed to forms by entity (`@RegisterClassEx(BaseFormPanel, …)`), including the orders sections on bizapps-common's Person and Organization forms. |
+| `form-panels/` | Panels contributed to forms by entity (`@RegisterClassEx(BaseFormPanel, …)`), including the orders sections on bizapps-common's Person and Organization forms; read-only Overview/Header panels compose `@memberjunction/ui-primitives-core/angular`. |
 | `sections/` | The five Explorer tabs (Orders, Payments, Receivables, Subscriptions, Catalog) and `MJOSectionShellComponent`, composing `<mj-page-layout>`, `<mj-surface>`, `<mj-badge>`, and `UserInfoEngine`-backed active-page persistence. Each registers under the `DriverClass` named by the Orders application's nav items. |
 | `pages/` | The screens inside those tabs, one folder per tab; primary Orders & Payments dashboards compose `@memberjunction/ui-primitives-core/angular` (`<mj-surface>`, `<mj-stat-tile>`, `<mj-card>`, `<mj-row>`, `<mj-badge>`, `<mj-icon>`) with semantic `--mj-*` tokens, FA6 Free Solid icons, and `UserInfoEngine`-persisted worklist preferences. |
 | `panels/` | The shared panel library the screens are built from: worklist table, stat tile, money strip, status stepper, decomposition ladder, review queue, consequence chips, and stated values backed by `@memberjunction/ui-primitives-core/angular`. |
@@ -36,6 +36,25 @@ the rest. `LoadBizAppsOrdersClient()` is the `startupExport` that `mj-app.json` 
 | `OrdersFulfillmentExceptionsWidgetComponent` | `OrdersFulfillmentExceptionsWidget` | `fa-solid fa-triangle-exclamation` | `home`, `dashboard`, `mobile`, `tray` | `4 × 2` (`sm`) | Physical order lines pending fulfillment, partially fulfilled orders, delayed SLA exceptions, and returned lines backed by a single batched `RunViews` query (`OrderHeader` + `OrderLine`, `ResultType: 'simple'`). |
 
 Both widgets implement `WidgetHostProps` (`OrdersWidgetHostProps`), declare `WidgetDiscoveryMetadata` (`kind: 'compiled-angular'`, `sourceApp: 'Orders'`, `category: 'Orders'`), compose strictly `@memberjunction/ui-primitives-core/angular` primitives on a bare, frameless, padding-none `<mj-surface>`, and use semantic `--mj-*` CSS design tokens with Font Awesome 6 Free Solid icons.
+
+## Form Panels (`ui-primitives-core` Read-Only Overview & Header Panels)
+
+Read-only Overview and Header panels under `src/lib/form-panels/` wrap in `<mj-surface Level="bare" [Frameless]="true" Padding="none">` and compose `@memberjunction/ui-primitives-core/angular` (`<mj-card>`, `<mj-stat-tile>`, `<mj-metric>`, `<mj-badge>`, `<mj-row>`, `<mj-icon>`) with semantic `--mj-*` tokens while preserving `BaseFormPanel` slots, `sortKey`s, `replacesSectionKey`, labels, and data loaders:
+
+- **Migrated (Wave 1):**
+  - `overview-cards.component.ts` (`MJOOverviewCardsComponent` — `<mj-surface>`, `<mj-card>`, `<mj-metric>`, `<mj-row>`, `<mj-badge>`)
+  - `document-hero.component.ts` (`MJODocHeroComponent` — `<mj-surface>`, `<mj-card>`, `<mj-badge>`, `<mj-metric>`)
+  - `organization-header.panel.ts` (`OrdersOrganizationHeaderPanel` — `<mj-surface>`, `<mj-stat-tile>`, `<mj-row>`, `<mj-icon>`)
+  - `person-header.panel.ts` (`OrdersPersonHeaderPanel` — `<mj-surface>`, `<mj-stat-tile>`, `<mj-row>`, `<mj-icon>`)
+  - `organization-orders-overview.panel.ts` (`OrganizationOrdersOverviewPanel` — `<mj-surface>`)
+  - `person-orders-overview.panel.ts` (`PersonOrdersOverviewPanel` — `<mj-surface>`)
+  - `document-overviews.panels.ts` (`PaymentOverviewPanel`, `SubscriptionOverviewPanel`, `SubscriptionTermOverviewPanel`, `StoredValueOverviewPanel`, `PaymentProviderOverviewPanel`, `PaymentTypeOverviewPanel` — `<mj-surface>`)
+  - `commercial-overviews.panels.ts` (`PriceListOverviewPanel`, `PromotionOverviewPanel`, `ChargeTypeOverviewPanel`, `SalesAuthorityOverviewPanel` — `<mj-surface>`)
+- **Deferred to Follow-Up Wave:**
+  - `catalog-overviews.panels.ts` (Product, ProductType, ProductCategory, SubscriptionType, RevRecType overview panels)
+  - `lookup-headers.panels.ts` (Catalog/pay-config lookup header panels; currently consume `<mjo-doc-hero>`)
+- **Explicitly Skipped (Out of Scope):**
+  - `payment-header.panel.ts` (payment flow header) and `overview-load.ts` (data-loading utility)
 
 ## Build
 
