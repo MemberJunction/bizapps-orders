@@ -7,10 +7,10 @@
  * `@angular/compiler-cli/linker/babel`. That keeps CSP free of `unsafe-eval`
  * (JIT would need it; a payment page must not).
  */
-import * as esbuild from 'esbuild';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const pkgRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hostJs = path.join(pkgRoot, 'dist/lib/checkout-widget/checkout-public-host.component.js');
@@ -19,8 +19,83 @@ if (!fs.existsSync(hostJs)) {
     process.exit(1);
 }
 
-const babel = await import('@babel/core');
-const linkerMod = await import('@angular/compiler-cli/linker/babel');
+const requireFromHere = createRequire(import.meta.url);
+
+function findSiblingAngularNodeModules() {
+    let dir = pkgRoot;
+    for (let i = 0; i < 6; i++) {
+        const candidate = path.join(dir, 'bizapps-orders', 'packages', 'Angular', 'node_modules');
+        if (fs.existsSync(candidate)) {
+            return candidate;
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+    }
+    return null;
+}
+
+function findPnpmStoreDirs() {
+    const dirs = [];
+    let dir = pkgRoot;
+    for (let i = 0; i < 6; i++) {
+        const pnpmDir = path.join(dir, 'node_modules', '.pnpm');
+        if (fs.existsSync(pnpmDir)) {
+            dirs.push(pnpmDir);
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+    }
+    return dirs;
+}
+
+const siblingAngularNodeModules = findSiblingAngularNodeModules();
+const pnpmStoreDirs = findPnpmStoreDirs();
+
+function resolvePackageDirFallback(pkgName) {
+    const parts = pkgName.split('/');
+    if (siblingAngularNodeModules) {
+        const candidate = path.join(siblingAngularNodeModules, ...parts);
+        if (fs.existsSync(path.join(candidate, 'package.json'))) {
+            return candidate;
+        }
+    }
+    const prefix = `${pkgName.replace('/', '+')}@`;
+    for (const pnpmDir of pnpmStoreDirs) {
+        for (const entry of fs.readdirSync(pnpmDir)) {
+            if (entry.startsWith(prefix)) {
+                const candidate = path.join(pnpmDir, entry, 'node_modules', ...parts);
+                if (fs.existsSync(path.join(candidate, 'package.json'))) {
+                    return candidate;
+                }
+            }
+        }
+    }
+    return null;
+}
+
+async function importPackage(specifier) {
+    try {
+        return await import(specifier);
+    } catch {
+        // Fallback when running inside a git worktree without member-level node_modules.
+    }
+    const parts = specifier.split('/');
+    const pkgName = specifier.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
+    const pkgDir = resolvePackageDirFallback(pkgName);
+    if (pkgDir) {
+        const pkgRequire = createRequire(path.join(pkgDir, 'package.json'));
+        const resolved = pkgRequire.resolve(specifier);
+        return await import(pathToFileURL(resolved).href);
+    }
+    const resolved = requireFromHere.resolve(specifier);
+    return await import(pathToFileURL(resolved).href);
+}
+
+const esbuild = await importPackage('esbuild');
+const babel = await importPackage('@babel/core');
+const linkerMod = await importPackage('@angular/compiler-cli/linker/babel');
 const linkerPlugin = linkerMod.default ?? linkerMod.createEs2015LinkerPlugin;
 
 function angularLinkerPlugin() {
@@ -51,6 +126,33 @@ function angularLinkerPlugin() {
 const outdir = path.join(pkgRoot, 'dist/checkout-element');
 fs.mkdirSync(outdir, { recursive: true });
 
+const localEntitiesDir = path.resolve(pkgRoot, '../Entities');
+const localEntitiesEntry = path.join(localEntitiesDir, 'dist/index.js');
+const extraNodePaths = siblingAngularNodeModules ? [siblingAngularNodeModules] : [];
+const zonePkgDir = resolvePackageDirFallback('zone.js');
+if (zonePkgDir) {
+    extraNodePaths.push(path.dirname(zonePkgDir));
+}
+
+function localEntitiesPlugin() {
+    return {
+        name: 'local-orders-entities',
+        setup(build) {
+            if (!fs.existsSync(localEntitiesEntry)) {
+                return;
+            }
+            build.onResolve({ filter: /^@mj-biz-apps\/orders-entities(\/.*)?$/ }, (args) => {
+                const subpath = args.path.slice('@mj-biz-apps/orders-entities'.length);
+                if (!subpath) {
+                    return { path: localEntitiesEntry };
+                }
+                const target = path.join(localEntitiesDir, subpath.slice(1));
+                return fs.existsSync(target) ? { path: target } : null;
+            });
+        },
+    };
+}
+
 await esbuild.build({
     absWorkingDir: pkgRoot,
     entryPoints: [path.join(pkgRoot, 'scripts/checkout-element-entry.ts')],
@@ -59,12 +161,13 @@ await esbuild.build({
     outfile: path.join(outdir, 'main.js'),
     platform: 'browser',
     target: 'es2022',
+    ...(extraNodePaths.length > 0 ? { nodePaths: extraNodePaths } : {}),
     // Default off: the public GET /checkout/element/main.js.map would otherwise
     // publish original TypeScript on an unauthenticated payment route. Set
     // CHECKOUT_ELEMENT_SOURCEMAP=1 for local debugging.
     sourcemap: process.env.CHECKOUT_ELEMENT_SOURCEMAP === '1',
     legalComments: 'none',
-    plugins: [angularLinkerPlugin()],
+    plugins: [localEntitiesPlugin(), angularLinkerPlugin()],
     logOverride: { 'empty-import-meta': 'silent' },
 });
 
