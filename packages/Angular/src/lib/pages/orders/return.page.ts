@@ -18,6 +18,7 @@ import {
     OrdersCancelExternalInvoiceOperation,
     OrdersGetPriorReturnsOperation,
     RETURN_REASONS,
+    RequireUUID,
     type mjBizAppsOrdersOrderHeaderEntity,
 } from '@mj-biz-apps/orders-entities';
 import { Metadata, RunView } from '@memberjunction/core';
@@ -762,7 +763,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
         if (!origin || this.Lines.some((l) => this.remaining(l) > 0)) return;
         const sent = await new RunView().RunView<{ ID: string; DocumentNumber: string; Amount: number }>({
             EntityName: EXTERNAL_INVOICE_ENTITY,
-            ExtraFilter: `OrderHeaderID = '${origin.ID}' AND Status = 'Sent'`,
+            ExtraFilter: `OrderHeaderID = '${RequireUUID(origin.ID, 'OrderHeaderID')}' AND Status = 'Sent'`,
             Fields: ['ID', 'DocumentNumber', 'Amount'],
             ResultType: 'simple',
         });

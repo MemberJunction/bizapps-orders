@@ -260,7 +260,7 @@ describe('confirming a return settles the order it reverses', () => {
         await reversal([{ origin: ORIGIN, credit: 3000 }]).run();
 
         expect(during).toEqual([null]);
-        expect(ReversalGate('Moving an account credit to another order', noOneMayReverse, null as never)).toMatch(/needs the/);
+        expect(ReversalGate('Moving an account credit to another order', noOneMayReverse, null as never)).toMatch(/limited to the Finance role/);
     });
 
     it('leaves a money-only reversal’s credit to the gateway-refund door', async () => {
