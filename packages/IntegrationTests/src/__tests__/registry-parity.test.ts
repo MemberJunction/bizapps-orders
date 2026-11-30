@@ -149,7 +149,7 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'payment-deposit': 15,
     'contract-reversal': 12,
     'party-roster': 2,
-    'progress-measurement': 26,
+    'progress-measurement': 27,
     'outbound-events': 13,
     concessions: 41,
     'term-extension': 9,

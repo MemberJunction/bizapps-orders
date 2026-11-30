@@ -1606,6 +1606,17 @@ export interface ProgressWorklistRow {
     OrderStatus: string;
     /** When the order was booked, as an ISO instant. */
     ConfirmedAt?: string | null;
+    /**
+     * Why the caller may not record progress on this line, or null when they may: they replaced a
+     * progress entry on this order, and finance requires a different person to record it (golive #397).
+     * `Orders.RecordProgress` checks again.
+     */
+    RecordBlockedReason?: string | null;
+    /**
+     * Why the caller may not replace this line's latest entry, or null when they may or lack the grant
+     * (see `CanSupersede`): they recorded progress on this order (golive #397). `Orders.RecordProgress` checks again.
+     */
+    SupersedeBlockedReason?: string | null;
 }
 
 export interface OrdersGetProgressWorklistOutput {
