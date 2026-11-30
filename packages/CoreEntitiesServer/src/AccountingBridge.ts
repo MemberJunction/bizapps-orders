@@ -501,6 +501,29 @@ export async function RedatePaymentJournalEntries(
     return outcomes;
 }
 
+/**
+ * Move the named entries to `day` (`YYYY-MM-DD`), all or nothing (golive #380: a cancelled term's
+ * kept revenue is recognised on the termination date). Joins the caller's transaction.
+ *
+ * @throws when the operation is unregistered, the call fails, or accounting refuses the move
+ */
+export async function RedateJournalEntries(
+    journalEntryIDs: string[],
+    day: string,
+    purpose: string,
+    provider: IMetadataProvider,
+    user: UserInfo,
+): Promise<RedatePendingJournalEntriesOutcome | null> {
+    if (journalEntryIDs.length === 0) return null;
+    const key = 'Accounting.RedatePendingJournalEntries';
+    const op = ResolveAccountingOperation<{ EffectiveDate: string; JournalEntryIDs: string[] }, RedatePendingJournalEntriesOutcome>(key, purpose);
+    const result = await op.Execute({ EffectiveDate: day, JournalEntryIDs: journalEntryIDs }, { provider, user });
+    if (!result.Success || !result.Output) {
+        throw new Error(result.ErrorMessage ?? result.ResultCode ?? `${key} returned no result.`);
+    }
+    return result.Output;
+}
+
 // ─── Voiding staged entries (bc-aidp-next-golive#378) ───────────────────────────────────────────
 //
 // A reversal that would mirror an origin entry still Pending in no batch voids it instead (D14 as

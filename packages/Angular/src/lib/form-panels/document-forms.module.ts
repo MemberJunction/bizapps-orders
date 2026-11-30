@@ -84,7 +84,6 @@ const PANELS = [
     PaymentHeaderPanel,
     PaymentJournalsPanel,
     SubscriptionHeaderPanel,
-    MJOSubscriptionCancelComponent,
     SubscriptionTermsPanel,
     SubscriptionRevRecPanel,
     SubscriptionTermHeaderPanel,
@@ -157,7 +156,8 @@ const PANELS = [
         RelatedChipsComponent,
         DeferredRevenueWaterfallModule,
         CustomFormsModule,
+        MJOSubscriptionCancelComponent,
     ],
-    exports: [...PANELS],
+    exports: [...PANELS, MJOSubscriptionCancelComponent],
 })
 export class OrdersDocumentFormsModule {}

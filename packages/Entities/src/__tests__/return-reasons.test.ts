@@ -3,7 +3,7 @@
  * rename here is a change to what that app writes into `OrderHeader.ReversalReason`.
  */
 import { describe, expect, it } from 'vitest';
-import { CONTRACT_TERMINATED_RETURN_REASON, RETURN_REASONS } from '../return-reasons';
+import { BOOKED_IN_ERROR_RETURN_REASON, CONTRACT_TERMINATED_RETURN_REASON, RETURN_REASONS } from '../return-reasons';
 
 describe('RETURN_REASONS', () => {
     it('keeps the goods reasons a return could always be booked under', () => {
@@ -29,5 +29,11 @@ describe('RETURN_REASONS', () => {
 
     it('has no duplicates', () => {
         expect(new Set(RETURN_REASONS).size).toBe(RETURN_REASONS.length);
+    });
+});
+
+describe('BOOKED_IN_ERROR_RETURN_REASON (golive #380)', () => {
+    it('is one of the reasons the Returns screen offers', () => {
+        expect(RETURN_REASONS).toContain(BOOKED_IN_ERROR_RETURN_REASON);
     });
 });

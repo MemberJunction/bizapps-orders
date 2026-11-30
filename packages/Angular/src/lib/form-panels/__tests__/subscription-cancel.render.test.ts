@@ -7,7 +7,7 @@
 import '@angular/compiler';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CUSTOM_ELEMENTS_SCHEMA, provideZonelessChangeDetection } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, provideZonelessChangeDetection, ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
@@ -25,6 +25,12 @@ import { MJOSubscriptionCancelComponent } from '../subscription-cancel.component
 
 const HINT = 'Save or discard your edits first';
 
+// The component is standalone (golive #380) and keeps its template and styles in files; JIT needs them
+// read before TestBed touches it. The tests then replace the template with the same file's text.
+beforeAll(async () => {
+    await resolveComponentResources((url) => Promise.resolve(readFileSync(join(import.meta.dirname, '..', url.replace(/^\.\//, '')), 'utf8')));
+});
+
 beforeAll(() => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
@@ -35,14 +41,15 @@ afterEach(() => {
 
 function render(editMode: boolean): HTMLElement {
     const template = readFileSync(join(import.meta.dirname, '..', 'subscription-cancel.component.html'), 'utf8');
+    // Before the module: a standalone component in `imports` is compiled when the module is, so its
+    // templateUrl must already be replaced.
+    TestBed.overrideComponent(MJOSubscriptionCancelComponent, { set: { template, templateUrl: undefined, styleUrls: [], styles: [] } });
     TestBed.configureTestingModule({
-        imports: [FormsModule, MJOMoneyPipe],
-        declarations: [MJOSubscriptionCancelComponent],
+        imports: [FormsModule, MJOMoneyPipe, MJOSubscriptionCancelComponent],
         providers: [provideZonelessChangeDetection()],
         // mjButton is the host's button styling; the button itself still renders.
         schemas: [CUSTOM_ELEMENTS_SCHEMA],
     });
-    TestBed.overrideComponent(MJOSubscriptionCancelComponent, { set: { template, templateUrl: undefined, styleUrls: [], styles: [] } });
     const fixture = TestBed.createComponent(MJOSubscriptionCancelComponent);
     fixture.componentRef.setInput('Record', {
         ID: '3f0c1d9e-6b2a-4c71-9d55-0a1b2c3d4e5f',
@@ -87,13 +94,14 @@ const DECISION = { EffectiveDate: '2026-12-31T00:00:00.000Z', AccessThroughDate:
 
 function renderOpen(options: { gatewayId?: string | null; preview?: Output; error?: string }): HTMLElement {
     const template = readFileSync(join(import.meta.dirname, '..', 'subscription-cancel.component.html'), 'utf8');
+    // Before the module: a standalone component in `imports` is compiled when the module is, so its
+    // templateUrl must already be replaced.
+    TestBed.overrideComponent(MJOSubscriptionCancelComponent, { set: { template, templateUrl: undefined, styleUrls: [], styles: [] } });
     TestBed.configureTestingModule({
-        imports: [FormsModule, MJOMoneyPipe],
-        declarations: [MJOSubscriptionCancelComponent],
+        imports: [FormsModule, MJOMoneyPipe, MJOSubscriptionCancelComponent],
         providers: [provideZonelessChangeDetection()],
         schemas: [CUSTOM_ELEMENTS_SCHEMA],
     });
-    TestBed.overrideComponent(MJOSubscriptionCancelComponent, { set: { template, templateUrl: undefined, styleUrls: [], styles: [] } });
     const fixture = TestBed.createComponent(MJOSubscriptionCancelComponent);
     fixture.componentRef.setInput('Record', {
         ID: '3f0c1d9e-6b2a-4c71-9d55-0a1b2c3d4e5f',

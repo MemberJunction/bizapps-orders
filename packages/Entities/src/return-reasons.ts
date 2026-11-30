@@ -18,9 +18,16 @@ export const RETURN_REASONS = [
     'Contract terminated early',
     'Customer cancellation',
     'Billing correction',
+    'Booked in error',
 ] as const;
 
 export type ReturnReason = (typeof RETURN_REASONS)[number];
+
+/**
+ * The reason for a full reversal of an order that should never have been booked (golive #380): it
+ * takes back everything, revenue already recognised included, which is what booking in error means.
+ */
+export const BOOKED_IN_ERROR_RETURN_REASON: ReturnReason = 'Booked in error';
 
 /** The reason for a reversal booked because the contract behind the order ended before its term. */
 export const CONTRACT_TERMINATED_RETURN_REASON: ReturnReason = 'Contract terminated early';

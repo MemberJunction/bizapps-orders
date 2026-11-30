@@ -33,6 +33,7 @@ import { BizAppsProductFulfillmentWidgetComponent } from './Product/widgets/prod
 import { BizAppsProductSubscriptionWidgetComponent } from './Product/widgets/product-subscription-widget.component';
 import { BizAppsOrderHeaderFormComponent, LoadOrderHeaderFormComponent } from './OrderHeader/order-header-form.component';
 import { MJOOrderLinesEditorComponent } from './OrderHeader/order-lines-editor.component';
+import { MJOCancelOrderDialogComponent } from './OrderHeader/cancel-order-dialog.component';
 import { MJOPartyAddressPickerComponent } from './OrderHeader/party-address-picker.component';
 import { BizAppsPaymentHeaderFormComponent, LoadPaymentHeaderFormComponent } from './PaymentHeader/payment-header-form.component';
 import { MJOChangePaymentDateComponent } from './PaymentHeader/change-payment-date.component';
@@ -68,6 +69,7 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         SharedGenericModule,
         FilterBuilderModule,
         MJOOrderLinesEditorComponent,
+        MJOCancelOrderDialogComponent,
         MJOPartyAddressPickerComponent,
         MJOChangePaymentDateComponent,
         MJOOrderPaymentDatesComponent,

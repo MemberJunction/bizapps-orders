@@ -82,6 +82,8 @@ import type { OrderEntityServer } from './OrderEntityServer.js';
 import { EXTERNAL_INVOICE_ENTITY } from './entity-names.js';
 import { FindInvoiceRailProviderID } from './InvoiceRailResolver.js';
 import { RunViewsBatch } from './run-views-batch.js';
+import { RedateJournalEntries } from './AccountingBridge.js';
+import { DescribeAcceleration, LoadTermRecognition, PlanAcceleration, type AccelerationPlan } from './RecognitionAcceleration.js';
 import { RequireOptionalDay, RequireUUID } from './sql-guards.js';
 import { CalendarDayOrToday } from './calendar-day.js';
 import { RevokeGrantsForCanceledSubscription, type CancelAccessEnd } from './EntitlementEngine.js';
@@ -128,6 +130,8 @@ import {
 } from './ProviderSubscriptionCancel.js';
 
 const SUBSCRIPTION_ENTITY = 'MJ_BizApps_Orders: Subscriptions';
+/** A calendar day as `YYYY-MM-DD`; the behaviour's dates are UTC midnight. */
+const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
 const SUBSCRIPTION_TERM_ENTITY = 'MJ_BizApps_Orders: Subscription Terms';
 const SUBSCRIPTION_EVENT_ENTITY = 'MJ_BizApps_Orders: Subscription Events';
 const SUBSCRIPTION_TYPE_ENTITY = 'MJ_BizApps_Orders: Subscription Types';
@@ -637,6 +641,13 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
             return { message, totalRefund, summary: { SubscriptionTermID: term.ID, LaterTerms: laterTerms, TotalRefundAmount: totalRefund } };
         };
         let { message, totalRefund, summary } = summarize();
+        // KEPT REVENUE IS RECOGNISED WHEN COVERAGE ENDS (golive #380, g380.3): a term cut short that
+        // reverses nothing moves its recognition still to come to the end of coverage. Planned here
+        // for the preview, and planned again under the lock when the credit was decided again.
+        // Not on a gateway-billed subscription: the gateway moved its money, and its own refund rules decide.
+        let accelerations = gatewayBilled ? [] : await this.planAccelerations([{ Term: term, Decision: decision }, ...later], decision.EffectiveDate, provider, user);
+        const withAcceleration = (text: string): string => [text, ...accelerations.map((a) => a.Text)].filter(Boolean).join(' ');
+        message = withAcceleration(message);
 
         const gatewayPlan = zone ? PlanGatewayCancel(decision.EffectiveDate, BusinessToday(zone), zone) : null;
 
@@ -682,6 +693,8 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
             if (recredit) {
                 await recredit();
                 ({ message, totalRefund, summary } = summarize());
+                accelerations = gatewayBilled ? [] : await this.planAccelerations([{ Term: term, Decision: decision }, ...later], decision.EffectiveDate, provider, user);
+                message = withAcceleration(message);
             }
             const all: TermCancellation[] = [{ Term: term, Decision: decision }, ...later];
             const toReverse = all.filter((c) => c.Decision.ReversalFraction > 0);
@@ -705,6 +718,7 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
                 const end = new Date(t.EndDate);
                 await StampTerm(provider, user, t.ID, { EffectiveDate: end, TermStatus: 'Completed' });
             }
+            message = await this.accelerate(accelerations, decision.EffectiveDate, subscription.SubscriptionNumber, message, provider, user);
             await StampSubscriptionCanceled(provider, user, subscription.ID, decision, !!gateway);
             await this.syncGrantsOnCancel(
                 provider,
@@ -987,6 +1001,51 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         if (!order) return 'Invoiced';
         if (Number(order.AmountPaid ?? 0) > 0 || (invoices.Results ?? []).length > 0) return 'Invoiced';
         return (await FindInvoiceRailProviderID(order.CompanyID, provider, user)) ? 'NotInvoiced' : 'Invoiced';
+    }
+
+    /**
+     * For each term cut short that reverses nothing and charged something, which of its recognition
+     * entries still to come move to the end of coverage (`coverageEnds`), and the sentence saying so.
+     */
+    private async planAccelerations(
+        cancellations: TermCancellation[],
+        coverageEnds: Date,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<{ Plan: AccelerationPlan; Text: string | null }[]> {
+        const day = isoDay(coverageEnds);
+        const out: { Plan: AccelerationPlan; Text: string | null }[] = [];
+        for (const c of cancellations) {
+            if (c.Decision.ReversalFraction !== 0 || c.Decision.TermStatus !== 'Canceled' || !(Number(c.Term.Amount) > 0) || !c.Term.OrderLineID) continue;
+            const entries = await LoadTermRecognition(c.Term.OrderLineID, provider, user);
+            const plan = PlanAcceleration(entries, day, isoDay(new Date(c.Term.EndDate)));
+            out.push({ Plan: plan, Text: DescribeAcceleration(c.Term.TermNumber, plan, day) });
+        }
+        return out;
+    }
+
+    /**
+     * Move the planned entries, in the cancel's transaction. A refusal from accounting (the books are
+     * closed on that day, the move would cross a fiscal year, the caller lacks finance's grant) writes
+     * nothing there and does not undo the cancel: the entries stay on their dates and the message says why.
+     */
+    private async accelerate(
+        accelerations: { Plan: AccelerationPlan }[],
+        coverageEnds: Date,
+        subscriptionNumber: string | null,
+        message: string,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<string> {
+        const ids = accelerations.flatMap((a) => a.Plan.Move.map((e) => e.ID));
+        if (ids.length === 0) return message;
+        try {
+            await RedateJournalEntries(ids, isoDay(coverageEnds), `recognise subscription ${subscriptionNumber ?? ''}'s kept revenue when it ends`, provider, user);
+            return message;
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err);
+            return `${message} The recognition entries could not be moved (${reason}); they stay on their dates, for finance to review.`;
+        }
     }
 
     private cancellableTerm(term: TermRow): CancellableTerm {
