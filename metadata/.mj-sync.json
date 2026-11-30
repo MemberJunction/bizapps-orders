@@ -24,6 +24,7 @@
     "actions",
     "scheduled-jobs",
     "task-types",
+    "action-filters",
     "entity-actions",
     "query-categories",
     "queries",
@@ -41,7 +42,8 @@
     "record-processes",
     "ml-training-pipelines",
     "ml-models",
-    "ml-model-scoring-bindings"
+    "ml-model-scoring-bindings",
+    "chief-of-staff-skills"
   ],
   "sqlLogging": {
     "enabled": true,
