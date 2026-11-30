@@ -1325,6 +1325,7 @@ export class SubscriptionBehavior {
                         `Coverage ends ${isoDay(effective)} (${rules.CancellationMode}). This subscription ` +
                         `type does not refund, so nothing is reversed: ${KEPT_REVENUE}`,
                 };
+            }
 
             case 'FullRefund':
                 return {
@@ -1333,7 +1334,6 @@ export class SubscriptionBehavior {
                         `Coverage ends ${isoDay(effective)} (${rules.CancellationMode}). A full refund was ` +
                         `chosen for this cancellation, so the term's full ${term.Amount} is reversed. ${REVERSED_REVENUE}`,
                 };
-            }
 
             case 'FullRefundWithinWindow': {
                 const window = rules.CancellationWindowDays ?? 0;
