@@ -1,4 +1,45 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+
+const fromRoot = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url));
+
+function resolveUnhoistedPkg(pkgName: string): string | undefined {
+    const req = createRequire(import.meta.url);
+    try {
+        return dirname(req.resolve(`${pkgName}/package.json`));
+    } catch {
+        // Git worktrees inside a joined workspace lack member-level node_modules.
+    }
+    const parts = pkgName.split('/');
+    const prefix = `${pkgName.replace('/', '+')}@`;
+    let dir = fromRoot('.');
+    for (let i = 0; i < 6; i++) {
+        const serverCandidate = join(dir, 'bizapps-orders', 'packages', 'Server', 'node_modules', ...parts);
+        if (existsSync(join(serverCandidate, 'package.json'))) {
+            return serverCandidate;
+        }
+        const pnpmDir = join(dir, 'node_modules', '.pnpm');
+        if (existsSync(pnpmDir)) {
+            for (const entry of readdirSync(pnpmDir)) {
+                if (entry.startsWith(prefix)) {
+                    const candidate = join(pnpmDir, entry, 'node_modules', ...parts);
+                    if (existsSync(join(candidate, 'package.json'))) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        const parent = resolve(dir, '..');
+        if (parent === dir) break;
+        dir = parent;
+    }
+    return undefined;
+}
+
+const bodyParserDir = resolveUnhoistedPkg('body-parser');
 
 /**
  * Root vitest config, so `npx vitest run` means the same thing everywhere — locally and in CI.
@@ -14,6 +55,47 @@ import { defineConfig } from 'vitest/config';
  * stub threw on every call rather than no-oping, so nothing was ever quietly running against it.
  */
 export default defineConfig({
+    resolve: {
+        // Resolve intra-repo packages to this checkout's own built dist outputs so git
+        // worktrees inside a joined workspace never read stale artifacts from the main checkout.
+        alias: [
+            {
+                find: /^@mj-biz-apps\/orders-entities$/,
+                replacement: fromRoot('./packages/Entities/dist/index.js'),
+            },
+            {
+                find: /^@mj-biz-apps\/orders-actions$/,
+                replacement: fromRoot('./packages/Actions/dist/index.js'),
+            },
+            {
+                find: /^@mj-biz-apps\/orders-core-entities-server\/testing$/,
+                replacement: fromRoot('./packages/CoreEntitiesServer/dist/testing.js'),
+            },
+            {
+                find: /^@mj-biz-apps\/orders-core-entities-server$/,
+                replacement: fromRoot('./packages/CoreEntitiesServer/dist/index.js'),
+            },
+            {
+                find: /^@mj-biz-apps\/orders-server$/,
+                replacement: fromRoot('./packages/Server/dist/index.js'),
+            },
+            {
+                find: /^@mj-biz-apps\/orders-ng\/styles\/orders-kit\.css$/,
+                replacement: fromRoot('./packages/Angular/dist/lib/styles/orders-kit.css'),
+            },
+            {
+                find: /^@mj-biz-apps\/orders-ng\/checkout-element$/,
+                replacement: fromRoot('./packages/Angular/dist/checkout-element/main.js'),
+            },
+            {
+                find: /^@mj-biz-apps\/orders-ng$/,
+                replacement: fromRoot('./packages/Angular/dist/public-api.js'),
+            },
+            ...(bodyParserDir
+                ? [{ find: /^body-parser$/, replacement: bodyParserDir }]
+                : []),
+        ],
+    },
     test: {
         // Relative to the repo root, so a package's own `test` script passes `--root ../..` and a
         // `packages/<Name>/` filter; a bare `vitest run` from a package directory finds nothing (#892).
