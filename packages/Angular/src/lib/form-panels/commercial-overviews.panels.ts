@@ -29,13 +29,16 @@ const OVERVIEW_META = {
     selector: 'mjo-price-list-overview-panel',
     template: `
         @if (Record.IsSaved) {
-            <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
-                [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
-                <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
-            </mj-collapsible-panel>
+            <mj-surface Level="bare" [Frameless]="true" Padding="none">
+                <div mjSurfaceBody>
+                    <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
+                        [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
+                        <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
+                    </mj-collapsible-panel>
+                </div>
+            </mj-surface>
         }
     `,
-    styleUrls: ['./document-hero.css'],
 })
 @RegisterClassEx(BaseFormPanel, {
     key: 'form-panel:PriceLists:overview',
@@ -94,13 +97,16 @@ export class PriceListOverviewPanel extends BaseFormPanel<mjBizAppsOrdersPriceLi
     selector: 'mjo-promotion-overview-panel',
     template: `
         @if (Record.IsSaved) {
-            <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
-                [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
-                <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
-            </mj-collapsible-panel>
+            <mj-surface Level="bare" [Frameless]="true" Padding="none">
+                <div mjSurfaceBody>
+                    <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
+                        [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
+                        <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
+                    </mj-collapsible-panel>
+                </div>
+            </mj-surface>
         }
     `,
-    styleUrls: ['./document-hero.css'],
 })
 @RegisterClassEx(BaseFormPanel, {
     key: 'form-panel:Promotions:overview',
@@ -169,13 +175,16 @@ export class PromotionOverviewPanel extends BaseFormPanel<mjBizAppsOrdersPromoti
     selector: 'mjo-charge-type-overview-panel',
     template: `
         @if (Record.IsSaved) {
-            <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
-                [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
-                <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
-            </mj-collapsible-panel>
+            <mj-surface Level="bare" [Frameless]="true" Padding="none">
+                <div mjSurfaceBody>
+                    <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
+                        [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
+                        <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
+                    </mj-collapsible-panel>
+                </div>
+            </mj-surface>
         }
     `,
-    styleUrls: ['./document-hero.css'],
 })
 @RegisterClassEx(BaseFormPanel, {
     key: 'form-panel:ChargeTypes:overview',
@@ -218,13 +227,16 @@ export class ChargeTypeOverviewPanel extends BaseFormPanel<mjBizAppsOrdersCharge
     selector: 'mjo-sales-authority-overview-panel',
     template: `
         @if (Record.IsSaved) {
-            <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
-                [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
-                <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
-            </mj-collapsible-panel>
+            <mj-surface Level="bare" [Frameless]="true" Padding="none">
+                <div mjSurfaceBody>
+                    <mj-collapsible-panel SectionKey="overview" SectionName="Overview" Icon="fa-solid fa-chart-pie"
+                        [Form]="FormComponent" [FormContext]="FormContext" [DefaultExpanded]="true">
+                        <mjo-overview-cards [Cards]="Cards"></mjo-overview-cards>
+                    </mj-collapsible-panel>
+                </div>
+            </mj-surface>
         }
     `,
-    styleUrls: ['./document-hero.css'],
 })
 @RegisterClassEx(BaseFormPanel, {
     key: 'form-panel:SalesAuthorities:overview',
