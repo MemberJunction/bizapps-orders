@@ -51,6 +51,7 @@ import {
     LoadOrdersEngine,
     OrdersEngine,
     OverdueFilter,
+    RequireUUIDs,
     ResolveSubscriptionTypeID,
     Today,
     ToISODate,
@@ -2516,7 +2517,7 @@ async function loadReversingLines(
     if (originLineIDs.length === 0) return map;
     const res = await rv.RunView<{ ID: string; ReversesOrderLineID: string | null }>({
         EntityName: MJO_ENTITIES.OrderLine,
-        ExtraFilter: `ReversesOrderLineID IN (${originLineIDs.map((id) => `'${id}'`).join(',')})`,
+        ExtraFilter: `ReversesOrderLineID IN (${RequireUUIDs(originLineIDs, 'OrderLineID').map((id) => `'${id}'`).join(',')})`,
         Fields: ['ID', 'ReversesOrderLineID'],
         ResultType: 'simple',
         MaxRows: 500,
