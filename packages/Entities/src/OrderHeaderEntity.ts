@@ -701,10 +701,10 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
         const status = CanOfferConfirm(from);
         if (!status.Allowed) return status;
         if (!this.BillToPersonID && !this.BillToOrganizationID) {
-            return { Allowed: false, Reason: 'Need a bill-to party.' };
+            return { Allowed: false, Reason: 'A bill-to party is required.' };
         }
         if (this.Lines.Count === 0 && (!this.IsSaved || this.Lines.IsLoaded)) {
-            return { Allowed: false, Reason: 'Need a line.' };
+            return { Allowed: false, Reason: 'At least one line is required.' };
         }
         const undated = this.LinesMissingServicePeriod();
         if (undated.length > 0) {
@@ -712,7 +712,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
             const which = numbers.length > 0 ? `Line ${numbers.join(', ')}` : 'A line';
             return {
                 Allowed: false,
-                Reason: `${which} needs a service period (start and end date) before this can be confirmed.`,
+                Reason: `${which} requires a service period (start and end date) before this can be confirmed.`,
             };
         }
         const unpriced = this.UnpricedLinesRefusal();
@@ -836,15 +836,15 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      * seat, each with its own attendee record, and returns the added lines. Returns none when the
      * line needs no split. See {@link SplitIntoSeatLines}.
      *
-     * Reads `OrdersEngine`; the caller loads it.
+     * Each seat copies `ProductID` before calling zero-argument `EnsureISAChild()`, letting
+     * `OrderLine`'s declarative `SubtypeSelector` (`ProductID.ProductTypeID.OrderLineExtensionEntity`)
+     * resolve the extension entity from `OrdersEngine` metadata caches.
      */
     public async SplitLineIntoSeats(line: OrderHeaderEntity['Lines']['Items'][number]): Promise<OrderHeaderEntity['Lines']['Items']> {
-        const engine = OrdersEngine.Instance;
-        const product = engine.ProductByID(line.ProductID);
-        const extensionEntity = engine.ProductTypeByID(product?.ProductTypeID)?.OrderLineExtensionEntity ?? null;
         return SplitIntoSeatLines(line, async () => {
             const seat = await this.Lines.Create();
-            if (extensionEntity) await seat.EnsureISAChild(extensionEntity);
+            seat.ProductID = line.ProductID;
+            await seat.EnsureISAChild();
             return seat;
         });
     }

@@ -28,6 +28,7 @@ export * from './booked-money';
 export * from './order-address-snapshot';
 export * from './field-dirty';
 export * from './line-quantity';
+export * from './line-description';
 export * from './attendee-seats';
 export * from './bundle-lines';
 export * from './order-line-edit-veto';
@@ -133,6 +134,8 @@ export * from './displaced-term-start';
 export * from './subscription-term-length';
 // Whether a subscription line's subscriber already holds its product — the extend-or-new question.
 export * from './existing-holding';
+// Instalments a moved term leaves behind, refused at confirm and warned on the line (golive #467).
+export * from './moved-term-schedule';
 export * from './subscription-type';
 
 /**
