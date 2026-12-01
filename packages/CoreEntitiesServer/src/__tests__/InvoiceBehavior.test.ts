@@ -754,6 +754,14 @@ describe('instalment documents', () => {
         expect(doc.Ladder.find((r) => r.Kind === 'Instalment')?.Label).toBe('Installment 2 of 4');
     });
 
+    it("prints the schedule's description of the instalment in place of N of M and the due date", () => {
+        const [described] = build({ Order: order(), Instalment: instalment({ Description: ' First quarter ' }) });
+        expect(described.Ladder.find((r) => r.Kind === 'Instalment')).toMatchObject({ Label: 'First quarter', Note: null, Amount: 25 });
+
+        const [plain] = build({ Order: order(), Instalment: instalment({ Description: '  ' }) });
+        expect(plain.Ladder.find((r) => r.Kind === 'Instalment')).toMatchObject({ Label: 'Installment 2 of 4', Note: 'due 2027-03-18' });
+    });
+
     it("bills an order-company instalment of a two-company order as one document for every line (golive #311)", () => {
         const lines = [
             line({ ID: 'l-a', CompanyID: CO_A, LineTotalNet: 100, LineTotalGross: 100 }),

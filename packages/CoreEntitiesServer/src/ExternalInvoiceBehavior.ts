@@ -49,6 +49,8 @@ export interface ExternalInvoiceUnitFacts {
     Amount: number;
     /** Frozen by `Orders.IssueInstalmentInvoice`; null for a schedule-less unit, whose number is the document's. */
     DocumentNumber: string | null;
+    /** What the schedule says this instalment is for. When present it is the whole text of the line the rail sends. */
+    Description?: string | null;
 }
 
 export interface ExternalInvoiceLine {
@@ -80,7 +82,8 @@ const TIE_TOLERANCE = 0.005;
  * the description — the customer sees the right money either way.
  *
  * INSTALMENT: one line, for the instalment amount, under the frozen number. The full order value and
- * the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due.
+ * the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due. When the schedule
+ * describes the instalment, that description is the line.
  *
  * SERVICE PERIOD. Bill.com's invoice template has no field for it, so it rides in the line text in
  * the format our own document prints: a row's period after its name, and on an instalment line the
@@ -122,7 +125,7 @@ export function BuildExternalInvoicePayload(
                 Amount: amount,
                 Lines: [
                     {
-                        Description: withPeriod(`Installment ${unit.InstallmentNumber} of ${unit.InstallmentCount} — order ${doc.OrderNumber}`, orderSpan(doc.Rows)),
+                        Description: instalmentLineText(unit, doc),
                         Quantity: 1,
                         UnitPrice: amount,
                     },
@@ -186,6 +189,18 @@ function rowLines(row: InvoiceRow): ExternalInvoiceLine[] {
         return [{ Description: withPeriod(name, period), Quantity: qty, UnitPrice: unit }];
     }
     return [{ Description: withPeriod(`${name} (×${qty})`, period), Quantity: 1, UnitPrice: amount }];
+}
+
+/**
+ * The text of an instalment's one line. When the schedule describes the instalment, the description
+ * is the whole line: the user wrote what the customer should read, and nothing is added to it, not
+ * the position, the order or the service period. Without one the line names the position and the
+ * order, with the span of the order's rows.
+ */
+function instalmentLineText(unit: ExternalInvoiceUnitFacts, doc: InvoiceDocument): string {
+    const described = unit.Description?.trim();
+    if (described) return described;
+    return withPeriod(`Installment ${unit.InstallmentNumber} of ${unit.InstallmentCount} — order ${doc.OrderNumber}`, orderSpan(doc.Rows));
 }
 
 function withPeriod(text: string, period: string | null): string {
