@@ -220,6 +220,8 @@ export interface InvoiceInstalmentFacts {
     AmountPaid: number;
     /** Frozen at invoicing; null while Scheduled, when the number is derived from position instead. */
     DocumentNumber: string | null;
+    /** What the schedule says this instalment is for, in the user's words. Printed in place of "Installment 2 of 4" when present. */
+    Description?: string | null;
     /**
      * What credit memos took off this instalment (#684). The instalment keeps its amount, since the customer
      * holds that invoice, and what is due falls by the credit.
@@ -634,7 +636,7 @@ export function BuildLadder(input: {
     AmountDue: number;
     DueLabel: string;
     /** Printed only when it is one of several. */
-    Instalment?: Pick<InvoiceInstalmentFacts, 'InstallmentNumber' | 'InstallmentCount' | 'Amount' | 'DueDate'> | null;
+    Instalment?: Pick<InvoiceInstalmentFacts, 'InstallmentNumber' | 'InstallmentCount' | 'Amount' | 'DueDate' | 'Description'> | null;
 }): LadderRow[] {
     const rows: LadderRow[] = [{ Label: 'Subtotal', Note: null, Amount: input.ListSubtotal, Kind: 'Subtotal' }];
 
@@ -664,9 +666,12 @@ export function BuildLadder(input: {
     // The instalment demanded, when the document is one of several. A single instalment IS the
     // total and would print the same figure twice.
     if (input.Instalment && input.Instalment.InstallmentCount > 1) {
+        // A description on the schedule is the whole label: the user wrote what the customer should read,
+        // so neither the position nor the due date is added to it.
+        const described = input.Instalment.Description?.trim();
         rows.push({
-            Label: `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
-            Note: input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
+            Label: described || `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
+            Note: described ? null : input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
             Amount: Money(input.Instalment.Amount),
             Kind: 'Instalment',
         });

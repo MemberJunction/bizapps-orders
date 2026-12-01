@@ -99,6 +99,7 @@ interface ScheduleRow extends Record<string, unknown> {
     Status: string;
     DocumentNumber: string | null;
     InvoicedAt: string | Date | null;
+    Description?: string | null;
 }
 
 /** An `ExternalInvoice` row, as the operations read it. */
@@ -340,6 +341,7 @@ export async function IssueOneUnit(
               DueDate: isoDate(row.DueDate),
               Amount: Number(row.Amount),
               DocumentNumber: row.DocumentNumber,
+              Description: row.Description ?? null,
           }
         : {
               CompanyID: companyID,

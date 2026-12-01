@@ -620,6 +620,7 @@ async function readInstalment(
             Amount: num(row.Amount),
             AmountPaid: paid,
             DocumentNumber: str(row.DocumentNumber),
+            Description: str(row.Description),
             Payments: paid !== 0 ? [{ Label: 'Paid on this instalment', Amount: paid }] : [],
         },
         credited: num(row.AmountCredited),
