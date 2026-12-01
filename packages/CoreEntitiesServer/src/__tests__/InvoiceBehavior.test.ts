@@ -296,6 +296,15 @@ describe('printed rows', () => {
         const rows = BuildRows([line({ ID: 'b', LineNumber: 2 }), line({ ID: 'a', LineNumber: 1 })]);
         expect(rows.map((r) => r.LineNumber)).toEqual([1, 2]);
     });
+
+    it("carries a line's invoice text onto its row, trimmed, and blank as none", () => {
+        const rows = BuildRows([
+            line({ ID: 'a', LineNumber: 1, InvoiceText: '  Annual support plan ' }),
+            line({ ID: 'b', LineNumber: 2, InvoiceText: '   ' }),
+            line({ ID: 'c', LineNumber: 3 }),
+        ]);
+        expect(rows.map((r) => r.InvoiceText)).toEqual(['Annual support plan', null, null]);
+    });
 });
 
 // ── The ladder ───────────────────────────────────────────────────────────────────────────────────

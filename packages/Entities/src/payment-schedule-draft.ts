@@ -211,7 +211,7 @@ export function ToReplaceScheduleInput(draft: PaymentScheduleDraft, preview = fa
         DueDate: r.DueDate,
         Amount: Number(r.Amount ?? 0),
         Description: r.Description?.trim() || null,
-        InvoiceText: r.InvoiceText?.trim() || null,
+        InvoiceText: r.InvoiceText?.replace(/\s+/g, ' ').trim() || null,
         ...(r.Locked ? {} : { Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent })) }),
     }));
     return { OrderHeaderID: draft.OrderHeaderID, Rows: rows, ...(preview ? { Preview: true } : {}) };

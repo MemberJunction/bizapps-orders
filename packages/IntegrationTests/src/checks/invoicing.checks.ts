@@ -694,7 +694,7 @@ export const InvoicingChecks: NamedCheck[] = [
           ctx,
           `SELECT l.ID, p.Name AS Product FROM ${ORDERS_SCHEMA}.OrderLine l JOIN ${ORDERS_SCHEMA}.Product p ON p.ID = l.ProductID WHERE l.OrderHeaderID='${orderID}' ORDER BY l.LineNumber`,
         );
-        await TxQuery(ctx, `UPDATE ${ORDERS_SCHEMA}.OrderLine SET InvoiceText=N'${TEXT}', Description=N'Internal wording' WHERE ID='${lines[0].ID}'`);
+        await TxQuery(ctx, `UPDATE ${ORDERS_SCHEMA}.OrderLine SET InvoiceText=N'${TEXT}', Description=N'Line description' WHERE ID='${lines[0].ID}'`);
 
         const run = await invoice(ctx, { OrderID: orderID });
         Assert(run.Result.Success, `render failed: ${run.Result.Message}`);
@@ -705,7 +705,7 @@ export const InvoicingChecks: NamedCheck[] = [
         const html = run.HTML!;
         const first = html.indexOf(TEXT);
         Assert(first >= 0, "the invoice text is printed");
-        Assert(!html.includes("Internal wording"), "the description of a line with invoice text is not printed");
+        Assert(!html.includes("Line description"), "the description of a line with invoice text is not printed");
         // The product name still appears once, for the line with no invoice text.
         AssertEqual(html.split(`<div class="item-name">${lines[1].Product}</div>`).length - 1, 1, "the product name prints for the other line only");
       }),

@@ -160,6 +160,10 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                         ? `Instalment ${plan.AllocationsDropped.join(', ')} had line allocations, and they were removed because its due date or amount changed. ` +
                           `It now bills what is left of every line. Enter the allocations again if it should bill specific lines.`
                         : '',
+                    plan.InvoiceTextDropped.length
+                        ? `Instalment ${plan.InvoiceTextDropped.join(', ')} had invoice text, and it was removed because its due date or amount changed. ` +
+                          `Its invoice will print the standard wording. Enter the invoice text again if it should print.`
+                        : '',
                 ]
                     .filter(Boolean)
                     .join(' ') || null,
