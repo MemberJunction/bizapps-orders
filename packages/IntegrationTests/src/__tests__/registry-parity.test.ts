@@ -133,7 +133,7 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     fulfillment: 12,
     'capture-payment': 13,
     'advance-order-state': 11,
-    invoicing: 16,
+    invoicing: 17,
     'order-status': 8,
     'payment-terms': 14,
     'arithmetic-edges': 12,

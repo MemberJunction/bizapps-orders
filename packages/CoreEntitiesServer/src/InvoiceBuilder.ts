@@ -342,6 +342,7 @@ export async function BuildInvoiceDocuments(
             ProductName: str(l.Product) ?? str(product?.Name) ?? 'Item',
             ProductSKU: str(product?.SKU),
             Description: str(l.Description),
+            InvoiceText: str(l.InvoiceText),
             CompanyID: String(l.CompanyID ?? orderFacts.CompanyID),
             CompanyName: str(l.Company) ?? '',
             Quantity: num(l.Quantity),

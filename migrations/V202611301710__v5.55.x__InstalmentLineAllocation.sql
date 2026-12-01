@@ -135,6 +135,25 @@ EXEC sys.sp_addextendedproperty
 GO
 
 
+-- -----------------------------------------------------------------------------
+-- 4. OrderLine.InvoiceText
+-- -----------------------------------------------------------------------------
+-- The same idea for an order billed as a whole, where the invoice prints one
+-- row per line. Description stays what it was: text printed after the product
+-- name.
+ALTER TABLE [${flyway:defaultSchema}].[OrderLine]
+    ADD [InvoiceText] NVARCHAR(500) NULL;
+GO
+
+EXEC sys.sp_addextendedproperty
+    @name = N'MS_Description',
+    @value = N'What the invoice prints for this line, exactly as written, in place of the product name, SKU, description and service period: on our document and as the text of the line sent to the external invoicing rail. Empty means the standard wording.',
+    @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
+    @level1type = N'TABLE',  @level1name = N'OrderLine',
+    @level2type = N'COLUMN', @level2name = N'InvoiceText';
+GO
+
+
 -- =============================================================================
 -- CODEGEN OUTPUT — GENERATED CODE BELOW THIS LINE. DO NOT EDIT BY HAND.
 -- =============================================================================
