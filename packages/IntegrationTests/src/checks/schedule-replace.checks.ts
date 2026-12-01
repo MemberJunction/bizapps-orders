@@ -7,7 +7,7 @@
  * WHAT IT PROVES
  *   RP1  four rows on an order not yet confirmed become four Scheduled rows numbered by due date, under
  *        the order's company; the same list again writes nothing
- *   RP2  a list that does not tie to the order's lines is refused and nothing is written
+ *   RP2  on a draft, a list that does not tie to the order's lines is saved with a warning (golive #507)
  *   RP3  a row with no amount is refused by name
  *   RP4  on a confirmed order, the instalment invoiced at confirm is kept with its number and the rest
  *        are re-dated and re-amounted in place
@@ -105,16 +105,18 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP2',
-        Name: 'RP2: a list that does not tie is refused and nothing is written',
+        Name: 'RP2: a draft keeps a list that does not tie, with a warning saying by how much (golive #507)',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
+                // A draft's lines are still moving, so its schedule may be short of them; the confirm is
+                // where it must tie (payment-schedule.PS1 and PS-Y), and a confirmed order's always must (RP4).
                 const orderID = await draftOrder(ctx, 10000.03);
                 const out = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR.slice(0, 3).concat({ DueDate: '2027-04-01', Amount: 2500.02 }) });
-                Assert(!out.Success, 'refused');
-                AssertEqual(out.Code, 'TIE_FAILED', 'refused for the tie');
-                Assert(String(out.Message).includes('0.01 unscheduled'), `the refusal says by how much: ${out.Message}`);
-                AssertEqual((await schedule(ctx, orderID)).length, 0, 'nothing written');
+                Assert(out.Success, `saved: ${out.Message}`);
+                const warning = String((out as { Warning?: string | null }).Warning ?? '');
+                Assert(warning.includes('0.01 unscheduled'), `the warning says by how much: ${warning}`);
+                AssertEqual((await schedule(ctx, orderID)).length, 4, 'the four rows were written');
             }),
     },
     {

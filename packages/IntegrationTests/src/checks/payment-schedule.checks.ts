@@ -42,6 +42,12 @@
  *   PS-L  an order whose lines another app has frozen still issues its instalments, at confirm and after
  *   PS-V  a two-company order's schedule is the order company's; each instalment takes one number
  *         and books one billing entry per product company, each in its own books (golive #311)
+ *   PS-X  instalments allocated to lines bill those lines, the others bill what is left, and a payment
+ *         naming an instalment settles the companies and lines it billed (golive #505)
+ *   PS-Y  allocations are checked with the schedule, kept when a row is sent without them, and a
+ *         draft's schedule may be short of its lines where a confirmed order's may not (golive #505, #507)
+ *   PS-Z  an invoiced instalment keeps its allocations whatever is sent, and the database refuses a direct change
+ *   PS-AA a paid instalment may be re-amounted on a two-company order, but not allocated away from a company holding part of it
  *   PS-W  a schedule left due before a term the confirm moved to the next one refuses the confirm;
  *         moved into the new term, the order books (golive #467)
  *
@@ -359,6 +365,38 @@ const instalmentEntriesByCompany = (ctx: IntegrationCheckContext, scheduleID: st
           WHERE LOWER(je.LinkedRecordID) = LOWER('${scheduleID}')`,
     );
 
+/** The lines of every entry booked for payments allocated to the order, with the company each account belongs to. */
+const paymentEntriesByCompany = (ctx: IntegrationCheckContext, orderID: string) =>
+    TxQuery<CompanyLedgerLine>(
+        ctx,
+        `SELECT gl.Code, jel.DebitAmount, jel.CreditAmount, gl.CompanyID, je.ID AS EntryID
+           FROM ${ORDERS_SCHEMA}.PaymentLine pl
+           JOIN ${ACCT_SCHEMA}.JournalEntry je ON LOWER(je.LinkedRecordID) = LOWER(CONVERT(varchar(36), pl.ID))
+           JOIN ${ACCT_SCHEMA}.JournalEntryLine jel ON jel.JournalEntryID = je.ID
+           JOIN ${ACCT_SCHEMA}.GLAccount gl ON gl.ID = jel.GLAccountID
+          WHERE pl.OrderHeaderID = '${orderID}'`,
+    );
+
+export type ReplaceRow = { DueDate: string; Amount: number; Description?: string | null; Allocations?: Array<{ OrderLineID: string; Amount: number; Percent?: number | null }> | null };
+type ReplaceOutput = {
+    Success: boolean;
+    Message?: string;
+    Code?: string | null;
+    Warning?: string | null;
+    Changed: boolean;
+    Rows: Array<{ OrderHeaderPaymentScheduleID: string | null; InstallmentNumber: number; Amount: number; Allocations: Array<{ OrderLineID: string; Amount: number }> }>;
+};
+
+/** Set an order's whole schedule, allocations included, through the real operation. */
+export async function replaceSchedule(ctx: IntegrationCheckContext, orderID: string, rows: ReplaceRow[]): Promise<ReplaceOutput> {
+    const result = await operation<{ OrderHeaderID: string; Rows: ReplaceRow[] }, ReplaceOutput>('Orders.ReplacePaymentSchedule').Execute(
+        { OrderHeaderID: orderID, Rows: rows },
+        { provider: ctx.Provider, user: ctx.User },
+    );
+    Assert(result.Success, `ReplacePaymentSchedule did not execute: ${result.ErrorMessage ?? 'unknown'}`);
+    return result.Output!;
+}
+
 const netForCompany = (lines: CompanyLedgerLine[], companyID: string, code: string): number =>
     netOn(
         lines.filter((l) => String(l.CompanyID).toLowerCase() === companyID.toLowerCase()),
@@ -381,6 +419,21 @@ async function linkUnbilledReceivable(ctx: IntegrationCheckContext, companyID: s
     const f = Fx();
     const accountID = await EnsureGLAccount(ctx, companyID, UNBILLED_CODE, 'Unbilled Revenue (Contract Asset)', 'Asset');
     const role = await TxOne<{ ID: string }>(ctx, `SELECT ID FROM ${ACCT_SCHEMA}.GLAccountRole WHERE Name='Unbilled Receivable'`);
+    await createViaEntity(ctx, GL_ACCOUNT_LINK_ENTITY, {
+        GLAccountID: accountID,
+        GLAccountRoleID: role.ID,
+        EntityID: f.CompanyEntityID,
+        RecordID: companyID,
+        Status: 'Active',
+    });
+    await AccountingEngineBase.Instance.Config(true, ctx.User, ctx.Provider);
+}
+
+/** The same for Customer Deposits, which a company needs before it can hold cash paid ahead of an invoice. */
+async function linkCustomerDeposits(ctx: IntegrationCheckContext, companyID: string): Promise<void> {
+    const f = Fx();
+    const accountID = await EnsureGLAccount(ctx, companyID, DEPOSITS_CODE, 'Customer Deposits', 'Liability');
+    const role = await TxOne<{ ID: string }>(ctx, `SELECT ID FROM ${ACCT_SCHEMA}.GLAccountRole WHERE Name='Customer Deposits'`);
     await createViaEntity(ctx, GL_ACCOUNT_LINK_ENTITY, {
         GLAccountID: accountID,
         GLAccountRoleID: role.ID,
@@ -1126,6 +1179,255 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     const totals = await lineTotals(ctx, orderID);
                     AssertEqual(Number(totals[0].BilledToDate), 100, 'BilledToDate reaches each line in full');
                     AssertEqual(Number(totals[1].BilledToDate), 200, 'on both companies');
+                }),
+            ),
+    },
+    {
+        Id: 'payment-schedule.PS-X',
+        Name: 'PS-X: instalments allocated to lines bill those lines, the rest bill what is left, and cash follows (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            reloadingAccountingAfter(ctx, () =>
+                InRolledBackTransaction(ctx, async () => {
+                    // A team billed quarterly (16,000), with two licences and advisory (900 + 1,800 + 500) billed
+                    // half with the first quarter and half on a date of their own. One licence is Co B's;
+                    // everything else is Co A's.
+                    const f = Fx();
+                    await CreateProductPrice(ctx, f.Products.WidgetA, 100);
+                    await CreateProductPrice(ctx, f.Products.WidgetB, 1800);
+                    await linkUnbilledReceivable(ctx, f.CoB.ID);
+                    const draft = await BuildOrder(ctx.User, {
+                        CompanyID: f.CoA.ID,
+                        BillToOrganizationID: f.Customers.OrganizationID,
+                        OrderDate: new Date('2026-07-01T00:00:00Z'),
+                        Lines: [
+                            { ProductID: f.Products.WidgetA, Quantity: 160, UnitPrice: 100 },
+                            { ProductID: f.Products.WidgetA, Quantity: 9, UnitPrice: 100 },
+                            { ProductID: f.Products.WidgetA, Quantity: 5, UnitPrice: 100 },
+                            { ProductID: f.Products.WidgetB, Quantity: 1, UnitPrice: 1800 },
+                        ],
+                    });
+                    Assert(await draft.Order.Save(), `draft must save: ${draft.Order.LatestResult?.CompleteMessage ?? ''}`);
+                    const orderID = draft.Order.ID as string;
+                    const [team, licenceA, advisory, licenceB] = (await lineTotals(ctx, orderID)).map((l) => l.ID);
+                    const half = [
+                        { OrderLineID: advisory, Amount: 250, Percent: 50 },
+                        { OrderLineID: licenceA, Amount: 450, Percent: 50 },
+                        { OrderLineID: licenceB, Amount: 900, Percent: 50 },
+                    ];
+                    const replaced = await replaceSchedule(ctx, orderID, [
+                        { DueDate: '2026-07-01', Amount: 5600, Allocations: [{ OrderLineID: team, Amount: 4000 }, ...half] },
+                        { DueDate: '2026-09-15', Amount: 1600, Allocations: half },
+                        { DueDate: '2026-10-01', Amount: 4000 },
+                        { DueDate: '2027-01-01', Amount: 4000 },
+                        { DueDate: '2027-04-01', Amount: 4000 },
+                    ]);
+                    Assert(replaced.Success, `the schedule with its allocations must save: ${replaced.Message}`);
+                    AssertEqual(replaced.Rows[1].Allocations.length, 3, 'the second instalment comes back with its three lines');
+                    const ids = replaced.Rows.map((r) => String(r.OrderHeaderPaymentScheduleID));
+
+                    const confirmed = await confirm(ctx, orderID);
+                    Assert(confirmed.saved, `confirm: ${confirmed.message}`);
+                    AssertEqual((await schedule(ctx, orderID))[0].Status, 'Invoiced', 'the instalment due on the order date was issued by the confirm');
+
+                    const first = await instalmentEntriesByCompany(ctx, ids[0]);
+                    assertBalanced(first, 'the first instalment');
+                    AssertEqual(netForCompany(first, f.CoA.ID, AR_CODE), 4700, 'Co A bills the team quarter and half of its licence and advisory');
+                    AssertEqual(netForCompany(first, f.CoB.ID, AR_CODE), 900, 'Co B bills half of its licence, not its share of the order');
+
+                    Assert((await issue(ctx, ids[1])).Success, 'issue the second instalment');
+                    const second = await instalmentEntriesByCompany(ctx, ids[1]);
+                    AssertEqual(netForCompany(second, f.CoA.ID, AR_CODE), 700, 'Co A bills the other half of its licence and advisory');
+                    AssertEqual(netForCompany(second, f.CoB.ID, AR_CODE), 900, 'Co B bills the other half of its licence');
+
+                    const third = await issue(ctx, ids[2]);
+                    Assert(third.Success, `the first unallocated instalment must issue: ${third.Message}`);
+                    const thirdEntries = await instalmentEntriesByCompany(ctx, ids[2]);
+                    AssertEqual(new Set(thirdEntries.map((l) => l.EntryID)).size, 1, 'an instalment that bills one company books one entry');
+                    AssertEqual(netForCompany(thirdEntries, f.CoA.ID, AR_CODE), 4000, 'what is left is the team, so Co A bills all of it');
+                    AssertEqual(netForCompany(thirdEntries, f.CoB.ID, AR_CODE), 0, 'and Co B, fully billed, bills nothing');
+
+                    let totals = await lineTotals(ctx, orderID);
+                    AssertEqual(totals.map((l) => Number(l.BilledToDate)).join(','), '8000,900,500,1800', 'each line is billed what its instalments said');
+
+                    // Cash naming an instalment settles the companies and lines that instalment billed.
+                    const paidThird = await pay(ctx, orderID, 4000, ids[2]);
+                    Assert(paidThird.Saved, `payment on the third instalment: ${paidThird.Message}`);
+                    const afterThird = await paymentEntriesByCompany(ctx, orderID);
+                    AssertEqual(netForCompany(afterThird, f.CoA.ID, AR_CODE), -4000, "the team instalment's payment clears Co A's receivable in full");
+                    AssertEqual(afterThird.filter((l) => String(l.CompanyID).toLowerCase() === f.CoB.ID.toLowerCase()).length, 0, 'and reaches no account of Co B');
+
+                    const paidSecond = await pay(ctx, orderID, 1600, ids[1]);
+                    Assert(paidSecond.Saved, `payment on the second instalment: ${paidSecond.Message}`);
+                    const afterSecond = await paymentEntriesByCompany(ctx, orderID);
+                    AssertEqual(netForCompany(afterSecond, f.CoA.ID, AR_CODE), -4700, 'the licence instalment clears 700 of Co A');
+                    AssertEqual(netForCompany(afterSecond, f.CoB.ID, AR_CODE), -900, 'and 900 of Co B');
+
+                    Assert((await issue(ctx, ids[3])).Success, 'issue the fourth instalment');
+                    Assert((await issue(ctx, ids[4])).Success, 'issue the fifth instalment');
+                    totals = await lineTotals(ctx, orderID);
+                    AssertEqual(totals.map((l) => Number(l.BilledToDate)).join(','), '16000,900,500,1800', 'and in the end every line is billed in full');
+                }),
+            ),
+    },
+    {
+        Id: 'payment-schedule.PS-Y',
+        Name: 'PS-Y: allocations are checked with the schedule, kept when a row is sent without them, and frozen once invoiced (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                await CreateProductPrice(ctx, f.Products.WidgetA, 100);
+                const draft = await BuildOrder(ctx.User, {
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    OrderDate: new Date('2026-07-01T00:00:00Z'),
+                    Lines: [
+                        { ProductID: f.Products.WidgetA, Quantity: 20, UnitPrice: 100 },
+                        { ProductID: f.Products.WidgetA, Quantity: 10, UnitPrice: 100 },
+                    ],
+                });
+                Assert(await draft.Order.Save(), `draft must save: ${draft.Order.LatestResult?.CompleteMessage ?? ''}`);
+                const orderID = draft.Order.ID as string;
+                const [big, small] = (await lineTotals(ctx, orderID)).map((l) => l.ID);
+                const rows = (first: Array<{ OrderLineID: string; Amount: number }> | undefined) => [
+                    { DueDate: '2027-07-01', Amount: 1000, ...(first ? { Allocations: first } : {}) },
+                    { DueDate: '2027-10-01', Amount: 2000 },
+                ];
+
+                const short = await replaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 600 }]));
+                AssertEqual(short.Code, 'ALLOCATION_INVALID', 'an instalment whose lines do not add up to it is refused');
+                const over = await replaceSchedule(ctx, orderID, [
+                    { DueDate: '2027-07-01', Amount: 1500, Allocations: [{ OrderLineID: small, Amount: 1500 }] },
+                    { DueDate: '2027-10-01', Amount: 1500 },
+                ]);
+                AssertEqual(over.Code, 'ALLOCATION_INVALID', 'a line allocated more than it carries is refused');
+
+                const saved = await replaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 1000 }]));
+                Assert(saved.Success, `a sound allocation saves: ${saved.Message}`);
+                const resent = await replaceSchedule(ctx, orderID, rows(undefined));
+                Assert(resent.Success, `the same schedule sent without allocations saves: ${resent.Message}`);
+                AssertEqual(resent.Rows[0].Allocations.length, 1, 'and the instalment keeps the allocation it had');
+                AssertEqual(resent.Changed, false, 'so nothing was written');
+
+                // A draft may hold a schedule that does not add up yet; the confirm may not.
+                const untied = await replaceSchedule(ctx, orderID, [{ DueDate: '2027-07-01', Amount: 1000, Allocations: [{ OrderLineID: small, Amount: 1000 }] }]);
+                Assert(untied.Success, `a draft's schedule saves short of its lines: ${untied.Message}`);
+                Assert(!!untied.Warning, 'with a warning saying what does not add up');
+                Assert(!(await confirm(ctx, orderID)).saved, 'and the confirm refuses it');
+
+                Assert((await replaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 1000 }]))).Success, 'the schedule is put back');
+                const confirmed = await confirm(ctx, orderID);
+                Assert(confirmed.saved, `confirm: ${confirmed.message}`);
+                const ids = (await schedule(ctx, orderID)).map((r) => r.ID);
+                Assert((await issue(ctx, ids[0])).Success, 'issue the allocated instalment');
+                const totals = await lineTotals(ctx, orderID);
+                AssertEqual(totals.map((l) => Number(l.BilledToDate)).join(','), '0,1000', 'it billed the line it was allocated to, and only that line');
+
+                const second = await issue(ctx, ids[1]);
+                Assert(second.Success, `the unallocated instalment issues: ${second.Message}`);
+                AssertEqual((await lineTotals(ctx, orderID)).map((l) => Number(l.BilledToDate)).join(','), '2000,1000', 'and bills what was left, all of it the other line');
+                void big;
+            }),
+    },
+    {
+        Id: 'payment-schedule.PS-Z',
+        Name: 'PS-Z: an invoiced instalment keeps its line allocations whatever is sent for it, and the database refuses a direct change (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                await CreateProductPrice(ctx, f.Products.WidgetA, 100);
+                const draft = await BuildOrder(ctx.User, {
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    OrderDate: new Date('2026-07-01T00:00:00Z'),
+                    Lines: [
+                        { ProductID: f.Products.WidgetA, Quantity: 20, UnitPrice: 100 },
+                        { ProductID: f.Products.WidgetA, Quantity: 10, UnitPrice: 100 },
+                    ],
+                });
+                Assert(await draft.Order.Save(), `draft must save: ${draft.Order.LatestResult?.CompleteMessage ?? ''}`);
+                const orderID = draft.Order.ID as string;
+                const [big, small] = (await lineTotals(ctx, orderID)).map((l) => l.ID);
+                const saved = await replaceSchedule(ctx, orderID, [
+                    { DueDate: '2026-07-01', Amount: 1000, Allocations: [{ OrderLineID: small, Amount: 1000 }] },
+                    { DueDate: '2026-10-01', Amount: 2000 },
+                ]);
+                Assert(saved.Success, `the allocated schedule saves: ${saved.Message}`);
+                const confirmed = await confirm(ctx, orderID);
+                Assert(confirmed.saved, `confirm: ${confirmed.message}`);
+                const [first] = await schedule(ctx, orderID);
+                AssertEqual(first.Status, 'Invoiced', 'the instalment due on the order date was issued by the confirm');
+                AssertEqual((await lineTotals(ctx, orderID)).map((l) => Number(l.BilledToDate)).join(','), '0,1000', 'and billed the line it was allocated to');
+
+                // Sent again with other lines, the invoiced instalment is matched by its day and amount and left as it is.
+                const resent = await replaceSchedule(ctx, orderID, [
+                    { DueDate: '2026-07-01', Amount: 1000, Allocations: [{ OrderLineID: big, Amount: 1000 }] },
+                    { DueDate: '2026-10-01', Amount: 2000 },
+                ]);
+                Assert(resent.Success, `the schedule saves again: ${resent.Message}`);
+                const held = await TxQuery<{ OrderLineID: string; Amount: number }>(
+                    ctx,
+                    `SELECT OrderLineID, Amount FROM ${ORDERS_SCHEMA}.InstalmentLineAllocation WHERE OrderHeaderPaymentScheduleID = '${first.ID}'`,
+                );
+                AssertEqual(held.length, 1, 'the invoiced instalment still has its one allocation');
+                AssertEqual(String(held[0].OrderLineID).toLowerCase(), small.toLowerCase(), 'on the line it was invoiced for');
+
+                // Raw SQL on purpose, and last: the trigger's refusal dooms the check's transaction (the PM4 precedent).
+                let refused = false;
+                try {
+                    await TxQuery(ctx, `DELETE FROM ${ORDERS_SCHEMA}.InstalmentLineAllocation WHERE OrderHeaderPaymentScheduleID = '${first.ID}'`);
+                } catch (e) {
+                    refused = /has been invoiced/i.test(String(e));
+                }
+                Assert(refused, 'a direct delete of an invoiced instalment\'s allocation must be refused by the database');
+            }),
+    },
+    {
+        Id: 'payment-schedule.PS-AA',
+        Name: 'PS-AA: an instalment holding a payment may be re-amounted on a two-company order, but not allocated away from a company that holds part of it (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            reloadingAccountingAfter(ctx, () =>
+                InRolledBackTransaction(ctx, async () => {
+                    const f = Fx();
+                    await CreateProductPrice(ctx, f.Products.WidgetA, 100);
+                    await CreateProductPrice(ctx, f.Products.WidgetB, 1800);
+                    await linkUnbilledReceivable(ctx, f.CoB.ID);
+                    await linkCustomerDeposits(ctx, f.CoB.ID);
+                    const draft = await BuildOrder(ctx.User, {
+                        CompanyID: f.CoA.ID,
+                        BillToOrganizationID: f.Customers.OrganizationID,
+                        OrderDate: new Date('2026-07-01T00:00:00Z'),
+                        Lines: [
+                            { ProductID: f.Products.WidgetA, Quantity: 20, UnitPrice: 100 },
+                            { ProductID: f.Products.WidgetB, Quantity: 1, UnitPrice: 1800 },
+                        ],
+                    });
+                    Assert(await draft.Order.Save(), `draft must save: ${draft.Order.LatestResult?.CompleteMessage ?? ''}`);
+                    const orderID = draft.Order.ID as string;
+                    const [lineA] = (await lineTotals(ctx, orderID)).map((l) => l.ID);
+                    const dues = ['2027-07-01', '2027-10-01', '2028-01-01'];
+                    const first = await replaceSchedule(ctx, orderID, dues.map((DueDate, n) => ({ DueDate, Amount: n === 0 ? 1300 : 1250 })));
+                    Assert(first.Success, `the schedule saves: ${first.Message}`);
+                    const confirmed = await confirm(ctx, orderID);
+                    Assert(confirmed.saved, `confirm: ${confirmed.message}`);
+                    const ids = (await schedule(ctx, orderID)).map((r) => r.ID);
+                    const paid = await pay(ctx, orderID, 100, ids[0]);
+                    Assert(paid.Saved, `a deposit on the first instalment: ${paid.Message}`);
+
+                    // No allocations anywhere: the companies' pieces of the paid instalment move with its amount, as they always did.
+                    const reamounted = await replaceSchedule(ctx, orderID, dues.map((DueDate, n) => ({ DueDate, Amount: n === 0 ? 1400 : 1200 })));
+                    Assert(reamounted.Success, `re-amounting the paid instalment is not refused: ${reamounted.Code ?? ''} ${reamounted.Message ?? ''}`);
+
+                    // Allocated wholly to Co A's line, Co B would hold a deposit for an instalment that bills it nothing.
+                    const allocated = await replaceSchedule(
+                        ctx,
+                        orderID,
+                        dues.map((DueDate, n) => (n === 0 ? { DueDate, Amount: 1400, Allocations: [{ OrderLineID: lineA, Amount: 1400 }] } : { DueDate, Amount: 1200 })),
+                    );
+                    AssertEqual(allocated.Code, 'PAID_ROW_CHANGED', `allocating the paid instalment away from Co B is refused: ${allocated.Message ?? ''}`);
                 }),
             ),
     },

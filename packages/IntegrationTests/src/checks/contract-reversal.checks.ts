@@ -1,5 +1,5 @@
 /**
- * contract-reversal.checks.ts — the `contract-reversal` bundle (RV1–RV12).
+ * contract-reversal.checks.ts — the `contract-reversal` bundle (RV1–RV14).
  *
  * REVERSING A SCHEDULED ORDER IS NOT MIRRORING ITS BOOKING ENTRY (D92 §6). A company billed by
  * instalment never posted one — its value reaches the ledger an instalment at a time — so a
@@ -34,6 +34,9 @@
  *        invoices; the origin's balance is what its instalments bill, and the return's is its memo (#661)
  *   RV12 two lines on one schedule, half of one returned: the later instalments bill each line what
  *        it has left, not a re-split of the instalments already invoiced (#681)
+ *   RV13 a partial return is refused while an uninvoiced instalment is allocated to lines, and goes
+ *        through once the allocations are cleared (golive #505)
+ *   RV14 cancelling the whole of an allocated order is not refused: its instalments are withdrawn (golive #505)
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  */
@@ -59,7 +62,7 @@ import {
 } from '../fixture.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from '../entity-names.js';
 import { ApproveLineDiscounts, BuildOrder, ConfirmOrder } from '../order-builder.js';
-import { issue } from './payment-schedule.checks.js';
+import { issue, replaceSchedule } from './payment-schedule.checks.js';
 import type { RequestedCharge } from '@mj-biz-apps/orders-core-entities-server';
 
 /** The order date every fixture here uses, so "due on the order date" is unambiguous. */
@@ -801,6 +804,101 @@ export const ContractReversalChecks: NamedCheck[] = [
                 const byLine = (id: string) => sum(recorded.filter((r) => r.OrderLineID.toLowerCase() === id.toLowerCase()));
                 AssertEqual(byLine(lineA.ID), 3600, 'the four invoices recorded line A at its 4,800 less the 1,200 returned');
                 AssertEqual(byLine(lineB.ID), 4800, 'and line B at its 4,800');
+            }),
+    },
+    {
+        Id: 'contract-reversal.RV13',
+        Name: 'RV13: a partial return is refused while an uninvoiced instalment is allocated, and goes through once the allocations are cleared (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // RV12's order: two 4,800 lines in four 2,400 instalments, two invoiced. Instalment 3 is then
+                // allocated wholly to line B, which leaves instalment 4 to line A. A return's reduction is spread
+                // over the uninvoiced instalments by amount, not by line, so half of line A returned would take
+                // 600 off instalment 3 and leave its allocation 600 over. The return is refused until the
+                // allocation is cleared.
+                const f = Fx();
+                const servicePeriod = { Start: '2026-07-01', End: '2027-06-30' };
+                const line = { ProductID: f.Products.DeferredA, Quantity: 10, UnitPrice: 480, ServicePeriodStart: servicePeriod.Start, ServicePeriodEnd: servicePeriod.End };
+                const draft = await BuildOrder(ctx.User, {
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    OrderDate: new Date(`${ORDER_DATE}T00:00:00Z`),
+                    Lines: [line, line],
+                });
+                Assert(await draft.Order.Save(), `draft must save: ${draft.Order.LatestResult?.CompleteMessage ?? ''}`);
+                const orderID = draft.Order.ID as string;
+                const dues = ['2026-07-01', '2026-10-01', '2027-01-01', '2027-04-01'];
+                const ids: string[] = [];
+                for (const [n, due] of dues.entries()) {
+                    ids.push(
+                        await createViaEntity(ctx, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, {
+                            OrderHeaderID: orderID,
+                            CompanyID: f.CoA.ID,
+                            InstallmentNumber: n + 1,
+                            DueDate: new Date(`${due}T00:00:00Z`),
+                            Amount: 2400,
+                        }),
+                    );
+                }
+                const order = await new Metadata().GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                Assert(await order.Load(orderID), 'header reload must succeed');
+                order.Status = 'Confirmed';
+                Assert(await order.Save(), `confirm: ${order.LatestResult?.CompleteMessage ?? ''}`);
+                Assert((await issue(ctx, ids[1])).Success, 'issue instalment 2');
+                const [lineA, lineB] = await lineTotals(ctx, orderID);
+
+                const rowsWith = (third: Array<{ OrderLineID: string; Amount: number }>) =>
+                    dues.map((due, n) => (n === 2 ? { DueDate: due, Amount: 2400, Allocations: third } : { DueDate: due, Amount: 2400 }));
+                const allocated = await replaceSchedule(ctx, orderID, rowsWith([{ OrderLineID: lineB.ID, Amount: 2400 }]));
+                Assert(allocated.Success, `instalment 3 must take line B's 2,400: ${allocated.Message ?? ''}`);
+
+                const refused = await reverse(ctx, lineA.ID, f.Products.DeferredA, { orderDate: MONTH_FIVE, servicePeriod, quantity: 5 });
+                Assert(!refused.Saved, 'the return must be refused while instalment 3 is allocated');
+                Assert(/allocated to specific lines \(instalment 3\)/.test(refused.Message ?? ''), `the refusal names the instalment: ${refused.Message}`);
+                const untouched = await schedule(ctx, orderID);
+                AssertEqual(untouched.map((r) => Number(r.Amount)).join(','), '2400,2400,2400,2400', 'and the schedule is as it was');
+
+                const cleared = await replaceSchedule(ctx, orderID, rowsWith([]));
+                Assert(cleared.Success, `clearing the allocation must save: ${cleared.Message ?? ''}`);
+                const back = await reverse(ctx, lineA.ID, f.Products.DeferredA, { orderDate: MONTH_FIVE, servicePeriod, quantity: 5 });
+                Assert(back.Saved, `with the allocation cleared the return confirms: ${back.Message}`);
+                const after = await schedule(ctx, orderID);
+                AssertEqual(after.map((r) => Number(r.Amount)).join(','), '2400,2400,1800,1800', 'and its 1,200 comes off instalments 3 and 4');
+            }),
+    },
+    {
+        Id: 'contract-reversal.RV14',
+        Name: 'RV14: cancelling the whole of an order with an allocated instalment withdraws its instalments as before (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // RV4's order, with instalment 3 allocated to its line. Nothing is spread over the instalments
+                // when the whole order comes back, so the allocation is no reason to refuse.
+                const f = Fx();
+                const window = { Start: '2026-10-01', End: '2027-09-30' };
+                const dues = ['2026-10-01', '2027-01-01', '2027-04-01', '2027-07-01'];
+                const sale = await confirmedOrder(ctx, {
+                    ...SCENARIO_1(),
+                    servicePeriod: window,
+                    instalments: dues.map((DueDate, n) => ({ InstallmentNumber: n + 1, DueDate, Amount: 2700 })),
+                });
+                Assert(sale.saved, `confirm: ${sale.message}`);
+                const [origin] = await lineTotals(ctx, sale.orderID);
+                const allocated = await replaceSchedule(
+                    ctx,
+                    sale.orderID,
+                    dues.map((DueDate, n) => (n === 2 ? { DueDate, Amount: 2700, Allocations: [{ OrderLineID: origin.ID, Amount: 2700 }] } : { DueDate, Amount: 2700 })),
+                );
+                Assert(allocated.Success, `instalment 3 must take 2,700 of the line: ${allocated.Message ?? ''}`);
+
+                const back = await reverse(ctx, origin.ID, f.Products.DeferredA, { servicePeriod: window });
+                Assert(back.Saved, `the cancellation must confirm: ${back.Message}`);
+                AssertEqual(
+                    (await schedule(ctx, sale.orderID)).map((r) => r.Status).join(','),
+                    'Canceled,Canceled,Canceled,Canceled',
+                    'all four instalments are withdrawn',
+                );
             }),
     },
 ];

@@ -877,6 +877,13 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         return refreshed;
     }
 
+    /** The schedule editor saved: show the new installments, and let the confirm checks see them. */
+    public async OnScheduleSaved(): Promise<void> {
+        await this.loadInstalments();
+        void this.RefreshConfirmReadiness();
+        this.cdr.detectChanges();
+    }
+
     private async loadInstalments(): Promise<void> {
         if (!this.record?.IsSaved) return;
         try {

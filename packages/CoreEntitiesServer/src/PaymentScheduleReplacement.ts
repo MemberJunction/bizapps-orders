@@ -55,12 +55,24 @@ const lower = (id: string | null | undefined): string => String(id ?? '').toLowe
 /** Statuses a person can no longer change: the customer holds the document. */
 const FROZEN_STATUSES = new Set(['Invoiced', 'Paid', 'WrittenOff']);
 
+/** One order line a row bills, and how much of it (golive #505). */
+export interface ScheduleReplacementAllocation {
+    OrderLineID: string;
+    Amount: number;
+    Percent?: number | null;
+}
+
 /** One row as the caller wants it. */
 export interface ScheduleReplacementRow {
     /** `YYYY-MM-DD`. */
     DueDate: string;
     Amount: number;
     Description?: string | null;
+    /**
+     * The lines the row bills. Empty: what is left of the order's lines, pro rata. Absent: the allocations
+     * of the scheduled row that has this due date and amount today, when there is one.
+     */
+    Allocations?: ScheduleReplacementAllocation[];
 }
 
 /** One row the order already has, as the planner reads it. */
@@ -86,11 +98,14 @@ export interface PlannedScheduleRow extends ScheduleRowFacts {
     DocumentNumber: string | null;
     /** True for a frozen row kept exactly as it was. */
     Kept: boolean;
+    /** The lines the row bills once the plan is applied; empty when it bills what is left pro rata. */
+    Allocations: ScheduleReplacementAllocation[];
 }
 
 /** Why a replacement is refused. */
 export type ScheduleReplacementRefusalCode =
     | 'INVALID_ROW'
+    | 'ALLOCATION_INVALID'
     | 'ORDER_VOIDED'
     | 'PER_COMPANY_SCHEDULE'
     | 'INVOICED_ROW_CHANGED'
@@ -111,6 +126,13 @@ export interface ScheduleReplacementPlan {
     Insert: Array<{ InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null }>;
     /** The order's schedule once the plan is applied, cancelled rows excluded, by instalment number. */
     Final: PlannedScheduleRow[];
+    /** True when some scheduled row's line allocations differ from what the order holds now. */
+    AllocationsChanged: boolean;
+    /**
+     * The numbers of the instalments whose allocations were let go without being asked: the row was sent
+     * with no `Allocations` and its day or amount no longer matches the one they were entered for.
+     */
+    AllocationsDropped: number[];
     /** True when applying the plan writes nothing. */
     Unchanged: boolean;
 }
@@ -126,7 +148,7 @@ export interface ScheduleReplacementOrder {
  * Returns the rows normalised, or the first problem found.
  */
 export function NormaliseReplacementRows(
-    rows: ReadonlyArray<{ DueDate?: unknown; Amount?: unknown; Description?: unknown }> | null | undefined,
+    rows: ReadonlyArray<{ DueDate?: unknown; Amount?: unknown; Description?: unknown; Allocations?: unknown }> | null | undefined,
 ): ScheduleReplacementRow[] | ScheduleReplacementRefusal {
     if (!Array.isArray(rows)) return refusal('INVALID_ROW', 'Rows must be a list; send an empty list to remove the schedule.');
     const out: ScheduleReplacementRow[] = [];
@@ -142,7 +164,37 @@ export function NormaliseReplacementRows(
         if (description && description.length > 500) {
             return refusal('INVALID_ROW', `Row ${n} (due ${day}) has a description longer than 500 characters.`);
         }
-        out.push({ DueDate: day, Amount: Money(amount), Description: description });
+        const normalised: ScheduleReplacementRow = { DueDate: day, Amount: Money(amount), Description: description };
+        const allocations = normaliseAllocations(row?.Allocations, `Row ${n} (due ${day})`);
+        if (Array.isArray(allocations)) normalised.Allocations = allocations;
+        else if (allocations) return allocations;
+        out.push(normalised);
+    }
+    return out;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A row's supplied allocations, checked one by one; undefined when none were supplied. */
+function normaliseAllocations(value: unknown, which: string): ScheduleReplacementAllocation[] | ScheduleReplacementRefusal | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (!Array.isArray(value)) return refusal('ALLOCATION_INVALID', `${which}: Allocations must be a list.`);
+    const out: ScheduleReplacementAllocation[] = [];
+    const seen = new Set<string>();
+    for (const item of value as Array<{ OrderLineID?: unknown; Amount?: unknown; Percent?: unknown }>) {
+        const lineID = typeof item?.OrderLineID === 'string' ? item.OrderLineID.trim() : '';
+        if (!UUID.test(lineID)) return refusal('ALLOCATION_INVALID', `${which}: an allocation does not name an order line.`);
+        if (seen.has(lineID.toLowerCase())) return refusal('ALLOCATION_INVALID', `${which}: the same order line is allocated twice.`);
+        seen.add(lineID.toLowerCase());
+        const amount = item?.Amount;
+        if (typeof amount !== 'number' || !Number.isFinite(amount) || Money(amount) <= 0) {
+            return refusal('ALLOCATION_INVALID', `${which}: each allocation needs an amount greater than zero.`);
+        }
+        const percent = item?.Percent;
+        if (percent !== undefined && percent !== null && (typeof percent !== 'number' || !Number.isFinite(percent) || percent <= 0 || percent > 100)) {
+            return refusal('ALLOCATION_INVALID', `${which}: an allocation's percent must be above 0 and no more than 100.`);
+        }
+        out.push({ OrderLineID: lineID, Amount: Money(amount), Percent: typeof percent === 'number' ? Math.round(percent * 10000) / 10000 : null });
     }
     return out;
 }
@@ -157,6 +209,7 @@ export function PlanScheduleReplacement(
     order: ScheduleReplacementOrder,
     existing: readonly ExistingScheduleRow[],
     supplied: readonly ScheduleReplacementRow[],
+    existingAllocations: ReadonlyMap<string, readonly ScheduleReplacementAllocation[]> = new Map(),
 ): ScheduleReplacementPlan | ScheduleReplacementRefusal {
     if (order.Status === 'Voided') {
         return refusal('ORDER_VOIDED', `Order ${order.OrderNumber} is Voided, so its payment schedule cannot change.`);
@@ -190,7 +243,7 @@ export function PlanScheduleReplacement(
     const matched = matchFrozenRows(order, existing, supplied);
     if ('Refused' in matched) return matched;
 
-    const plan = buildPlan(order, existing, supplied, matched.Used);
+    const plan = buildPlan(order, existing, supplied, matched.Used, existingAllocations);
     return checkNamedRows(order, existing, plan) ?? plan;
 }
 
@@ -259,7 +312,9 @@ function buildPlan(
     existing: readonly ExistingScheduleRow[],
     supplied: readonly ScheduleReplacementRow[],
     usedBySupplied: Set<number>,
+    existingAllocations: ReadonlyMap<string, readonly ScheduleReplacementAllocation[]>,
 ): ScheduleReplacementPlan {
+    const allocationsOf = (id: string | null | undefined): ScheduleReplacementAllocation[] => [...(existingAllocations.get(lower(id)) ?? [])];
     const held = new Set(existing.filter((r) => r.Status !== 'Scheduled').map((r) => Number(r.InstallmentNumber)));
     const wanted = supplied
         .map((row, index) => ({ row, index }))
@@ -269,8 +324,27 @@ function buildPlan(
     const numbers = freeNumbers(held, wanted.length);
     const reusable = existing.filter((r) => r.Status === 'Scheduled').sort(byNumber);
 
-    const plan: ScheduleReplacementPlan = { Delete: [], Update: [], Insert: [], Final: [], Unchanged: true };
+    const plan: ScheduleReplacementPlan = { Delete: [], Update: [], Insert: [], Final: [], AllocationsChanged: false, AllocationsDropped: [], Unchanged: true };
     for (const row of reusable.slice(wanted.length)) plan.Delete.push(row.ID);
+    // A row sent without allocations keeps those of the scheduled row with its day and amount (golive #505):
+    // rows are reused by position, so the allocations are matched by content and rewritten, never left to
+    // ride on whichever row a position happens to land on. A row still in its place keeps its own, so two
+    // rows with one day and amount do not trade theirs; each existing row is carried over once.
+    const sameContent = (r: ExistingScheduleRow, row: ScheduleReplacementRow): boolean =>
+        ToISODate(r.DueDate) === row.DueDate && cents(r.Amount) === cents(row.Amount);
+    const carried = new Set<string>(reusable.filter((r, i) => wanted[i] && sameContent(r, wanted[i])).map((r) => r.ID));
+    const kept = new Set<string>();
+    const carryOver = (row: ScheduleReplacementRow, current: ExistingScheduleRow | undefined): ScheduleReplacementAllocation[] => {
+        if (current && sameContent(current, row)) {
+            kept.add(current.ID);
+            return allocationsOf(current.ID);
+        }
+        const from = reusable.find((r) => !carried.has(r.ID) && sameContent(r, row) && allocationsOf(r.ID).length > 0);
+        if (!from) return [];
+        carried.add(from.ID);
+        kept.add(from.ID);
+        return allocationsOf(from.ID);
+    };
     wanted.forEach((row, i) => {
         const target = { InstallmentNumber: numbers[i], DueDate: row.DueDate, Amount: row.Amount, Description: row.Description ?? null };
         const current = reusable[i];
@@ -279,6 +353,9 @@ function buildPlan(
         } else if (!sameRow(current, target)) {
             plan.Update.push({ ID: current.ID, ...target });
         }
+        const allocations = row.Allocations ?? carryOver(row, current);
+        if (current && row.Allocations != null) kept.add(current.ID);
+        if (!sameAllocations(allocationsOf(current?.ID), allocations)) plan.AllocationsChanged = true;
         plan.Final.push({
             ...target,
             ID: current?.ID ?? null,
@@ -286,6 +363,7 @@ function buildPlan(
             Status: 'Scheduled',
             DocumentNumber: null,
             Kept: false,
+            Allocations: allocations,
         });
     });
     for (const row of existing.filter((r) => FROZEN_STATUSES.has(r.Status))) {
@@ -299,10 +377,16 @@ function buildPlan(
             Description: row.Description ?? null,
             DocumentNumber: row.DocumentNumber ?? null,
             Kept: true,
+            Allocations: allocationsOf(row.ID),
         });
     }
+    // Asked for (an explicit list, even an empty one) is `kept`; so is a row that went with its instalment.
+    plan.AllocationsDropped = reusable
+        .slice(0, wanted.length)
+        .filter((r) => allocationsOf(r.ID).length > 0 && !kept.has(r.ID))
+        .map((r) => Number(r.InstallmentNumber));
     plan.Final.sort(byNumber);
-    plan.Unchanged = !plan.Delete.length && !plan.Update.length && !plan.Insert.length;
+    plan.Unchanged = !plan.Delete.length && !plan.Update.length && !plan.Insert.length && !plan.AllocationsChanged;
     return plan;
 }
 
@@ -323,6 +407,15 @@ function sameRow(
         cents(current.Amount) === cents(target.Amount) &&
         (current.Description ?? null) === target.Description
     );
+}
+
+/** True when two rows' allocations name the same lines for the same amounts and percents. */
+function sameAllocations(a: readonly ScheduleReplacementAllocation[], b: readonly ScheduleReplacementAllocation[]): boolean {
+    if (a.length !== b.length) return false;
+    const key = (x: ScheduleReplacementAllocation): string => `${lower(x.OrderLineID)}|${cents(x.Amount)}|${x.Percent ?? ''}`;
+    const left = a.map(key).sort();
+    const right = b.map(key).sort();
+    return left.every((k, i) => k === right[i]);
 }
 
 function byNumber(a: { InstallmentNumber: number }, b: { InstallmentNumber: number }): number {

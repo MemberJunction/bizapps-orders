@@ -129,6 +129,8 @@ import { ExplainShortfalls, InstalmentsToIssueAtConfirm, ScheduleCoverage, Sched
 import { LowerInstalments } from './AmountChange.js';
 import { PlanReduction } from './AmountChangePlan.js';
 import { OrderStillToBill, ReturnScheduleReduction } from './ReversalScheduleReduction.js';
+import { ReadInstalmentLineBillings } from './InstalmentBilledSoFar.js';
+import { AllocationLinesOf, AllocationProblems, OpenAllocationRefusal, ReadInstalmentBillingFacts } from './InstalmentAllocation.js';
 import { IssueInstalment } from './IssueInstalmentInvoiceOperation.js';
 import {
     ORDER_CONCESSION_ENTITY,
@@ -221,6 +223,9 @@ const REMOVED_LINE_DEPENDENT_ENTITIES = [
     'MJ_BizApps_Orders: Order Adjustment Allocations',
     'MJ_BizApps_Orders: Order Adjustments',
     'MJ_BizApps_Orders: Order Line Dimensions',
+    // What instalments are allocated to the line (golive #505). The instalment is then short of its
+    // amount, which the confirm refuses until the schedule is put right.
+    'MJ_BizApps_Orders: Instalment Line Allocations',
 ] as const;
 
 /** Per-table ceiling on one removed line's dependent rows. Reaching it is a refusal, not a page. */
@@ -3020,6 +3025,11 @@ export class OrderEntityServer extends OrderHeaderEntity {
             }));
 
             if (!(await IsWholeOrderReversed(originOrder, provider, user))) {
+                // The spread below goes by instalment amount, not by line (golive #505).
+                if (reductions.some((r) => Math.round(r.gross * 100) > 0)) {
+                    const refusal = await OpenAllocationRefusal(originOrder, 'return', provider, user);
+                    if (refusal) throw new Error(refusal);
+                }
                 await this.lowerOriginInstalments(originOrder, reductions, ctx, options);
             }
 
@@ -5577,7 +5587,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             {
                 EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                 ExtraFilter: `OrderHeaderID='${RequireUUID(this.ID, 'ID')}'`,
-                Fields: ['ID', 'CompanyID', 'Company', 'Amount', 'Status', 'DueDate', 'InstallmentNumber'],
+                Fields: ['ID', 'CompanyID', 'Company', 'Amount', 'Status', 'DueDate', 'InstallmentNumber', 'DocumentNumber'],
                 ResultType: 'simple',
                 BypassCache: true,
             },
@@ -5591,9 +5601,39 @@ export class OrderEntityServer extends OrderHeaderEntity {
             lines.map((l) => ({ CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
             String(this.CompanyID ?? ''),
         );
-        if (!shortfalls.length) return rows.Results ?? [];
-        const names = new Map((rows.Results ?? []).map((r) => [String(r.CompanyID).toLowerCase(), r.Company ?? r.CompanyID]));
-        throw new Error(ExplainShortfalls(this.OrderNumber ?? '', shortfalls, (id) => String(names.get(id) ?? id)));
+        if (shortfalls.length) {
+            const names = new Map((rows.Results ?? []).map((r) => [String(r.CompanyID).toLowerCase(), r.Company ?? r.CompanyID]));
+            throw new Error(ExplainShortfalls(this.OrderNumber ?? '', shortfalls, (id) => String(names.get(id) ?? id)));
+        }
+        // AND WHERE INSTALMENTS ARE ALLOCATED TO LINES, THE ALLOCATIONS MUST HOLD (golive #505): each
+        // allocated instalment adds up to its amount and no line is allocated more than it carries. Lines
+        // change freely on a draft without touching the schedule, so this is where a stale allocation stops.
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const user = this.ContextCurrentUser as UserInfo;
+        const { Allocations: allocations, Recorded: recorded } = await ReadInstalmentBillingFacts(this.ID, provider, user);
+        if (allocations.length) {
+            const problems = AllocationProblems({
+                Rows: (rows.Results ?? []).map((r) => ({
+                    ID: String((r as { ID?: string }).ID),
+                    CompanyID: String(r.CompanyID),
+                    InstallmentNumber: Number(r.InstallmentNumber),
+                    Amount: Number(r.Amount),
+                    Status: r.Status,
+                    DocumentNumber: (r as { DocumentNumber?: string | null }).DocumentNumber ?? null,
+                })),
+                Lines: AllocationLinesOf(
+                    lines.map((l) => ({ ID: String(l.ID), CompanyID: String(l.CompanyID), LineNumber: l.LineNumber ?? null, LineTotalGross: Number(l.LineTotalGross ?? 0) })),
+                    [],
+                ),
+                Allocations: allocations,
+                Recorded: recorded,
+                OrderCompanyID: String(this.CompanyID ?? ''),
+            });
+            if (problems.length) {
+                throw new Error(`Order ${this.OrderNumber ?? ''} cannot be confirmed until its instalments' line allocations are corrected. ${problems.join(' ')}`);
+            }
+        }
+        return rows.Results ?? [];
     }
 
     /**

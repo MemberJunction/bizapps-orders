@@ -3904,5 +3904,41 @@
       "lastModified": "2026-10-13T05:50:52.364Z",
       "checksum": "b613dc35c115e0292ee1d6aa1c986e587c853a63f707d3947428ecb93fcc52c6"
     }
+  },
+  {
+    "fields": {
+      "Category": "Instalment",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Allocations&Name=OrderHeaderPaymentScheduleID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Instalment",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Allocations&Name=OrderLineID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Allocated Amount",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Allocations&Name=Amount"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Allocated Amount",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Allocations&Name=Percent"
+    }
   }
 ]
