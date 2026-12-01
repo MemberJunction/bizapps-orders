@@ -70,9 +70,9 @@ import { FormatMoney } from '../../panels/money-format';
                 }
             } @else {
                 <p class="mjo-pse__hint" id="mjo-pse-text-hint">
-                    Description is an internal note. Invoice text prints on the invoice exactly as written; leave it blank for the standard wording.
+                    Description is for internal use only. Invoice text appears on the customer's invoice in place of the default wording. Leave it blank to use the default.
                     @if (Draft.Rows.length < 2) {
-                        An order with one installment prints its lines, so enter invoice text on the order lines.
+                        For orders with a single installment, add custom invoice text to the order lines directly.
                     }
                 </p>
                 <table class="mjo-pse__table" aria-describedby="mjo-pse-text-hint">
@@ -105,6 +105,7 @@ import { FormatMoney } from '../../panels/money-format';
                                 </td>
                                 <td>
                                     <input type="text" maxlength="500" class="mjo-pse__input mjo-pse__input--wide" [value]="row.InvoiceText ?? ''"
+                                        [attr.placeholder]="Draft.Rows.length < 2 ? 'Add on the order lines' : null"
                                         [disabled]="row.Locked || Saving || Draft.Rows.length < 2" [attr.aria-label]="'Invoice text of installment ' + (i + 1)"
                                         (change)="OnInvoiceText(row, $event)" />
                                 </td>
