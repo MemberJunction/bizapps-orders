@@ -74,7 +74,8 @@ import { FormatMoney } from '../../panels/money-format';
                             <th>#</th>
                             <th>Due</th>
                             <th class="is-num">Amount</th>
-                            <th>Description</th>
+                            <th title="An internal note. It is not printed on the invoice.">Description</th>
+                            <th title="Printed on the invoice exactly as written. Leave blank for the standard wording.">Invoice text</th>
                             <th>Bills</th>
                             <th></th>
                         </tr>
@@ -94,6 +95,10 @@ import { FormatMoney } from '../../panels/money-format';
                                 <td>
                                     <input type="text" maxlength="500" class="mjo-pse__input mjo-pse__input--wide" [value]="row.Description ?? ''"
                                         [disabled]="row.Locked || Saving" [attr.aria-label]="'Description of installment ' + (i + 1)" (change)="OnDescription(row, $event)" />
+                                </td>
+                                <td>
+                                    <input type="text" maxlength="500" class="mjo-pse__input mjo-pse__input--wide" [value]="row.InvoiceText ?? ''"
+                                        [disabled]="row.Locked || Saving" [attr.aria-label]="'Invoice text of installment ' + (i + 1)" (change)="OnInvoiceText(row, $event)" />
                                 </td>
                                 <td>
                                     @if (row.Locked) {
@@ -117,7 +122,7 @@ import { FormatMoney } from '../../panels/money-format';
                             @if (!row.Locked && IsOpen(row)) {
                                 <tr class="mjo-pse__lines">
                                     <td></td>
-                                    <td colspan="5">
+                                    <td colspan="6">
                                         <table class="mjo-pse__table mjo-pse__table--lines">
                                             <thead>
                                                 <tr>
@@ -169,7 +174,7 @@ import { FormatMoney } from '../../panels/money-format';
                         <tr>
                             <td colspan="2">Installments total</td>
                             <td class="is-num">{{ Money(ScheduledTotal) }}</td>
-                            <td colspan="3">
+                            <td colspan="4">
                                 @if (TotalGap === 0) {
                                     <span class="mjo-pse__dim">Matches the order total, {{ Money(Draft.OrderTotal) }}</span>
                                 } @else {
@@ -376,6 +381,10 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges {
 
     public OnDescription(row: ScheduleDraftRow, event: Event): void {
         row.Description = (event.target as HTMLInputElement).value.trim() || null;
+    }
+
+    public OnInvoiceText(row: ScheduleDraftRow, event: Event): void {
+        row.InvoiceText = (event.target as HTMLInputElement).value.trim() || null;
     }
 
     public OnLineAmount(row: ScheduleDraftRow, line: ScheduleDraftLine, event: Event): void {

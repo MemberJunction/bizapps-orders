@@ -149,6 +149,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 Amount: Number(r.Amount),
                 Status: r.Status,
                 DocumentNumber: r.DocumentNumber,
+                InvoiceText: r.InvoiceText,
                 Kept: r.Kept,
                 Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent ?? null })),
             })),
@@ -258,7 +259,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 {
                     EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                     ExtraFilter: `OrderHeaderID = '${orderID}'`,
-                    Fields: ['ID', 'CompanyID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Status', 'DocumentNumber', 'Description'],
+                    Fields: ['ID', 'CompanyID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Status', 'DocumentNumber', 'Description', 'InvoiceText'],
                     ResultType: 'simple',
                     BypassCache: true,
                 },
@@ -453,12 +454,13 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
 
     private assign(
         row: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
-        values: { InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null },
+        values: { InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null; InvoiceText: string | null },
     ): void {
         row.InstallmentNumber = values.InstallmentNumber;
         row.DueDate = new Date(`${values.DueDate}T00:00:00Z`);
         row.Amount = values.Amount;
         row.Description = values.Description;
+        row.InvoiceText = values.InvoiceText;
     }
 }
 

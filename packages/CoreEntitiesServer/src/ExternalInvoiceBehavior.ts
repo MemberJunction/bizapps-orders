@@ -49,8 +49,8 @@ export interface ExternalInvoiceUnitFacts {
     Amount: number;
     /** Frozen by `Orders.IssueInstalmentInvoice`; null for a schedule-less unit, whose number is the document's. */
     DocumentNumber: string | null;
-    /** What the schedule says this instalment is for. When present it is the whole text of the line the rail sends. */
-    Description?: string | null;
+    /** The schedule's invoice text for this instalment. When present it is the whole text of the line the rail sends. */
+    InvoiceText?: string | null;
 }
 
 export interface ExternalInvoiceLine {
@@ -83,7 +83,7 @@ const TIE_TOLERANCE = 0.005;
  *
  * INSTALMENT: one line, for the instalment amount, under the frozen number. The full order value and
  * the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due. When the schedule
- * describes the instalment, that description is the line.
+ * row has invoice text, that text is the line.
  *
  * SERVICE PERIOD. Bill.com's invoice template has no field for it, so it rides in the line text in
  * the format our own document prints: a row's period after its name, and on an instalment line the
@@ -192,14 +192,14 @@ function rowLines(row: InvoiceRow): ExternalInvoiceLine[] {
 }
 
 /**
- * The text of an instalment's one line. When the schedule describes the instalment, the description
- * is the whole line: the user wrote what the customer should read, and nothing is added to it, not
- * the position, the order or the service period. Without one the line names the position and the
- * order, with the span of the order's rows.
+ * The text of an instalment's one line. When the schedule row has invoice text, that text is the
+ * whole line: the user wrote what the customer should read, and nothing is added to it, not the
+ * position, the order or the service period. Without it the line names the position and the order,
+ * with the span of the order's rows. The row's Description is an internal note and is never sent.
  */
 function instalmentLineText(unit: ExternalInvoiceUnitFacts, doc: InvoiceDocument): string {
-    const described = unit.Description?.trim();
-    if (described) return described;
+    const text = unit.InvoiceText?.trim();
+    if (text) return text;
     return withPeriod(`Installment ${unit.InstallmentNumber} of ${unit.InstallmentCount} — order ${doc.OrderNumber}`, orderSpan(doc.Rows));
 }
 
