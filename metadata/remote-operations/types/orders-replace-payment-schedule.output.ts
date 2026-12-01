@@ -12,7 +12,10 @@
  *   another due date, or lowered below what is paid on it.
  * - `BILLED_WITHOUT_SCHEDULE` — the order was confirmed with no schedule and billed in full.
  * - `SCHEDULE_REQUIRED` — the order is confirmed and billed by its schedule, which cannot be removed.
- * - `TIE_FAILED` — the rows do not add up to the order's lines.
+ * - `TIE_FAILED` — the rows do not add up to the order's lines. Only on an order already confirmed; on a
+ *   draft or quoted order the schedule is saved and `Warning` says what does not add up.
+ * - `ALLOCATION_INVALID` — an instalment's line allocations do not add up to it, name a line that is not
+ *   on the order, or allocate more of a line than it has left to bill.
  * - `WRITE_FAILED` — a save failed; the transaction was rolled back.
  *
  * NO import statements — definitions are emitted verbatim.
@@ -29,7 +32,15 @@ export type ReplacePaymentScheduleCode =
     | 'BILLED_WITHOUT_SCHEDULE'
     | 'SCHEDULE_REQUIRED'
     | 'TIE_FAILED'
+    | 'ALLOCATION_INVALID'
     | 'WRITE_FAILED';
+
+/** One order line an instalment is allocated to. */
+export interface ReplacedPaymentScheduleAllocation {
+    OrderLineID: string;
+    Amount: number;
+    Percent?: number | null;
+}
 
 /** One instalment of the order's schedule after the call. */
 export interface ReplacedPaymentScheduleRow {
@@ -42,6 +53,8 @@ export interface ReplacedPaymentScheduleRow {
     DocumentNumber?: string | null;
     /** True for an invoiced, paid or written-off instalment kept exactly as it was. */
     Kept: boolean;
+    /** The order lines the instalment is allocated to; empty when it bills what is left pro rata. */
+    Allocations: ReplacedPaymentScheduleAllocation[];
 }
 
 /**
@@ -58,6 +71,11 @@ export interface OrdersReplacePaymentScheduleOutput {
     OrderNumber?: string | null;
     /** The schedule after the call (or, on a preview, as it would be), by instalment number. */
     Rows: ReplacedPaymentScheduleRow[];
+    /**
+     * On a draft or quoted order: what does not yet add up to the order's lines. The schedule was saved
+     * all the same; the order cannot be confirmed until it does.
+     */
+    Warning?: string | null;
     /** Instalments already invoiced and kept unchanged. */
     Kept: number;
     /** Rows created or changed. */

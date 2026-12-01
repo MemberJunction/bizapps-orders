@@ -47,6 +47,7 @@
  *   WRITES: Accounting.CreateJournalEntries · Subscription Terms · Order Header Payment Schedules ·
  *           Order Lines (BilledToDate) · Subscription Events · Tasks
  */
+import { OpenAllocationRefusal } from './InstalmentAllocation.js';
 import { RunView, type EntitySaveOptions, type IRunViewProvider } from '@memberjunction/core';
 import type { mjBizAppsOrdersOrderLineEntity, mjBizAppsOrdersSubscriptionEventEntity } from '@mj-biz-apps/orders-entities';
 import { BuildGLAccountResolver, EntityIDFor, SubmitJournalEntryDrafts } from './AccountingBridge.js';
@@ -285,6 +286,11 @@ export async function CheckAmountChange(request: AmountChangeRequest, ctx: Appro
         RefundRequested: request.RefundRequested === true,
     });
     if (typeof billing === 'string') return billing;
+    // The spread goes by instalment amount, not by line, so allocated instalments are cleared first (golive #505).
+    if (billing.Instalments.length > 0) {
+        const refusal = await OpenAllocationRefusal(line.OrderHeaderID, 'amount change', ctx.Provider, ctx.User);
+        if (refusal) return refusal;
+    }
 
     const scheduleReduction = money(billing.Instalments.reduce((sum, c) => sum + c.CurrentAmount - c.NewAmount, 0));
     const creditMemo = SplitCreditMemo(billing.CreditMemo, recognition.Reduction, grossReduction);

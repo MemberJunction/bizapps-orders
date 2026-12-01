@@ -1,4 +1,18 @@
 /**
+ * One order line an instalment bills, and how much of it (golive #505).
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface ReplacePaymentScheduleAllocation {
+    /** A line of the same order. */
+    OrderLineID: string;
+    /** What the instalment bills of the line, tax and charges included; greater than zero, rounded to the cent. */
+    Amount: number;
+    /** The percent of the line the user entered, above 0 and up to 100. Kept for display; `Amount` is what is billed. */
+    Percent?: number | null;
+}
+
+/**
  * One instalment as the caller wants it on the order.
  *
  * NO import statements — definitions are emitted verbatim.
@@ -10,6 +24,13 @@ export interface ReplacePaymentScheduleRow {
     Amount: number;
     /** Up to 500 characters. */
     Description?: string | null;
+    /**
+     * The order lines this instalment bills, when the contract ties it to specific products. They must
+     * add up to `Amount`. An empty list means the instalment bills what is left of the order's lines
+     * pro rata. Left out, the instalment keeps the allocations of the not-yet-invoiced instalment that
+     * has the same due date and amount today, if there is one. Ignored on an instalment already invoiced.
+     */
+    Allocations?: ReplacePaymentScheduleAllocation[] | null;
 }
 
 /**
