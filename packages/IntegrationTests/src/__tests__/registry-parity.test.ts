@@ -145,7 +145,7 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'ach-settlement': 17,
     'embedded-payment-detail': 17,
     'payment-schedule': 31,
-    'schedule-replace': 10,
+    'schedule-replace': 11,
     'payment-deposit': 15,
     'contract-reversal': 14,
     'party-roster': 2,

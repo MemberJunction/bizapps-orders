@@ -18,6 +18,11 @@
 --      allocation is history (InstalmentLineBilling records what it billed),
 --      so rows of an invoiced, paid or written-off instalment cannot be added,
 --      changed or deleted.
+--   3. OrderHeaderPaymentSchedule.InvoiceText: what an instalment's invoice
+--      prints in place of the standard wording. Description is restated as the
+--      internal note it is used as.
+--   4. OrderLine.InvoiceText: the same for the row a line prints on the invoice
+--      of an order billed as a whole.
 --
 -- The rows of an instalment go with it: the schedule foreign key cascades, so
 -- replacing or deleting a scheduled instalment needs no second delete. The
@@ -126,12 +131,22 @@ ALTER TABLE [${flyway:defaultSchema}].[OrderHeaderPaymentSchedule]
     ADD [InvoiceText] NVARCHAR(500) NULL;
 GO
 
-EXEC sys.sp_addextendedproperty
+EXEC sp_addextendedproperty
     @name = N'MS_Description',
-    @value = N'What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail. Empty means the standard wording. Description is an internal note and is not printed.',
+    @value = N'What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced.',
     @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
     @level1type = N'TABLE',  @level1name = N'OrderHeaderPaymentSchedule',
     @level2type = N'COLUMN', @level2name = N'InvoiceText';
+GO
+
+-- Description was described as the text printed on the invoice, and never was:
+-- nothing printed it. It is shown inside the app only, so its description says so.
+EXEC sp_updateextendedproperty
+    @name = N'MS_Description',
+    @value = N'What this instalment is for (e.g. "Year 2 of 3"), shown on the order and the billing worklist. An internal note: the invoice does not print it. InvoiceText is what the invoice prints.',
+    @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
+    @level1type = N'TABLE',  @level1name = N'OrderHeaderPaymentSchedule',
+    @level2type = N'COLUMN', @level2name = N'Description';
 GO
 
 
@@ -145,9 +160,9 @@ ALTER TABLE [${flyway:defaultSchema}].[OrderLine]
     ADD [InvoiceText] NVARCHAR(500) NULL;
 GO
 
-EXEC sys.sp_addextendedproperty
+EXEC sp_addextendedproperty
     @name = N'MS_Description',
-    @value = N'What the invoice prints for this line, exactly as written, in place of the product name, SKU, description and service period: on our document and as the text of the line sent to the external invoicing rail. Empty means the standard wording.',
+    @value = N'What the invoice prints for this line, exactly as written, in place of the product name, SKU, description and service period: on our document and as the text of the line sent to the external invoicing rail. Empty means the standard wording. The components of a bundle still print beneath their parent. Credit memos print the product name.',
     @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
     @level1type = N'TABLE',  @level1name = N'OrderLine',
     @level2type = N'COLUMN', @level2name = N'InvoiceText';

@@ -141,6 +141,11 @@ export interface ScheduleReplacementPlan {
      * with no `Allocations` and its day or amount no longer matches the one they were entered for.
      */
     AllocationsDropped: number[];
+    /**
+     * The numbers of the instalments whose invoice text was let go the same way: the row was sent with no
+     * `InvoiceText` and its date or amount changed, so no row of the new schedule carries the text.
+     */
+    InvoiceTextDropped: number[];
     /** True when applying the plan writes nothing. */
     Unchanged: boolean;
 }
@@ -175,7 +180,8 @@ export function NormaliseReplacementRows(
         const normalised: ScheduleReplacementRow = { DueDate: day, Amount: Money(amount), Description: description };
         // Absent is not the same as empty: absent keeps what the row has, empty clears it.
         if (row?.InvoiceText !== undefined) {
-            const invoiceText = row.InvoiceText === null ? null : String(row.InvoiceText).trim() || null;
+            // One line, as a line's invoice text is stored: it is printed as a label and sent as one rail line.
+            const invoiceText = row.InvoiceText === null ? null : String(row.InvoiceText).replace(/\s+/g, ' ').trim() || null;
             if (invoiceText && invoiceText.length > 500) {
                 return refusal('INVALID_ROW', `Row ${n} (due ${day}) has invoice text longer than 500 characters.`);
             }
@@ -340,7 +346,7 @@ function buildPlan(
     const numbers = freeNumbers(held, wanted.length);
     const reusable = existing.filter((r) => r.Status === 'Scheduled').sort(byNumber);
 
-    const plan: ScheduleReplacementPlan = { Delete: [], Update: [], Insert: [], Final: [], AllocationsChanged: false, AllocationsDropped: [], Unchanged: true };
+    const plan: ScheduleReplacementPlan = { Delete: [], Update: [], Insert: [], Final: [], AllocationsChanged: false, AllocationsDropped: [], InvoiceTextDropped: [], Unchanged: true };
     for (const row of reusable.slice(wanted.length)) plan.Delete.push(row.ID);
     // A row sent without allocations keeps those of the scheduled row with its day and amount (golive #505):
     // rows are reused by position, so the allocations are matched by content and rewritten, never left to
@@ -363,12 +369,19 @@ function buildPlan(
     };
     // Invoice text left out by the caller follows the same rule, on its own count: a row still in its place
     // keeps its own, and a row that moved takes that of an unclaimed scheduled row with its day and amount.
+    // The two are matched separately, so when several rows share a day and amount and all of them move, a
+    // row can take its allocations from one of them and its text from another.
     const textClaimed = new Set<string>(reusable.filter((r, i) => wanted[i] && sameContent(r, wanted[i])).map((r) => r.ID));
+    const textKept = new Set<string>();
     const carryText = (row: ScheduleReplacementRow, current: ExistingScheduleRow | undefined): string | null => {
-        if (current && sameContent(current, row)) return current.InvoiceText ?? null;
+        if (current && sameContent(current, row)) {
+            textKept.add(current.ID);
+            return current.InvoiceText ?? null;
+        }
         const from = reusable.find((r) => !textClaimed.has(r.ID) && sameContent(r, row) && !!r.InvoiceText);
         if (!from) return null;
         textClaimed.add(from.ID);
+        textKept.add(from.ID);
         return from.InvoiceText ?? null;
     };
     wanted.forEach((row, i) => {
@@ -380,6 +393,8 @@ function buildPlan(
             Description: row.Description ?? null,
             InvoiceText: row.InvoiceText !== undefined ? row.InvoiceText : carryText(row, current),
         };
+        // A text the caller set or cleared on this row was asked for, not dropped.
+        if (current && row.InvoiceText !== undefined) textKept.add(current.ID);
         if (!current) {
             plan.Insert.push(target);
         } else if (!sameRow(current, target)) {
@@ -417,6 +432,10 @@ function buildPlan(
     plan.AllocationsDropped = reusable
         .slice(0, wanted.length)
         .filter((r) => allocationsOf(r.ID).length > 0 && !kept.has(r.ID))
+        .map((r) => Number(r.InstallmentNumber));
+    plan.InvoiceTextDropped = reusable
+        .slice(0, wanted.length)
+        .filter((r) => !!r.InvoiceText && !textKept.has(r.ID))
         .map((r) => Number(r.InstallmentNumber));
     plan.Final.sort(byNumber);
     plan.Unchanged = !plan.Delete.length && !plan.Update.length && !plan.Insert.length && !plan.AllocationsChanged;

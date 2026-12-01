@@ -673,10 +673,10 @@ export function BuildLadder(input: {
     if (input.Instalment && input.Instalment.InstallmentCount > 1) {
         // Invoice text on the schedule is the whole label: the user wrote what the customer should read,
         // so neither the position nor the due date is added to it.
-        const described = input.Instalment.InvoiceText?.trim();
+        const text = input.Instalment.InvoiceText?.trim();
         rows.push({
-            Label: described || `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
-            Note: described ? null : input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
+            Label: text || `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
+            Note: text ? null : input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
             Amount: Money(input.Instalment.Amount),
             Kind: 'Instalment',
         });

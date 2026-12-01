@@ -249,10 +249,42 @@ describe('PlanScheduleReplacement', () => {
             ]);
         });
 
-        it('drops the text of a row whose date or amount changed, when the caller sends none', () => {
-            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' })];
-            const p = plan(QUOTED, existing, [{ DueDate: '2026-11-15', Amount: 100 }]);
+        it('drops the text of a row whose date or amount changed, when the caller sends none, and says which', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100, { InvoiceText: 'Second half' })];
+            const p = plan(QUOTED, existing, [{ DueDate: '2026-11-15', Amount: 100 }, TWO[1]]);
+            expect(p.Final.map((r) => r.InvoiceText)).toEqual([null, 'Second half']);
+            expect(p.InvoiceTextDropped).toEqual([1]);
+        });
+
+        it('reports nothing dropped when the caller set, cleared or moved the text, or removed the row', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100, { InvoiceText: 'Second half' })];
+            const cleared = plan(QUOTED, existing, [{ DueDate: '2026-11-15', Amount: 100, InvoiceText: null }, TWO[1]]);
+            expect(cleared.InvoiceTextDropped).toEqual([]);
+            const moved = plan(QUOTED, existing, [{ DueDate: '2026-09-01', Amount: 50 }, ...TWO]);
+            expect(moved.InvoiceTextDropped).toEqual([]);
+            const removed = plan(QUOTED, existing, [TWO[0]]);
+            expect(removed.InvoiceTextDropped).toEqual([]);
+        });
+
+        it('keeps both texts, once each, when two rows with one date and amount both move down a place', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'A' }), row(2, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'B' })];
+            const p = plan(QUOTED, existing, [{ DueDate: '2026-09-01', Amount: 50 }, TWO[0], TWO[0]]);
+            // The two are the same instalment to a caller that sends no text, so which one comes first is not promised.
             expect(p.Final[0].InvoiceText).toBeNull();
+            expect(p.Final.slice(1).map((r) => r.InvoiceText).sort()).toEqual(['A', 'B']);
+            expect(p.InvoiceTextDropped).toEqual([]);
+        });
+
+        it('does not copy a text onto a second row added with the same date and amount', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'A' })];
+            const p = plan(QUOTED, existing, [TWO[0], TWO[0]]);
+            expect(p.Final.map((r) => r.InvoiceText)).toEqual(['A', null]);
+        });
+
+        it('stores the text as one line', () => {
+            expect(NormaliseReplacementRows([{ DueDate: '2026-10-15', Amount: 10, InvoiceText: ' First\n  half ' }])).toEqual([
+                { DueDate: '2026-10-15', Amount: 10, Description: null, InvoiceText: 'First half' },
+            ]);
         });
 
         it('does not trade the texts of two rows with one date and amount', () => {

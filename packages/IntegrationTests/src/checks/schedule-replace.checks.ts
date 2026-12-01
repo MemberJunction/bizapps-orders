@@ -21,6 +21,8 @@
  *   RP10 an instalment's invoice text is saved, kept when a caller that does not send it repeats the
  *        schedule, printed on the instalment's document in place of "Installment 2 of 4", and cleared
  *        when sent empty
+ *   RP11 a caller that re-dates an instalment without sending its invoice text is told the text was
+ *        removed; once an instalment is invoiced its text cannot be changed by a direct save
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  *
@@ -37,10 +39,11 @@ import {
     type NamedCheck,
 } from '@memberjunction/testing-integration';
 import type { OrdersReplacePaymentScheduleInput, OrdersReplacePaymentScheduleOutput } from '@mj-biz-apps/orders-entities';
-import { CreateOrdersFixture, CreateProductPrice, Fx, InRolledBackTransaction, TeardownOrdersFixture } from '../fixture.js';
+import { ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from '../entity-names.js';
+import { CreateOrdersFixture, CreateProductPrice, Fx, InRolledBackTransaction, TeardownOrdersFixture, TxOne } from '../fixture.js';
 import { BuildOrder } from '../order-builder.js';
-import { BuildInvoiceDocuments } from '@mj-biz-apps/orders-core-entities-server';
-import { pay, schedule, scheduledOrder } from './payment-schedule.checks.js';
+import { BuildInvoiceDocuments, type OrderHeaderPaymentScheduleEntityServer } from '@mj-biz-apps/orders-core-entities-server';
+import { issue, pay, schedule, scheduledOrder } from './payment-schedule.checks.js';
 
 const FOUR = [
     { DueDate: '2026-07-01', Amount: 2500 },
@@ -312,6 +315,36 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 const cleared = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR.map((r, i) => (i === 1 ? { ...r, InvoiceText: '' } : r)) });
                 Assert(cleared.Success, `clear: ${cleared.Message}`);
                 AssertEqual(invoiceTextOf(cleared.Rows[1]), null, 'sent empty, the text is cleared');
+            }),
+    },
+    {
+        Id: 'schedule-replace.RP11',
+        Name: 'RP11: text dropped by a re-dated row is reported, and an invoiced instalment keeps its text against a direct save',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const built = await scheduledOrder(ctx, FUTURE_TWO, { gross: 10000.03 });
+                Assert(built.saved, `confirm: ${built.message}`);
+                const rows = FUTURE_TWO.map((r) => ({ DueDate: r.DueDate, Amount: r.Amount }));
+                const set = await replace(ctx, { OrderHeaderID: built.orderID, Rows: rows.map((r, i) => ({ ...r, InvoiceText: `Part ${i + 1}` })) });
+                Assert(set.Success, `set: ${set.Message}`);
+
+                const redated = await replace(ctx, { OrderHeaderID: built.orderID, Rows: [rows[0], { ...rows[1], DueDate: '2027-07-01' }] });
+                Assert(redated.Success, `re-date: ${redated.Message}`);
+                AssertEqual(invoiceTextOf(redated.Rows[0]), 'Part 1', 'the untouched instalment keeps its text');
+                AssertEqual(invoiceTextOf(redated.Rows[1]), null, 'the re-dated one loses it');
+                const warning = String((redated as { Warning?: string | null }).Warning ?? '');
+                Assert(warning.includes('Instalment 2') && warning.includes('invoice text'), `the warning names it: ${warning}`);
+
+                Assert((await issue(ctx, built.ids[0])).Success, 'issue instalment 1');
+                const row = await ctx.Provider.GetEntityObject<OrderHeaderPaymentScheduleEntityServer>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ctx.User);
+                Assert(await row.Load(built.ids[0]), 'load the invoiced instalment');
+                row.InvoiceText = 'Changed after invoicing';
+                const saved = await row.Save();
+                AssertEqual(saved, false, 'the change is refused');
+                Assert(String(row.LatestResult?.CompleteMessage ?? '').includes('invoice text cannot change'), `and says why: ${row.LatestResult?.CompleteMessage}`);
+                const stored = await TxOne<{ InvoiceText: string | null }>(ctx, `SELECT InvoiceText FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule WHERE ID='${built.ids[0]}'`);
+                AssertEqual(stored.InvoiceText, 'Part 1', 'the invoiced instalment still has its text');
             }),
     },
 ];

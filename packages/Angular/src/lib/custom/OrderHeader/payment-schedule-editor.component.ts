@@ -43,21 +43,22 @@ import { FormatMoney } from '../../panels/money-format';
             } @else if (!Draft) {
                 <mj-loading text="Loading payment schedule…" size="small"></mj-loading>
             } @else if (!Editing) {
-                @if (AllocatedRows.length) {
+                @if (SummaryRows.length) {
                     <table class="mjo-pse__table mjo-pse__table--summary">
                         <thead>
-                            <tr><th>Installment</th><th>Bills</th></tr>
+                            <tr><th>Installment</th><th>Bills</th><th>Invoice text</th></tr>
                         </thead>
                         <tbody>
-                            @for (row of AllocatedRows; track row.Key) {
+                            @for (row of SummaryRows; track row.Key) {
                                 <tr>
                                     <td>{{ row.InstallmentNumber }}</td>
-                                    <td>{{ Summary(row) }}</td>
+                                    <td>{{ row.Allocations.length ? Summary(row) : 'What is left, pro rata' }}</td>
+                                    <td>{{ row.InvoiceText ?? '' }}</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
-                    @if (UnallocatedOpenCount > 0) {
+                    @if (AllocatedRows.length && UnallocatedOpenCount > 0) {
                         <div class="mjo-pse__hint">{{ RestNote }}</div>
                     }
                 }
@@ -68,14 +69,20 @@ import { FormatMoney } from '../../panels/money-format';
                     <button type="button" class="mjo-pse__btn" (click)="StartEditing()">Edit schedule</button>
                 }
             } @else {
-                <table class="mjo-pse__table">
+                <p class="mjo-pse__hint" id="mjo-pse-text-hint">
+                    Description is an internal note. Invoice text prints on the invoice exactly as written; leave it blank for the standard wording.
+                    @if (Draft.Rows.length < 2) {
+                        An order with one installment prints its lines, so enter invoice text on the order lines.
+                    }
+                </p>
+                <table class="mjo-pse__table" aria-describedby="mjo-pse-text-hint">
                     <thead>
                         <tr>
                             <th>#</th>
                             <th>Due</th>
                             <th class="is-num">Amount</th>
-                            <th title="An internal note. It is not printed on the invoice.">Description</th>
-                            <th title="Printed on the invoice exactly as written. Leave blank for the standard wording.">Invoice text</th>
+                            <th>Description</th>
+                            <th>Invoice text</th>
                             <th>Bills</th>
                             <th></th>
                         </tr>
@@ -98,7 +105,8 @@ import { FormatMoney } from '../../panels/money-format';
                                 </td>
                                 <td>
                                     <input type="text" maxlength="500" class="mjo-pse__input mjo-pse__input--wide" [value]="row.InvoiceText ?? ''"
-                                        [disabled]="row.Locked || Saving" [attr.aria-label]="'Invoice text of installment ' + (i + 1)" (change)="OnInvoiceText(row, $event)" />
+                                        [disabled]="row.Locked || Saving || Draft.Rows.length < 2" [attr.aria-label]="'Invoice text of installment ' + (i + 1)"
+                                        (change)="OnInvoiceText(row, $event)" />
                                 </td>
                                 <td>
                                     @if (row.Locked) {
@@ -261,6 +269,11 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges {
         return this.Editable && !!this.Draft && this.Draft.OrderStatus !== 'Voided';
     }
 
+    /** The rows worth showing when not editing: those tied to lines and those with invoice text. */
+    public get SummaryRows(): ScheduleDraftRow[] {
+        return (this.Draft?.Rows ?? []).filter((r) => r.Allocations.length > 0 || !!r.InvoiceText);
+    }
+
     public get AllocatedRows(): ScheduleDraftRow[] {
         return (this.Draft?.Rows ?? []).filter((r) => r.Allocations.length > 0);
     }
@@ -384,7 +397,7 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges {
     }
 
     public OnInvoiceText(row: ScheduleDraftRow, event: Event): void {
-        row.InvoiceText = (event.target as HTMLInputElement).value.trim() || null;
+        row.InvoiceText = (event.target as HTMLInputElement).value.replace(/\s+/g, ' ').trim() || null;
     }
 
     public OnLineAmount(row: ScheduleDraftRow, line: ScheduleDraftLine, event: Event): void {
