@@ -85,6 +85,9 @@ const TIE_TOLERANCE = 0.005;
  * the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due. When the schedule
  * row has invoice text, that text is the line.
  *
+ * INVOICE TEXT. A row or an instalment that has invoice text sends that text as its line, exactly
+ * as written, in place of everything described here.
+ *
  * SERVICE PERIOD. Bill.com's invoice template has no field for it, so it rides in the line text in
  * the format our own document prints: a row's period after its name, and on an instalment line the
  * span of the order's rows (earliest start to latest end).
@@ -181,14 +184,17 @@ function rowLines(row: InvoiceRow): ExternalInvoiceLine[] {
     if (row.IncludedInParent) return [];
     const amount = money(row.Amount);
     if (amount === 0) return [];
+    // Invoice text on the line is the whole text: nothing is added to it, not the product, the
+    // description, the service period or the quantity a collapsed row would otherwise carry.
+    const text = row.InvoiceText?.trim() || null;
     const name = row.Description ? `${row.ProductName} — ${row.Description}` : row.ProductName;
     const period = FormatServicePeriod(row.ServicePeriodStart, row.ServicePeriodEnd);
     const qty = Number(row.Quantity) || 1;
     const unit = money(amount / qty);
     if (qty > 0 && Math.abs(money(unit * qty) - amount) <= TIE_TOLERANCE) {
-        return [{ Description: withPeriod(name, period), Quantity: qty, UnitPrice: unit }];
+        return [{ Description: text ?? withPeriod(name, period), Quantity: qty, UnitPrice: unit }];
     }
-    return [{ Description: withPeriod(`${name} (×${qty})`, period), Quantity: 1, UnitPrice: amount }];
+    return [{ Description: text ?? withPeriod(`${name} (×${qty})`, period), Quantity: 1, UnitPrice: amount }];
 }
 
 /**

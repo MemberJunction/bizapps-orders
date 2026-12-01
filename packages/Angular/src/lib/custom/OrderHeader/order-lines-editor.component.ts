@@ -86,7 +86,9 @@ import {
     FindInstalmentsBeforeMovedTerms,
     HoldingSubscriberFor,
     ORDER_LINE_DESCRIPTION_MAX_LENGTH,
+    ORDER_LINE_INVOICE_TEXT_MAX_LENGTH,
     SetLineDescription,
+    SetLineInvoiceText,
     TodayAsDateValue,
     ToISODate,
     type ExtendChoiceText,
@@ -585,6 +587,26 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         if (!(target instanceof HTMLTextAreaElement)) return;
         SetLineDescription(line, target.value);
         target.value = line.Description ?? '';
+    }
+
+    /** `OrderLine.InvoiceText` is 500 characters; the input stops there so nothing is cut on save. */
+    public readonly InvoiceTextMaxLength = ORDER_LINE_INVOICE_TEXT_MAX_LENGTH;
+
+    /** What the invoice prints for the line in place of the standard wording. Written as the user types, as the description is. */
+    public TypeInvoiceText(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineInvoiceText(line, target.value);
+    }
+
+    /** On leaving the field: store the text and show it as stored (one line, trimmed). */
+    public SetInvoiceText(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineInvoiceText(line, target.value);
+        target.value = line.InvoiceText ?? '';
     }
 
     private async refreshCoverage(): Promise<void> {

@@ -247,8 +247,33 @@
                         Optional. Displays on the invoice after the product name and before the service period.
                     </small>
                 </label>
-            } @else if (line.Description) {
-                <div class="mjo-ol-card__desc" data-testid="order-line-description-text">{{ line.Description }}</div>
+                <!--
+                    INVOICE TEXT: what the invoice says for this line, when the product name,
+                    description and service period are not the wording the customer should read.
+                    Printed exactly as written; blank leaves the standard wording.
+                -->
+                <label class="mjo-ol-desc">
+                    <span>Invoice text</span>
+                    <textarea
+                        rows="1"
+                        [attr.maxlength]="InvoiceTextMaxLength"
+                        [attr.aria-label]="'Invoice text for ' + (ProductFor(line)?.Name ?? 'line')"
+                        [attr.aria-describedby]="'mjo-ol-invtext-hint-' + line.ID"
+                        [value]="line.InvoiceText ?? ''"
+                        (input)="TypeInvoiceText(line, $event)"
+                        (change)="SetInvoiceText(line, $event)"
+                        data-testid="order-line-invoice-text"></textarea>
+                    <small class="mjo-ol-desc__hint" [id]="'mjo-ol-invtext-hint-' + line.ID">
+                        Optional. Displays on the invoice in place of the product name, description and service period.
+                    </small>
+                </label>
+            } @else {
+                @if (line.Description) {
+                    <div class="mjo-ol-card__desc" data-testid="order-line-description-text">{{ line.Description }}</div>
+                }
+                @if (line.InvoiceText) {
+                    <div class="mjo-ol-card__desc" data-testid="order-line-invoice-text-text">Invoice text: {{ line.InvoiceText }}</div>
+                }
             }
 
             <!--

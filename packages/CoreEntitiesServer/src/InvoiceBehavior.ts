@@ -83,6 +83,8 @@ export interface InvoiceLineFacts {
     ProductName: string;
     ProductSKU: string | null;
     Description: string | null;
+    /** The line's invoice text. Printed exactly, in place of the name, description and service period, when present. */
+    InvoiceText?: string | null;
     CompanyID: string;
     CompanyName: string;
     Quantity: number;
@@ -176,6 +178,8 @@ export interface InvoiceRow {
     ProductName: string;
     ProductSKU: string | null;
     Description: string | null;
+    /** The line's invoice text. A renderer prints it alone, in place of the name, SKU, description and service period. */
+    InvoiceText?: string | null;
     Quantity: number;
     UnitPrice: number;
     DiscountAmount: number;
@@ -550,6 +554,7 @@ export function BuildRows(lines: InvoiceLineFacts[]): InvoiceRow[] {
             ProductName: line.ProductName,
             ProductSKU: line.ProductSKU,
             Description: line.Description,
+            InvoiceText: line.InvoiceText?.trim() || null,
             Quantity: Number(line.Quantity),
             UnitPrice: Money(line.UnitPrice),
             DiscountAmount: LineDiscountOf(line),
