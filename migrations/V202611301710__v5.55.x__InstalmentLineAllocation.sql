@@ -117,6 +117,24 @@ END;
 GO
 
 
+-- -----------------------------------------------------------------------------
+-- 3. OrderHeaderPaymentSchedule.InvoiceText
+-- -----------------------------------------------------------------------------
+-- What the instalment's invoice prints in place of the standard "Installment 2
+-- of 4" wording. Description stays an internal note and is never printed.
+ALTER TABLE [${flyway:defaultSchema}].[OrderHeaderPaymentSchedule]
+    ADD [InvoiceText] NVARCHAR(500) NULL;
+GO
+
+EXEC sys.sp_addextendedproperty
+    @name = N'MS_Description',
+    @value = N'What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail. Empty means the standard wording. Description is an internal note and is not printed.',
+    @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
+    @level1type = N'TABLE',  @level1name = N'OrderHeaderPaymentSchedule',
+    @level2type = N'COLUMN', @level2name = N'InvoiceText';
+GO
+
+
 -- =============================================================================
 -- CODEGEN OUTPUT — GENERATED CODE BELOW THIS LINE. DO NOT EDIT BY HAND.
 -- =============================================================================

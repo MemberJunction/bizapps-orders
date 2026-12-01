@@ -205,23 +205,23 @@ describe('BuildExternalInvoicePayload', () => {
         });
     });
 
-    it("instalment: the schedule's description of the instalment is the whole line", () => {
-        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', Description: '  Second half of the license fees ' });
+    it("instalment: the schedule's invoice text is the whole line", () => {
+        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', InvoiceText: '  Second half of the license fees ' });
         const r = BuildExternalInvoicePayload(doc(), unit, '2026-09-22');
         expect(r.OK && r.Payload.Lines).toEqual([
             { Description: 'Second half of the license fees', Quantity: 1, UnitPrice: 66.31 },
         ]);
     });
 
-    it('instalment: a blank description leaves the line as it was', () => {
-        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', Description: '   ' });
+    it('instalment: blank invoice text leaves the line as it was', () => {
+        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', InvoiceText: '   ' });
         const r = BuildExternalInvoicePayload(doc(), unit, '2026-09-22');
         expect(r.OK && r.Payload.Lines[0].Description).toBe('Installment 2 of 4 — order ORD-1');
     });
 
-    it('instalment: a described line does not add the service period', () => {
+    it('instalment: invoice text does not get the service period added', () => {
         const rows = [row(1, 100, 1, { ServicePeriodStart: '2026-11-01', ServicePeriodEnd: '2027-10-31' })];
-        const unit = whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 50, DocumentNumber: 'ORD-1-1', Description: 'First quarter' });
+        const unit = whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 50, DocumentNumber: 'ORD-1-1', InvoiceText: 'First quarter' });
         const r = BuildExternalInvoicePayload(doc({ Rows: rows }), unit, '2026-09-22');
         expect(r.OK && r.Payload.Lines[0].Description).toBe('First quarter');
     });

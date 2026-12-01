@@ -27,6 +27,7 @@ const row = (over: Partial<ScheduleDraftRow>): ScheduleDraftRow => ({
     DueDate: '2026-10-01',
     Amount: 0,
     Description: null,
+    InvoiceText: null,
     Status: 'Scheduled',
     DocumentNumber: null,
     AmountPaid: 0,
@@ -140,15 +141,15 @@ describe('the payment schedule draft', () => {
         const d = draft([
             row({ Amount: 490, Locked: true, Status: 'Invoiced', Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: 50 }] }),
             row({ Amount: 90, DueDate: '2026-12-15', Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: 50 }] }),
-            row({ Amount: 1200, DueDate: '2027-01-01', Description: '  Q2  ' }),
+            row({ Amount: 1200, DueDate: '2027-01-01', Description: '  Q2  ', InvoiceText: ' Second quarter ' }),
         ]);
         expect(HasOpenAllocations(d)).toBe(true);
         expect(ToReplaceScheduleInput(d)).toEqual({
             OrderHeaderID: ORDER,
             Rows: [
-                { DueDate: '2026-10-01', Amount: 490, Description: null },
-                { DueDate: '2026-12-15', Amount: 90, Description: null, Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: 50 }] },
-                { DueDate: '2027-01-01', Amount: 1200, Description: 'Q2', Allocations: [] },
+                { DueDate: '2026-10-01', Amount: 490, Description: null, InvoiceText: null },
+                { DueDate: '2026-12-15', Amount: 90, Description: null, InvoiceText: null, Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: 50 }] },
+                { DueDate: '2027-01-01', Amount: 1200, Description: 'Q2', InvoiceText: 'Second quarter', Allocations: [] },
             ],
         });
     });

@@ -51,6 +51,8 @@ export interface ReplacedPaymentScheduleRow {
     Amount: number;
     Status: string;
     DocumentNumber?: string | null;
+    /** What the instalment's invoice prints in place of the standard wording; null when it prints the standard wording. */
+    InvoiceText?: string | null;
     /** True for an invoiced, paid or written-off instalment kept exactly as it was. */
     Kept: boolean;
     /** The order lines the instalment is allocated to; empty when it bills what is left pro rata. */

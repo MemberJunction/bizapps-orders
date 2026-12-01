@@ -22,8 +22,15 @@ export interface ReplacePaymentScheduleRow {
     DueDate: string;
     /** A number greater than zero; rounded to the cent. */
     Amount: number;
-    /** Up to 500 characters. */
+    /** Up to 500 characters. An internal note; it is not printed on the invoice. */
     Description?: string | null;
+    /**
+     * What the instalment's invoice prints in place of "Installment 2 of 4", exactly as written, up to
+     * 500 characters. Null or empty: the standard wording. Left out, the instalment keeps the text of the
+     * not-yet-invoiced instalment that has the same due date and amount today, if there is one. Ignored
+     * on an instalment already invoiced.
+     */
+    InvoiceText?: string | null;
     /**
      * The order lines this instalment bills, when the contract ties it to specific products. They must
      * add up to `Amount`. An empty list means the instalment bills what is left of the order's lines

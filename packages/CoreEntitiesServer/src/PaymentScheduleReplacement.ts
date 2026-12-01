@@ -69,6 +69,12 @@ export interface ScheduleReplacementRow {
     Amount: number;
     Description?: string | null;
     /**
+     * What the instalment's invoice prints in place of "Installment 2 of 4". Null: nothing, so the standard
+     * wording prints. Absent: the text of the scheduled row that has this due date and amount today, when
+     * there is one, so a caller that knows nothing about it does not clear it.
+     */
+    InvoiceText?: string | null;
+    /**
      * The lines the row bills. Empty: what is left of the order's lines, pro rata. Absent: the allocations
      * of the scheduled row that has this due date and amount today, when there is one.
      */
@@ -82,6 +88,7 @@ export interface ExistingScheduleRow extends ScheduleRowFacts {
     DueDate: string | Date;
     DocumentNumber?: string | null;
     Description?: string | null;
+    InvoiceText?: string | null;
     /** What the row has been paid, named and spread payments together. */
     AmountPaid?: number | null;
     /** True when at least one payment line names this row. */
@@ -95,6 +102,7 @@ export interface PlannedScheduleRow extends ScheduleRowFacts {
     InstallmentNumber: number;
     DueDate: string;
     Description: string | null;
+    InvoiceText: string | null;
     DocumentNumber: string | null;
     /** True for a frozen row kept exactly as it was. */
     Kept: boolean;
@@ -122,8 +130,8 @@ export interface ScheduleReplacementRefusal {
 /** What to write, in the order it must be written: deletes, then updates, then inserts. */
 export interface ScheduleReplacementPlan {
     Delete: string[];
-    Update: Array<{ ID: string; InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null }>;
-    Insert: Array<{ InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null }>;
+    Update: Array<{ ID: string; InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null; InvoiceText: string | null }>;
+    Insert: Array<{ InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null; InvoiceText: string | null }>;
     /** The order's schedule once the plan is applied, cancelled rows excluded, by instalment number. */
     Final: PlannedScheduleRow[];
     /** True when some scheduled row's line allocations differ from what the order holds now. */
@@ -148,7 +156,7 @@ export interface ScheduleReplacementOrder {
  * Returns the rows normalised, or the first problem found.
  */
 export function NormaliseReplacementRows(
-    rows: ReadonlyArray<{ DueDate?: unknown; Amount?: unknown; Description?: unknown; Allocations?: unknown }> | null | undefined,
+    rows: ReadonlyArray<{ DueDate?: unknown; Amount?: unknown; Description?: unknown; InvoiceText?: unknown; Allocations?: unknown }> | null | undefined,
 ): ScheduleReplacementRow[] | ScheduleReplacementRefusal {
     if (!Array.isArray(rows)) return refusal('INVALID_ROW', 'Rows must be a list; send an empty list to remove the schedule.');
     const out: ScheduleReplacementRow[] = [];
@@ -165,6 +173,14 @@ export function NormaliseReplacementRows(
             return refusal('INVALID_ROW', `Row ${n} (due ${day}) has a description longer than 500 characters.`);
         }
         const normalised: ScheduleReplacementRow = { DueDate: day, Amount: Money(amount), Description: description };
+        // Absent is not the same as empty: absent keeps what the row has, empty clears it.
+        if (row?.InvoiceText !== undefined) {
+            const invoiceText = row.InvoiceText === null ? null : String(row.InvoiceText).trim() || null;
+            if (invoiceText && invoiceText.length > 500) {
+                return refusal('INVALID_ROW', `Row ${n} (due ${day}) has invoice text longer than 500 characters.`);
+            }
+            normalised.InvoiceText = invoiceText;
+        }
         const allocations = normaliseAllocations(row?.Allocations, `Row ${n} (due ${day})`);
         if (Array.isArray(allocations)) normalised.Allocations = allocations;
         else if (allocations) return allocations;
@@ -345,9 +361,25 @@ function buildPlan(
         kept.add(from.ID);
         return allocationsOf(from.ID);
     };
+    // Invoice text left out by the caller follows the same rule, on its own count: a row still in its place
+    // keeps its own, and a row that moved takes that of an unclaimed scheduled row with its day and amount.
+    const textClaimed = new Set<string>(reusable.filter((r, i) => wanted[i] && sameContent(r, wanted[i])).map((r) => r.ID));
+    const carryText = (row: ScheduleReplacementRow, current: ExistingScheduleRow | undefined): string | null => {
+        if (current && sameContent(current, row)) return current.InvoiceText ?? null;
+        const from = reusable.find((r) => !textClaimed.has(r.ID) && sameContent(r, row) && !!r.InvoiceText);
+        if (!from) return null;
+        textClaimed.add(from.ID);
+        return from.InvoiceText ?? null;
+    };
     wanted.forEach((row, i) => {
-        const target = { InstallmentNumber: numbers[i], DueDate: row.DueDate, Amount: row.Amount, Description: row.Description ?? null };
         const current = reusable[i];
+        const target = {
+            InstallmentNumber: numbers[i],
+            DueDate: row.DueDate,
+            Amount: row.Amount,
+            Description: row.Description ?? null,
+            InvoiceText: row.InvoiceText !== undefined ? row.InvoiceText : carryText(row, current),
+        };
         if (!current) {
             plan.Insert.push(target);
         } else if (!sameRow(current, target)) {
@@ -375,6 +407,7 @@ function buildPlan(
             DueDate: ToISODate(row.DueDate) as string,
             Amount: Money(row.Amount),
             Description: row.Description ?? null,
+            InvoiceText: row.InvoiceText ?? null,
             DocumentNumber: row.DocumentNumber ?? null,
             Kept: true,
             Allocations: allocationsOf(row.ID),
@@ -399,13 +432,14 @@ function freeNumbers(held: Set<number>, count: number): number[] {
 
 function sameRow(
     current: ExistingScheduleRow,
-    target: { InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null },
+    target: { InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null; InvoiceText: string | null },
 ): boolean {
     return (
         Number(current.InstallmentNumber) === target.InstallmentNumber &&
         ToISODate(current.DueDate) === target.DueDate &&
         cents(current.Amount) === cents(target.Amount) &&
-        (current.Description ?? null) === target.Description
+        (current.Description ?? null) === target.Description &&
+        (current.InvoiceText ?? null) === target.InvoiceText
     );
 }
 

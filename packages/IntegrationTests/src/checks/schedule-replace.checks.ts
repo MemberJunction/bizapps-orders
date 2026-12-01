@@ -18,6 +18,9 @@
  *        (PAID_ROW_CHANGED, nothing written); raising another row's amount around it goes through
  *        and the payment stays on the same row
  *   RP9  a confirmed order billed by its schedule cannot have the schedule removed (SCHEDULE_REQUIRED)
+ *   RP10 an instalment's invoice text is saved, kept when a caller that does not send it repeats the
+ *        schedule, printed on the instalment's document in place of "Installment 2 of 4", and cleared
+ *        when sent empty
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  *
@@ -36,6 +39,7 @@ import {
 import type { OrdersReplacePaymentScheduleInput, OrdersReplacePaymentScheduleOutput } from '@mj-biz-apps/orders-entities';
 import { CreateOrdersFixture, CreateProductPrice, Fx, InRolledBackTransaction, TeardownOrdersFixture } from '../fixture.js';
 import { BuildOrder } from '../order-builder.js';
+import { BuildInvoiceDocuments } from '@mj-biz-apps/orders-core-entities-server';
 import { pay, schedule, scheduledOrder } from './payment-schedule.checks.js';
 
 const FOUR = [
@@ -75,6 +79,10 @@ const FUTURE_TWO = [
     { InstallmentNumber: 1, DueDate: '2027-03-01', Amount: 5000 },
     { InstallmentNumber: 2, DueDate: '2027-06-01', Amount: 5000.03 },
 ];
+
+/** A returned row's invoice text. The cast goes once the operation's types are regenerated. */
+const invoiceTextOf = (row: OrdersReplacePaymentScheduleOutput['Rows'][number]): string | null =>
+    (row as { InvoiceText?: string | null }).InvoiceText ?? null;
 
 const shape = (rows: Awaited<ReturnType<typeof schedule>>) =>
     rows.map((r) => `${r.InstallmentNumber}:${r.DueDate}:${Number(r.Amount).toFixed(2)}:${r.Status}`).join(' | ');
@@ -271,6 +279,39 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 const out = await replace(ctx, { OrderHeaderID: built.orderID, Rows: [] });
                 AssertEqual(out.Code, 'SCHEDULE_REQUIRED', `refused: ${out.Message}`);
                 AssertEqual(shape(await schedule(ctx, built.orderID)), before, 'nothing written');
+            }),
+    },
+    {
+        Id: 'schedule-replace.RP10',
+        Name: "RP10: an instalment's invoice text is saved, kept by a caller that does not send it, printed on the document, and cleared when sent empty",
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const orderID = await draftOrder(ctx, 10000.03);
+                const TEXT = 'Second half of the license fee';
+                const withText = FOUR.map((r, i) => (i === 1 ? { ...r, InvoiceText: `  ${TEXT} ` } : r));
+                const set = await replace(ctx, { OrderHeaderID: orderID, Rows: withText });
+                Assert(set.Success, `set: ${set.Message}`);
+                AssertEqual(set.Rows.map((r) => invoiceTextOf(r) ?? '').join('|'), `|${TEXT}||`, 'the text is on the second instalment, trimmed');
+
+                // A caller that knows nothing about invoice text (the deal's schedule) repeats the list.
+                const again = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR });
+                Assert(again.Success, `again: ${again.Message}`);
+                AssertEqual(again.Written, 0, 'nothing is written');
+                AssertEqual(invoiceTextOf(again.Rows[1]), TEXT, 'the text is kept');
+
+                const rows = await schedule(ctx, orderID);
+                const built = await BuildInvoiceDocuments(orderID, ctx.Provider, ctx.User, { AsOf: '2026-07-01', PaymentScheduleID: rows[1].ID });
+                Assert(built.Success, `document: ${built.Message}`);
+                const instalment = built.Documents[0].Ladder.find((r) => r.Kind === 'Instalment');
+                AssertEqual(instalment?.Label, TEXT, 'the document prints the text in place of "Installment 2 of 4"');
+                AssertEqual(instalment?.Note ?? null, null, 'and adds nothing to it');
+                const plain = await BuildInvoiceDocuments(orderID, ctx.Provider, ctx.User, { AsOf: '2026-07-01', PaymentScheduleID: rows[0].ID });
+                AssertEqual(plain.Documents[0].Ladder.find((r) => r.Kind === 'Instalment')?.Label, 'Installment 1 of 4', 'an instalment without text prints the standard wording');
+
+                const cleared = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR.map((r, i) => (i === 1 ? { ...r, InvoiceText: '' } : r)) });
+                Assert(cleared.Success, `clear: ${cleared.Message}`);
+                AssertEqual(invoiceTextOf(cleared.Rows[1]), null, 'sent empty, the text is cleared');
             }),
     },
 ];

@@ -2146,6 +2146,15 @@
       "GeneratedFormSection": "Category"
     },
     "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules&Name=InvoiceText"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Instalment",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
       "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules&Name=Notes"
     },
     "sync": {

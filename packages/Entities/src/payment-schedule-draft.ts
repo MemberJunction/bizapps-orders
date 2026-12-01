@@ -65,7 +65,10 @@ export interface ScheduleDraftRow {
     /** `YYYY-MM-DD`, or empty while the user has not picked one. */
     DueDate: string;
     Amount: number | null;
+    /** An internal note. Not printed on the invoice. */
     Description: string | null;
+    /** What the invoice prints in place of "Installment 2 of 4", exactly as written; null for the standard wording. */
+    InvoiceText: string | null;
     Status: string;
     DocumentNumber: string | null;
     AmountPaid: number;
@@ -98,6 +101,7 @@ export function AddScheduleRow(draft: PaymentScheduleDraft): ScheduleDraftRow {
         DueDate: '',
         Amount: left > 0 ? money(left) : null,
         Description: null,
+        InvoiceText: null,
         Status: 'Scheduled',
         DocumentNumber: null,
         AmountPaid: 0,
@@ -207,6 +211,7 @@ export function ToReplaceScheduleInput(draft: PaymentScheduleDraft, preview = fa
         DueDate: r.DueDate,
         Amount: Number(r.Amount ?? 0),
         Description: r.Description?.trim() || null,
+        InvoiceText: r.InvoiceText?.trim() || null,
         ...(r.Locked ? {} : { Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent })) }),
     }));
     return { OrderHeaderID: draft.OrderHeaderID, Rows: rows, ...(preview ? { Preview: true } : {}) };
@@ -226,6 +231,7 @@ interface RowRecord {
     Status: string;
     DocumentNumber: string | null;
     Description: string | null;
+    InvoiceText: string | null;
 }
 
 /** Read an order's schedule, lines and allocations into a draft. Reads only. */
@@ -239,7 +245,7 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
             {
                 EntityName: SCHEDULE_ENTITY,
                 ExtraFilter: `OrderHeaderID = '${orderID}' AND Status <> 'Canceled'`,
-                Fields: ['ID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Status', 'DocumentNumber', 'Description'],
+                Fields: ['ID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Status', 'DocumentNumber', 'Description', 'InvoiceText'],
                 OrderBy: 'InstallmentNumber',
                 ResultType: 'simple',
             },
@@ -310,6 +316,7 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
             DueDate: ToISODate(r.DueDate) ?? '',
             Amount: Number(r.Amount),
             Description: r.Description ?? null,
+            InvoiceText: r.InvoiceText ?? null,
             Status: r.Status,
             DocumentNumber: r.DocumentNumber ?? null,
             AmountPaid: Number(r.AmountPaid ?? 0),
