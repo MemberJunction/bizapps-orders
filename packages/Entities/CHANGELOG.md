@@ -1,5 +1,12 @@
 # @mj-biz-apps/orders-entities
 
+## 5.55.0
+
+### Minor Changes
+
+- d392585: An instalment can be tied to specific order lines. `Orders.ReplacePaymentSchedule` takes line allocations on each row (a dollar amount, or a percent of the line), and an allocated instalment bills exactly those lines; the others share what is left, as before. The split between product companies, the billing entry and how a payment on an instalment is applied all follow the allocation, where they used to assume every instalment bills every line pro rata. Adds the `InstalmentLineAllocation` table and a payment schedule editor on the order form. On a draft or quoted order a schedule that does not yet add up to the lines is saved with a warning and refused at confirm. A partial return or amount change is refused while an uninvoiced instalment is allocated; clear the allocations, record the change, and re-enter them. Adds `InvoiceText` to an instalment: when filled, the instalment's invoice prints it exactly, in place of "Installment 2 of 4", on our document and on the line sent to the external invoicing rail; when empty the standard wording prints. `Description` stays an internal note. Adds `InvoiceText` to an order line as well, for an order billed as a whole: when filled, the line's invoice row prints it exactly, in place of the product name, SKU, description and service period, on our document (`invoice-standard` template) and on the line sent to the rail.
+- 49364e2: v5.55.x Metadata_Sync seed: the Orders.ReplacePaymentSchedule type definitions (instalment invoice text, line allocations, draft-order warning), invoice text on the standard invoice template, and the form categories of the instalment allocation fields. The type definitions are written when they differ; the invoice template and the field categories only while the host still has the values this app shipped, so host edits are kept. PostgreSQL counterpart included.
+
 ## 5.54.0
 
 ### Minor Changes
@@ -1032,8 +1039,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                  The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                  "FK_EntityFieldValue_EntityField"
+                                                                                                    The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                    "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
