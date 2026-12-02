@@ -185,6 +185,16 @@
             </div>
         }
 
+        @if (LoadError) {
+            <div class="mjo-oh-todo mjo-oh-todo--err" role="alert">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>{{ LoadError }}</span>
+                <button type="button" mjButton variant="secondary" size="sm" [disabled]="LoadRetrying" (click)="RetryLoad()">
+                    {{ LoadRetrying ? 'Loading…' : 'Try again' }}
+                </button>
+            </div>
+        }
+
         @if (StatusError) {
             <div class="mjo-oh-todo mjo-oh-todo--err" role="alert">
                 <i class="fa-solid fa-triangle-exclamation"></i>
