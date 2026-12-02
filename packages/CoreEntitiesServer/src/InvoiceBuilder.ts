@@ -341,7 +341,9 @@ export async function BuildInvoiceDocuments(
             // THIS sale, and on a bill the customer's words beat the catalogue's.
             ProductName: str(l.Product) ?? str(product?.Name) ?? 'Item',
             ProductSKU: str(product?.SKU),
-            Description: str(l.Description),
+            // A line's Description is an internal note for the people working the order, so no
+            // document or rail line carries it. What the customer reads instead is InvoiceText.
+            Description: null,
             InvoiceText: str(l.InvoiceText),
             CompanyID: String(l.CompanyID ?? orderFacts.CompanyID),
             CompanyName: str(l.Company) ?? '',

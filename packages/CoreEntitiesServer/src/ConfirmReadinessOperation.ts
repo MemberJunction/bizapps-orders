@@ -22,6 +22,8 @@ import { RegisterClass } from '@memberjunction/global';
 import {
     CanOfferConfirm,
     OrdersConfirmReadinessOperation as OrdersConfirmReadinessOperationBase,
+    RevenueBandMessage,
+    RevenueBandRequiredError,
     type ConfirmReadinessInput,
     type ConfirmReadinessOutput,
 } from '@mj-biz-apps/orders-entities';
@@ -58,7 +60,15 @@ export class ConfirmReadinessOperation extends OrdersConfirmReadinessOperationBa
         // A booked or voided order is past the confirm gate; there is nothing to report.
         if (!CanOfferConfirm(order.Status).Allowed) return { ConcessionProblems: [] };
 
-        const clauses = await order.PreviewConcessionProblems();
+        let clauses: string[];
+        try {
+            clauses = await order.PreviewConcessionProblems();
+        } catch (err) {
+            // The gate could not price a line because nobody has picked its revenue band. The resolver's
+            // message names neither the line nor what to do, so say both: which line, and where to click.
+            if (err instanceof RevenueBandRequiredError) throw new Error(RevenueBandMessage(order.Lines.Items, err.ProductID), { cause: err });
+            throw err;
+        }
         return { ConcessionProblems: clauses.map(ConcessionProblemSentence).filter((s) => s.length > 0) };
     }
 }

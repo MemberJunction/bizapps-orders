@@ -207,7 +207,8 @@
 .mjo-ol-card__err {
     font-size: var(--mj-text-xs);
     color: var(--mj-status-error-text);
-    margin-top: 2px;
+    margin-top: var(--mj-space-2);
+    overflow-wrap: anywhere;
 }
 
 .mjo-ol-card__tot {
@@ -257,6 +258,7 @@
 }
 
 .mjo-ol-term__label {
+    flex: 0 0 150px;
     font-size: var(--mj-text-xs);
     color: var(--mj-text-muted);
 }
@@ -285,10 +287,10 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* A dictated date is a FACT, not a disabled input: shown in the read-mode weight in edit mode too,
-   so nothing on the card suggests a control that has been switched off. */
+/* A dictated date is a FACT, not a disabled input: it reads exactly as the term end beside it does,
+   in read mode and in edit mode, so nothing on the card suggests a control that has been switched off. */
 .mjo-ol-term__value.is-dictated {
-    color: var(--mj-text-secondary);
+    color: var(--mj-text-primary);
 }
 
 .mjo-ol-term__reset {
@@ -313,15 +315,21 @@
     color: var(--mj-status-error-text);
 }
 
-.mjo-ol-card__why {
-    margin-top: 6px;
-    font-size: var(--mj-text-xs);
-    color: var(--mj-text-secondary);
-    line-height: 1.35;
+/* The line's labelled text, in one type scale with the term rows below it: a small muted label in
+   a fixed column, the value beside it in the body size. */
+.mjo-ol-facts {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    column-gap: var(--mj-space-2);
+    row-gap: 4px;
+    align-items: baseline;
+    margin-top: var(--mj-space-2);
 }
-
-.mjo-ol-card__desc {
-    margin-top: 6px;
+.mjo-ol-facts__label {
+    font-size: var(--mj-text-xs);
+    color: var(--mj-text-muted);
+}
+.mjo-ol-facts__value {
     font-size: var(--mj-text-sm);
     color: var(--mj-text-primary);
     line-height: 1.35;
@@ -357,6 +365,17 @@
     background: var(--mj-bg-surface);
     color: var(--mj-text-primary);
     font: inherit;
+}
+
+.mjo-ol-desc textarea:disabled {
+    background: var(--mj-bg-surface-sunken);
+    color: var(--mj-text-muted);
+    cursor: not-allowed;
+    resize: none;
+}
+
+.mjo-ol-desc textarea::placeholder {
+    color: var(--mj-text-muted);
 }
 
 .mjo-ol-picker {

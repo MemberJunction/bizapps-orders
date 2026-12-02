@@ -823,4 +823,16 @@ describe('installment documents', () => {
         expect(doc.AmountDue).toBe(100);
         expect(doc.DocumentNumber).toBe('ORD-1005');
     });
+
+    it("leaves a line's invoice text off an installment's document, and prints it when the order is billed as a whole", () => {
+        const lines = [line({ InvoiceText: 'Annual support plan' })];
+        // One of several installments: each carries its own invoice text, so the line's is not printed.
+        const [several] = build({ Lines: lines, Instalment: instalment({ InstallmentCount: 4 }) });
+        expect(several.Rows.map((r) => r.InvoiceText ?? null)).toEqual([null]);
+        // A single installment, and an order with no schedule, are billed line by line.
+        const [single] = build({ Lines: lines, Instalment: instalment({ InstallmentNumber: 1, InstallmentCount: 1 }) });
+        expect(single.Rows.map((r) => r.InvoiceText)).toEqual(['Annual support plan']);
+        const [whole] = build({ Lines: lines });
+        expect(whole.Rows.map((r) => r.InvoiceText)).toEqual(['Annual support plan']);
+    });
 });
