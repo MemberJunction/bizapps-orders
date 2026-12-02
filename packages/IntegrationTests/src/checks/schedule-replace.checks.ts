@@ -83,9 +83,9 @@ const FUTURE_TWO = [
     { InstallmentNumber: 2, DueDate: '2027-06-01', Amount: 5000.03 },
 ];
 
-/** A returned row's invoice text. The cast goes once the operation's types are regenerated. */
+/** A returned row's invoice text. */
 const invoiceTextOf = (row: OrdersReplacePaymentScheduleOutput['Rows'][number]): string | null =>
-    (row as { InvoiceText?: string | null }).InvoiceText ?? null;
+    row.InvoiceText ?? null;
 
 const shape = (rows: Awaited<ReturnType<typeof schedule>>) =>
     rows.map((r) => `${r.InstallmentNumber}:${r.DueDate}:${Number(r.Amount).toFixed(2)}:${r.Status}`).join(' | ');
@@ -125,7 +125,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 const orderID = await draftOrder(ctx, 10000.03);
                 const out = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR.slice(0, 3).concat({ DueDate: '2027-04-01', Amount: 2500.02 }) });
                 Assert(out.Success, `saved: ${out.Message}`);
-                const warning = String((out as { Warning?: string | null }).Warning ?? '');
+                const warning = String(out.Warning ?? '');
                 Assert(warning.includes('0.01 unscheduled'), `the warning says by how much: ${warning}`);
                 AssertEqual((await schedule(ctx, orderID)).length, 4, 'the four rows were written');
             }),
@@ -333,7 +333,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 Assert(redated.Success, `re-date: ${redated.Message}`);
                 AssertEqual(invoiceTextOf(redated.Rows[0]), 'Part 1', 'the untouched instalment keeps its text');
                 AssertEqual(invoiceTextOf(redated.Rows[1]), null, 'the re-dated one loses it');
-                const warning = String((redated as { Warning?: string | null }).Warning ?? '');
+                const warning = String(redated.Warning ?? '');
                 Assert(warning.includes('Instalment 2') && warning.includes('invoice text'), `the warning names it: ${warning}`);
 
                 Assert((await issue(ctx, built.ids[0])).Success, 'issue instalment 1');
