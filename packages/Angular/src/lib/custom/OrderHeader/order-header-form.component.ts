@@ -46,6 +46,7 @@ import type { MJOPricingState } from '../../services/pricing-scheduler.service';
 import type { mjBizAppsAccountingJournalEntryEntity } from '@mj-biz-apps/accounting-entities';
 import { DispatchFormNavigation } from '../form-navigation-helper';
 import { InstalmentARLabel, NoScheduleARNote, ScheduleMismatchMessage, SortJournalEntryRows, type JournalSortKey } from './order-payment-schedule';
+import { OrderLoadFailureMessage } from './order-load';
 import {
     ExpandedPartyFromPref,
     FormatPartyAddress,
@@ -158,6 +159,9 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public CheckingExternalPayments = false;
     public ExternalPaymentNotice: string | null = null;
     public StatusError: string | null = null;
+    /** Set when the order's lines or the catalog could not be read. Shown on the form; holds Confirm. */
+    public LoadError: string | null = null;
+    public LoadRetrying = false;
     /**
      * One sentence per subscription line whose stated start the confirm replaced (golive #299).
      * Read from the confirm's own record, so it shows right after Confirm and on every later visit.
@@ -225,12 +229,10 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.ExpandedParty = 'ship';
             this.HeaderExpanded = true;
         }
-        if (this.record?.IsSaved && !this.record.Lines.IsLoaded) {
-            await this.record.Lines.Load();
-        }
-        this.updateLineBadge();
-        // `ConfirmEligibility` reads the catalog to tell which lines need a service period.
-        await LoadOrdersEngine(Metadata.Provider, new Metadata().CurrentUser);
+        // Registered before anything is read: a read that fails must not take Confirm, Void and
+        // Reopen off the toolbar with it (golive #505 follow-up).
+        this.registerStatusToolbarItems();
+        await this.loadOrderData();
         await this.loadPaymentTypes();
         await this.refreshAccountingIfNeeded();
         await this.loadDisplacedStartNotices();
@@ -238,6 +240,48 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         this.watchRecordForReadiness();
         void this.RefreshConfirmReadiness();
 
+        this.cdr.detectChanges();
+    }
+
+    /**
+     * The order's lines and the catalog `ConfirmEligibility` reads. Either read failing is shown on
+     * the form (`LoadError`) and holds Confirm; nothing here throws, so the rest of the form loads.
+     */
+    private async loadOrderData(): Promise<void> {
+        const order = this.record;
+        this.LoadError = null;
+        try {
+            if (order?.IsSaved && !order.Lines.IsLoaded) {
+                await order.Lines.Load();
+                if (!order.Lines.IsLoaded) throw new Error('The lines were not returned.');
+            }
+            // `ConfirmEligibility` reads the catalog to tell which lines need a service period.
+            await LoadOrdersEngine(Metadata.Provider, new Metadata().CurrentUser);
+        } catch (error) {
+            if (this.record === order) this.LoadError = OrderLoadFailureMessage(error);
+        }
+        this.updateLineBadge();
+    }
+
+    /** "Try again" on the load error: re-reads what failed, then what depends on it. */
+    public async RetryLoad(): Promise<void> {
+        if (this.LoadRetrying) return;
+        this.LoadRetrying = true;
+        this.cdr.detectChanges();
+        try {
+            await this.loadOrderData();
+            if (!this.LoadError) {
+                await this.loadInstalments();
+                await this.refreshAccountingIfNeeded();
+                void this.RefreshConfirmReadiness();
+            }
+        } finally {
+            this.LoadRetrying = false;
+            this.cdr.detectChanges();
+        }
+    }
+
+    private registerStatusToolbarItems(): void {
         this.RegisterToolbarItem({
             Key: 'confirm-order',
             Text: 'Confirm order',
@@ -252,6 +296,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             Disabled: (record) => {
                 if (this.Confirming) return 'Booking order…';
                 const ord = record as OrderHeaderEntity;
+                if (this.LoadError) return this.LoadError;
                 if (this.NeedsPaymentReference) return 'A check or ACH reference is required before confirming.';
                 const verdict = ord?.ConfirmEligibility?.();
                 if (verdict && !verdict.Allowed) return verdict.Reason ?? 'Cannot confirm this order.';
@@ -295,8 +340,6 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                 await this.RunStatusChange('Draft', 'The order could not be reopened as a draft.');
             },
         });
-
-        this.cdr.detectChanges();
     }
 
     public SelectTab(key: string): void {
@@ -349,6 +392,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public get ShowConfirm(): boolean {
         return (
             !!this.record &&
+            !this.LoadError &&
             this.record.ConfirmEligibility().Allowed &&
             !this.NeedsPaymentReference &&
             this.ConcessionBlockers.length === 0 &&
