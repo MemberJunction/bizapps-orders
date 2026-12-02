@@ -18,7 +18,7 @@ function sliceAll(totals: number[], rows: number[]): number[][] {
 }
 
 describe('TiedSlice', () => {
-    it("Andrew's example: lines 1,000 and 250 in three equal instalments bill exactly their rows", () => {
+    it("Andrew's example: lines 1,000 and 250 in three equal installments bill exactly their rows", () => {
         const all = sliceAll([1000, 250], [416.67, 416.67, 416.66]);
         // Instalment 2 bills 416.67, which is what a deposit sized from its row settles.
         expect(sum(all[1])).toBe(41667);
@@ -54,7 +54,7 @@ describe('TiedSlice', () => {
     });
 });
 
-describe('TiedSlice with instalments already invoiced (#681)', () => {
+describe('TiedSlice with installments already invoiced (#681)', () => {
     // Two 600 lines in four 300 rows; row 1 invoiced 150 / 150; line A lowered by 225, so the
     // rows not yet invoiced fall to 225 each.
     const totals = [375, 600];
@@ -73,7 +73,7 @@ describe('TiedSlice with instalments already invoiced (#681)', () => {
         expect(sum(replayed.map((p) => p[0]))).toBe(cents(259.62));
     });
 
-    it('lets an instalment be invoiced out of order; the last one left takes the remainder', () => {
+    it('lets an installment be invoiced out of order; the last one left takes the remainder', () => {
         const third = TiedSlice(totals, rows, 2, billed);
         const afterThird = { Amounts: [150 + third[0], 150 + third[1]], Invoiced: [true, false, true, false] };
         const second = TiedSlice(totals, rows, 1, afterThird);
@@ -87,7 +87,7 @@ describe('TiedSlice with instalments already invoiced (#681)', () => {
         expect(() => TiedSlice([100, 600], [300, 400], 1, { Amounts: [150, 150], Invoiced: [true, false] })).toThrow(/more than it now holds/);
     });
 
-    it('refuses to slice an instalment that is already invoiced', () => {
+    it('refuses to slice an installment that is already invoiced', () => {
         expect(() => TiedSlice(totals, rows, 0, billed)).toThrow(/already invoiced/);
     });
 

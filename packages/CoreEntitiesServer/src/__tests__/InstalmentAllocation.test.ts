@@ -75,8 +75,8 @@ function issue(state: { Rows: AllocationRow[]; Recorded: RecordedBilledPart[]; A
     return billed;
 }
 
-describe('instalments allocated to lines', () => {
-    it('bills each instalment what the contract says, and the rest to what is left', () => {
+describe('installments allocated to lines', () => {
+    it('bills each installment what the contract says, and the rest to what is left', () => {
         const state = { Rows: rows(), Recorded: [] as RecordedBilledPart[], Allocations: CONTRACT };
         expect(issue(state, 'r1')).toEqual({ team: 400, advisory: 25, licA: 45, licB: 90 });
         expect(issue(state, 'r2')).toEqual({ advisory: 25, licA: 45, licB: 90 });
@@ -85,20 +85,20 @@ describe('instalments allocated to lines', () => {
         expect(issue(state, 'r5')).toEqual({ team: 400 });
     });
 
-    it('lets an unallocated instalment be invoiced before an allocated one', () => {
+    it('lets an unallocated installment be invoiced before an allocated one', () => {
         const state = { Rows: rows(), Recorded: [] as RecordedBilledPart[], Allocations: CONTRACT };
         expect(issue(state, 'r3')).toEqual({ team: 400 });
         expect(issue(state, 'r2')).toEqual({ advisory: 25, licA: 45, licB: 90 });
         expect(issue(state, 'r1')).toEqual({ team: 400, advisory: 25, licA: 45, licB: 90 });
     });
 
-    it('is unchanged without allocations: every instalment bills every line pro rata', () => {
+    it('is unchanged without allocations: every installment bills every line pro rata', () => {
         const state = { Rows: rows(), Recorded: [] as RecordedBilledPart[], Allocations: [] as LineAllocation[] };
         expect(issue(state, 'r1')).toEqual({ licB: 52.5, team: 466.67, licA: 26.25, advisory: 14.58 });
         expect(issue(state, 'r2')).toEqual({ licB: 15, team: 133.33, licA: 7.5, advisory: 4.17 });
     });
 
-    it('gives each company the lines its instalments bill, not its share of the order', () => {
+    it('gives each company the lines its installments bill, not its share of the order', () => {
         const live = rows();
         const fixed = FixedCompanyPieces(live, new Map([...LINE_COMPANY].map(([k, v]) => [k.toLowerCase(), v])), [], CONTRACT);
         const slices = CompanySlices(live, LINES.map((l) => ({ CompanyID: l.CompanyID, LineTotalGross: l.Gross })), CO_A, fixed);
@@ -119,10 +119,10 @@ describe('allocation rules', () => {
         expect(check([])).toEqual([]);
     });
 
-    it('refuses an instalment whose lines do not add up to it', () => {
+    it('refuses an installment whose lines do not add up to it', () => {
         const problems = check([alloc('r2', 'advisory', 25), alloc('r2', 'licA', 45)]);
         expect(problems).toHaveLength(1);
-        expect(problems[0]).toContain('Instalment 2 is 160.00 but its line allocations add up to 70.00');
+        expect(problems[0]).toContain('Installment 2 is 160.00 but its line allocations add up to 70.00');
     });
 
     it('refuses a line allocated more than it has left', () => {
@@ -130,7 +130,7 @@ describe('allocation rules', () => {
         expect(problems.some((p) => p.includes('400.00 too much'))).toBe(true);
     });
 
-    it('counts what invoiced instalments already billed against the line', () => {
+    it('counts what invoiced installments already billed against the line', () => {
         const invoiced = rows();
         invoiced[0] = { ...invoiced[0], Status: 'Invoiced', DocumentNumber: 'INV-1' };
         const recorded: RecordedBilledPart[] = CONTRACT.filter((a) => a.OrderHeaderPaymentScheduleID === 'r1').map((a) => ({ ...a, Part: 'Net', ChargeTypeID: null }));
@@ -142,7 +142,7 @@ describe('allocation rules', () => {
     it('refuses allocations beside an invoice that has no record of what it billed', () => {
         const invoiced = rows();
         invoiced[0] = { ...invoiced[0], Status: 'Invoiced', DocumentNumber: 'INV-1' };
-        expect(check(CONTRACT, { Rows: invoiced })[0]).toContain('Instalment 1 was invoiced before');
+        expect(check(CONTRACT, { Rows: invoiced })[0]).toContain('Installment 1 was invoiced before');
     });
 });
 
@@ -166,7 +166,7 @@ describe('cash on an allocated order', () => {
             RowLineWeights(before, LINES.map((l) => ({ ID: l.ID, CompanyID: l.CompanyID, Gross: l.Gross })), CONTRACT.filter((a) => recordedRows.includes(a.OrderHeaderPaymentScheduleID)), CONTRACT),
         );
 
-    it('applies a payment naming an instalment to the companies and lines it billed', () => {
+    it('applies a payment naming an installment to the companies and lines it billed', () => {
         const lines = weigh(160, 'r2', facts(['r1', 'r2']), ['r1', 'r2']);
         const shares = AllocateByCompany(160, lines);
         expect(shares.find((s) => s.CompanyID === CO_A)?.Amount).toBe(70);
@@ -180,19 +180,19 @@ describe('cash on an allocated order', () => {
         expect(shares).toEqual([{ CompanyID: CO_A, Amount: 400 }]);
     });
 
-    it('treats a prepayment of an instalment not yet invoiced the same way', () => {
+    it('treats a prepayment of an installment not yet invoiced the same way', () => {
         const shares = AllocateByCompany(400, weigh(400, 'r4', facts(['r1']), ['r1']));
         expect(shares).toEqual([{ CompanyID: CO_A, Amount: 400 }]);
     });
 
-    it('follows unnamed cash onto the instalments it lands on, billed ones first', () => {
+    it('follows unnamed cash onto the installments it lands on, billed ones first', () => {
         // Instalments 1 and 2 are invoiced and unpaid: 720 fills both, in order.
         const shares = AllocateByCompany(720, weigh(720, null, facts(['r1', 'r2']), ['r1', 'r2']));
         expect(shares.find((s) => s.CompanyID === CO_A)?.Amount).toBe(540);
         expect(shares.find((s) => s.CompanyID === CO_B)?.Amount).toBe(180);
     });
 
-    it('without allocations, gives each company its piece of the named instalment, as the schedule holds it', () => {
+    it('without allocations, gives each company its piece of the named installment, as the schedule holds it', () => {
         const live = rows();
         const before = CompanySlices(
             live.map((r) => ({ ...r, AmountPaid: 0, AmountCredited: 0, DocumentNumber: null })),
@@ -212,7 +212,7 @@ describe('cash on an allocated order', () => {
         expect(over.Unplaced).toBe(8000);
     });
 
-    it('reads cash coming back from the instalments it left', () => {
+    it('reads cash coming back from the installments it left', () => {
         const before = facts(['r1', 'r2']).map((f) => (f.ID === 'r2' ? { ...f, AmountPaid: f.Amount } : f));
         const after = facts(['r1', 'r2']);
         const cash = CashByRow(-160, null, true, before, after);
@@ -235,20 +235,20 @@ describe('replacing a schedule that has allocations', () => {
         return out;
     };
 
-    it('keeps an instalment\'s lines when the same schedule is sent without them, and writes nothing', () => {
+    it('keeps an installment\'s lines when the same schedule is sent without them, and writes nothing', () => {
         const out = plan([{ DueDate: '2026-10-01', Amount: 100 }, { DueDate: '2026-12-15', Amount: 200 }]);
         expect(out.Final[1].Allocations).toEqual([{ OrderLineID: LINE, Amount: 200, Percent: 50 }]);
         expect(out.Unchanged).toBe(true);
     });
 
-    it('moves the lines with the instalment they were entered for when rows are reused by position', () => {
+    it('moves the lines with the installment they were entered for when rows are reused by position', () => {
         // A new first instalment pushes the allocated one from position 2 to position 3.
         const out = plan([{ DueDate: '2026-09-01', Amount: 50 }, { DueDate: '2026-10-01', Amount: 100 }, { DueDate: '2026-12-15', Amount: 200 }]);
         expect(out.Final.map((r) => r.Allocations.length)).toEqual([0, 0, 1]);
         expect(out.AllocationsChanged).toBe(true);
     });
 
-    it('drops the lines when the instalment\'s amount changes, and clears them when sent an empty list', () => {
+    it('drops the lines when the installment\'s amount changes, and clears them when sent an empty list', () => {
         const changed = plan([{ DueDate: '2026-10-01', Amount: 100 }, { DueDate: '2026-12-15', Amount: 150 }]);
         expect(changed.Final[1].Allocations).toEqual([]);
         expect(changed.AllocationsDropped).toEqual([2]);
@@ -272,7 +272,7 @@ describe('allocations on other shapes of order', () => {
     const scheduled = (amounts: number[]): AllocationRow[] =>
         amounts.map((Amount, i) => ({ ID: `r${i + 1}`, CompanyID: CO_A, InstallmentNumber: i + 1, Amount, Status: 'Scheduled', DocumentNumber: null }));
 
-    it('works on an order with one company: the allocated instalments bill their lines and the other bills what is left', () => {
+    it('works on an order with one company: the allocated installments bill their lines and the other bills what is left', () => {
         const lines = [line('team', CO_A, 1600), line('licence', CO_A, 180)];
         const allocations = [alloc('r1', 'team', 610), alloc('r1', 'licence', 90), alloc('r3', 'licence', 90), alloc('r3', 'team', 450)];
         const state = { Rows: scheduled([700, 540, 540]), Recorded: [] as RecordedBilledPart[], Allocations: allocations };
@@ -316,7 +316,7 @@ describe('allocation rules at the edges', () => {
     const check = (allocations: LineAllocation[], over: Partial<{ Rows: AllocationRow[]; Lines: typeof LINES }> = {}): string[] =>
         AllocationProblems({ Rows: over.Rows ?? rows(), Lines: over.Lines ?? LINES, Allocations: allocations, Recorded: [], OrderCompanyID: CO_A });
 
-    it('ignores the allocations of a cancelled instalment', () => {
+    it('ignores the allocations of a cancelled installment', () => {
         const withCancelled = rows();
         withCancelled[2] = { ...withCancelled[2], Status: 'Canceled' };
         const extra = [...CONTRACT, alloc('r3', 'licB', 400)];
@@ -329,11 +329,11 @@ describe('allocation rules at the edges', () => {
         expect(lowered.find((l) => l.ID === 'licB')?.Gross).toBe(80);
         const problems = AllocationProblems({ Rows: rows(), Lines: lowered, Allocations: CONTRACT, Recorded: [], OrderCompanyID: CO_A });
         expect(problems).toHaveLength(1);
-        expect(problems[0]).toContain('is 80.00: 0.00 already invoiced plus 180.00 allocated to instalments not yet invoiced is 100.00 too much');
+        expect(problems[0]).toContain('is 80.00: 0.00 already invoiced plus 180.00 allocated to installments not yet invoiced is 100.00 too much');
     });
 
-    it('refuses a line that is not on the order, and an order that still has a product company\'s own instalments', () => {
-        expect(check([alloc('r3', 'ghost', 400)])).toContain('Instalment 3 is allocated to a line that is not on this order.');
+    it('refuses a line that is not on the order, and an order that still has a product company\'s own installments', () => {
+        expect(check([alloc('r3', 'ghost', 400)])).toContain('Installment 3 is allocated to a line that is not on this order.');
         const legacy = rows();
         legacy[4] = { ...legacy[4], CompanyID: CO_B };
         expect(check(CONTRACT, { Rows: legacy })[0]).toContain('belong to a product company');
@@ -358,7 +358,7 @@ describe('replacing a schedule: rows that look alike, and rows already invoiced'
     const LINE = '11111111-1111-4111-8111-111111111111';
     const order = { OrderNumber: 'ORD-1', Status: 'Draft', CompanyID: CO_A };
 
-    it('keeps the lines on one of two instalments with the same date and amount, not both', () => {
+    it('keeps the lines on one of two installments with the same date and amount, not both', () => {
         const existing: ExistingScheduleRow[] = [
             { ID: 'e1', CompanyID: CO_A, InstallmentNumber: 1, DueDate: '2026-10-01', Amount: 100, Status: 'Scheduled' },
             { ID: 'e2', CompanyID: CO_A, InstallmentNumber: 2, DueDate: '2026-10-01', Amount: 100, Status: 'Scheduled' },
@@ -370,7 +370,7 @@ describe('replacing a schedule: rows that look alike, and rows already invoiced'
         expect(out.Unchanged).toBe(true);
     });
 
-    it('leaves an invoiced instalment and its lines alone whatever is sent for it', () => {
+    it('leaves an invoiced installment and its lines alone whatever is sent for it', () => {
         const existing: ExistingScheduleRow[] = [
             { ID: 'e1', CompanyID: CO_A, InstallmentNumber: 1, DueDate: '2026-10-01', Amount: 100, Status: 'Invoiced' },
             { ID: 'e2', CompanyID: CO_A, InstallmentNumber: 2, DueDate: '2026-12-15', Amount: 200, Status: 'Scheduled' },

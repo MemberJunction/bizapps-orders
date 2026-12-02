@@ -644,12 +644,12 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 } catch (e) {
                     refused = /frozen/i.test(String(e));
                 }
-                Assert(refused, "editing an Invoiced instalment's amount or date must be refused by the DB");
+                Assert(refused, "editing an Invoiced installment's amount or date must be refused by the DB");
             }),
     },
     {
         Id: 'payment-schedule.PS7',
-        Name: 'PS7: a payment aimed at instalment 2 leaves instalment 1 unpaid; the header rolls up correctly',
+        Name: 'PS7: a payment aimed at installment 2 leaves installment 1 unpaid; the header rolls up correctly',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -661,9 +661,9 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(paid.Saved, `payment: ${paid.Message}`);
 
                 const rows = await schedule(ctx, orderID);
-                AssertEqual(Number(rows[0].AmountPaid), 0, 'instalment 1 is untouched');
+                AssertEqual(Number(rows[0].AmountPaid), 0, 'installment 1 is untouched');
                 AssertEqual(Number(rows[0].Balance), 100, 'and still owed');
-                AssertEqual(Number(rows[1].AmountPaid), 100, 'instalment 2 took the money');
+                AssertEqual(Number(rows[1].AmountPaid), 100, 'installment 2 took the money');
                 AssertEqual(Number(rows[1].Balance), 0, 'and is settled');
                 AssertEqual(rows[1].Status, 'Paid', 'so it reads Paid');
                 AssertEqual(rows[0].Status, 'Scheduled', 'while 1 is still Scheduled');
@@ -675,7 +675,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS8',
-        Name: 'PS8: an UNNAMED payment cascades oldest-due-first across the instalments',
+        Name: 'PS8: an UNNAMED payment cascades oldest-due-first across the installments',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -693,7 +693,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS9',
-        Name: 'PS9: overdue when ANY unpaid instalment is past due, not overdue when none is',
+        Name: 'PS9: overdue when ANY unpaid installment is past due, not overdue when none is',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -706,23 +706,23 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(saved, `confirm: ${message}`);
 
                 let h = await header(ctx, orderID);
-                AssertEqual(h.NextDueDate, '2027-01-15', 'the next unpaid instalment is the due day');
+                AssertEqual(h.NextDueDate, '2027-01-15', 'the next unpaid installment is the due day');
                 AssertEqual(has(await overdueAsOf(ctx, '2026-12-01'), orderID), false, 'not overdue while nothing is past due');
-                AssertEqual(has(await overdueAsOf(ctx, '2027-02-01'), orderID), true, 'overdue once instalment 1 is');
+                AssertEqual(has(await overdueAsOf(ctx, '2027-02-01'), orderID), true, 'overdue once installment 1 is');
                 const [mine] = (await overdueAsOf(ctx, '2027-02-01')).filter((r) => String(r.OrderHeaderID).toLowerCase() === orderID.toLowerCase());
-                AssertEqual(mine.DaysOverdue, 17, 'aged from the instalment date, not the header date');
+                AssertEqual(mine.DaysOverdue, 17, 'aged from the installment date, not the header date');
 
                 // Pay instalment 1 in full: the next unpaid one is now 2028, and the order is current again.
                 const paid = await pay(ctx, orderID, 100);
                 Assert(paid.Saved, `payment: ${paid.Message}`);
                 h = await header(ctx, orderID);
-                AssertEqual(h.NextDueDate, '2028-01-15', 'NextDueDate moved to the next unpaid instalment');
+                AssertEqual(h.NextDueDate, '2028-01-15', 'NextDueDate moved to the next unpaid installment');
                 AssertEqual(has(await overdueAsOf(ctx, '2027-02-01'), orderID), false, 'no longer overdue on that day');
             }),
     },
     {
         Id: 'payment-schedule.PS10',
-        Name: 'PS10: the billing worklist lists a Scheduled instalment in its window, and drops it once issued',
+        Name: 'PS10: the billing worklist lists a Scheduled installment in its window, and drops it once issued',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -742,7 +742,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
 
                 Assert((await issue(ctx, ids[1])).Success, 'issue row 2');
                 const after = (await billingWorklist(ctx, '2027-06-15', 30)).filter((r) => r.OrderNumber === order.OrderNumber);
-                AssertEqual(after.length, 0, 'an issued instalment has an invoice behind it and leaves the list');
+                AssertEqual(after.length, 0, 'an issued installment has an invoice behind it and leaves the list');
                 void orderID;
             }),
     },
@@ -780,7 +780,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS12',
-        Name: "PS12: a payment aimed at ANOTHER order's instalment is refused",
+        Name: "PS12: a payment aimed at ANOTHER order's installment is refused",
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -790,13 +790,13 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(b.saved, `confirm B: ${b.message}`);
 
                 const crossed = await pay(ctx, b.orderID, 100, a.ids[0]);
-                Assert(!crossed.Saved, 'order B cannot settle an instalment of order A');
+                Assert(!crossed.Saved, 'order B cannot settle an installment of order A');
                 Assert(/different order/.test(crossed.Message), `says why: ${crossed.Message}`);
             }),
     },
     {
         Id: 'payment-schedule.PS13',
-        Name: 'PS13: the per-instalment document demands the instalment against the full order value',
+        Name: 'PS13: the per-installment document demands the installment against the full order value',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -811,15 +811,15 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 const doc = built.Documents[0];
                 AssertEqual(doc.DocumentNumber, `${order.OrderNumber}-2`, 'the frozen number');
                 AssertEqual(doc.Gross, 300, 'the full order value');
-                AssertEqual(doc.AmountPaid, 40, 'what was paid on THIS instalment');
-                AssertEqual(doc.AmountDue, 60, 'the instalment less its payments');
-                AssertEqual(doc.DueDate, '2027-07-01', "the instalment's due date, not the header's");
-                AssertEqual(doc.Ladder.some((r) => r.Kind === 'Instalment' && r.Label === 'Installment 2 of 3'), true, 'the ladder names the instalment');
+                AssertEqual(doc.AmountPaid, 40, 'what was paid on THIS installment');
+                AssertEqual(doc.AmountDue, 60, 'the installment less its payments');
+                AssertEqual(doc.DueDate, '2027-07-01', "the installment's due date, not the header's");
+                AssertEqual(doc.Ladder.some((r) => r.Kind === 'Instalment' && r.Label === 'Installment 2 of 3'), true, 'the ladder names the installment');
             }),
     },
     {
         Id: 'payment-schedule.PS-A',
-        Name: 'PS-A: confirm ISSUES the instalment already due and books only its share',
+        Name: 'PS-A: confirm ISSUES the installment already due and books only its share',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -830,14 +830,14 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(saved, `confirm: ${message}`);
 
                 const rows = await schedule(ctx, orderID);
-                AssertEqual(rows[0].Status, 'Invoiced', 'the instalment due today was issued by the confirm');
+                AssertEqual(rows[0].Status, 'Invoiced', 'the installment due today was issued by the confirm');
                 Assert(rows[0].DocumentNumber != null, 'and took its document number');
                 AssertEqual(rows[1].Status, 'Scheduled', 'the one due next year was not');
                 AssertEqual(rows[2].Status, 'Scheduled', 'nor the one after');
 
                 const all = await allLedger(ctx, orderID);
                 assertBalanced(all, 'everything confirm booked');
-                AssertEqual(netOn(all, AR_CODE), 100, 'only the due instalment is a receivable');
+                AssertEqual(netOn(all, AR_CODE), 100, 'only the due installment is a receivable');
 
                 const totals = await lineTotals(ctx, orderID);
                 AssertEqual(Number(totals[0].BilledToDate), 100, "BilledToDate is the line's share of what was billed");
@@ -864,7 +864,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-C',
-        Name: 'PS-C: invoicing a later instalment posts rule 1 and advances BilledToDate',
+        Name: 'PS-C: invoicing a later installment posts rule 1 and advances BilledToDate',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -877,16 +877,16 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(issued.JournalEntryID != null, 'the billing entry is recorded on the row');
 
                 const after = Number((await lineTotals(ctx, orderID))[0].BilledToDate);
-                AssertEqual(after - before, 100, 'BilledToDate advanced by exactly this instalment');
+                AssertEqual(after - before, 100, 'BilledToDate advanced by exactly this installment');
 
                 const all = await allLedger(ctx, orderID);
-                assertBalanced(all, 'confirm plus the second instalment');
-                AssertEqual(netOn(all, AR_CODE), 200, 'two instalments billed, two in AR');
+                assertBalanced(all, 'confirm plus the second installment');
+                AssertEqual(netOn(all, AR_CODE), 200, 'two installments billed, two in AR');
             }),
     },
     {
         Id: 'payment-schedule.PS-D',
-        Name: 'PS-D: every instalment issued sums, per account, to what a non-scheduled order books',
+        Name: 'PS-D: every installment issued sums, per account, to what a non-scheduled order books',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -898,7 +898,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 for (const id of ids.slice(1)) Assert((await issue(ctx, id)).Success, `issue ${id}`);
 
                 const all = await allLedger(ctx, orderID);
-                assertBalanced(all, 'confirm plus every instalment');
+                assertBalanced(all, 'confirm plus every installment');
                 AssertEqual(netOn(all, AR_CODE), 300, 'the whole order value is a receivable once fully billed');
                 AssertEqual(netOn(all, SALES_CODE), -300, 'and earned exactly once');
                 AssertEqual(netOn(all, DEFERRED_CODE), 0, 'Deferred nets to zero');
@@ -933,7 +933,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-F',
-        Name: 'PS-F: a prepaid instalment on a line with an Unbilled balance posts Dr Customer Deposits / Cr Unbilled',
+        Name: 'PS-F: a prepaid installment on a line with an Unbilled balance posts Dr Customer Deposits / Cr Unbilled',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -947,7 +947,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 // role linked to Deferred Revenue the two read the same.
                 const { orderID, ids, saved, message } = await scheduledOrder(ctx, THREE);
                 Assert(saved, `confirm: ${message}`);
-                Assert((await pay(ctx, orderID, 100, ids[1])).Saved, 'prepay instalment 2 before issuing it');
+                Assert((await pay(ctx, orderID, 100, ids[1])).Saved, 'prepay installment 2 before issuing it');
 
                 const arBefore = netOn(await allLedger(ctx, orderID), AR_CODE);
                 const billedBefore = Number((await lineTotals(ctx, orderID))[0].BilledToDate);
@@ -966,7 +966,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 AssertEqual(
                     Number((await lineTotals(ctx, orderID))[0].BilledToDate),
                     billedBefore + 100,
-                    'BilledToDate moves by the instalment, as the entry now does too',
+                    'BilledToDate moves by the installment, as the entry now does too',
                 );
             }),
     },
@@ -985,7 +985,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 const all = await allLedger(ctx, orderID);
                 assertBalanced(all, 'the confirm entries');
                 AssertEqual(netOn(all, SALES_CODE), -300, 'the whole line is earned at booking');
-                AssertEqual(netOn(all, AR_CODE), 100, 'only the due instalment is billed');
+                AssertEqual(netOn(all, AR_CODE), 100, 'only the due installment is billed');
                 AssertEqual(netOn(all, UNBILLED_CODE), 200, 'the rest is a contract asset');
                 AssertEqual(netOn(all, DEFERRED_CODE), 0, 'and nothing is left deferred');
 
@@ -1009,18 +1009,18 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(saved, `confirm: ${message}`);
                 AssertEqual(netOn(await allLedger(ctx, orderID), UNBILLED_CODE), 200, 'precondition: 200 unbilled');
 
-                Assert((await issue(ctx, ids[1])).Success, 'issue instalment 2');
+                Assert((await issue(ctx, ids[1])).Success, 'issue installment 2');
 
                 const all = await allLedger(ctx, orderID);
-                assertBalanced(all, 'confirm plus the second instalment');
-                AssertEqual(netOn(all, UNBILLED_CODE), 100, 'the contract asset was relieved by the instalment');
+                assertBalanced(all, 'confirm plus the second installment');
+                AssertEqual(netOn(all, UNBILLED_CODE), 100, 'the contract asset was relieved by the installment');
                 AssertEqual(netOn(all, DEFERRED_CODE), 0, 'and no new Deferred was opened');
-                AssertEqual(netOn(all, AR_CODE), 200, 'two instalments billed');
+                AssertEqual(netOn(all, AR_CODE), 200, 'two installments billed');
             }),
     },
     {
         Id: 'payment-schedule.PS-I',
-        Name: 'PS-I: a discount spanning a due AND a future instalment is booked ONCE, at recognition',
+        Name: 'PS-I: a discount spanning a due AND a future installment is booked ONCE, at recognition',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -1055,16 +1055,16 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 assertBalanced(afterConfirm, 'the confirm entries');
                 AssertEqual(netOn(afterConfirm, SALES_CODE), -1000, 'Sales is credited GROSS');
                 AssertEqual(netOn(afterConfirm, DISCOUNT_CODE), 100, 'and the discount is debited once');
-                AssertEqual(netOn(afterConfirm, AR_CODE), 450, 'only the due instalment is billed');
+                AssertEqual(netOn(afterConfirm, AR_CODE), 450, 'only the due installment is billed');
                 AssertEqual(netOn(afterConfirm, UNBILLED_CODE), 450, 'the rest is a contract asset');
                 AssertEqual(netOn(afterConfirm, DEFERRED_CODE), 0, 'and nothing is deferred');
 
-                Assert((await issue(ctx, ids[1])).Success, 'issue the future instalment');
+                Assert((await issue(ctx, ids[1])).Success, 'issue the future installment');
 
                 // After the second instalment the order is fully billed and fully earned, so both
                 // contra accounts must be flat. THE DISCOUNT HAS NOT MOVED — that is the check.
                 const all = await allLedger(ctx, orderID);
-                assertBalanced(all, 'confirm plus both instalments');
+                assertBalanced(all, 'confirm plus both installments');
                 AssertEqual(netOn(all, DISCOUNT_CODE), 100, 'the discount is still booked exactly once');
                 AssertEqual(netOn(all, SALES_CODE), -1000, 'and Sales is still gross');
                 AssertEqual(netOn(all, AR_CODE), 900, 'the customer owes net, not gross');
@@ -1078,7 +1078,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-L',
-        Name: 'PS-L: an order whose lines another app has frozen still issues its instalments, at confirm and after',
+        Name: 'PS-L: an order whose lines another app has frozen still issues its installments, at confirm and after',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -1104,13 +1104,13 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     Assert(saved, `the confirm must go through with the lines frozen: ${message}`);
 
                     let rows = await schedule(ctx, orderID);
-                    AssertEqual(rows[0].Status, 'Invoiced', 'the instalment due on the order date was issued by the confirm');
+                    AssertEqual(rows[0].Status, 'Invoiced', 'the installment due on the order date was issued by the confirm');
                     AssertEqual(Number((await lineTotals(ctx, orderID))[0].BilledToDate), 100, 'and the line carries what it billed');
 
                     const later = await issue(ctx, ids[1]);
-                    Assert(later.Success, `a later instalment must issue with the lines still frozen: ${later.Message ?? ''}`);
+                    Assert(later.Success, `a later installment must issue with the lines still frozen: ${later.Message ?? ''}`);
                     rows = await schedule(ctx, orderID);
-                    AssertEqual(rows[1].Status, 'Invoiced', 'the second instalment was issued');
+                    AssertEqual(rows[1].Status, 'Invoiced', 'the second installment was issued');
                     AssertEqual(Number((await lineTotals(ctx, orderID))[0].BilledToDate), 200, 'and BilledToDate advanced again');
                     AssertEqual(asked, 0, 'the veto was never asked: none of these writes is an edit to what was sold');
                 } finally {
@@ -1120,7 +1120,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-V',
-        Name: "PS-V: a two-company order is invoiced once per instalment, from the order's company, booked per product company",
+        Name: "PS-V: a two-company order is invoiced once per installment, from the order's company, booked per product company",
         RequiresMutation: true,
         Fn: async (ctx) =>
             reloadingAccountingAfter(ctx, () =>
@@ -1159,20 +1159,20 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                         AssertEqual(String(row.CompanyID).toLowerCase(), f.CoA.ID.toLowerCase(), "every row is the order company's");
                     }
                     const orderNumber = String(confirmed.order.OrderNumber);
-                    AssertEqual(rows[0].Status, 'Invoiced', 'the instalment due on the order date was issued by the confirm');
-                    AssertEqual(rows[0].DocumentNumber, `${orderNumber}-1`, 'one number for the whole instalment, no company letter');
+                    AssertEqual(rows[0].Status, 'Invoiced', 'the installment due on the order date was issued by the confirm');
+                    AssertEqual(rows[0].DocumentNumber, `${orderNumber}-1`, 'one number for the whole installment, no company letter');
 
                     const first = await instalmentEntriesByCompany(ctx, ids[0]);
                     AssertEqual(new Set(first.map((l) => l.EntryID)).size, 2, 'one billing entry per product company');
-                    assertBalanced(first, 'the first instalment');
-                    AssertEqual(netForCompany(first, f.CoA.ID, AR_CODE), 50, "Co A books its third of the instalment");
+                    assertBalanced(first, 'the first installment');
+                    AssertEqual(netForCompany(first, f.CoA.ID, AR_CODE), 50, "Co A books its third of the installment");
                     AssertEqual(netForCompany(first, f.CoB.ID, AR_CODE), 100, 'Co B books its two thirds, in its own books');
 
                     const issued = await issue(ctx, ids[1]);
                     Assert(issued.Success, `issue row 2: ${issued.Message}`);
-                    AssertEqual(issued.DocumentNumber, `${orderNumber}-2`, 'the second instalment is numbered -2');
+                    AssertEqual(issued.DocumentNumber, `${orderNumber}-2`, 'the second installment is numbered -2');
                     const second = await instalmentEntriesByCompany(ctx, ids[1]);
-                    assertBalanced(second, 'the second instalment');
+                    assertBalanced(second, 'the second installment');
                     AssertEqual(netForCompany([...first, ...second], f.CoA.ID, AR_CODE), 100, "Co A has billed its whole line");
                     AssertEqual(netForCompany([...first, ...second], f.CoB.ID, AR_CODE), 200, 'and Co B its whole line');
 
@@ -1184,7 +1184,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-X',
-        Name: 'PS-X: instalments allocated to lines bill those lines, the rest bill what is left, and cash follows (golive #505)',
+        Name: 'PS-X: installments allocated to lines bill those lines, the rest bill what is left, and cash follows (golive #505)',
         RequiresMutation: true,
         Fn: async (ctx) =>
             reloadingAccountingAfter(ctx, () =>
@@ -1223,48 +1223,48 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                         { DueDate: '2027-04-01', Amount: 4000 },
                     ]);
                     Assert(replaced.Success, `the schedule with its allocations must save: ${replaced.Message}`);
-                    AssertEqual(replaced.Rows[1].Allocations.length, 3, 'the second instalment comes back with its three lines');
+                    AssertEqual(replaced.Rows[1].Allocations.length, 3, 'the second installment comes back with its three lines');
                     const ids = replaced.Rows.map((r) => String(r.OrderHeaderPaymentScheduleID));
 
                     const confirmed = await confirm(ctx, orderID);
                     Assert(confirmed.saved, `confirm: ${confirmed.message}`);
-                    AssertEqual((await schedule(ctx, orderID))[0].Status, 'Invoiced', 'the instalment due on the order date was issued by the confirm');
+                    AssertEqual((await schedule(ctx, orderID))[0].Status, 'Invoiced', 'the installment due on the order date was issued by the confirm');
 
                     const first = await instalmentEntriesByCompany(ctx, ids[0]);
-                    assertBalanced(first, 'the first instalment');
+                    assertBalanced(first, 'the first installment');
                     AssertEqual(netForCompany(first, f.CoA.ID, AR_CODE), 4700, 'Co A bills the team quarter and half of its licence and advisory');
                     AssertEqual(netForCompany(first, f.CoB.ID, AR_CODE), 900, 'Co B bills half of its licence, not its share of the order');
 
-                    Assert((await issue(ctx, ids[1])).Success, 'issue the second instalment');
+                    Assert((await issue(ctx, ids[1])).Success, 'issue the second installment');
                     const second = await instalmentEntriesByCompany(ctx, ids[1]);
                     AssertEqual(netForCompany(second, f.CoA.ID, AR_CODE), 700, 'Co A bills the other half of its licence and advisory');
                     AssertEqual(netForCompany(second, f.CoB.ID, AR_CODE), 900, 'Co B bills the other half of its licence');
 
                     const third = await issue(ctx, ids[2]);
-                    Assert(third.Success, `the first unallocated instalment must issue: ${third.Message}`);
+                    Assert(third.Success, `the first unallocated installment must issue: ${third.Message}`);
                     const thirdEntries = await instalmentEntriesByCompany(ctx, ids[2]);
-                    AssertEqual(new Set(thirdEntries.map((l) => l.EntryID)).size, 1, 'an instalment that bills one company books one entry');
+                    AssertEqual(new Set(thirdEntries.map((l) => l.EntryID)).size, 1, 'an installment that bills one company books one entry');
                     AssertEqual(netForCompany(thirdEntries, f.CoA.ID, AR_CODE), 4000, 'what is left is the team, so Co A bills all of it');
                     AssertEqual(netForCompany(thirdEntries, f.CoB.ID, AR_CODE), 0, 'and Co B, fully billed, bills nothing');
 
                     let totals = await lineTotals(ctx, orderID);
-                    AssertEqual(totals.map((l) => Number(l.BilledToDate)).join(','), '8000,900,500,1800', 'each line is billed what its instalments said');
+                    AssertEqual(totals.map((l) => Number(l.BilledToDate)).join(','), '8000,900,500,1800', 'each line is billed what its installments said');
 
                     // Cash naming an instalment settles the companies and lines that instalment billed.
                     const paidThird = await pay(ctx, orderID, 4000, ids[2]);
-                    Assert(paidThird.Saved, `payment on the third instalment: ${paidThird.Message}`);
+                    Assert(paidThird.Saved, `payment on the third installment: ${paidThird.Message}`);
                     const afterThird = await paymentEntriesByCompany(ctx, orderID);
-                    AssertEqual(netForCompany(afterThird, f.CoA.ID, AR_CODE), -4000, "the team instalment's payment clears Co A's receivable in full");
+                    AssertEqual(netForCompany(afterThird, f.CoA.ID, AR_CODE), -4000, "the team installment's payment clears Co A's receivable in full");
                     AssertEqual(afterThird.filter((l) => String(l.CompanyID).toLowerCase() === f.CoB.ID.toLowerCase()).length, 0, 'and reaches no account of Co B');
 
                     const paidSecond = await pay(ctx, orderID, 1600, ids[1]);
-                    Assert(paidSecond.Saved, `payment on the second instalment: ${paidSecond.Message}`);
+                    Assert(paidSecond.Saved, `payment on the second installment: ${paidSecond.Message}`);
                     const afterSecond = await paymentEntriesByCompany(ctx, orderID);
-                    AssertEqual(netForCompany(afterSecond, f.CoA.ID, AR_CODE), -4700, 'the licence instalment clears 700 of Co A');
+                    AssertEqual(netForCompany(afterSecond, f.CoA.ID, AR_CODE), -4700, 'the licence installment clears 700 of Co A');
                     AssertEqual(netForCompany(afterSecond, f.CoB.ID, AR_CODE), -900, 'and 900 of Co B');
 
-                    Assert((await issue(ctx, ids[3])).Success, 'issue the fourth instalment');
-                    Assert((await issue(ctx, ids[4])).Success, 'issue the fifth instalment');
+                    Assert((await issue(ctx, ids[3])).Success, 'issue the fourth installment');
+                    Assert((await issue(ctx, ids[4])).Success, 'issue the fifth installment');
                     totals = await lineTotals(ctx, orderID);
                     AssertEqual(totals.map((l) => Number(l.BilledToDate)).join(','), '16000,900,500,1800', 'and in the end every line is billed in full');
                 }),
@@ -1296,7 +1296,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 ];
 
                 const short = await replaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 600 }]));
-                AssertEqual(short.Code, 'ALLOCATION_INVALID', 'an instalment whose lines do not add up to it is refused');
+                AssertEqual(short.Code, 'ALLOCATION_INVALID', 'an installment whose lines do not add up to it is refused');
                 const over = await replaceSchedule(ctx, orderID, [
                     { DueDate: '2027-07-01', Amount: 1500, Allocations: [{ OrderLineID: small, Amount: 1500 }] },
                     { DueDate: '2027-10-01', Amount: 1500 },
@@ -1307,7 +1307,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(saved.Success, `a sound allocation saves: ${saved.Message}`);
                 const resent = await replaceSchedule(ctx, orderID, rows(undefined));
                 Assert(resent.Success, `the same schedule sent without allocations saves: ${resent.Message}`);
-                AssertEqual(resent.Rows[0].Allocations.length, 1, 'and the instalment keeps the allocation it had');
+                AssertEqual(resent.Rows[0].Allocations.length, 1, 'and the installment keeps the allocation it had');
                 AssertEqual(resent.Changed, false, 'so nothing was written');
 
                 // A draft may hold a schedule that does not add up yet; the confirm may not.
@@ -1320,19 +1320,19 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 const confirmed = await confirm(ctx, orderID);
                 Assert(confirmed.saved, `confirm: ${confirmed.message}`);
                 const ids = (await schedule(ctx, orderID)).map((r) => r.ID);
-                Assert((await issue(ctx, ids[0])).Success, 'issue the allocated instalment');
+                Assert((await issue(ctx, ids[0])).Success, 'issue the allocated installment');
                 const totals = await lineTotals(ctx, orderID);
                 AssertEqual(totals.map((l) => Number(l.BilledToDate)).join(','), '0,1000', 'it billed the line it was allocated to, and only that line');
 
                 const second = await issue(ctx, ids[1]);
-                Assert(second.Success, `the unallocated instalment issues: ${second.Message}`);
+                Assert(second.Success, `the unallocated installment issues: ${second.Message}`);
                 AssertEqual((await lineTotals(ctx, orderID)).map((l) => Number(l.BilledToDate)).join(','), '2000,1000', 'and bills what was left, all of it the other line');
                 void big;
             }),
     },
     {
         Id: 'payment-schedule.PS-Z',
-        Name: 'PS-Z: an invoiced instalment keeps its line allocations whatever is sent for it, and the database refuses a direct change (golive #505)',
+        Name: 'PS-Z: an invoiced installment keeps its line allocations whatever is sent for it, and the database refuses a direct change (golive #505)',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -1358,7 +1358,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 const confirmed = await confirm(ctx, orderID);
                 Assert(confirmed.saved, `confirm: ${confirmed.message}`);
                 const [first] = await schedule(ctx, orderID);
-                AssertEqual(first.Status, 'Invoiced', 'the instalment due on the order date was issued by the confirm');
+                AssertEqual(first.Status, 'Invoiced', 'the installment due on the order date was issued by the confirm');
                 AssertEqual((await lineTotals(ctx, orderID)).map((l) => Number(l.BilledToDate)).join(','), '0,1000', 'and billed the line it was allocated to');
 
                 // Sent again with other lines, the invoiced instalment is matched by its day and amount and left as it is.
@@ -1371,7 +1371,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     ctx,
                     `SELECT OrderLineID, Amount FROM ${ORDERS_SCHEMA}.InstalmentLineAllocation WHERE OrderHeaderPaymentScheduleID = '${first.ID}'`,
                 );
-                AssertEqual(held.length, 1, 'the invoiced instalment still has its one allocation');
+                AssertEqual(held.length, 1, 'the invoiced installment still has its one allocation');
                 AssertEqual(String(held[0].OrderLineID).toLowerCase(), small.toLowerCase(), 'on the line it was invoiced for');
 
                 // Raw SQL on purpose, and last: the trigger's refusal dooms the check's transaction (the PM4 precedent).
@@ -1381,12 +1381,12 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 } catch (e) {
                     refused = /has been invoiced/i.test(String(e));
                 }
-                Assert(refused, 'a direct delete of an invoiced instalment\'s allocation must be refused by the database');
+                Assert(refused, 'a direct delete of an invoiced installment\'s allocation must be refused by the database');
             }),
     },
     {
         Id: 'payment-schedule.PS-AA',
-        Name: 'PS-AA: an instalment holding a payment may be re-amounted on a two-company order, but not allocated away from a company that holds part of it (golive #505)',
+        Name: 'PS-AA: an installment holding a payment may be re-amounted on a two-company order, but not allocated away from a company that holds part of it (golive #505)',
         RequiresMutation: true,
         Fn: async (ctx) =>
             reloadingAccountingAfter(ctx, () =>
@@ -1415,11 +1415,11 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     Assert(confirmed.saved, `confirm: ${confirmed.message}`);
                     const ids = (await schedule(ctx, orderID)).map((r) => r.ID);
                     const paid = await pay(ctx, orderID, 100, ids[0]);
-                    Assert(paid.Saved, `a deposit on the first instalment: ${paid.Message}`);
+                    Assert(paid.Saved, `a deposit on the first installment: ${paid.Message}`);
 
                     // No allocations anywhere: the companies' pieces of the paid instalment move with its amount, as they always did.
                     const reamounted = await replaceSchedule(ctx, orderID, dues.map((DueDate, n) => ({ DueDate, Amount: n === 0 ? 1400 : 1200 })));
-                    Assert(reamounted.Success, `re-amounting the paid instalment is not refused: ${reamounted.Code ?? ''} ${reamounted.Message ?? ''}`);
+                    Assert(reamounted.Success, `re-amounting the paid installment is not refused: ${reamounted.Code ?? ''} ${reamounted.Message ?? ''}`);
 
                     // Allocated wholly to Co A's line, Co B would hold a deposit for an instalment that bills it nothing.
                     const allocated = await replaceSchedule(
@@ -1427,7 +1427,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                         orderID,
                         dues.map((DueDate, n) => (n === 0 ? { DueDate, Amount: 1400, Allocations: [{ OrderLineID: lineA, Amount: 1400 }] } : { DueDate, Amount: 1200 })),
                     );
-                    AssertEqual(allocated.Code, 'PAID_ROW_CHANGED', `allocating the paid instalment away from Co B is refused: ${allocated.Message ?? ''}`);
+                    AssertEqual(allocated.Code, 'PAID_ROW_CHANGED', `allocating the paid installment away from Co B is refused: ${allocated.Message ?? ''}`);
                 }),
             ),
     },
@@ -1481,7 +1481,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 ]);
 
                 const refused = await confirm(ctx, orderID);
-                Assert(!refused.saved, 'instalments due before the moved term must not confirm');
+                Assert(!refused.saved, 'installments due before the moved term must not confirm');
                 Assert(refused.message.includes('fall due before that term starts'), `the refusal explains itself: ${refused.message}`);
                 Assert(refused.message.includes(`runs ${settledStart}`), `and names the new start ${settledStart}: ${refused.message}`);
                 AssertEqual((await header(ctx, orderID)).Status, 'Draft', 'the confirm rolled back');
@@ -1517,7 +1517,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-J',
-        Name: 'PS-J: issuing an instalment against earned revenue with no Unbilled Receivable link rolls back the stamp and number',
+        Name: 'PS-J: issuing an installment against earned revenue with no Unbilled Receivable link rolls back the stamp and number',
         RequiresMutation: true,
         Fn: async (ctx) =>
             reloadingAccountingAfter(ctx, () =>
@@ -1542,7 +1542,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     );
 
                     const rows = await schedule(ctx, orderID);
-                    AssertEqual(rows[1].Status, 'Scheduled', 'the refused instalment rolled back to Scheduled');
+                    AssertEqual(rows[1].Status, 'Scheduled', 'the refused installment rolled back to Scheduled');
                     AssertEqual(rows[1].DocumentNumber, null, 'and kept no document number');
                     AssertEqual((await instalmentEntryLines(ctx, ids[1])).length, 0, 'and posted no journal entry');
                 }),

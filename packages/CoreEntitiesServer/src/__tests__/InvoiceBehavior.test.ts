@@ -697,7 +697,7 @@ describe('assembling documents', () => {
 
 // ── Instalments (AIDP-24, plan §6) ───────────────────────────────────────────────────────────────
 
-describe('instalment documents', () => {
+describe('installment documents', () => {
     const instalment = (over: Partial<InvoiceInstalmentFacts> = {}): InvoiceInstalmentFacts => ({
         CompanyID: CO_A,
         InstallmentNumber: 2,
@@ -710,7 +710,7 @@ describe('instalment documents', () => {
         ...over,
     });
 
-    it('numbers by position: plain order number for one instalment, -N for several, letter+N when split', () => {
+    it('numbers by position: plain order number for one installment, -N for several, letter+N when split', () => {
         expect(InstalmentDocumentNumber('ORD-1005', 0, 1, 1, 1)).toBe('ORD-1005');
         expect(InstalmentDocumentNumber('ORD-1005', 0, 1, 2, 4)).toBe('ORD-1005-2');
         expect(InstalmentDocumentNumber('ORD-1005', 1, 2, 1, 1)).toBe('ORD-1005-B');
@@ -721,7 +721,7 @@ describe('instalment documents', () => {
     // on a duplicate invoice number and archiving keeps the number reserved, so the count fed here
     // is EVERY row of the company whatever its status, not the live ones. These are the two shapes
     // the finding names.
-    it('a cancelled instalment still consumes its number — one-instalment company', () => {
+    it('a cancelled installment still consumes its number — one-installment company', () => {
         // One instalment, cancelled, replaced. Counting live rows gives 1 for both and numbers the
         // replacement 'ORD-1005' a second time. Counting all rows gives 2, so they stay distinct.
         expect(InstalmentDocumentNumber('ORD-1005', 0, 1, 1, 1)).toBe('ORD-1005');
@@ -729,21 +729,21 @@ describe('instalment documents', () => {
         expect(InstalmentDocumentNumber('ORD-1005', 0, 1, 2, 2)).toBe('ORD-1005-2');
     });
 
-    it('a cancelled instalment still consumes its number — multi-company order', () => {
+    it('a cancelled installment still consumes its number — multi-company order', () => {
         // Same on the B company: the suffix is per company, and the cancelled row counts there too.
         expect(InstalmentDocumentNumber('ORD-1005', 1, 2, 1, 1)).toBe('ORD-1005-B');
         expect(InstalmentDocumentNumber('ORD-1005', 1, 2, 1, 2)).toBe('ORD-1005-B1');
         expect(InstalmentDocumentNumber('ORD-1005', 1, 2, 2, 2)).toBe('ORD-1005-B2');
     });
 
-    it('every instalment of a company gets a distinct number once cancelled rows are counted', () => {
+    it('every installment of a company gets a distinct number once cancelled rows are counted', () => {
         // Three authored, the middle one cancelled, a fourth added: four numbers, no repeats.
         const numbers = [1, 2, 3, 4].map((n) => InstalmentDocumentNumber('ORD-1005', 0, 1, n, 4));
         expect(new Set(numbers).size).toBe(numbers.length);
         expect(numbers).toEqual(['ORD-1005-1', 'ORD-1005-2', 'ORD-1005-3', 'ORD-1005-4']);
     });
 
-    it('with no instalment given, the document is exactly what it always was', () => {
+    it('with no installment given, the document is exactly what it always was', () => {
         // THE REGRESSION FENCE. The implicit instalment is the whole company gross on the header
         // date, so nothing about a schedule-less order's document moves.
         const [doc] = build({ Order: order({ DueDate: '2026-07-31' }) });
@@ -753,7 +753,7 @@ describe('instalment documents', () => {
         expect(doc.Ladder.map((r) => r.Kind)).toEqual(['Subtotal', 'Total', 'Due']);
     });
 
-    it('demands the instalment: full order value, the instalment as the amount due, its own due date', () => {
+    it('demands the installment: full order value, the installment as the amount due, its own due date', () => {
         const [doc] = build({ Order: order({ DueDate: '2026-07-31' }), Instalment: instalment() });
         expect(doc.Gross).toBe(100);
         expect(doc.AmountDue).toBe(25);
@@ -771,7 +771,7 @@ describe('instalment documents', () => {
         expect(plain.Ladder.find((r) => r.Kind === 'Instalment')).toMatchObject({ Label: 'Installment 2 of 4', Note: 'due 2027-03-18' });
     });
 
-    it("bills an order-company instalment of a two-company order as one document for every line (golive #311)", () => {
+    it("bills an order-company installment of a two-company order as one document for every line (golive #311)", () => {
         const lines = [
             line({ ID: 'l-a', CompanyID: CO_A, LineTotalNet: 100, LineTotalGross: 100 }),
             line({ ID: 'l-b', LineNumber: 2, CompanyID: CO_B, CompanyName: 'Beta', LineTotalNet: 300, LineTotalGross: 300 }),
@@ -785,7 +785,7 @@ describe('instalment documents', () => {
         expect(docs[0].Rows).toHaveLength(2);
     });
 
-    it("rebuilds a product company's own pre-golive-#311 instalment as it was issued: its lines, from it", () => {
+    it("rebuilds a product company's own pre-golive-#311 installment as it was issued: its lines, from it", () => {
         const lines = [
             line({ ID: 'l-a', CompanyID: CO_A, LineTotalNet: 100, LineTotalGross: 100 }),
             line({ ID: 'l-b', LineNumber: 2, CompanyID: CO_B, CompanyName: 'Beta', LineTotalNet: 300, LineTotalGross: 300 }),
@@ -808,9 +808,9 @@ describe('instalment documents', () => {
         expect(doc.DocumentNumber).toBe('ORD-1005-2');
     });
 
-    it('subtracts what was paid on THIS instalment, not on the order', () => {
+    it('subtracts what was paid on THIS installment, not on the order', () => {
         const [doc] = build({
-            Instalment: instalment({ AmountPaid: 10, Payments: [{ Label: 'Paid on this instalment', Amount: 10 }] }),
+            Instalment: instalment({ AmountPaid: 10, Payments: [{ Label: 'Paid on this installment', Amount: 10 }] }),
         });
         expect(doc.AmountDue).toBe(15);
         expect(doc.AmountPaid).toBe(10);
@@ -818,7 +818,7 @@ describe('instalment documents', () => {
         expect(doc.Ladder.map((r) => r.Kind)).toEqual(['Subtotal', 'Total', 'Instalment', 'Payment', 'Due']);
     });
 
-    it("another company's instalment does not touch this company's document", () => {
+    it("another company's installment does not touch this company's document", () => {
         const [doc] = build({ Instalment: instalment({ CompanyID: CO_B }) });
         expect(doc.AmountDue).toBe(100);
         expect(doc.DocumentNumber).toBe('ORD-1005');
