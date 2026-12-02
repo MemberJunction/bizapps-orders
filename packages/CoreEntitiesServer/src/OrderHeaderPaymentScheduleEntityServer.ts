@@ -75,7 +75,7 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
         if (IsInstalmentIssueInProgress(this.ID)) return null;
 
         return (
-            `An instalment is invoiced through Orders.IssueInstalmentInvoice, which freezes the document ` +
+            `An installment is invoiced through Orders.IssueInstalmentInvoice, which freezes the document ` +
             `number and posts the billing entry in one transaction. Setting ` +
             `${[advancing ? 'Status to Invoiced' : null, numbering ? 'DocumentNumber' : null, stamping ? 'InvoicedAt' : null]
                 .filter(Boolean)
@@ -94,7 +94,7 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
         const stored = (name: string): unknown => this.GetFieldByName(name)?.OldValue ?? null;
         if (!ISSUED_STATUSES.has(String(stored('Status')))) return null;
         if ((this.InvoiceText ?? null) === stored('InvoiceText')) return null;
-        return `This instalment has been invoiced${this.DocumentNumber ? ` as ${this.DocumentNumber}` : ''}, so its invoice text cannot change: the customer holds the document it was printed on.`;
+        return `This installment has been invoiced${this.DocumentNumber ? ` as ${this.DocumentNumber}` : ''}, so its invoice text cannot change: the customer holds the document it was printed on.`;
     }
 
     /** Stamp a new row with the order's `CompanyID`. Returns the refusal when the order cannot be read. */
@@ -106,9 +106,9 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
             { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${orderID}'`, Fields: ['CompanyID'], ResultType: 'simple' },
             this.ContextCurrentUser,
         );
-        if (!header.Success) return `Could not read the order to place the instalment: ${header.ErrorMessage ?? 'unknown error'}`;
+        if (!header.Success) return `Could not read the order to place the installment: ${header.ErrorMessage ?? 'unknown error'}`;
         const companyID = header.Results?.[0]?.CompanyID;
-        if (!companyID) return `Order ${orderID} was not found, so the instalment has no company to bill from.`;
+        if (!companyID) return `Order ${orderID} was not found, so the installment has no company to bill from.`;
         this.CompanyID = companyID;
         return null;
     }
@@ -119,7 +119,7 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
         const stored = this.IsSaved ? Number(field?.OldValue ?? 0) : 0;
         if (Number(this.AmountCredited ?? 0) === stored || CREDIT_SANCTIONED.has(this)) return null;
         return (
-            `Instalment ${this.InstallmentNumber}'s credited amount is set only by a credit memo, which an approved amount ` +
+            `Installment ${this.InstallmentNumber}'s credited amount is set only by a credit memo, which an approved amount ` +
             `change issues. Lower the term's amount with Orders.AmendArrangement instead.`
         );
     }
@@ -162,7 +162,7 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
  */
 export function SanctionInstalmentCredit(row: BaseEntity): void {
     if (!(row instanceof OrderHeaderPaymentScheduleEntityServer)) {
-        throw new Error("The instalment was not loaded through the orders server's entity subclass, so it cannot be credited.");
+        throw new Error("The installment was not loaded through the orders server's entity subclass, so it cannot be credited.");
     }
     CREDIT_SANCTIONED.add(row);
 }

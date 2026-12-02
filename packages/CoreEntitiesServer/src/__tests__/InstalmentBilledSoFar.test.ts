@@ -112,7 +112,7 @@ describe('BilledSoFar', () => {
     });
 });
 
-describe('a two-line order billed in four instalments, lowered twice (#681)', () => {
+describe('a two-line order billed in four installments, lowered twice (#681)', () => {
     it('bills each line exactly its lowered amount', () => {
         const booked = [line(A, 600), line(B, 600)];
         const rows: Row[] = [1, 2, 3, 4].map((n) => ({ ID: `r${n}`, Amount: 300, DocumentNumber: null }));

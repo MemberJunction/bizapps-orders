@@ -73,7 +73,7 @@ describe('the payment schedule draft', () => {
         expect(AllocationGap(first)).toBe(0);
     });
 
-    it('says what a line has left once the other instalments and the invoices are counted', () => {
+    it('says what a line has left once the other installments and the invoices are counted', () => {
         const first = row({ Amount: 90, Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: 50 }] });
         const second = row({ Amount: 90 });
         const d = draft([first, second]);
@@ -85,7 +85,7 @@ describe('the payment schedule draft', () => {
         expect(LineLeftFor(d, LICENCE, second)).toBe(150);
     });
 
-    it('reports an instalment whose lines do not add up, and a line billed more than it has left', () => {
+    it('reports an installment whose lines do not add up, and a line billed more than it has left', () => {
         const first = row({ Amount: 100, Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: null }] });
         const second = row({ Amount: 120, Allocations: [{ OrderLineID: LICENCE, Amount: 120, Percent: null }] });
         const problems = ScheduleDraftProblems(draft([first, second]));
@@ -95,7 +95,7 @@ describe('the payment schedule draft', () => {
         expect(first.Amount).toBe(90);
     });
 
-    it('needs a due date and an amount on every instalment it can change', () => {
+    it('needs a due date and an amount on every installment it can change', () => {
         const d = draft([row({ DueDate: '', Amount: null }), row({ Locked: true, DueDate: '', Amount: null })]);
         expect(ScheduleDraftProblems(d)).toEqual(['Installment 1 needs a due date.', 'Installment 1 needs an amount greater than zero.']);
     });
@@ -109,13 +109,13 @@ describe('the payment schedule draft', () => {
         expect(first.Allocations).toEqual([]);
     });
 
-    it('flags an instalment on a line with nothing left even when every other instalment is unallocated', () => {
+    it('flags an installment on a line with nothing left even when every other installment is unallocated', () => {
         const d = draft([row({ Amount: 200, Allocations: [{ OrderLineID: LICENCE, Amount: 200, Percent: null }] }), row({ Amount: 1580 })]);
         expect(ScheduleGap(d)).toBe(0);
         expect(ScheduleDraftProblems(d).some((p) => p.startsWith('Installment 1 bills 200.00 of line 2, which has 180.00 left.'))).toBe(true);
     });
 
-    it('gives the instalment that finishes a line exactly what is left: two halves of an odd cent, and three thirds', () => {
+    it('gives the installment that finishes a line exactly what is left: two halves of an odd cent, and three thirds', () => {
         const [a, b, c] = [row({ Amount: 60 }), row({ Amount: 60 }), row({ Amount: 60 })];
         const d = draft([a, b, c]);
         d.Lines[1].Gross = 180.01;
@@ -130,14 +130,14 @@ describe('the payment schedule draft', () => {
         expect([a, b, c].map((r) => r.Allocations[0].Amount)).toEqual([33.33, 33.33, 33.34]);
     });
 
-    it('starts a new instalment at what the order has not scheduled yet', () => {
+    it('starts a new installment at what the order has not scheduled yet', () => {
         const d = draft([row({ Amount: 490 })]);
         expect(ScheduleGap(d)).toBe(-1290);
         expect(AddScheduleRow(d).Amount).toBe(1290);
         expect(ScheduleGap(d)).toBe(0);
     });
 
-    it('sends every changeable instalment with its lines, even when it has none, and leaves invoiced ones alone', () => {
+    it('sends every changeable installment with its lines, even when it has none, and leaves invoiced ones alone', () => {
         const d = draft([
             row({ Amount: 490, Locked: true, Status: 'Invoiced', Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: 50 }] }),
             row({ Amount: 90, DueDate: '2026-12-15', Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: 50 }] }),

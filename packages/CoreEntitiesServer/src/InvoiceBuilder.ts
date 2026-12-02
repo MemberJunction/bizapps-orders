@@ -607,7 +607,7 @@ async function readInstalment(
     );
     if (rows.error) return { error: `Could not read the payment schedule — ${rows.error}` };
     const row = rows.rows.find((r) => String(r.ID).toLowerCase() === scheduleID.toLowerCase());
-    if (!row) return { error: `Instalment ${scheduleID} is not on order ${orderHeaderID}, or has been cancelled.` };
+    if (!row) return { error: `Installment ${scheduleID} is not on order ${orderHeaderID}, or has been cancelled.` };
 
     const companyID = String(row.CompanyID);
     const siblings = rows.rows.filter((r) => String(r.CompanyID).toLowerCase() === companyID.toLowerCase());
@@ -622,7 +622,7 @@ async function readInstalment(
             AmountPaid: paid,
             DocumentNumber: str(row.DocumentNumber),
             InvoiceText: str(row.InvoiceText),
-            Payments: paid !== 0 ? [{ Label: 'Paid on this instalment', Amount: paid }] : [],
+            Payments: paid !== 0 ? [{ Label: 'Paid on this installment', Amount: paid }] : [],
         },
         credited: num(row.AmountCredited),
     };
@@ -654,7 +654,7 @@ export function ReturnScheduleCredits(lines: Array<Record<string, unknown>>, ori
         .reduce((sum, l) => sum + num(l.LineTotalGross) + num(l.CreditMemoAmount), 0);
     const amount = Math.round(taken * 100) / 100;
     if (amount === 0) return [];
-    const label = originOrderNumber ? `Taken off the instalments of ${originOrderNumber} not yet invoiced` : 'Taken off the instalments not yet invoiced';
+    const label = originOrderNumber ? `Taken off the installments of ${originOrderNumber} not yet invoiced` : 'Taken off the installments not yet invoiced';
     return [{ Label: label, Amount: amount }];
 }
 
@@ -669,7 +669,7 @@ export function OrderCredits(concessions: Array<Record<string, unknown>>): Invoi
         const memo = num(c.CreditMemoAmount);
         if (memo > 0 && str(c.CreditMemoNumber)) credits.push({ Label: `Credit memo ${String(c.CreditMemoNumber)}`, Amount: memo });
         const reduced = num(c.ScheduleReduction);
-        if (reduced > 0) credits.push({ Label: 'Lower amount on instalments not yet invoiced', Amount: reduced });
+        if (reduced > 0) credits.push({ Label: 'Lower amount on installments not yet invoiced', Amount: reduced });
     }
     return credits;
 }

@@ -147,7 +147,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP4',
-        Name: 'RP4: on a confirmed order the invoiced instalment is kept and the rest change in place',
+        Name: 'RP4: on a confirmed order the invoiced installment is kept and the rest change in place',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -161,11 +161,11 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 );
                 Assert(built.saved, `confirm: ${built.message}`);
                 const before = await schedule(ctx, built.orderID);
-                AssertEqual(before[0].Status, 'Invoiced', 'confirm issued the instalment due on the order date');
+                AssertEqual(before[0].Status, 'Invoiced', 'confirm issued the installment due on the order date');
 
                 const out = await replace(ctx, { OrderHeaderID: built.orderID, Rows: FOUR });
                 Assert(out.Success, `replace: ${out.Message}`);
-                AssertEqual(out.Kept, 1, 'one instalment kept');
+                AssertEqual(out.Kept, 1, 'one installment kept');
                 const after = await schedule(ctx, built.orderID);
                 AssertEqual(
                     shape(after),
@@ -178,7 +178,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP5',
-        Name: 'RP5: a list that changes the invoiced instalment is refused, naming it',
+        Name: 'RP5: a list that changes the invoiced installment is refused, naming it',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -200,7 +200,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                     ],
                 });
                 AssertEqual(out.Code, 'INVOICED_ROW_CHANGED', `refused: ${out.Message}`);
-                Assert(String(out.Message).includes('Instalment 1'), `names the instalment: ${out.Message}`);
+                Assert(String(out.Message).includes('Installment 1'), `names the installment: ${out.Message}`);
                 AssertEqual(shape(await schedule(ctx, built.orderID)), before, 'nothing written');
             }),
     },
@@ -233,19 +233,19 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP8',
-        Name: 'RP8: an instalment a payment names cannot be removed or re-dated',
+        Name: 'RP8: an installment a payment names cannot be removed or re-dated',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const built = await scheduledOrder(ctx, FUTURE_TWO, { gross: 10000.03 });
                 Assert(built.saved, `confirm: ${built.message}`);
                 const paid = await pay(ctx, built.orderID, 1000, built.ids[1]);
-                Assert(paid.Saved, `payment naming instalment 2: ${paid.Message}`);
+                Assert(paid.Saved, `payment naming installment 2: ${paid.Message}`);
                 const before = shape(await schedule(ctx, built.orderID));
 
                 const removed = await replace(ctx, { OrderHeaderID: built.orderID, Rows: [{ DueDate: '2027-03-01', Amount: 10000.03 }] });
                 AssertEqual(removed.Code, 'PAID_ROW_CHANGED', `removing it is refused: ${removed.Message}`);
-                Assert(String(removed.Message).includes('Instalment 2'), `names the instalment: ${removed.Message}`);
+                Assert(String(removed.Message).includes('Installment 2'), `names the installment: ${removed.Message}`);
 
                 const moved = await replace(ctx, {
                     OrderHeaderID: built.orderID,
@@ -266,7 +266,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 });
                 Assert(raised.Success, `raising it goes through: ${raised.Message}`);
                 const after = await schedule(ctx, built.orderID);
-                AssertEqual(after[1].ID.toLowerCase(), built.ids[1].toLowerCase(), 'instalment 2 is the same row');
+                AssertEqual(after[1].ID.toLowerCase(), built.ids[1].toLowerCase(), 'installment 2 is the same row');
                 AssertEqual(Number(after[1].AmountPaid), 1000, 'and still carries the payment');
             }),
     },
@@ -286,7 +286,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP10',
-        Name: "RP10: an instalment's invoice text is saved, kept by a caller that does not send it, printed on the document, and cleared when sent empty",
+        Name: "RP10: an installment's invoice text is saved, kept by a caller that does not send it, printed on the document, and cleared when sent empty",
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -295,7 +295,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 const withText = FOUR.map((r, i) => (i === 1 ? { ...r, InvoiceText: `  ${TEXT} ` } : r));
                 const set = await replace(ctx, { OrderHeaderID: orderID, Rows: withText });
                 Assert(set.Success, `set: ${set.Message}`);
-                AssertEqual(set.Rows.map((r) => invoiceTextOf(r) ?? '').join('|'), `|${TEXT}||`, 'the text is on the second instalment, trimmed');
+                AssertEqual(set.Rows.map((r) => invoiceTextOf(r) ?? '').join('|'), `|${TEXT}||`, 'the text is on the second installment, trimmed');
 
                 // A caller that knows nothing about invoice text (the deal's schedule) repeats the list.
                 const again = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR });
@@ -310,7 +310,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 AssertEqual(instalment?.Label, TEXT, 'the document prints the text in place of "Installment 2 of 4"');
                 AssertEqual(instalment?.Note ?? null, null, 'and adds nothing to it');
                 const plain = await BuildInvoiceDocuments(orderID, ctx.Provider, ctx.User, { AsOf: '2026-07-01', PaymentScheduleID: rows[0].ID });
-                AssertEqual(plain.Documents[0].Ladder.find((r) => r.Kind === 'Instalment')?.Label, 'Installment 1 of 4', 'an instalment without text prints the standard wording');
+                AssertEqual(plain.Documents[0].Ladder.find((r) => r.Kind === 'Instalment')?.Label, 'Installment 1 of 4', 'an installment without text prints the standard wording');
 
                 const cleared = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR.map((r, i) => (i === 1 ? { ...r, InvoiceText: '' } : r)) });
                 Assert(cleared.Success, `clear: ${cleared.Message}`);
@@ -319,7 +319,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP11',
-        Name: 'RP11: text dropped by a re-dated row is reported, and an invoiced instalment keeps its text against a direct save',
+        Name: 'RP11: text dropped by a re-dated row is reported, and an invoiced installment keeps its text against a direct save',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -331,20 +331,20 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
 
                 const redated = await replace(ctx, { OrderHeaderID: built.orderID, Rows: [rows[0], { ...rows[1], DueDate: '2027-07-01' }] });
                 Assert(redated.Success, `re-date: ${redated.Message}`);
-                AssertEqual(invoiceTextOf(redated.Rows[0]), 'Part 1', 'the untouched instalment keeps its text');
+                AssertEqual(invoiceTextOf(redated.Rows[0]), 'Part 1', 'the untouched installment keeps its text');
                 AssertEqual(invoiceTextOf(redated.Rows[1]), null, 'the re-dated one loses it');
                 const warning = String(redated.Warning ?? '');
-                Assert(warning.includes('Instalment 2') && warning.includes('invoice text'), `the warning names it: ${warning}`);
+                Assert(warning.includes('Installment 2') && warning.includes('invoice text'), `the warning names it: ${warning}`);
 
-                Assert((await issue(ctx, built.ids[0])).Success, 'issue instalment 1');
+                Assert((await issue(ctx, built.ids[0])).Success, 'issue installment 1');
                 const row = await ctx.Provider.GetEntityObject<OrderHeaderPaymentScheduleEntityServer>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ctx.User);
-                Assert(await row.Load(built.ids[0]), 'load the invoiced instalment');
+                Assert(await row.Load(built.ids[0]), 'load the invoiced installment');
                 row.InvoiceText = 'Changed after invoicing';
                 const saved = await row.Save();
                 AssertEqual(saved, false, 'the change is refused');
                 Assert(String(row.LatestResult?.CompleteMessage ?? '').includes('invoice text cannot change'), `and says why: ${row.LatestResult?.CompleteMessage}`);
                 const stored = await TxOne<{ InvoiceText: string | null }>(ctx, `SELECT InvoiceText FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule WHERE ID='${built.ids[0]}'`);
-                AssertEqual(stored.InvoiceText, 'Part 1', 'the invoiced instalment still has its text');
+                AssertEqual(stored.InvoiceText, 'Part 1', 'the invoiced installment still has its text');
             }),
     },
 ];

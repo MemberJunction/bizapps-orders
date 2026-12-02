@@ -116,7 +116,7 @@ export function BuildExternalInvoicePayload(
         if (!unit.DocumentNumber) {
             return {
                 OK: false,
-                Reason: `Instalment ${unit.InstallmentNumber} of ${unit.InstallmentCount} on ${doc.OrderNumber} has no frozen document number; issue it (Orders.IssueInstalmentInvoice) before sending it to the rail.`,
+                Reason: `Installment ${unit.InstallmentNumber} of ${unit.InstallmentCount} on ${doc.OrderNumber} has no frozen document number; issue it (Orders.IssueInstalmentInvoice) before sending it to the rail.`,
             };
         }
         return {
@@ -292,8 +292,8 @@ export function DecideInvoiceable(i: {
                     Verdict: 'Refuse',
                     Code: 'HAS_HISTORY',
                     Reason:
-                        'This instalment was cancelled on the rail and keeps its number as history. Instalments are never re-issued: ' +
-                        'cancel the instalment itself to raise a credit memo and a replacement row, which bills under the next number.',
+                        'This installment was cancelled on the rail and keeps its number as history. Installments are never re-issued: ' +
+                        'cancel the installment itself to raise a credit memo and a replacement row, which bills under the next number.',
                 };
             }
             if (!i.AllowReissue) {
@@ -329,14 +329,14 @@ export function DecideInvoiceable(i: {
         return {
             Verdict: 'Refuse',
             Code: 'NAME_THE_INSTALMENT',
-            Reason: 'This order is billed in instalments; issue the instalment from the Billing worklist, which names the schedule row.',
+            Reason: 'This order is billed in installments; issue the installment from the Billing worklist, which names the schedule row.',
         };
     }
     if (i.ScheduleRowNamed && i.ScheduleRowStatus !== 'Invoiced') {
         return {
             Verdict: 'Refuse',
             Code: 'INSTALMENT_NOT_INVOICED',
-            Reason: `The instalment is ${i.ScheduleRowStatus ?? 'unknown'}; it must be Invoiced (its number frozen) before it can be sent to the rail.`,
+            Reason: `The installment is ${i.ScheduleRowStatus ?? 'unknown'}; it must be Invoiced (its number frozen) before it can be sent to the rail.`,
         };
     }
     return { Verdict: 'Issue', Code: 'OK', Reason: 'the unit is invoiceable and unsent' };

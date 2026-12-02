@@ -118,12 +118,12 @@ export function AllocationProblems(input: {
     };
 
     if (live.some((r) => lower(r.CompanyID) !== lower(input.OrderCompanyID))) {
-        problems.push('This order has instalments that belong to a product company, from before schedules moved to the order\'s company. Instalments on it cannot be allocated to lines.');
+        problems.push('This order has installments that belong to a product company, from before schedules moved to the order\'s company. Installments on it cannot be allocated to lines.');
     }
     const recordedRows = new Set(input.Recorded.map((p) => lower(p.OrderHeaderPaymentScheduleID)));
     for (const row of live) {
         if (isInvoiced(row) && cents(row.Amount) !== 0 && !recordedRows.has(lower(row.ID))) {
-            problems.push(`Instalment ${row.InstallmentNumber} was invoiced before the system recorded what each invoice billed, so the other instalments cannot be allocated to lines.`);
+            problems.push(`Installment ${row.InstallmentNumber} was invoiced before the system recorded what each invoice billed, so the other installments cannot be allocated to lines.`);
         }
     }
 
@@ -134,14 +134,14 @@ export function AllocationProblems(input: {
         const row = rowByID.get(lower(a.OrderHeaderPaymentScheduleID)) as AllocationRow;
         const line = lineByID.get(lower(a.OrderLineID));
         if (!line) {
-            problems.push(`Instalment ${row.InstallmentNumber} is allocated to a line that is not on this order.`);
+            problems.push(`Installment ${row.InstallmentNumber} is allocated to a line that is not on this order.`);
             continue;
         }
         const key = `${lower(row.ID)}|${lower(line.ID)}`;
-        if (seen.has(key)) problems.push(`Instalment ${row.InstallmentNumber} is allocated to ${lineLabel(line.ID)} twice.`);
+        if (seen.has(key)) problems.push(`Installment ${row.InstallmentNumber} is allocated to ${lineLabel(line.ID)} twice.`);
         seen.add(key);
-        if (!(cents(a.Amount) > 0)) problems.push(`Instalment ${row.InstallmentNumber}'s allocation to ${lineLabel(line.ID)} must be more than zero.`);
-        if (!(cents(line.Gross) > 0)) problems.push(`Instalment ${row.InstallmentNumber} is allocated to ${lineLabel(line.ID)}, which has nothing to bill.`);
+        if (!(cents(a.Amount) > 0)) problems.push(`Installment ${row.InstallmentNumber}'s allocation to ${lineLabel(line.ID)} must be more than zero.`);
+        if (!(cents(line.Gross) > 0)) problems.push(`Installment ${row.InstallmentNumber} is allocated to ${lineLabel(line.ID)}, which has nothing to bill.`);
         perRow.set(lower(row.ID), (perRow.get(lower(row.ID)) ?? 0) + cents(a.Amount));
         perLine.set(lower(line.ID), (perLine.get(lower(line.ID)) ?? 0) + cents(a.Amount));
     }
@@ -150,8 +150,8 @@ export function AllocationProblems(input: {
         const row = rowByID.get(rowID) as AllocationRow;
         if (allocated !== cents(row.Amount)) {
             problems.push(
-                `Instalment ${row.InstallmentNumber} is ${dollars(cents(row.Amount))} but its line allocations add up to ` +
-                    `${dollars(allocated)}. An allocated instalment's lines must add up to its amount.`,
+                `Installment ${row.InstallmentNumber} is ${dollars(cents(row.Amount))} but its line allocations add up to ` +
+                    `${dollars(allocated)}. An allocated installment's lines must add up to its amount.`,
             );
         }
     }
@@ -164,7 +164,7 @@ export function AllocationProblems(input: {
         if (already + allocated > cents(line.Gross)) {
             problems.push(
                 `${lineLabel(line.ID).replace(/^l/, 'L')} is ${dollars(cents(line.Gross))}: ${dollars(already)} already invoiced plus ` +
-                    `${dollars(allocated)} allocated to instalments not yet invoiced is ${dollars(already + allocated - cents(line.Gross))} too much.`,
+                    `${dollars(allocated)} allocated to installments not yet invoiced is ${dollars(already + allocated - cents(line.Gross))} too much.`,
             );
         }
     }
@@ -250,7 +250,7 @@ export function CommittedParts(lines: SlicedLine[], rows: AllocationRow[], bille
             const wanted = cents(a.Amount);
             if (wanted > total) {
                 throw new Error(
-                    `Instalment ${row.InstallmentNumber} is allocated ${dollars(wanted)} of a line that has only ${dollars(total)} left to bill. Nothing was posted.`,
+                    `Installment ${row.InstallmentNumber} is allocated ${dollars(wanted)} of a line that has only ${dollars(total)} left to bill. Nothing was posted.`,
                 );
             }
             const pieces = wanted === total ? left : SplitExactly(wanted / 100, left.map((r) => r / 100)).map(cents);
@@ -296,8 +296,8 @@ export async function ReadInstalmentBillingFacts(orderHeaderID: string, provider
         ],
         user,
     );
-    if (!allocations?.Success) throw new Error(`The line allocations of order ${orderID}'s instalments could not be read: ${allocations?.ErrorMessage ?? 'unknown error'}`);
-    if (!recorded?.Success) throw new Error(`What order ${orderID}'s instalments billed could not be read: ${recorded?.ErrorMessage ?? 'unknown error'}`);
+    if (!allocations?.Success) throw new Error(`The line allocations of order ${orderID}'s installments could not be read: ${allocations?.ErrorMessage ?? 'unknown error'}`);
+    if (!recorded?.Success) throw new Error(`What order ${orderID}'s installments billed could not be read: ${recorded?.ErrorMessage ?? 'unknown error'}`);
     return {
         Allocations: ((allocations.Results ?? []) as LineAllocation[]).map((a) => ({ ...a, Amount: Number(a.Amount), Percent: a.Percent == null ? null : Number(a.Percent) })),
         Recorded: ((recorded.Results ?? []) as RecordedBilledPart[]).map((p) => ({ ...p, Amount: Number(p.Amount) })),
@@ -352,8 +352,8 @@ export async function OpenAllocationRefusal(
         ],
         user,
     );
-    if (!held?.Success) throw new Error(`The line allocations of order ${orderID}'s instalments could not be read: ${held?.ErrorMessage ?? 'unknown error'}`);
-    if (!rows?.Success) throw new Error(`The instalments of order ${orderID} could not be read: ${rows?.ErrorMessage ?? 'unknown error'}`);
+    if (!held?.Success) throw new Error(`The line allocations of order ${orderID}'s installments could not be read: ${held?.ErrorMessage ?? 'unknown error'}`);
+    if (!rows?.Success) throw new Error(`The installments of order ${orderID} could not be read: ${rows?.ErrorMessage ?? 'unknown error'}`);
     const allocations = (held.Results ?? []) as LineAllocation[];
     if (!allocations.length) return null;
     const scheduleRows = (rows.Results ?? []) as AllocationRow[];
@@ -363,8 +363,8 @@ export async function OpenAllocationRefusal(
         .filter((n): n is number => n != null)
         .sort((a, b) => a - b);
     return (
-        `This ${change} would lower instalments that are allocated to specific lines (instalment ${numbers.join(', ')}), and the allocations would no ` +
-        `longer add up. Clear the line allocations on the instalments not yet invoiced, record the ${change}, then set the instalment amounts ` +
+        `This ${change} would lower installments that are allocated to specific lines (installment ${numbers.join(', ')}), and the allocations would no ` +
+        `longer add up. Clear the line allocations on the installments not yet invoiced, record the ${change}, then set the installment amounts ` +
         `and re-enter the allocations.`
     );
 }

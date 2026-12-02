@@ -1155,7 +1155,7 @@ export class SubscriptionBehavior {
             TermStatus: 'Canceled',
             Explanation:
                 rawContext.Rules.CancellationRefundMode === 'NoRefund'
-                    ? `${coverage}. Nothing has been invoiced for it yet, so its full ${amount} is reversed and its instalments withdrawn.`
+                    ? `${coverage}. Nothing has been invoiced for it yet, so its full ${amount} is reversed and its installments withdrawn.`
                     : `${coverage} and its full ${amount} reversed.`,
             Coverage: `${coverage}.`,
         };
