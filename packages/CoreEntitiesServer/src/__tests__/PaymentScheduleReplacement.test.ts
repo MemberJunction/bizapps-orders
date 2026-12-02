@@ -37,6 +37,21 @@ function plan(order = QUOTED, existing: ExistingScheduleRow[] = [], supplied = F
 }
 
 describe('NormaliseReplacementRows', () => {
+    it('trims invoice text, reads empty as cleared, leaves an absent one absent, and refuses one too long', () => {
+        expect(
+            NormaliseReplacementRows([
+                { DueDate: '2026-10-15', Amount: 10, InvoiceText: '  First half ' },
+                { DueDate: '2026-11-15', Amount: 10, InvoiceText: '   ' },
+                { DueDate: '2026-12-15', Amount: 10 },
+            ]),
+        ).toEqual([
+            { DueDate: '2026-10-15', Amount: 10, Description: null, InvoiceText: 'First half' },
+            { DueDate: '2026-11-15', Amount: 10, Description: null, InvoiceText: null },
+            { DueDate: '2026-12-15', Amount: 10, Description: null },
+        ]);
+        expect(NormaliseReplacementRows([{ DueDate: '2026-10-15', Amount: 10, InvoiceText: 'x'.repeat(501) }])).toMatchObject({ Refused: true, Code: 'INVALID_ROW' });
+    });
+
     it('accepts days and Dates, rounds to the cent, trims descriptions', () => {
         const out = NormaliseReplacementRows([
             { DueDate: '2026-10-15', Amount: 10.005, Description: '  Q1 ' },
@@ -116,7 +131,7 @@ describe('PlanScheduleReplacement', () => {
             [3, '2027-04-15', 2500, false],
             [4, '2027-07-15', 2500.03, false],
         ]);
-        expect(p.Update).toEqual([{ ID: 'row-2', InstallmentNumber: 2, DueDate: '2027-01-15', Amount: 2500, Description: null }]);
+        expect(p.Update).toEqual([{ ID: 'row-2', InstallmentNumber: 2, DueDate: '2027-01-15', Amount: 2500, Description: null, InvoiceText: null }]);
         expect(p.Insert.map((r) => r.InstallmentNumber)).toEqual([3, 4]);
     });
 
@@ -133,7 +148,7 @@ describe('PlanScheduleReplacement', () => {
     it('never reuses a cancelled row or its number', () => {
         const existing = [row(1, 'Canceled', '2026-10-15', 100), row(2, 'Scheduled', '2026-12-01', 9900)];
         const p = plan(QUOTED, existing, [{ DueDate: '2026-12-01', Amount: 10000 }]);
-        expect(p.Update).toEqual([{ ID: 'row-2', InstallmentNumber: 2, DueDate: '2026-12-01', Amount: 10000, Description: null }]);
+        expect(p.Update).toEqual([{ ID: 'row-2', InstallmentNumber: 2, DueDate: '2026-12-01', Amount: 10000, Description: null, InvoiceText: null }]);
         expect(p.Final.map((r) => r.ID)).toEqual(['row-2']);
     });
 
@@ -202,13 +217,95 @@ describe('PlanScheduleReplacement', () => {
         const existing = [row(1, 'Scheduled', '2026-10-15', 10000.03, { Description: 'Old' })];
         const p = plan(QUOTED, existing, [{ DueDate: '2026-10-15', Amount: 10000.03, Description: 'New' }]);
         expect(p.Unchanged).toBe(false);
-        expect(p.Update).toEqual([{ ID: 'row-1', InstallmentNumber: 1, DueDate: '2026-10-15', Amount: 10000.03, Description: 'New' }]);
+        expect(p.Update).toEqual([{ ID: 'row-1', InstallmentNumber: 1, DueDate: '2026-10-15', Amount: 10000.03, Description: 'New', InvoiceText: null }]);
+    });
+
+    describe('invoice text', () => {
+        const TWO = [
+            { DueDate: '2026-10-15', Amount: 100 },
+            { DueDate: '2027-01-15', Amount: 100 },
+        ];
+
+        it('keeps the text of a row sent without one, and writes nothing', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100)];
+            const p = plan(QUOTED, existing, TWO);
+            expect(p.Unchanged).toBe(true);
+            expect(p.Final.map((r) => r.InvoiceText)).toEqual(['First half', null]);
+        });
+
+        it('clears the text when the row is sent with null, and sets it when sent with text', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100)];
+            const p = plan(QUOTED, existing, [{ ...TWO[0], InvoiceText: null }, { ...TWO[1], InvoiceText: 'Second half' }]);
+            expect(p.Update.map((u) => [u.ID, u.InvoiceText])).toEqual([['row-1', null], ['row-2', 'Second half']]);
+        });
+
+        it('moves the text with its instalment when an earlier row is added in front of it', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100, { InvoiceText: 'Second half' })];
+            const p = plan(QUOTED, existing, [{ DueDate: '2026-09-01', Amount: 50 }, ...TWO]);
+            expect(p.Final.map((r) => [r.DueDate, r.InvoiceText])).toEqual([
+                ['2026-09-01', null],
+                ['2026-10-15', 'First half'],
+                ['2027-01-15', 'Second half'],
+            ]);
+        });
+
+        it('drops the text of a row whose date or amount changed, when the caller sends none, and says which', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100, { InvoiceText: 'Second half' })];
+            const p = plan(QUOTED, existing, [{ DueDate: '2026-11-15', Amount: 100 }, TWO[1]]);
+            expect(p.Final.map((r) => r.InvoiceText)).toEqual([null, 'Second half']);
+            expect(p.InvoiceTextDropped).toEqual([1]);
+        });
+
+        it('reports nothing dropped when the caller set, cleared or moved the text, or removed the row', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100, { InvoiceText: 'Second half' })];
+            const cleared = plan(QUOTED, existing, [{ DueDate: '2026-11-15', Amount: 100, InvoiceText: null }, TWO[1]]);
+            expect(cleared.InvoiceTextDropped).toEqual([]);
+            const moved = plan(QUOTED, existing, [{ DueDate: '2026-09-01', Amount: 50 }, ...TWO]);
+            expect(moved.InvoiceTextDropped).toEqual([]);
+            const removed = plan(QUOTED, existing, [TWO[0]]);
+            expect(removed.InvoiceTextDropped).toEqual([]);
+        });
+
+        it('keeps both texts, once each, when two rows with one date and amount both move down a place', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'A' }), row(2, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'B' })];
+            const p = plan(QUOTED, existing, [{ DueDate: '2026-09-01', Amount: 50 }, TWO[0], TWO[0]]);
+            // The two are the same instalment to a caller that sends no text, so which one comes first is not promised.
+            expect(p.Final[0].InvoiceText).toBeNull();
+            expect(p.Final.slice(1).map((r) => r.InvoiceText).sort()).toEqual(['A', 'B']);
+            expect(p.InvoiceTextDropped).toEqual([]);
+        });
+
+        it('does not copy a text onto a second row added with the same date and amount', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'A' })];
+            const p = plan(QUOTED, existing, [TWO[0], TWO[0]]);
+            expect(p.Final.map((r) => r.InvoiceText)).toEqual(['A', null]);
+        });
+
+        it('stores the text as one line', () => {
+            expect(NormaliseReplacementRows([{ DueDate: '2026-10-15', Amount: 10, InvoiceText: ' First\n  half ' }])).toEqual([
+                { DueDate: '2026-10-15', Amount: 10, Description: null, InvoiceText: 'First half' },
+            ]);
+        });
+
+        it('does not trade the texts of two rows with one date and amount', () => {
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'A' }), row(2, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'B' })];
+            const p = plan(QUOTED, existing, [TWO[0], TWO[0]]);
+            expect(p.Unchanged).toBe(true);
+            expect(p.Final.map((r) => r.InvoiceText)).toEqual(['A', 'B']);
+        });
+
+        it('leaves an invoiced row its text, whatever the caller sends for it', () => {
+            const existing = [row(1, 'Invoiced', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100)];
+            const p = plan(CONFIRMED, existing, [{ ...TWO[0], InvoiceText: 'Changed' }, TWO[1]]);
+            expect(p.Unchanged).toBe(true);
+            expect(p.Final[0].InvoiceText).toBe('First half');
+        });
     });
 
     it('renumbers a lone Scheduled row #5 to 1', () => {
         const p = plan(QUOTED, [row(5, 'Scheduled', '2026-10-15', 10000.03)], [{ DueDate: '2026-10-15', Amount: 10000.03 }]);
         expect(p.Unchanged).toBe(false);
-        expect(p.Update).toEqual([{ ID: 'row-5', InstallmentNumber: 1, DueDate: '2026-10-15', Amount: 10000.03, Description: null }]);
+        expect(p.Update).toEqual([{ ID: 'row-5', InstallmentNumber: 1, DueDate: '2026-10-15', Amount: 10000.03, Description: null, InvoiceText: null }]);
     });
 
     it('needs one supplied row for each of two identical invoiced rows', () => {
@@ -271,7 +368,7 @@ describe('a row a payment names', () => {
 
     it('allows a higher amount, a lower one still covering the payment, a new description and a new number', () => {
         const raised = plan(QUOTED, [paid(1, '2026-12-01', 500, 500)], [{ DueDate: '2026-12-01', Amount: 600, Description: 'Q4' }]);
-        expect(raised.Update).toEqual([{ ID: 'row-1', InstallmentNumber: 1, DueDate: '2026-12-01', Amount: 600, Description: 'Q4' }]);
+        expect(raised.Update).toEqual([{ ID: 'row-1', InstallmentNumber: 1, DueDate: '2026-12-01', Amount: 600, Description: 'Q4', InvoiceText: null }]);
         const lowered = plan(QUOTED, [paid(1, '2026-12-01', 500, 400)], [{ DueDate: '2026-12-01', Amount: 400 }]);
         expect(lowered.Update.map((u) => u.Amount)).toEqual([400]);
         const renumbered = plan(QUOTED, [paid(3, '2026-12-01', 500, 500)], [{ DueDate: '2026-12-01', Amount: 500 }]);

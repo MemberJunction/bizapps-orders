@@ -115,7 +115,13 @@ const money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 1
 export type InstalmentSibling = Pick<
     mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
     'ID' | 'InstallmentNumber' | 'Amount' | 'Status' | 'DocumentNumber'
->;
+> & {
+    /**
+     * Not yet invoiced, but its line allocations say what it will bill (golive #505). The slicing of the
+     * other rows takes that as billed, and `BilledSoFar` carries the amounts.
+     */
+    Committed?: boolean;
+};
 
 /** One order line of the invoiced company, as the slice arithmetic reads it. */
 export interface InstalmentLineFacts {
@@ -201,6 +207,12 @@ export interface InstalmentInvoiceContext {
      * sliced against what each line has left to bill (#681).
      */
     BilledSoFar: number[];
+    /**
+     * This instalment's piece of every amount, aligned like `BilledSoFar`, when its line allocations
+     * decide it (golive #505; `PiecesOfRow` in ./InstalmentAllocation.ts). Absent, the row is sliced
+     * across what the lines have left.
+     */
+    Pieces?: number[];
 }
 
 /** This row's index among its siblings. */
@@ -381,12 +393,23 @@ export async function EmitInstalmentInvoiceEntry(
 
     // Sliced together so the instalment's AR debit is exactly its row, against what each line has left.
     const layout = context.Lines.map(SliceLayout);
-    const allPieces = TiedSlice(
-        layout.flat(),
-        context.Siblings.map((s) => money(Number(s.Amount ?? 0))),
-        index,
-        { Amounts: context.BilledSoFar, Invoiced: context.Siblings.map((s) => !!s.DocumentNumber) },
-    );
+    const allPieces =
+        context.Pieces ??
+        TiedSlice(
+            layout.flat(),
+            context.Siblings.map((s) => money(Number(s.Amount ?? 0))),
+            index,
+            { Amounts: context.BilledSoFar, Invoiced: context.Siblings.map((s) => !!s.DocumentNumber || !!s.Committed) },
+        );
+    if (context.Pieces) {
+        const allocated = Math.round(context.Pieces.reduce((t, p) => t + p, 0) * 100);
+        if (context.Pieces.length !== layout.flat().length || allocated !== Math.round(amount * 100)) {
+            throw new Error(
+                `Instalment ${context.InstallmentNumber} of order ${context.OrderNumber} is ${amount.toFixed(2)} for this company but its ` +
+                    `line allocations come to ${(allocated / 100).toFixed(2)}. Nothing was posted.`,
+            );
+        }
+    }
     const billedParts: InstalmentBilledPart[] = context.Lines.flatMap(SliceLayoutParts)
         .map((part, k) => ({ ...part, Amount: allPieces[k] }))
         .filter((part) => part.Amount !== 0);

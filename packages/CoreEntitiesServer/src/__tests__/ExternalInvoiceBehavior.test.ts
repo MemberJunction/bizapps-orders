@@ -197,12 +197,63 @@ describe('BuildExternalInvoicePayload', () => {
         expect(r.OK && r.Payload.Lines).toEqual([{ Description: 'P1 (×3)', Quantity: 1, UnitPrice: 10 }]);
     });
 
+    it("a row with invoice text sends that text alone: no product, description or service period", () => {
+        const rows = [
+            row(1, 200, 2, { Description: 'Support', InvoiceText: 'Annual support plan, year one', ServicePeriodStart: '2026-10-01', ServicePeriodEnd: '2027-09-30' }),
+            row(2, 50.25, 1, { Description: 'Setup', ServicePeriodStart: '2026-10-01', ServicePeriodEnd: '2027-09-30' }),
+        ];
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows, ChargeTotal: 0, TaxTotal: 0, Gross: 250.25 }), whole({ Amount: 250.25 }), '2026-09-22');
+        expect(r.OK && r.Payload.Lines).toEqual([
+            { Description: 'Annual support plan, year one', Quantity: 2, UnitPrice: 100 },
+            { Description: 'P2 — Setup (Oct 1, 2026 – Sep 30, 2027)', Quantity: 1, UnitPrice: 50.25 },
+        ]);
+    });
+
+    it('a row with invoice text whose unit price does not multiply back sends the text without the quantity', () => {
+        const r = BuildExternalInvoicePayload(
+            doc({ Rows: [row(1, 10, 3, { InvoiceText: 'Three seats' })], ChargeTotal: 0, TaxTotal: 0, Gross: 10 }),
+            whole({ Amount: 10 }),
+            '2026-09-22',
+        );
+        expect(r.OK && r.Payload.Lines).toEqual([{ Description: 'Three seats', Quantity: 1, UnitPrice: 10 }]);
+    });
+
+    it('blank invoice text on a row leaves the standard wording', () => {
+        const r = BuildExternalInvoicePayload(
+            doc({ Rows: [row(1, 100, 1, { Description: 'Support', InvoiceText: '   ' })], ChargeTotal: 0, TaxTotal: 0, Gross: 100 }),
+            whole({ Amount: 100 }),
+            '2026-09-22',
+        );
+        expect(r.OK && r.Payload.Lines[0].Description).toBe('P1 — Support');
+    });
+
     it('instalment: a single line naming N of M, for the instalment amount, under the frozen number', () => {
         const r = BuildExternalInvoicePayload(doc(), whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', DueDate: '2027-03-18' }), '2026-09-22');
         expect(r.OK && r.Payload).toMatchObject({
             DocumentNumber: 'ORD-1-2', DueDate: '2027-03-18', Amount: 66.31,
             Lines: [{ Description: 'Installment 2 of 4 — order ORD-1', Quantity: 1, UnitPrice: 66.31 }],
         });
+    });
+
+    it("instalment: the schedule's invoice text is the whole line", () => {
+        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', InvoiceText: '  Second half of the license fees ' });
+        const r = BuildExternalInvoicePayload(doc(), unit, '2026-09-22');
+        expect(r.OK && r.Payload.Lines).toEqual([
+            { Description: 'Second half of the license fees', Quantity: 1, UnitPrice: 66.31 },
+        ]);
+    });
+
+    it('instalment: blank invoice text leaves the line as it was', () => {
+        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', InvoiceText: '   ' });
+        const r = BuildExternalInvoicePayload(doc(), unit, '2026-09-22');
+        expect(r.OK && r.Payload.Lines[0].Description).toBe('Installment 2 of 4 — order ORD-1');
+    });
+
+    it('instalment: invoice text does not get the service period added', () => {
+        const rows = [row(1, 100, 1, { ServicePeriodStart: '2026-11-01', ServicePeriodEnd: '2027-10-31' })];
+        const unit = whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 50, DocumentNumber: 'ORD-1-1', InvoiceText: 'First quarter' });
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows }), unit, '2026-09-22');
+        expect(r.OK && r.Payload.Lines[0].Description).toBe('First quarter');
     });
 
     it('an instalment with no frozen number is refused — issue it first', () => {

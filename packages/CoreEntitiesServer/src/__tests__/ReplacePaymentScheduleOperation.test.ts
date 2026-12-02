@@ -34,6 +34,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                 return {
                     RunViews: async (params: Array<{ EntityName: string }>) =>
                         params.map((p) => ({ Success: true, Results: results(p.EntityName) })),
+                    // Line allocations and billing records (golive #505): none on these orders.
+                    RunView: async (p: { EntityName: string }) => ({ Success: true, Results: results(p.EntityName) }),
                 };
             }
         },
@@ -68,7 +70,7 @@ function provider(): IMetadataProvider {
         },
         GetEntityObject: async () => {
             const entity: Record<string, unknown> = {
-                ID: 'new-row',
+                ID: 'eeeeeeee-0000-4000-8000-000000000009',
                 NewRecord: () => undefined,
                 Load: async (id: string) => {
                     entity.ID = id;
