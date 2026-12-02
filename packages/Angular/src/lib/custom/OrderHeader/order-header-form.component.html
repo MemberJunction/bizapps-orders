@@ -314,6 +314,7 @@
                             </tbody>
                         </table>
                     }
+                    <mjo-payment-schedule-editor [OrderHeaderID]="record.ID" [RefreshKey]="Instalments" (Saved)="OnScheduleSaved()"></mjo-payment-schedule-editor>
                 }
             </div>
         }
