@@ -115,7 +115,7 @@ import { DeriveLineDimensions, type DimensionVocabulary } from './LineDimensionR
 import { MergeDerivedTags, MergeLineDimensions, type LineDimensionTag } from './LineDimensionMerge.js';
 import type { mjBizAppsOrdersOrderLineDimensionEntity } from '@mj-biz-apps/orders-entities';
 import type { DisplacedTermStartEventData } from '@mj-biz-apps/orders-entities';
-import { ChildLinesFirst, DescendantLines } from '@mj-biz-apps/orders-entities';
+import { ChildLinesFirst, DescendantLines, RevenueBandMessage, RevenueBandRequiredError } from '@mj-biz-apps/orders-entities';
 import { DisplacedStartEventData } from './displaced-start-event.js';
 import { ORDER_LINE_DIMENSION_ENTITY } from './entity-names.js';
 import {
@@ -1381,7 +1381,16 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * the move to Confirmed waits, so the work is kept and the concession stays visible as a queue.
      */
     private async passesConcessionGate(): Promise<boolean> {
-        const problems = await this.concessionGateProblems();
+        let problems: string[];
+        try {
+            problems = await this.concessionGateProblems();
+        } catch (err) {
+            // A line with no revenue band cannot be valued, so the gate cannot run. Refuse the confirm
+            // in the words the form already uses for it, naming the line, instead of the resolver's own.
+            if (!(err instanceof RevenueBandRequiredError)) throw err;
+            this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(RevenueBandMessage(this.Lines.Items, err.ProductID))));
+            return false;
+        }
         if (problems.length === 0) return true;
 
         this.RegisterResultHistoryEntry(

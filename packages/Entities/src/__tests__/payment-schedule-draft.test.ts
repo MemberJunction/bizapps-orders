@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
     AddScheduleRow,
     AllocatedTotal,
+    AllocationPercent,
     AllocationGap,
     HasOpenAllocations,
     LineLeftFor,
+    ScheduleDraftIssues,
     ScheduleDraftProblems,
     ScheduleGap,
     SetAllocationAmount,
@@ -89,8 +91,8 @@ describe('the payment schedule draft', () => {
         const first = row({ Amount: 100, Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: null }] });
         const second = row({ Amount: 120, Allocations: [{ OrderLineID: LICENCE, Amount: 120, Percent: null }] });
         const problems = ScheduleDraftProblems(draft([first, second]));
-        expect(problems).toContain('Installment 1 is 100.00 but its lines add up to 90.00.');
-        expect(problems.some((p) => p.startsWith('Installment 2 bills 120.00 of line 2, which has 90.00 left.'))).toBe(true);
+        expect(problems).toContain('Installment 1 is $100.00, but its lines total $90.00.');
+        expect(problems).toContain('Line 2 (Licence) is billed $210.00 across its installments, $30.00 more than the $180.00 it has to bill.');
         SetAmountToAllocated(first);
         expect(first.Amount).toBe(90);
     });
@@ -112,7 +114,7 @@ describe('the payment schedule draft', () => {
     it('flags an installment on a line with nothing left even when every other installment is unallocated', () => {
         const d = draft([row({ Amount: 200, Allocations: [{ OrderLineID: LICENCE, Amount: 200, Percent: null }] }), row({ Amount: 1580 })]);
         expect(ScheduleGap(d)).toBe(0);
-        expect(ScheduleDraftProblems(d).some((p) => p.startsWith('Installment 1 bills 200.00 of line 2, which has 180.00 left.'))).toBe(true);
+        expect(ScheduleDraftProblems(d)).toContain('Line 2 (Licence) is billed $200.00 across its installments, $20.00 more than the $180.00 it has to bill.');
     });
 
     it('gives the installment that finishes a line exactly what is left: two halves of an odd cent, and three thirds', () => {
@@ -152,5 +154,40 @@ describe('the payment schedule draft', () => {
                 { DueDate: '2027-01-01', Amount: 1200, Description: 'Q2', InvoiceText: 'Second quarter', Allocations: [] },
             ],
         });
+    });
+
+    it('shows the percent a typed amount is of its line, and restates a typed percent the line has moved away from', () => {
+        const first = row({ Amount: 90 });
+        const d = draft([first]);
+        SetAllocationAmount(first, LICENCE, 90);
+        expect(first.Allocations[0].Percent).toBeNull();
+        expect(AllocationPercent(d, first.Allocations[0])).toBe(50);
+
+        SetAllocationPercent(d, first, LICENCE, 33.3333);
+        expect(AllocationPercent(d, first.Allocations[0])).toBe(33.3333);
+
+        // The line's price drops after the split was entered: 60 is no longer a third of it.
+        d.Lines[1].Gross = 165;
+        expect(AllocationPercent(d, first.Allocations[0])).toBe(36.3636);
+        expect(ToReplaceScheduleInput(d).Rows[0].Allocations).toEqual([{ OrderLineID: LICENCE, Amount: 60, Percent: 36.3636 }]);
+
+        expect(AllocationPercent(d, { OrderLineID: 'dddddddd-0000-4000-8000-000000000009', Amount: 10, Percent: null })).toBeNull();
+    });
+
+    it('sends no percent for a share too small to be one, where the operation would refuse a zero', () => {
+        const first = row({ Amount: 0.01 });
+        const d = draft([first]);
+        d.Lines[1].Gross = 1000000;
+        SetAllocationAmount(first, LICENCE, 0.01);
+        expect(AllocationPercent(d, first.Allocations[0])).toBeNull();
+        expect(ToReplaceScheduleInput(d).Rows[0].Allocations).toEqual([{ OrderLineID: LICENCE, Amount: 0.01, Percent: null }]);
+    });
+
+    it('marks the installment whose lines do not add up, so the screen can offer the fix, and nothing else', () => {
+        const first = row({ Amount: 100, Allocations: [{ OrderLineID: LICENCE, Amount: 90, Percent: null }] });
+        const second = row({ DueDate: '', Amount: 120, Allocations: [{ OrderLineID: LICENCE, Amount: 120, Percent: null }] });
+        const issues = ScheduleDraftIssues(draft([first, second]));
+        expect(issues.filter((i) => i.MismatchedRow !== null)).toEqual([{ Text: 'Installment 1 is $100.00, but its lines total $90.00.', MismatchedRow: 0 }]);
+        expect(issues.map((i) => i.Text)).toEqual(ScheduleDraftProblems(draft([first, second])));
     });
 });
