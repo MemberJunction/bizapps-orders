@@ -1,5 +1,15 @@
 # @mj-biz-apps/orders-integration-tests
 
+## 5.55.0
+
+### Patch Changes
+
+- Updated dependencies [d392585]
+- Updated dependencies [49364e2]
+  - @mj-biz-apps/orders-entities@5.55.0
+  - @mj-biz-apps/orders-core-entities-server@5.55.0
+  - @mj-biz-apps/orders-server@5.55.0
+
 ## 5.54.0
 
 ### Patch Changes
