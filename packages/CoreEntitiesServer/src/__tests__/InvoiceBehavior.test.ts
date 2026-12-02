@@ -296,6 +296,15 @@ describe('printed rows', () => {
         const rows = BuildRows([line({ ID: 'b', LineNumber: 2 }), line({ ID: 'a', LineNumber: 1 })]);
         expect(rows.map((r) => r.LineNumber)).toEqual([1, 2]);
     });
+
+    it("carries a line's invoice text onto its row, trimmed, and blank as none", () => {
+        const rows = BuildRows([
+            line({ ID: 'a', LineNumber: 1, InvoiceText: '  Annual support plan ' }),
+            line({ ID: 'b', LineNumber: 2, InvoiceText: '   ' }),
+            line({ ID: 'c', LineNumber: 3 }),
+        ]);
+        expect(rows.map((r) => r.InvoiceText)).toEqual(['Annual support plan', null, null]);
+    });
 });
 
 // ── The ladder ───────────────────────────────────────────────────────────────────────────────────
@@ -752,6 +761,14 @@ describe('instalment documents', () => {
         expect(doc.DocumentNumber).toBe('ORD-1005-2');
         expect(doc.Ladder.map((r) => r.Kind)).toEqual(['Subtotal', 'Total', 'Instalment', 'Due']);
         expect(doc.Ladder.find((r) => r.Kind === 'Instalment')?.Label).toBe('Installment 2 of 4');
+    });
+
+    it("prints the schedule's invoice text in place of N of M and the due date", () => {
+        const [described] = build({ Order: order(), Instalment: instalment({ InvoiceText: ' First quarter ' }) });
+        expect(described.Ladder.find((r) => r.Kind === 'Instalment')).toMatchObject({ Label: 'First quarter', Note: null, Amount: 25 });
+
+        const [plain] = build({ Order: order(), Instalment: instalment({ InvoiceText: '  ' }) });
+        expect(plain.Ladder.find((r) => r.Kind === 'Instalment')).toMatchObject({ Label: 'Installment 2 of 4', Note: 'due 2027-03-18' });
     });
 
     it("bills an order-company instalment of a two-company order as one document for every line (golive #311)", () => {

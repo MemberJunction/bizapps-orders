@@ -18,6 +18,7 @@
  *   AC8   billed as a whole: all of it is a credit memo on the order, whose balance falls by it
  *   AC9   a refund of a paid invoice's credit: recorded on that invoice, then paid with Orders.RefundPayment
  *   AC10  two lines on one schedule, one lowered: the later instalments bill each line what it has left (#681)
+ *   AC13  an instalment allocated to lines refuses a reduction that would lower it; cleared, it applies (golive #505)
  *   AC11  billed as a whole and partly paid, with a refund asked for: the applied change refunds what the preview
  *         said, not the open balance as well
  *
@@ -59,7 +60,7 @@ import {
 } from "../fixture.js";
 import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from "../entity-names.js";
 import { BuildOrder, ConfirmOrder } from "../order-builder.js";
-import { issue, pay } from "./payment-schedule.checks.js";
+import { issue, pay, replaceSchedule } from "./payment-schedule.checks.js";
 import { acknowledgmentOf, grantAuthority, ruleDecidedBy } from "./term-extension.checks.js";
 
 const DAY = 86_400_000;
@@ -565,6 +566,40 @@ export const AmountChangeChecks: NamedCheck[] = [
         } finally {
           RegisterOrderLineEditVeto(null);
         }
+      }),
+  },
+  {
+    Id: "amount-change.AC13",
+    Name: "AC13: a reduction is refused while an uninvoiced instalment is allocated to lines, and applies once the allocations are cleared (golive #505)",
+    RequiresMutation: true,
+    Fn: async (ctx) =>
+      InRolledBackTransaction(ctx, async () => {
+        // AC10's order: two 600 memberships in four 300 instalments, instalment 1 invoiced at 150 a line.
+        // Instalment 2 is then allocated wholly to line B. A reduction on line A is spread over instalments
+        // 2 to 4 by amount, so it would take 75 off instalment 2 and leave its allocation 75 over.
+        await AcknowledgeAmendmentsWith(ctx);
+        const { OrderID, Terms } = await bookByInstalment(ctx, [600, 600]);
+        await grantAuthority(ctx, 100_000, 1);
+        const lineB = Terms[1].OrderLineID;
+        const rows = await TxQuery<{ DueDate: string; Amount: number }>(ctx,
+          `SELECT CONVERT(varchar(10), DueDate, 23) AS DueDate, Amount FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule
+            WHERE OrderHeaderID = '${OrderID}' ORDER BY InstallmentNumber`);
+        const rowsWith = (second: Array<{ OrderLineID: string; Amount: number }>) =>
+          rows.map((r, n) => (n === 1 ? { DueDate: r.DueDate, Amount: Number(r.Amount), Allocations: second } : { DueDate: r.DueDate, Amount: Number(r.Amount) }));
+        const allocated = await replaceSchedule(ctx, OrderID, rowsWith([{ OrderLineID: lineB, Amount: 300 }]));
+        Assert(allocated.Success, `instalment 2 must take 300 of line B: ${allocated.Message ?? ""}`);
+
+        const before = await footprint(ctx, OrderID, Terms[0].ID);
+        const refused = await amend(ctx, { SubscriptionTermID: Terms[0].ID, NewAmount: 375, ...REASON, ReasonCategory: "Dispute" });
+        Assert(!refused.Success, "the reduction must be refused while instalment 2 is allocated");
+        Assert(/allocated to specific lines \(instalment 2\)/.test(refused.Message ?? ""), `the refusal names the instalment: ${refused.Message}`);
+        AssertEqual(await footprint(ctx, OrderID, Terms[0].ID), before, "and nothing was written");
+
+        const cleared = await replaceSchedule(ctx, OrderID, rowsWith([]));
+        Assert(cleared.Success, `clearing the allocation must save: ${cleared.Message ?? ""}`);
+        const out = await amend(ctx, { SubscriptionTermID: Terms[0].ID, NewAmount: 375, ...REASON, ReasonCategory: "Dispute" });
+        Assert(out.Success, `with the allocation cleared the reduction records: ${out.Message}`);
+        AssertEqual(out.GrossReduction, 225, "and its 225 comes off the instalments not yet invoiced");
       }),
   },
 ];

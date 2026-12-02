@@ -35,10 +35,14 @@ import { RequireUUID } from './sql-guards.js';
 
 const CREDIT_SANCTIONED = new WeakSet<object>();
 
+/** The statuses of an instalment the customer holds a document for. */
+const ISSUED_STATUSES = new Set(['Invoiced', 'Paid', 'WrittenOff']);
+
 @RegisterClass(BaseEntity, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY)
 export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrderHeaderPaymentScheduleEntity {
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
-        const problem = this.checkIssuedOnlyByOperation() ?? this.checkCreditedOnlyByMemo() ?? (await this.stampCompany());
+        const problem =
+            this.checkIssuedOnlyByOperation() ?? this.checkCreditedOnlyByMemo() ?? this.checkInvoiceTextOfIssuedRow() ?? (await this.stampCompany());
         if (problem) {
             // Registered rather than thrown: a refusal is a business outcome the caller reads off
             // LatestResult, the same contract every other save failure in this package uses.
@@ -77,6 +81,20 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
                 .filter(Boolean)
                 .join(', ')} directly would leave the row frozen with no entry behind it.`
         );
+    }
+
+    /**
+     * Refuse a change to the invoice text of an instalment that has been invoiced. The document is
+     * rebuilt from the row each time it is rendered, so a change here would make a reprint differ from
+     * the invoice the customer holds and from the line already sent to the invoicing rail. Issuing the
+     * instalment does not touch the text, so the issue itself passes.
+     */
+    private checkInvoiceTextOfIssuedRow(): string | null {
+        if (!this.IsSaved) return null;
+        const stored = (name: string): unknown => this.GetFieldByName(name)?.OldValue ?? null;
+        if (!ISSUED_STATUSES.has(String(stored('Status')))) return null;
+        if ((this.InvoiceText ?? null) === stored('InvoiceText')) return null;
+        return `This instalment has been invoiced${this.DocumentNumber ? ` as ${this.DocumentNumber}` : ''}, so its invoice text cannot change: the customer holds the document it was printed on.`;
     }
 
     /** Stamp a new row with the order's `CompanyID`. Returns the refusal when the order cannot be read. */

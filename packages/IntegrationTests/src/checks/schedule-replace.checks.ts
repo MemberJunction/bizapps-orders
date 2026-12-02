@@ -7,7 +7,7 @@
  * WHAT IT PROVES
  *   RP1  four rows on an order not yet confirmed become four Scheduled rows numbered by due date, under
  *        the order's company; the same list again writes nothing
- *   RP2  a list that does not tie to the order's lines is refused and nothing is written
+ *   RP2  on a draft, a list that does not tie to the order's lines is saved with a warning (golive #507)
  *   RP3  a row with no amount is refused by name
  *   RP4  on a confirmed order, the instalment invoiced at confirm is kept with its number and the rest
  *        are re-dated and re-amounted in place
@@ -18,6 +18,11 @@
  *        (PAID_ROW_CHANGED, nothing written); raising another row's amount around it goes through
  *        and the payment stays on the same row
  *   RP9  a confirmed order billed by its schedule cannot have the schedule removed (SCHEDULE_REQUIRED)
+ *   RP10 an instalment's invoice text is saved, kept when a caller that does not send it repeats the
+ *        schedule, printed on the instalment's document in place of "Installment 2 of 4", and cleared
+ *        when sent empty
+ *   RP11 a caller that re-dates an instalment without sending its invoice text is told the text was
+ *        removed; once an instalment is invoiced its text cannot be changed by a direct save
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  *
@@ -34,9 +39,11 @@ import {
     type NamedCheck,
 } from '@memberjunction/testing-integration';
 import type { OrdersReplacePaymentScheduleInput, OrdersReplacePaymentScheduleOutput } from '@mj-biz-apps/orders-entities';
-import { CreateOrdersFixture, CreateProductPrice, Fx, InRolledBackTransaction, TeardownOrdersFixture } from '../fixture.js';
+import { ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from '../entity-names.js';
+import { CreateOrdersFixture, CreateProductPrice, Fx, InRolledBackTransaction, TeardownOrdersFixture, TxOne } from '../fixture.js';
 import { BuildOrder } from '../order-builder.js';
-import { pay, schedule, scheduledOrder } from './payment-schedule.checks.js';
+import { BuildInvoiceDocuments, type OrderHeaderPaymentScheduleEntityServer } from '@mj-biz-apps/orders-core-entities-server';
+import { issue, pay, schedule, scheduledOrder } from './payment-schedule.checks.js';
 
 const FOUR = [
     { DueDate: '2026-07-01', Amount: 2500 },
@@ -76,6 +83,10 @@ const FUTURE_TWO = [
     { InstallmentNumber: 2, DueDate: '2027-06-01', Amount: 5000.03 },
 ];
 
+/** A returned row's invoice text. */
+const invoiceTextOf = (row: OrdersReplacePaymentScheduleOutput['Rows'][number]): string | null =>
+    row.InvoiceText ?? null;
+
 const shape = (rows: Awaited<ReturnType<typeof schedule>>) =>
     rows.map((r) => `${r.InstallmentNumber}:${r.DueDate}:${Number(r.Amount).toFixed(2)}:${r.Status}`).join(' | ');
 
@@ -105,16 +116,18 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP2',
-        Name: 'RP2: a list that does not tie is refused and nothing is written',
+        Name: 'RP2: a draft keeps a list that does not tie, with a warning saying by how much (golive #507)',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
+                // A draft's lines are still moving, so its schedule may be short of them; the confirm is
+                // where it must tie (payment-schedule.PS1 and PS-Y), and a confirmed order's always must (RP4).
                 const orderID = await draftOrder(ctx, 10000.03);
                 const out = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR.slice(0, 3).concat({ DueDate: '2027-04-01', Amount: 2500.02 }) });
-                Assert(!out.Success, 'refused');
-                AssertEqual(out.Code, 'TIE_FAILED', 'refused for the tie');
-                Assert(String(out.Message).includes('0.01 unscheduled'), `the refusal says by how much: ${out.Message}`);
-                AssertEqual((await schedule(ctx, orderID)).length, 0, 'nothing written');
+                Assert(out.Success, `saved: ${out.Message}`);
+                const warning = String(out.Warning ?? '');
+                Assert(warning.includes('0.01 unscheduled'), `the warning says by how much: ${warning}`);
+                AssertEqual((await schedule(ctx, orderID)).length, 4, 'the four rows were written');
             }),
     },
     {
@@ -269,6 +282,69 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
                 const out = await replace(ctx, { OrderHeaderID: built.orderID, Rows: [] });
                 AssertEqual(out.Code, 'SCHEDULE_REQUIRED', `refused: ${out.Message}`);
                 AssertEqual(shape(await schedule(ctx, built.orderID)), before, 'nothing written');
+            }),
+    },
+    {
+        Id: 'schedule-replace.RP10',
+        Name: "RP10: an instalment's invoice text is saved, kept by a caller that does not send it, printed on the document, and cleared when sent empty",
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const orderID = await draftOrder(ctx, 10000.03);
+                const TEXT = 'Second half of the license fee';
+                const withText = FOUR.map((r, i) => (i === 1 ? { ...r, InvoiceText: `  ${TEXT} ` } : r));
+                const set = await replace(ctx, { OrderHeaderID: orderID, Rows: withText });
+                Assert(set.Success, `set: ${set.Message}`);
+                AssertEqual(set.Rows.map((r) => invoiceTextOf(r) ?? '').join('|'), `|${TEXT}||`, 'the text is on the second instalment, trimmed');
+
+                // A caller that knows nothing about invoice text (the deal's schedule) repeats the list.
+                const again = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR });
+                Assert(again.Success, `again: ${again.Message}`);
+                AssertEqual(again.Written, 0, 'nothing is written');
+                AssertEqual(invoiceTextOf(again.Rows[1]), TEXT, 'the text is kept');
+
+                const rows = await schedule(ctx, orderID);
+                const built = await BuildInvoiceDocuments(orderID, ctx.Provider, ctx.User, { AsOf: '2026-07-01', PaymentScheduleID: rows[1].ID });
+                Assert(built.Success, `document: ${built.Message}`);
+                const instalment = built.Documents[0].Ladder.find((r) => r.Kind === 'Instalment');
+                AssertEqual(instalment?.Label, TEXT, 'the document prints the text in place of "Installment 2 of 4"');
+                AssertEqual(instalment?.Note ?? null, null, 'and adds nothing to it');
+                const plain = await BuildInvoiceDocuments(orderID, ctx.Provider, ctx.User, { AsOf: '2026-07-01', PaymentScheduleID: rows[0].ID });
+                AssertEqual(plain.Documents[0].Ladder.find((r) => r.Kind === 'Instalment')?.Label, 'Installment 1 of 4', 'an instalment without text prints the standard wording');
+
+                const cleared = await replace(ctx, { OrderHeaderID: orderID, Rows: FOUR.map((r, i) => (i === 1 ? { ...r, InvoiceText: '' } : r)) });
+                Assert(cleared.Success, `clear: ${cleared.Message}`);
+                AssertEqual(invoiceTextOf(cleared.Rows[1]), null, 'sent empty, the text is cleared');
+            }),
+    },
+    {
+        Id: 'schedule-replace.RP11',
+        Name: 'RP11: text dropped by a re-dated row is reported, and an invoiced instalment keeps its text against a direct save',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const built = await scheduledOrder(ctx, FUTURE_TWO, { gross: 10000.03 });
+                Assert(built.saved, `confirm: ${built.message}`);
+                const rows = FUTURE_TWO.map((r) => ({ DueDate: r.DueDate, Amount: r.Amount }));
+                const set = await replace(ctx, { OrderHeaderID: built.orderID, Rows: rows.map((r, i) => ({ ...r, InvoiceText: `Part ${i + 1}` })) });
+                Assert(set.Success, `set: ${set.Message}`);
+
+                const redated = await replace(ctx, { OrderHeaderID: built.orderID, Rows: [rows[0], { ...rows[1], DueDate: '2027-07-01' }] });
+                Assert(redated.Success, `re-date: ${redated.Message}`);
+                AssertEqual(invoiceTextOf(redated.Rows[0]), 'Part 1', 'the untouched instalment keeps its text');
+                AssertEqual(invoiceTextOf(redated.Rows[1]), null, 'the re-dated one loses it');
+                const warning = String(redated.Warning ?? '');
+                Assert(warning.includes('Instalment 2') && warning.includes('invoice text'), `the warning names it: ${warning}`);
+
+                Assert((await issue(ctx, built.ids[0])).Success, 'issue instalment 1');
+                const row = await ctx.Provider.GetEntityObject<OrderHeaderPaymentScheduleEntityServer>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ctx.User);
+                Assert(await row.Load(built.ids[0]), 'load the invoiced instalment');
+                row.InvoiceText = 'Changed after invoicing';
+                const saved = await row.Save();
+                AssertEqual(saved, false, 'the change is refused');
+                Assert(String(row.LatestResult?.CompleteMessage ?? '').includes('invoice text cannot change'), `and says why: ${row.LatestResult?.CompleteMessage}`);
+                const stored = await TxOne<{ InvoiceText: string | null }>(ctx, `SELECT InvoiceText FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule WHERE ID='${built.ids[0]}'`);
+                AssertEqual(stored.InvoiceText, 'Part 1', 'the invoiced instalment still has its text');
             }),
     },
 ];

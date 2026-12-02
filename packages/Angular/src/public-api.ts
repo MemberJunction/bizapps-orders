@@ -51,6 +51,8 @@ export {
 } from './lib/custom/Product/product-save-guard-form.component';
 export { BizAppsProductPricingWidgetComponent } from './lib/custom/Product/widgets/product-pricing-widget.component';
 export { MJOCurrencyInputDirective, ParseCurrencyInput } from './lib/custom/currency-input.directive';
+// The payment schedule editor, with the lines each installment bills; the sales app's deal form embeds it (golive #505, #507).
+export { MJOPaymentScheduleEditorComponent } from './lib/custom/OrderHeader/payment-schedule-editor.component';
 export { BizAppsProductPromotionsWidgetComponent } from './lib/custom/Product/widgets/product-promotions-widget.component';
 export { BizAppsProductAccountingWidgetComponent } from './lib/custom/Product/widgets/product-accounting-widget.component';
 export { BizAppsProductFulfillmentWidgetComponent } from './lib/custom/Product/widgets/product-fulfillment-widget.component';

@@ -169,6 +169,14 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="InvoiceText"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
 
     </mj-collapsible-panel>
 
@@ -868,6 +876,31 @@
                 [ShowToolbar]="true"
                 (Navigate)="OnFormNavigate($event)"
                 (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersInstalmentLineBillings', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Instalment Line Allocations Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsOrdersInstalmentLineAllocations"
+        SectionName="Instalment Line Allocations"
+        Icon="fa fa-file-invoice-dollar"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsOrdersInstalmentLineAllocations')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Orders: Instalment Line Allocations','OrderLineID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Orders: Instalment Line Allocations','OrderLineID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsOrdersInstalmentLineAllocations')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersInstalmentLineAllocations', $event.totalRowCount)"
                 >
             </mj-explorer-entity-data-grid>
         </div>
