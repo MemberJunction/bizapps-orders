@@ -40,7 +40,7 @@
  *   IV14  the action's DriverClass in metadata resolves to a registered class
  *   IV15  a clean order produces no diagnostic notes
  *   IV16  a Flat price that does not divide by the quantity lists at the flat amount, with no residual row
- *   IV17  a line with invoice text prints that text alone, in place of the product, description and
+ *   IV17  a line's description is never printed; a line with invoice text prints that text alone, in place of the product and
  *         service period; a line without it prints as before
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
@@ -695,6 +695,7 @@ export const InvoicingChecks: NamedCheck[] = [
           `SELECT l.ID, p.Name AS Product FROM ${ORDERS_SCHEMA}.OrderLine l JOIN ${ORDERS_SCHEMA}.Product p ON p.ID = l.ProductID WHERE l.OrderHeaderID='${orderID}' ORDER BY l.LineNumber`,
         );
         await TxQuery(ctx, `UPDATE ${ORDERS_SCHEMA}.OrderLine SET InvoiceText=N'${TEXT}', Description=N'Line description' WHERE ID='${lines[0].ID}'`);
+        await TxQuery(ctx, `UPDATE ${ORDERS_SCHEMA}.OrderLine SET Description=N'Internal note on the second line' WHERE ID='${lines[1].ID}'`);
 
         const run = await invoice(ctx, { OrderID: orderID });
         Assert(run.Result.Success, `render failed: ${run.Result.Message}`);
@@ -706,6 +707,8 @@ export const InvoicingChecks: NamedCheck[] = [
         const first = html.indexOf(TEXT);
         Assert(first >= 0, "the invoice text is printed");
         Assert(!html.includes("Line description"), "the description of a line with invoice text is not printed");
+        // A line's Description is an internal note: no line prints it, with or without invoice text.
+        Assert(!html.includes("Internal note on the second line"), "the description of a line without invoice text is not printed either");
         // The product name still appears once, for the line with no invoice text.
         AssertEqual(html.split(`<div class="item-name">${lines[1].Product}</div>`).length - 1, 1, "the product name prints for the other line only");
       }),

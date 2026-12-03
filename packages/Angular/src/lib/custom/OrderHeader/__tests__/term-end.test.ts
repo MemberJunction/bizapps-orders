@@ -122,10 +122,10 @@ describe('term end on a subscription line', () => {
             LatestTermEnd: d('2027-09-30'),
         } as MJOExistingHolding;
         expect(editor().HoldingExtendLineText(line('p-member', '2026-10-01'), holding)).toEqual({
-            Choice: 'Renew SUB-0001 (2027-10-01 to 2028-09-30)',
+            Choice: 'Renew SUB-0001 (10/01/2027 to 09/30/2028)',
             Hint:
-                "Confirm adds this line to SUB-0001 as its next term, at this line's price. It will run 2027-10-01 to " +
-                '2028-09-30, not 2026-10-01 to 2027-09-30 as entered, because a new term starts the day after the current one ends.',
+                "Confirm adds this line to SUB-0001 as its next term, at this line's price. It will run 10/01/2027 to " +
+                '09/30/2028, not 10/01/2026 to 09/30/2027 as entered, because a new term starts the day after the current one ends.',
         });
     });
 
@@ -137,7 +137,7 @@ describe('term end on a subscription line', () => {
             LatestTermEnd: d('2027-09-30'),
         } as MJOExistingHolding;
         expect(editor().HoldingExtendLineText(line('p-member', '2027-10-01'), holding)).toEqual({
-            Choice: 'Renew SUB-0001 (2027-10-01 to 2028-09-30)',
+            Choice: 'Renew SUB-0001 (10/01/2027 to 09/30/2028)',
             Hint: "Confirm adds this line to SUB-0001 as its next term, at this line's price.",
         });
     });
@@ -152,18 +152,18 @@ describe('term end on a subscription line', () => {
         const c = editor('2026-10-20');
         // The two choices still show their different dates; only the sentence about entered dates is left out.
         expect(c.HoldingExtendLineText(line('p-member'), holding)).toEqual({
-            Choice: 'Renew SUB-0001 (2027-10-01 to 2028-09-30)',
+            Choice: 'Renew SUB-0001 (10/01/2027 to 09/30/2028)',
             Hint: "Confirm adds this line to SUB-0001 as its next term, at this line's price.",
         });
-        expect(c.HoldingNewSubscriptionText(line('p-member'))).toBe('Create new subscription (2026-10-20 to 2027-10-19)');
+        expect(c.HoldingNewSubscriptionText(line('p-member'))).toBe('Create new subscription (10/20/2026 to 10/19/2027)');
     });
 
     it('shows the line\'s own dates on the "Create new subscription" choice', () => {
         expect(editor().HoldingNewSubscriptionText(line('p-member', '2026-10-01'))).toBe(
-            'Create new subscription (2026-10-01 to 2027-09-30)',
+            'Create new subscription (10/01/2026 to 09/30/2027)',
         );
         expect(editor().HoldingNewSubscriptionText(line('p-member', '2026-10-01', '2027-03-31'))).toBe(
-            'Create new subscription (2026-10-01 to 2027-03-31)',
+            'Create new subscription (10/01/2026 to 03/31/2027)',
         );
     });
 

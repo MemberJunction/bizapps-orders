@@ -166,13 +166,13 @@ describe('the order status, re-read under a lock inside the transaction', () => 
     });
 });
 
-describe('payments that name an instalment', () => {
+describe('payments that name an installment', () => {
     it('refuses to re-date a row a payment names, before opening a transaction', async () => {
         mocks.rows = [{ ID: ROW1, CompanyID: CO, InstallmentNumber: 1, DueDate: '2027-11-01', Amount: 10000, AmountPaid: 500, Status: 'Scheduled' }];
         mocks.named = [{ OrderHeaderPaymentScheduleID: ROW1.toUpperCase() }];
         const out = await replace({ Rows: TWO });
         expect(out.Code).toBe('PAID_ROW_CHANGED');
-        expect(out.Message).toContain('Instalment 1 of order ORD-1');
+        expect(out.Message).toContain('Installment 1 of order ORD-1');
         expect(db.log).toEqual([]);
     });
 

@@ -482,7 +482,7 @@ export function BuildRevenuePipelineSummary(options: {
                 stageStats.overdue.count > 0
                     ? `${stageStats.overdue.count} past due`
                     : 'None late',
-            Hint: 'Confirmed orders with past-due unpaid instalments or balances',
+            Hint: 'Confirmed orders with past-due unpaid installments or balances',
         },
     ];
 

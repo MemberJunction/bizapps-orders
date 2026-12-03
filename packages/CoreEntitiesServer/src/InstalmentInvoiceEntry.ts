@@ -94,7 +94,7 @@ export async function ResolveInstalmentEntryType(provider: IMetadataProvider, us
     const engine = await LoadAccountingEngine(provider, user);
     if (engine.JournalEntryTypeByCode(INVOICE_ENTRY_TYPE)) return INVOICE_ENTRY_TYPE;
     console.warn(
-        `Journal entry type '${INVOICE_ENTRY_TYPE}' is not seeded on this database, so instalment ` +
+        `Journal entry type '${INVOICE_ENTRY_TYPE}' is not seeded on this database, so installment ` +
             `billing entries are being classified as '${INVOICE_ENTRY_TYPE_FALLBACK}'. The entries are ` +
             `correct and balanced; a report simply cannot tell a bill from a booking until the release ` +
             `that carries orders' journal-entry-types metadata has been applied.`,
@@ -277,20 +277,20 @@ export interface SliceBilledSoFar {
 export function TiedSlice(totals: number[], rows: number[], index: number, billed?: SliceBilledSoFar): number[] {
     const toCents = (n: number): number => Math.round(Number(n) * 100);
     const rowCents = rows.map(toCents);
-    if (!(index >= 0 && index < rowCents.length)) throw new Error(`TiedSlice: instalment index ${index} is outside ${rowCents.length} rows.`);
+    if (!(index >= 0 && index < rowCents.length)) throw new Error(`TiedSlice: installment index ${index} is outside ${rowCents.length} rows.`);
     if (rowCents.some((r) => r < 0)) throw new Error('TiedSlice: a schedule row is negative.');
     const invoiced = billed?.Invoiced ?? rows.map(() => false);
     if (invoiced.length !== rows.length || (billed && billed.Amounts.length !== totals.length)) {
         throw new Error('TiedSlice: what was billed does not line up with the rows and amounts it describes.');
     }
-    if (invoiced[index]) throw new Error(`TiedSlice: instalment index ${index} is already invoiced, so it has nothing left to slice.`);
+    if (invoiced[index]) throw new Error(`TiedSlice: installment index ${index} is already invoiced, so it has nothing left to slice.`);
     const original = totals.map(toCents);
     let remaining = original.map((t, j) => t - toCents(billed?.Amounts[j] ?? 0));
     remaining.forEach((r, j) => {
         if (r * original[j] < 0 || Math.abs(r) > Math.abs(original[j])) {
             throw new Error(
                 `An amount of ${original[j] / 100} has already been invoiced ${(original[j] - r) / 100}, more than it now ` +
-                    `holds, so what is left cannot be sliced across the remaining instalments. Nothing was posted.`,
+                    `holds, so what is left cannot be sliced across the remaining installments. Nothing was posted.`,
             );
         }
     });
@@ -300,7 +300,7 @@ export function TiedSlice(totals: number[], rows: number[], index: number, bille
     if (owed !== held) {
         throw new Error(
             `The schedule rows not yet invoiced total ${owed / 100} but the lines have ${held / 100} left to bill, so the ` +
-                `instalments cannot be sliced to tie to their rows. Nothing was posted.`,
+                `installments cannot be sliced to tie to their rows. Nothing was posted.`,
         );
     }
     const splitRow = (row: number, left: number[]): number[] =>
@@ -347,7 +347,7 @@ async function resolveUnbilled(
     } catch (err) {
         if (!IsRoleNotLinked(err)) throw err;
         throw UnbilledReceivableNotLinkedError(
-            `Order ${context.OrderNumber} line ${line.LineNumber}, instalment ${context.InstallmentNumber}`,
+            `Order ${context.OrderNumber} line ${line.LineNumber}, installment ${context.InstallmentNumber}`,
             context.CompanyID,
             amount,
             err,
@@ -370,8 +370,8 @@ export async function EmitInstalmentInvoiceEntry(
     const amount = money(context.Amount);
     if (!(amount > 0)) {
         console.warn(
-            `Instalment ${context.InstallmentNumber} of order ${context.OrderNumber} has amount ` +
-                `${context.Amount}; no billing entry was posted. An instalment with no positive amount ` +
+            `Installment ${context.InstallmentNumber} of order ${context.OrderNumber} has amount ` +
+                `${context.Amount}; no billing entry was posted. An installment with no positive amount ` +
                 `bills nothing.`,
         );
         return { JournalEntryID: null, BilledByLine: new Map(), BilledParts: [] };
@@ -380,7 +380,7 @@ export async function EmitInstalmentInvoiceEntry(
     const index = rowIndex(context);
     if (index < 0) {
         throw new Error(
-            `Instalment ${context.InstallmentNumber} of order ${context.OrderNumber} was not found ` +
+            `Installment ${context.InstallmentNumber} of order ${context.OrderNumber} was not found ` +
                 `among the live rows passed for its company. The billing entry cannot be sliced.`,
         );
     }
@@ -405,7 +405,7 @@ export async function EmitInstalmentInvoiceEntry(
         const allocated = Math.round(context.Pieces.reduce((t, p) => t + p, 0) * 100);
         if (context.Pieces.length !== layout.flat().length || allocated !== Math.round(amount * 100)) {
             throw new Error(
-                `Instalment ${context.InstallmentNumber} of order ${context.OrderNumber} is ${amount.toFixed(2)} for this company but its ` +
+                `Installment ${context.InstallmentNumber} of order ${context.OrderNumber} is ${amount.toFixed(2)} for this company but its ` +
                     `line allocations come to ${(allocated / 100).toFixed(2)}. Nothing was posted.`,
             );
         }
@@ -510,7 +510,7 @@ export async function EmitInstalmentInvoiceEntry(
         // A link that requires a dimension is obeyed here too (#417): an instalment can be issued
         // long after confirm, against links configured since.
         RefuseUntaggedLines(
-            `Order ${context.OrderNumber} line ${line.LineNumber}, instalment ${context.InstallmentNumber}`,
+            `Order ${context.OrderNumber} line ${line.LineNumber}, installment ${context.InstallmentNumber}`,
             resolver.TakeResolved(),
             built,
         );
@@ -548,7 +548,7 @@ export async function EmitInstalmentInvoiceEntry(
     const posted = lines.filter((l) => money(l.DebitAmount ?? 0) !== 0 || money(l.CreditAmount ?? 0) !== 0);
     if (posted.length < 2) {
         console.warn(
-            `Instalment ${context.InstallmentNumber} of order ${context.OrderNumber} bills nothing, so no ` +
+            `Installment ${context.InstallmentNumber} of order ${context.OrderNumber} bills nothing, so no ` +
                 `journal entry was posted. The document number and the Invoiced stamp still stand.`,
         );
         return { JournalEntryID: null, BilledByLine: billedByLine, BilledParts: billedParts };
@@ -561,7 +561,7 @@ export async function EmitInstalmentInvoiceEntry(
                 EffectiveDate: ToISODate(asOf) as string,
                 EntryType: await ResolveInstalmentEntryType(provider, user),
                 Description:
-                    `Order ${context.OrderNumber} instalment ${context.InstallmentNumber} invoiced as ` +
+                    `Order ${context.OrderNumber} installment ${context.InstallmentNumber} invoiced as ` +
                     `${context.DocumentNumber} — billing entry`,
                 // D25 provenance points at the SCHEDULE ROW, where instalment identity lives (D87),
                 // not at the order, which has many instalments.
@@ -570,7 +570,7 @@ export async function EmitInstalmentInvoiceEntry(
                 Lines: posted,
             },
         ],
-        `the billing entry for instalment ${context.InstallmentNumber} of order ${context.OrderNumber}`,
+        `the billing entry for installment ${context.InstallmentNumber} of order ${context.OrderNumber}`,
         provider,
         user,
     );
@@ -579,7 +579,7 @@ export async function EmitInstalmentInvoiceEntry(
     if (!journalEntryID) {
         throw new Error(
             `Accounting reported success but returned no journal entry for the billing entry of ` +
-                `instalment ${context.InstallmentNumber} of order ${context.OrderNumber}.`,
+                `installment ${context.InstallmentNumber} of order ${context.OrderNumber}.`,
         );
     }
     return { JournalEntryID: journalEntryID, BilledByLine: billedByLine, BilledParts: billedParts };
@@ -614,8 +614,8 @@ async function depositApplicationLines(
     const billed = money(receivables.reduce((t, r) => t + r.ARDebit, 0));
     if (applied > billed) {
         throw new Error(
-            `Instalment ${context.InstallmentNumber} of order ${context.OrderNumber}: ${applied} of deposits ` +
-                `would settle a bill of ${billed}. A deposit cannot settle more than the instalment bills; ` +
+            `Installment ${context.InstallmentNumber} of order ${context.OrderNumber}: ${applied} of deposits ` +
+                `would settle a bill of ${billed}. A deposit cannot settle more than the installment bills; ` +
                 `nothing was posted.`,
         );
     }
@@ -628,7 +628,7 @@ async function depositApplicationLines(
         resolver.TakeResolved();
         const depositAccount = await RefuseUnlinkedCustomerDeposits(
             () => resolver.Resolve(GL_ROLE.CustomerDeposits, line.ProductID, line.ProductCategoryID, context.CompanyID, asOf, line.ProductTypeID),
-            `Order ${context.OrderNumber} instalment ${context.InstallmentNumber}`,
+            `Order ${context.OrderNumber} installment ${context.InstallmentNumber}`,
             context.CompanyID,
             applied,
         );
@@ -639,7 +639,7 @@ async function depositApplicationLines(
             Dimensions: line.Dimensions,
         };
         RefuseUntaggedLines(
-            `Order ${context.OrderNumber} line ${line.LineNumber}, instalment ${context.InstallmentNumber}`,
+            `Order ${context.OrderNumber} line ${line.LineNumber}, installment ${context.InstallmentNumber}`,
             resolver.TakeResolved(),
             [depositLine],
         );
@@ -662,7 +662,7 @@ function assertBalanced(lines: JELineDraft[], context: InstalmentInvoiceContext)
     const credits = money(lines.reduce((s, l) => s + (l.CreditAmount ?? 0), 0));
     if (debits !== credits) {
         throw new Error(
-            `The billing entry for instalment ${context.InstallmentNumber} of order ` +
+            `The billing entry for installment ${context.InstallmentNumber} of order ` +
                 `${context.OrderNumber} does not balance: debits ${debits} vs credits ${credits}. ` +
                 `Nothing was booked.`,
         );

@@ -82,6 +82,30 @@ export class PriceResolutionError extends Error {
     }
 }
 
+/** True when `text` is a message about a line that needs a revenue band (the resolver's, or one naming the line). */
+export function IsRevenueBandMessage(text: string | null | undefined): boolean {
+    return /\bneeds? a revenue band\b/i.test(text ?? '');
+}
+
+/**
+ * Which of an order's lines need a revenue band: `Line 4 (Care Plus) needs a revenue band.` Only the
+ * lines of the product that are not on a price rule are named, so a line whose band is already picked
+ * is left out. A line with a hand-typed price still needs one: the band gives the list price a typed
+ * price is compared against.
+ */
+export function RevenueBandMessage(
+    lines: ReadonlyArray<{ ProductID: string | null; LineNumber: number | null; ProductPriceID?: string | null; Product?: string | null }>,
+    productID: string,
+): string {
+    const ofProduct = lines.filter((l) => (l.ProductID ?? '').toLowerCase() === productID.toLowerCase());
+    const undecided = ofProduct.filter((l) => !l.ProductPriceID);
+    const hits = undecided.length ? undecided : ofProduct;
+    if (!hits.length) return 'A line on this order needs a revenue band.';
+    const names = hits.map((l) => `Line ${l.LineNumber ?? '?'}${l.Product ? ` (${l.Product})` : ''}`);
+    const subject = names.length === 1 ? `${names[0]} needs` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} need`;
+    return `${subject} a revenue band.`;
+}
+
 /**
  * The product is priced by revenue band and the buyer's revenue is unknown, so the band cannot be
  * chosen automatically. Not a catalog fault: the rep picks one of `BandNames`, and that pick needs
@@ -94,8 +118,7 @@ export class RevenueBandRequiredError extends PriceResolutionError {
     ) {
         super(
             ProductID,
-            `This product is priced by the buyer's annual revenue, and the bill-to organization has no revenue on ` +
-                `record, so its band cannot be chosen automatically. Pick the band on the line: ${BandNames.join(', ')}.`,
+            `Needs a revenue band: the product is priced by the buyer's annual revenue, and the bill-to organization has none on record. Bands: ${BandNames.join(', ')}.`,
         );
         this.name = 'RevenueBandRequiredError';
     }

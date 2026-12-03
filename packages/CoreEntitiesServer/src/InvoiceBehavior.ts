@@ -971,7 +971,10 @@ export function BuildDocuments(input: {
             ReversalReason: order.ReversalReason,
             Description: order.Description,
 
-            Rows: BuildRows(myLines),
+            // On an order billed in more than one installment each installment carries its own invoice
+            // text, and the order form locks the lines' text for that reason, so a line's text is not
+            // printed on an installment's document. Its rows read as the product, as they would with none.
+            Rows: BuildRows(instalment.InstallmentCount > 1 ? myLines.map((line) => ({ ...line, InvoiceText: null })) : myLines),
             Ladder: ladder,
 
             ListSubtotal: listSubtotal,

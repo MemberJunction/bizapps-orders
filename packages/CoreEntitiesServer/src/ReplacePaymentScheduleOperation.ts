@@ -157,11 +157,11 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 [
                     shortfalls.length ? ExplainShortfalls(order.OrderNumber, shortfalls) : '',
                     plan.AllocationsDropped.length
-                        ? `Instalment ${plan.AllocationsDropped.join(', ')} had line allocations, and they were removed because its due date or amount changed. ` +
+                        ? `Installment ${plan.AllocationsDropped.join(', ')} had line allocations, and they were removed because its due date or amount changed. ` +
                           `It now bills what is left of every line. Enter the allocations again if it should bill specific lines.`
                         : '',
                     plan.InvoiceTextDropped.length
-                        ? `Instalment ${plan.InvoiceTextDropped.join(', ')} had invoice text, and it was removed because its due date or amount changed. ` +
+                        ? `Installment ${plan.InvoiceTextDropped.join(', ')} had invoice text, and it was removed because its due date or amount changed. ` +
                           `Its invoice will print the standard wording. Enter the invoice text again if it should print.`
                         : '',
                 ]
@@ -173,7 +173,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
             Changed: !plan.Unchanged,
             Message: plan.Unchanged
                 ? `Order ${order.OrderNumber}'s payment schedule already matches; nothing was changed.`
-                : `Order ${order.OrderNumber}'s payment schedule now has ${plan.Final.length} instalment(s).`,
+                : `Order ${order.OrderNumber}'s payment schedule now has ${plan.Final.length} installment(s).`,
         };
         if (input.Preview || plan.Unchanged) return out;
 
@@ -229,9 +229,9 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
             const now = after.get(row.ID.toLowerCase());
             if (now !== undefined && now !== before.get(row.ID.toLowerCase())) {
                 return (
-                    `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} has ${Number(row.AmountPaid ?? 0).toFixed(2)} paid on it, held in each company ` +
+                    `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} has ${Number(row.AmountPaid ?? 0).toFixed(2)} paid on it, held in each company ` +
                     `for the lines it bills today. The new schedule would change which companies' lines it bills. Refund or move that payment first, ` +
-                    `or leave the lines this instalment bills as they are.`
+                    `or leave the lines this installment bills as they are.`
                 );
             }
         }
@@ -342,12 +342,12 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
             }
             for (const id of plan.Delete) {
                 const row = await this.load(id, provider, user);
-                if (!(await row.Delete())) throw new Error(`instalment ${row.InstallmentNumber} could not be removed: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                if (!(await row.Delete())) throw new Error(`installment ${row.InstallmentNumber} could not be removed: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
             }
             for (const change of plan.Update) {
                 const row = await this.load(change.ID, provider, user);
                 this.assign(row, change);
-                if (!(await row.Save())) throw new Error(`instalment ${change.InstallmentNumber} could not be saved: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                if (!(await row.Save())) throw new Error(`installment ${change.InstallmentNumber} could not be saved: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
             }
             for (const add of plan.Insert) {
                 const row = await provider.GetEntityObject<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, user);
@@ -357,7 +357,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 row.CompanyID = order.CompanyID;
                 row.Status = 'Scheduled';
                 this.assign(row, add);
-                if (!(await row.Save())) throw new Error(`instalment ${add.InstallmentNumber} could not be added: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                if (!(await row.Save())) throw new Error(`installment ${add.InstallmentNumber} could not be added: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
                 const echoed = out.Rows.find((r) => r.OrderHeaderPaymentScheduleID === null && r.InstallmentNumber === add.InstallmentNumber);
                 if (echoed) echoed.OrderHeaderPaymentScheduleID = row.ID;
             }
@@ -390,7 +390,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
         const open = plan.Final.filter((r) => !r.Kept);
         const idOf = (row: PlannedScheduleRow): string => {
             const id = row.ID ?? out.Rows.find((r) => r.InstallmentNumber === row.InstallmentNumber && !r.Kept)?.OrderHeaderPaymentScheduleID;
-            if (!id) throw new Error(`instalment ${row.InstallmentNumber} has no ID to hang its line allocations on`);
+            if (!id) throw new Error(`installment ${row.InstallmentNumber} has no ID to hang its line allocations on`);
             return id;
         };
         const ids = open.map(idOf);
@@ -417,7 +417,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 allocation.Set('Amount', a.Amount);
                 allocation.Set('Percent', a.Percent ?? null);
                 if (!(await allocation.Save())) {
-                    throw new Error(`instalment ${row.InstallmentNumber}'s line allocation could not be saved: ${allocation.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                    throw new Error(`installment ${row.InstallmentNumber}'s line allocation could not be saved: ${allocation.LatestResult?.CompleteMessage ?? 'unknown error'}`);
                 }
             }
         }
@@ -452,7 +452,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
 
     private async load(id: string, provider: IMetadataProvider, user: UserInfo): Promise<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity> {
         const row = await provider.GetEntityObject<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, user);
-        if (!(await row.Load(id))) throw new Error(`instalment ${id} could not be loaded`);
+        if (!(await row.Load(id))) throw new Error(`installment ${id} could not be loaded`);
         return row;
     }
 

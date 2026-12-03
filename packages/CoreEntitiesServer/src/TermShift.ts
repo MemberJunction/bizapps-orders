@@ -320,7 +320,7 @@ async function instalmentsToMove(
         return {
             Moved: [],
             Left:
-                `The order's ${rows.length} instalment${rows.length === 1 ? '' : 's'} not yet invoiced also bill its other ` +
+                `The order's ${rows.length} installment${rows.length === 1 ? '' : 's'} not yet invoiced also bill its other ` +
                 `lines, so their due dates were not moved. Adjust them by hand if the customer's payment dates should follow the term.`,
         };
     }
@@ -414,10 +414,10 @@ async function moveTermGrants(checked: CheckedTermShift, ctx: ApprovalTaskContex
 async function moveInstalments(checked: CheckedTermShift, ctx: ApprovalTaskContext): Promise<void> {
     for (const instalment of checked.Instalments) {
         const row = await ctx.Provider.GetEntityObject<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ctx.User);
-        if (!(await row.Load(instalment.ID))) throw new Error(`Instalment ${instalment.ID} was not found.`);
+        if (!(await row.Load(instalment.ID))) throw new Error(`Installment ${instalment.ID} was not found.`);
         row.DueDate = instalment.NewDueDate;
         if (!(await row.Save())) {
-            throw new Error(`Instalment ${instalment.InstallmentNumber} could not be moved: ${row.LatestResult?.CompleteMessage}`);
+            throw new Error(`Installment ${instalment.InstallmentNumber} could not be moved: ${row.LatestResult?.CompleteMessage}`);
         }
     }
 }
@@ -488,7 +488,7 @@ function acknowledgmentDescription(checked: CheckedTermShift, concession: Approv
                 'was reversed on that day. This correction crosses a posted period.'
               : '';
     const instalments = checked.Instalments.length
-        ? `Instalments not yet invoiced moved ${Math.abs(checked.ShiftDays)} days ${checked.ShiftDays > 0 ? 'later' : 'earlier'}: ` +
+        ? `Installments not yet invoiced moved ${Math.abs(checked.ShiftDays)} days ${checked.ShiftDays > 0 ? 'later' : 'earlier'}: ` +
           checked.Instalments.map((m) => `#${m.InstallmentNumber} ${IsoDay(m.DueDate)} → ${IsoDay(m.NewDueDate)}`).join(', ') +
           '.'
         : (checked.InstalmentsLeft ?? '');
