@@ -57,14 +57,21 @@ fixes only). An LTS line never reopens.
 | `lines: record` | PRs into `next` | `release-lines.json` is valid; a line's branch, MJ version and major never change; LTS never reopens |
 | `lines: backport or edge-only` | PRs into `next` | an added migration is labelled for every open line, or is edge-only; no migration goes to an LTS line |
 | `lines: on next first` | PRs into `lts/*` | every commit carries `(cherry picked from commit <sha>)` with `<sha>` on `next`; hand-written conflict fixes need `backport-adjusted` |
-| `lines: migrations` | PRs into `lts/*` | open line: its migrations are `next`'s, same content, no edge-only ones, none added older than the line's newest; LTS line: no migration or metadata change, no minor or major changeset |
+| `lines: migrations` | PRs into `lts/*` | open line: its migrations are `next`'s, same content, no edge-only ones, none deleted, none added older than the line's newest per folder (`migrations/` and `migrations-pg/`); LTS line: no migration or metadata change, no minor or major changeset |
 | `lines: mj pin` | PRs into `lts/*` and `main` | `@memberjunction/*` peers are the line range (`>=6.2.1 <6.3.0`), pins and the lockfile stay on the line's MJ minor, and `mj-app.json` has the line range and `"line"` |
 | `repo: guards` | all PRs | cross-app ranges have an upper bound (private packages too); `mj.config.cjs` never sets `outOfOrder: true` |
 
 The `next` timestamp watermark compares against `next`'s newest, which a backport is often older
-than, so it does not run on a line. `lines: migrations` keeps the line's own watermark instead: a
-backport may not add a migration older than the line's newest. A line may skip `next`'s
+than, so it does not run on a line. `lines: migrations` keeps the line's own per-folder watermark
+(`migrations/` and `migrations-pg/` independently, so a late PostgreSQL counterpart can land after
+its SQL Server file) and forbids deleting migrations already on the line: a backport may not add a
+migration older than or equal to the line's newest in that folder. A line may skip `next`'s
 migrations; it does not have to follow `next`'s order.
+
+This watermark depends on `protect-lts` requiring branches to be up to date before merging
+(`strict_required_status_checks_policy: true`) or a merge queue, so `lines: migrations` re-runs
+whenever the line moves and two concurrent backports cannot merge out of order on a stale green
+check.
 
 ## Cutting a line
 
@@ -72,28 +79,45 @@ The line cut is coordinated across apps: bizapps-common first, then the apps tha
 
 1. On `next`, add the line to `release-lines.json` (`status: open`, `releasesThrough: main`) and
    move the previous newest line to `releasesThrough: branch`. Merge after a review by one of its owners.
-2. Create `lts/X.Y` from `next` and give it the `protect-lts` ruleset (it covers `lts/*`).
+2. Create `lts/X.Y` from `next` and verify it is covered by the `protect-lts` ruleset (`lts/*`),
+   with "Require branches to be up to date before merging" (`strict_required_status_checks_policy: true`)
+   enabled.
 3. On a branch off the new line, run
    `node .github/scripts/check-mj-line.mjs --line X.Y --file release-lines.json --fix`, then
    `pnpm install --lockfile-only`. This caps the MJ peers at the line, pins `mj-app.json`, and
    adds `"line"`. Set the line's `.github/CODEOWNERS` to `* <the line's reviewers>`; protect-lts
-   requires code-owner review, so every change to the line needs one of them. From the 6.3 line on, also add a `major` changeset (each line has its own app
-   major) and re-stamp migrations as in [Moving to a new line](#moving-to-a-new-line).
+   requires code-owner review, so every change to the line needs one of them. From the 6.3 line on,
+   also add a `major` changeset (each line has its own app major) that includes the host upgrade
+   instructions from [Moving to a new line](#moving-to-a-new-line).
    Open it into `lts/X.Y` with the `line-cut` label (a maintainer or admin adds it).
 4. The first release of a new newest line has to replace `main`'s history with the line's. That
    step is not automated yet; it is written up when the 6.3 line is cut.
 
 ## Moving to a new line
 
-A line takes `next`'s migrations with `next`'s stamps but may skip some, so its hosts can be
-behind `next` on a migration older than one they ran. Hosts never move from a line straight to
-`next`'s files. When they move to a new line:
+A line takes `next`'s migrations with `next`'s timestamps, but may skip some (both edge-only
+migrations and shared migrations skipped before a newer backport). Because `mj migrate` keeps
+`outOfOrder` off by default (`repo: guards` forbids committing `outOfOrder: true` in
+`mj.config.cjs`), a host moving from an older line to a new line cut from `next` has already
+applied newer timestamps than the migrations it skipped, so a normal `mj migrate` run refuses them
+as out of order.
 
-1. Re-stamp every `next` migration the old line does not have so it sorts after the old line's
-   newest migration, on SQL Server and PostgreSQL together.
-2. Check that a database built from the old line's migrations plus the re-stamped ones matches a
-   database built from `next`'s migrations.
-3. Add migrations to close any gap, or replace the history with a baseline migration.
+When upgrading hosts to a new line:
+
+1. **One-time out-of-order upgrade run (host step):** During the major-version upgrade to the new
+   line, run `mj migrate` once with `outOfOrder` enabled (for example, `Migrations.OutOfOrder: true`
+   for that upgrade run only), then return `outOfOrder` to `false` for normal operation. Skyway
+   applies the skipped migrations and leaves `validate` clean. Because the new line keeps `next`'s
+   original migration files and timestamps intact, this works without mutating `next` databases and
+   handles multiple older lines that skipped different migrations.
+2. **Release notes (how hosts are told):** Include this one-time `outOfOrder` upgrade step in the
+   new line's `major` changeset (cutting a line step 3) so it ships in the major release notes and
+   CHANGELOG for every host upgrading from an older line.
+3. **Cut-time verification:** Before publishing the new line's first release, test upgrading a
+   database built from each supported older line's migrations to the new line with `outOfOrder`
+   enabled and confirm it succeeds cleanly. If a skipped older migration conflicts with a newer
+   migration when run out of order, land a corrective migration on `next` and backport it to the
+   new line before publishing.
 
 ## Not settled yet
 
