@@ -24,10 +24,8 @@
 import { ApplicationSettingEngine } from '@memberjunction/core-entities';
 import { IMetadataProvider, Metadata, UserInfo } from '@memberjunction/core';
 import { GetGlobalObjectStore } from '@memberjunction/global';
-import { ExternalReferenceUrlSettingName, ParseOrderReviewTriggers, type ExternalReferenceKind, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
+import { ExternalReferenceUrlSettingName, ORDERS_APPLICATION_NAMES, ParseOrderReviewTriggers, type ExternalReferenceKind, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
 
-/** The `MJ: Applications` row this app's settings hang off. */
-const ORDERS_APPLICATION_NAME = '__mj_BizAppsOrders';
 
 /** Setting keys, in one place so a typo is a compile error rather than a silent default. */
 export const ORDERS_SETTING = {
@@ -307,7 +305,7 @@ export class OrdersSettings {
     private static applicationID(): string | undefined {
         try {
             const apps = new Metadata().Applications;
-            return apps?.find((a) => a.Name === ORDERS_APPLICATION_NAME || a.Name === 'MJ_BizApps_Orders' || a.Name === 'Orders')?.ID;
+            return apps?.find((a) => ORDERS_APPLICATION_NAMES.includes(a.Name))?.ID;
         } catch {
             return undefined;
         }
@@ -345,7 +343,7 @@ export class OrdersSettings {
         const appID = this.applicationID();
         if (!appID) {
             throw new Error(
-                `The Orders application (${ORDERS_APPLICATION_NAME}) is not in metadata, so the Orders setting ${key} cannot be read.`,
+                `The Orders application (${ORDERS_APPLICATION_NAMES[0]}) is not in metadata, so the Orders setting ${key} cannot be read.`,
             );
         }
         return ApplicationSettingEngine.Instance.GetSetting(key, appID);

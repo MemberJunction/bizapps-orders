@@ -10,6 +10,7 @@ import {
     OrdersEngine,
     OrdersIssueExternalInvoiceOperation,
     OrdersPollExternalPaymentsOperation,
+    RequireUUID,
     type mjBizAppsOrdersOrderHeaderEntity,
 } from '@mj-biz-apps/orders-entities';
 import { FormatInstantDate, FormatMoney } from '../panels/money-format';
@@ -25,7 +26,7 @@ import {
     StateLabel,
     type ExternalInvoiceLike,
 } from '../panels/external-invoice-view';
-import { LoadExternalReferenceLinker, NO_EXTERNAL_REFERENCE_LINKS, type ExternalReferenceLinker } from '../panels/external-reference-link';
+import { LoadExternalReferenceLinker, type ExternalReferenceLinker } from '../panels/external-reference-link';
 
 /** One `ExternalInvoice` row as this panel needs it. Read by name; the panel never writes one. */
 interface ExternalInvoiceRow {
@@ -42,9 +43,15 @@ interface ExternalInvoiceRow {
     SentAt: string | null;
     CanceledAt: string | null;
     LastError: string | null;
+    /**
+     * Not a column: where `ExternalInvoiceRef` opens in the provider's site, worked out once when the
+     * rows load. Null shows the reference as text (bc-aidp-next-golive#514).
+     */
+    ReferenceUrl?: string | null;
 }
 
 const EXTERNAL_INVOICE_ENTITY = 'MJ_BizApps_Orders: External Invoices';
+const EXTERNAL_CUSTOMER_ENTITY = 'MJ_BizApps_Orders: External Customers';
 const ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY = 'MJ_BizApps_Orders: Order Header Payment Schedules';
 
 /** Provider type codes that invoice through an external rail. Mirrors `INVOICE_RAIL_TYPE_CODES`. */
@@ -104,6 +111,20 @@ const SECTION_KEY = 'externalInvoices';
                     <mj-alert [Variant]="Notice.Tone" Icon="fa-solid fa-circle-info" class="mjo-xi__note">{{ Notice.Text }}</mj-alert>
                 }
 
+                @if (Customer; as customer) {
+                    <p class="small mjo-xi__customer">
+                        <span class="muted">Customer in {{ ProviderName }}:</span>
+                        @if (customer.Url; as url) {
+                            <a class="mjo-xi__reflink mono" [href]="url" target="_blank" rel="noopener noreferrer" [title]="'Open this customer in ' + ProviderName">
+                                {{ customer.Ref }}
+                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                            </a>
+                        } @else {
+                            <span class="mono">{{ customer.Ref }}</span>
+                        }
+                    </p>
+                }
+
                 @if (!Rows.length && !LoadError) {
                     <mj-empty-state Size="inline" [Message]="EmptyMessage" />
                 }
@@ -128,7 +149,7 @@ const SECTION_KEY = 'externalInvoices';
                                         <span class="mjo-chip" [class]="ChipClass(row)">{{ StateLabel(row) }}</span>
                                     </td>
                                     <td class="mono muted">
-                                        @if (ReferenceUrl(row); as url) {
+                                        @if (row.ReferenceUrl; as url) {
                                             <a
                                                 class="mjo-xi__reflink"
                                                 [href]="url"
@@ -215,6 +236,7 @@ const SECTION_KEY = 'externalInvoices';
             .mjo-xi__table tr.is-selected td { background: var(--mj-bg-surface-active); }
             .mjo-xi__errrow td { color: var(--mj-status-error); cursor: default; padding-top: 0; }
             .mjo-xi__table .num { text-align: right; font-variant-numeric: tabular-nums; }
+            .mjo-xi__customer { margin: 0 0 var(--mj-space-3); }
             .mjo-xi__reflink { color: var(--mj-text-link); text-decoration: none; white-space: nowrap; }
             .mjo-xi__reflink:hover, .mjo-xi__reflink:focus-visible { text-decoration: underline; }
             .mjo-xi__reflink i { font-size: 0.75em; margin-left: var(--mj-space-1); }
@@ -260,8 +282,12 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
      */
     public SendBlocked: string | null = null;
 
-    /** Turns a row's reference into its page in the provider's site; links nothing until the settings load. */
-    private referenceLinker: ExternalReferenceLinker = NO_EXTERNAL_REFERENCE_LINKS;
+    /**
+     * The bill-to party's customer in the provider, once it has one, and where it opens in the
+     * provider's site. Null before the first invoice creates or matches a customer. `Url` is null
+     * when the provider type has no `<Code>CustomerUrlPattern` setting, and the reference shows as text.
+     */
+    public Customer: { Ref: string; Url: string | null } | null = null;
 
     private sendRegistered = false;
     private recordEvents: { unsubscribe(): void } | null = null;
@@ -381,14 +407,6 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
     public Select(row: ExternalInvoiceRow): void {
         if (this.Selected?.ID !== row.ID) this.AdoptRef = '';
         this.Selected = row;
-    }
-
-    /**
-     * Where a row's reference opens in the provider's site, or `null` to show it as text: the
-     * provider type has no address pattern in the Orders application settings (#514).
-     */
-    public ReferenceUrl(row: ExternalInvoiceRow): string | null {
-        return this.referenceLinker(row.PaymentProviderID, 'Invoice', row.ExternalInvoiceRef);
     }
 
     public StateLabel(row: ExternalInvoiceLike): string {
@@ -614,7 +632,7 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
             if (rail.Name) this.ProviderName = rail.Name;
             if (!this.Visible) return;
 
-            const [result, referenceLinker] = await Promise.all([
+            const [result, referenceLinker, customerRef] = await Promise.all([
                 rv.RunView<ExternalInvoiceRow>({
                     EntityName: EXTERNAL_INVOICE_ENTITY,
                     ExtraFilter: `OrderHeaderID = '${this.Record.ID}'`,
@@ -622,14 +640,18 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
                     ResultType: 'simple',
                 }),
                 this.loadReferenceLinker(),
+                this.loadCustomerRef(rail.ProviderID),
             ]);
             if (seq !== this.loadSeq) return;
-            this.referenceLinker = referenceLinker;
+            this.Customer = customerRef ? { Ref: customerRef, Url: referenceLinker(rail.ProviderID, 'Customer', customerRef) } : null;
             if (!result.Success) {
                 this.LoadError = result.ErrorMessage ?? 'The external invoices could not be read.';
                 return;
             }
-            const rows = result.Results ?? [];
+            const rows = (result.Results ?? []).map((row) => ({
+                ...row,
+                ReferenceUrl: referenceLinker(row.PaymentProviderID, 'Invoice', row.ExternalInvoiceRef),
+            }));
             const billedOnSchedule = BilledOnScheduleFromRows(rows) || (await this.hasPaymentSchedule());
             if (seq !== this.loadSeq) return;
             this.LoadError = null;
@@ -649,9 +671,34 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
         this.cdr.detectChanges();
     }
 
-    /** The address patterns behind {@link ReferenceUrl}. Both engines cache, so a reload reads nothing new. */
+    /** What turns a row's reference into its `ReferenceUrl`. Both engines cache, so a reload reads nothing new. */
     private async loadReferenceLinker(): Promise<ExternalReferenceLinker> {
         return LoadExternalReferenceLinker(this.FormComponent?.ProviderToUse);
+    }
+
+    /**
+     * The provider's customer reference for this order's bill-to party, or `null` when it has none
+     * yet or the read fails. The same party the send uses: the organization, else the person.
+     */
+    private async loadCustomerRef(paymentProviderID: string | null | undefined): Promise<string | null> {
+        try {
+            const organizationID = this.Record.BillToOrganizationID;
+            const personID = this.Record.BillToPersonID;
+            if (!paymentProviderID || (!organizationID && !personID)) return null;
+            const party = organizationID
+                ? `BillToOrganizationID = '${RequireUUID(organizationID, 'BillToOrganizationID')}'`
+                : `BillToPersonID = '${RequireUUID(personID ?? '', 'BillToPersonID')}'`;
+            const result = await new RunView().RunView<{ ExternalCustomerRef: string | null }>({
+                EntityName: EXTERNAL_CUSTOMER_ENTITY,
+                ExtraFilter: `PaymentProviderID = '${RequireUUID(paymentProviderID, 'PaymentProviderID')}' AND ${party}`,
+                Fields: ['ExternalCustomerRef'],
+                MaxRows: 1,
+                ResultType: 'simple',
+            });
+            return result.Results?.[0]?.ExternalCustomerRef?.trim() || null;
+        } catch {
+            return null;
+        }
     }
 
     /**
@@ -704,7 +751,7 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
      * Deliberately cheap: two small reads of seeded metadata rather than the worklist operation,
      * because this runs on every order form including the great majority with no rail at all.
      */
-    private async loadRail(): Promise<{ Present: boolean; Name: string | null }> {
+    private async loadRail(): Promise<{ Present: boolean; Name: string | null; ProviderID?: string | null }> {
         const provider = this.FormComponent?.ProviderToUse ?? Metadata.Provider;
         await LoadOrdersEngine(provider, provider?.CurrentUser);
         const engine = OrdersEngine.Instance;
@@ -718,6 +765,6 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
         const first = engine
             .PaymentProvidersByCompanyID(this.Record.CompanyID)
             .find((p) => p.IsActive && typeIDs.has((p.PaymentProviderTypeID ?? '').toLowerCase()));
-        return { Present: !!first, Name: first?.Name ?? null };
+        return { Present: !!first, Name: first?.Name ?? null, ProviderID: first?.ID ?? null };
     }
 }
