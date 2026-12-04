@@ -1,5 +1,5 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { Metadata, RunView } from '@memberjunction/core';
+import { Metadata, RunView, type RunViewResult } from '@memberjunction/core';
 import { RegisterClassEx } from '@memberjunction/global';
 import { BaseFormPanel } from '@memberjunction/ng-base-forms';
 import { MJConfirmService } from '@memberjunction/ng-ui-components';
@@ -632,17 +632,27 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
             if (rail.Name) this.ProviderName = rail.Name;
             if (!this.Visible) return;
 
-            const [result, referenceLinker, customerRef] = await Promise.all([
-                rv.RunView<ExternalInvoiceRow>({
-                    EntityName: EXTERNAL_INVOICE_ENTITY,
-                    ExtraFilter: `OrderHeaderID = '${this.Record.ID}'`,
-                    OrderBy: '__mj_CreatedAt DESC',
-                    ResultType: 'simple',
-                }),
+            // The invoices and the bill-to party's customer are independent reads, so they go in one request.
+            const customerFilter = this.customerFilter(rail.ProviderID);
+            const [views, referenceLinker] = await Promise.all([
+                rv.RunViews([
+                    {
+                        EntityName: EXTERNAL_INVOICE_ENTITY,
+                        ExtraFilter: `OrderHeaderID = '${this.Record.ID}'`,
+                        OrderBy: '__mj_CreatedAt DESC',
+                        ResultType: 'simple',
+                    },
+                    ...(customerFilter
+                        ? [{ EntityName: EXTERNAL_CUSTOMER_ENTITY, ExtraFilter: customerFilter, Fields: ['ExternalCustomerRef'], MaxRows: 1, ResultType: 'simple' as const }]
+                        : []),
+                ]),
                 this.loadReferenceLinker(),
-                this.loadCustomerRef(rail.ProviderID),
             ]);
             if (seq !== this.loadSeq) return;
+            const result = views[0] as RunViewResult<ExternalInvoiceRow>;
+            // A customer read that fails is context lost, not an error: the line is left out.
+            const customerRows = (views[1]?.Success ? views[1].Results : null) as Array<{ ExternalCustomerRef: string | null }> | null;
+            const customerRef = customerRows?.[0]?.ExternalCustomerRef?.trim() || null;
             this.Customer = customerRef ? { Ref: customerRef, Url: referenceLinker(rail.ProviderID, 'Customer', customerRef) } : null;
             if (!result.Success) {
                 this.LoadError = result.ErrorMessage ?? 'The external invoices could not be read.';
@@ -677,10 +687,10 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
     }
 
     /**
-     * The provider's customer reference for this order's bill-to party, or `null` when it has none
-     * yet or the read fails. The same party the send uses: the organization, else the person.
+     * The filter that finds the provider's customer for this order's bill-to party, or `null` when
+     * there is nothing to look up. The same party the send uses: the organization, else the person.
      */
-    private async loadCustomerRef(paymentProviderID: string | null | undefined): Promise<string | null> {
+    private customerFilter(paymentProviderID: string | null | undefined): string | null {
         try {
             const organizationID = this.Record.BillToOrganizationID;
             const personID = this.Record.BillToPersonID;
@@ -688,14 +698,7 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
             const party = organizationID
                 ? `BillToOrganizationID = '${RequireUUID(organizationID, 'BillToOrganizationID')}'`
                 : `BillToPersonID = '${RequireUUID(personID ?? '', 'BillToPersonID')}'`;
-            const result = await new RunView().RunView<{ ExternalCustomerRef: string | null }>({
-                EntityName: EXTERNAL_CUSTOMER_ENTITY,
-                ExtraFilter: `PaymentProviderID = '${RequireUUID(paymentProviderID, 'PaymentProviderID')}' AND ${party}`,
-                Fields: ['ExternalCustomerRef'],
-                MaxRows: 1,
-                ResultType: 'simple',
-            });
-            return result.Results?.[0]?.ExternalCustomerRef?.trim() || null;
+            return `PaymentProviderID = '${RequireUUID(paymentProviderID, 'PaymentProviderID')}' AND ${party}`;
         } catch {
             return null;
         }
