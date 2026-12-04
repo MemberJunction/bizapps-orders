@@ -206,7 +206,8 @@ Nothing runs until a host sets it up; the 5.20.0 release notes list the steps.
    panel; it ships as `https://app02.us.bill.com/neo/advanced-payments-in/{ref}`.
    `BillComCustomerUrlPattern` (`https://app02.us.bill.com/neo/frame/customers/{ref}`) links the
    bill-to party's BILL customer, which the order form's External invoicing section shows above the
-   invoices once the party has an `ExternalCustomer` row. The setting is found from the provider type's code,
+   invoices once the party has an `ExternalCustomer` row, and the customer reference in a payment's
+   side panel. The setting is found from the provider type's code,
    `<Code>InvoiceUrlPattern`, `<Code>PaymentUrlPattern` and `<Code>CustomerUrlPattern`, so another provider type gets links by
    adding its own setting row. With no setting, an empty one, or one that is not an http(s) address
    containing `{ref}`, the reference shows as plain text. The patterns are the production site's, so a provider row that

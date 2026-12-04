@@ -99,6 +99,8 @@ interface PaymentExceptionRow {
      * rows load. Null when the provider type has no `<Code>PaymentUrlPattern` setting (bc-aidp-next-golive#514).
      */
     ReferenceUrl?: string | null;
+    /** Not a column: where `ExternalCustomerRef` opens in the provider's site. Null shows the reference as text. */
+    CustomerUrl?: string | null;
 }
 
 const EXTERNAL_PAYMENT_ENTITY = 'MJ_BizApps_Orders: External Payments';
@@ -414,7 +416,16 @@ function stateLabel(state: ExternalInvoicingWorklistRow['State']): string {
                                 <dt>Customer</dt>
                                 <dd>{{ customerOf(row) || 'Not matched to a customer' }}</dd>
                                 <dt>Customer reference</dt>
-                                <dd>{{ row.ExternalCustomerRef || '—' }}</dd>
+                                <dd>
+                                    @if (row.CustomerUrl; as url) {
+                                        <a class="mjo-xq__reflink mono" [href]="url" target="_blank" rel="noopener noreferrer" [title]="'Open this customer in ' + (row.PaymentProvider || 'the payment provider')">
+                                            {{ row.ExternalCustomerRef }}
+                                            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                        </a>
+                                    } @else {
+                                        {{ row.ExternalCustomerRef || '—' }}
+                                    }
+                                </dd>
                                 <dt>Provider status</dt>
                                 <dd>{{ row.ExternalStatus || '—' }}</dd>
                                 <dt>What happened</dt>
@@ -1203,6 +1214,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
         this.Exceptions = (result.Success ? (result.Results ?? []) : []).map((row) => ({
             ...row,
             ReferenceUrl: referenceLinker(row.PaymentProviderID, 'Payment', row.ExternalPaymentRef),
+            CustomerUrl: referenceLinker(row.PaymentProviderID, 'Customer', row.ExternalCustomerRef),
         }));
         this.applyExceptionFilter();
         this.cdr.detectChanges();
