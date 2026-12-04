@@ -115,7 +115,7 @@ needs `orders:read`, the others `orders:write`.
 
 | Operation | What it does |
 |---|---|
-| `Orders.IssueExternalInvoice` | Sends one unit. Finds the BILL customer by the party's `ExternalCustomer` row, else by an active BILL customer whose `accountNumber` is the party's account number or id (more than one is refused as ambiguous); creates one only when `BillComCreateCustomerOnSend` is on (BILL requires an email). Then writes a `Sending` row before asking BILL for the invoice, so a second send fails on `UQ_ExternalInvoice_LiveUnit`; reads the invoice back and archives it if the total does not tie. A transient failure leaves the row `Sending` (`UNCERTAIN`) instead of retrying. Once sent, raises a "review and send" task for holders of `BillComInvoiceReadyNotifyRole` and posts to `BillComInvoiceReadyWebhookURL` (10-second timeout), each when set; a failed notice is logged and never undoes the send. `Preview` writes nothing. |
+| `Orders.IssueExternalInvoice` | Sends one unit. Finds the BILL customer by the party's `ExternalCustomer` row, else by an active BILL customer whose `accountNumber` is the party's account number or id (more than one is refused as ambiguous); creates one only when `BillComCreateCustomerOnSend` is on (BILL requires an email). Then writes a `Sending` row before asking BILL for the invoice, so a second send fails on `UQ_ExternalInvoice_LiveUnit`; reads the invoice back and archives it if the total does not tie. A transient failure leaves the row `Sending` (`UNCERTAIN`) instead of retrying. Once sent, raises a "review and send" task for holders of `BillComInvoiceReadyNotifyRole` and posts to `BillComInvoiceReadyWebhookURL` (10-second timeout), each when set, with the invoice's BILL address when `BillComInvoiceUrlPattern` is set; a failed notice is logged and never undoes the send. `Preview` writes nothing. |
 | `Orders.CancelExternalInvoice` | Archives a `Sent` invoice. Refused when money is applied to the unit in Orders (`HAS_PAYMENT`) or BILL shows money not yet polled (`PAYMENT_PENDING_ON_RAIL`). Books nothing. |
 | `Orders.AdoptExternalInvoice` | Resolves a `Sending` row by recording the invoice BILL already holds, if it is not archived, carries the unit's number and ties. |
 | `Orders.GetExternalInvoicingWorklist` | Units invoiceable and not yet sent, computed per request; `IncludeFailed` adds failed and in-flight units. |
@@ -197,6 +197,17 @@ Nothing runs until a host sets it up; the 5.20.0 release notes list the steps.
    `https://<host>/webhooks/billcom/<PaymentProviderID>`, and store the `securityKey` under the
    provider row's `CredentialsRef` (the default secret resolver reads `<CredentialsRef>_WEBHOOK_SECRET`
    from the environment). Without it every delivery is refused; the hourly poll still runs.
+5. **Links to the provider's site (optional).** The Orders application setting
+   `BillComInvoiceUrlPattern` holds the address that opens an invoice in BILL, with `{ref}` where
+   the invoice reference goes; it ships as `https://app02.us.bill.com/neo/invoice/{ref}`. The order
+   form's External invoicing section shows each reference as a link built from it, opening in a new
+   tab, and the invoice-ready task and webhook (`ExternalInvoiceUrl`) carry the same address.
+   `BillComPaymentUrlPattern` does the same for a payment's reference in the queue's Payments side
+   panel; it ships as `https://app02.us.bill.com/neo/advanced-payments-in/{ref}`. The setting is found from the provider type's code,
+   `<Code>InvoiceUrlPattern` and `<Code>PaymentUrlPattern`, so another provider type gets links by
+   adding its own setting row. With no setting, an empty one, or one that is not an http(s) address
+   containing `{ref}`, the reference shows as plain text. A sandbox has another host: change the
+   value on a test host, or empty it.
 
 ## Known limits
 

@@ -24,7 +24,7 @@
 import { ApplicationSettingEngine } from '@memberjunction/core-entities';
 import { IMetadataProvider, Metadata, UserInfo } from '@memberjunction/core';
 import { GetGlobalObjectStore } from '@memberjunction/global';
-import { ParseOrderReviewTriggers, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
+import { ExternalReferenceUrlSettingName, ParseOrderReviewTriggers, type ExternalReferenceKind, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
 
 /** The `MJ: Applications` row this app's settings hang off. */
 const ORDERS_APPLICATION_NAME = '__mj_BizAppsOrders';
@@ -478,6 +478,20 @@ export class OrdersSettings {
     public static get BillComInvoiceReadyWebhookURL(): string | null {
         const value = this.raw(ORDERS_SETTING.BillComInvoiceReadyWebhookURL)?.trim();
         return value && /^https?:\/\/\S+$/i.test(value) ? value : null;
+    }
+
+    /**
+     * The address pattern that opens one of a provider type's references in the provider's own site,
+     * or `null` when that type has none (bc-aidp-next-golive#514).
+     *
+     * One setting per provider type, named from its code (`BillComInvoiceUrlPattern`), so the key is
+     * built here and is not in `ORDERS_SETTING`: a second provider is a setting row, not a code change.
+     * `BuildExternalReferenceUrl` turns the pattern and a reference into the address.
+     */
+    public static ExternalReferenceUrlPattern(typeCode: string | null | undefined, kind: ExternalReferenceKind): string | null {
+        const name = ExternalReferenceUrlSettingName(typeCode, kind);
+        const value = name ? this.raw(name)?.trim() : '';
+        return value ? value : null;
     }
 
 }

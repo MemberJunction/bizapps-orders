@@ -29,6 +29,7 @@ import {
     type OrdersIssueExternalInvoiceInput,
     type OrdersIssueExternalInvoiceOutput,
     type OrdersIssueExternalInvoiceResultCode,
+    BuildExternalReferenceUrl,
     ParseAddressSnapshot,
     Today,
     type OrderAddressSnapshot,
@@ -526,6 +527,7 @@ export async function IssueOneUnit(
                 CustomerName: String(order.BillToOrganization ?? order.BillToPerson ?? ''),
                 ExternalInvoiceID: externalInvoiceID,
                 ExternalInvoiceRef: ref,
+                ExternalInvoiceUrl: BuildExternalReferenceUrl(OrdersSettings.ExternalReferenceUrlPattern(rail.Config.TypeCode, 'Invoice'), ref),
                 DocumentNumber: payload.Payload.DocumentNumber,
                 Amount: payload.Payload.Amount,
                 DueDate: payload.Payload.DueDate,
@@ -985,6 +987,8 @@ interface InvoiceReadyNoticeFacts {
     CustomerName: string;
     ExternalInvoiceID: string;
     ExternalInvoiceRef: string;
+    /** The invoice's page in the provider's site, or `null` when the provider type has no address pattern. */
+    ExternalInvoiceUrl: string | null;
     DocumentNumber: string;
     Amount: number;
     DueDate: string | null;
@@ -1036,7 +1040,8 @@ async function notifyInvoiceReadyOnRail(
                     `Invoice ${facts.DocumentNumber} for order ${facts.OrderNumber}` +
                     (facts.CustomerName ? ` (${facts.CustomerName})` : '') +
                     ` was created in ${facts.RailName} as ${facts.ExternalInvoiceRef} for ${facts.Amount.toFixed(2)}. ` +
-                    `Review and send the invoice to the customer in ${facts.RailName}.`;
+                    `Review and send the invoice to the customer in ${facts.RailName}.` +
+                    (facts.ExternalInvoiceUrl ? ` ${facts.ExternalInvoiceUrl}` : '');
                 task.TypeID = taskTypeID;
                 task.Priority = 'Medium';
                 task.Status = 'Open';
@@ -1077,6 +1082,7 @@ async function notifyInvoiceReadyOnRail(
                     CustomerName: facts.CustomerName,
                     ExternalInvoiceID: facts.ExternalInvoiceID,
                     ExternalInvoiceRef: facts.ExternalInvoiceRef,
+                    ExternalInvoiceUrl: facts.ExternalInvoiceUrl,
                     DocumentNumber: facts.DocumentNumber,
                     Amount: facts.Amount,
                     DueDate: facts.DueDate,

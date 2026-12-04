@@ -25,6 +25,7 @@ import { MJOStatTileComponent } from '../../panels/stat-tile.component';
 import { MJOWorklistTableComponent, type MJOColumn } from '../../panels/worklist-table.component';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
 import { DispositionChipClass, DispositionLabel } from '../../panels/external-invoice-view';
+import { LoadExternalReferenceLinker, NO_EXTERNAL_REFERENCE_LINKS, type ExternalReferenceLinker } from '../../panels/external-reference-link';
 import { MJOWorklistBarComponent, type MJOWorklistExport } from '../../panels/worklist-bar.component';
 import { InvoicedDay } from './customer-ar-page.model';
 import {
@@ -394,6 +395,15 @@ function stateLabel(state: ExternalInvoicingWorklistRow['State']): string {
                             (Closed)="SelectedPayment = null">
                             <div class="mjo-side-panel__amount">{{ money(row.Amount) }}</div>
                             <dl class="mjo-side-panel__facts">
+                                @if (paymentUrl(row); as url) {
+                                    <dt>Payment reference</dt>
+                                    <dd>
+                                        <a class="mjo-xq__reflink mono" [href]="url" target="_blank" rel="noopener noreferrer" [title]="'Open this payment in ' + (row.PaymentProvider || 'the payment provider')">
+                                            {{ row.ExternalPaymentRef }}
+                                            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                        </a>
+                                    </dd>
+                                }
                                 <dt>Dated</dt>
                                 <dd>{{ date(row.PaymentDate) }}</dd>
                                 <dt>Received through</dt>
@@ -494,6 +504,9 @@ function stateLabel(state: ExternalInvoicingWorklistRow['State']): string {
             .mjo-xq__tile { display: block; border-radius: var(--mj-radius-md); transition: box-shadow 140ms ease; }
             .mjo-xq__tile.is-on { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mj-brand-primary) 55%, transparent); }
             .mjo-xq__note { display: block; margin-bottom: var(--mj-space-4); }
+            .mjo-xq__reflink { color: var(--mj-text-link); text-decoration: none; }
+            .mjo-xq__reflink:hover, .mjo-xq__reflink:focus-visible { text-decoration: underline; }
+            .mjo-xq__reflink i { font-size: 0.75em; margin-left: var(--mj-space-1); }
             .mjo-xq__actions {
                 align-items: center;
                 gap: var(--mj-space-3);
@@ -619,6 +632,8 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     public SelectedPayment: PaymentExceptionRow | null = null;
     /** Rows ticked for setting aside; always a subset of `ShownExceptions`. */
     public CheckedIDs: string[] = [];
+    /** Turns a payment's reference into its page in the provider's site; links nothing until the settings load. */
+    private referenceLinker: ExternalReferenceLinker = NO_EXTERNAL_REFERENCE_LINKS;
     /** Payment provider ID (lower case) -> the company it belongs to: a payment reaches its company through its provider. */
     private providerCompany = new Map<string, { ID: string; Name: string }>();
     /** Provider ID (lower case) and the provider's customer reference -> our customer's name. */
@@ -1167,7 +1182,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
         const rv = new RunView();
         const list = EXCEPTION_DISPOSITIONS.map((d) => `'${d}'`).join(',');
         const md = new Metadata();
-        const [result] = await Promise.all([
+        const [result, , referenceLinker] = await Promise.all([
             rv.RunView<PaymentExceptionRow>({
                 EntityName: EXTERNAL_PAYMENT_ENTITY,
                 ExtraFilter: `Disposition IN (${list})`,
@@ -1175,8 +1190,10 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
                 ResultType: 'simple',
             }),
             LoadOrdersEngine(Metadata.Provider, md.CurrentUser).catch(() => undefined),
+            LoadExternalReferenceLinker(Metadata.Provider),
         ]);
         if (seq !== this.loadSeq) return;
+        this.referenceLinker = referenceLinker;
         const customerNames = await this.loadCustomers(rv, result.Success ? (result.Results ?? []) : []);
         if (seq !== this.loadSeq) return;
         this.customerNames = customerNames;
@@ -1305,6 +1322,14 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
 
     private providerOf(row: PaymentExceptionRow): { ID: string; Name: string } | undefined {
         return this.providerCompany.get(String(row.PaymentProviderID ?? '').toLowerCase());
+    }
+
+    /**
+     * Where a payment's reference opens in the provider's site, or `null` when the provider type has
+     * no `<Code>PaymentUrlPattern` in the Orders application settings (bc-aidp-next-golive#514).
+     */
+    protected paymentUrl(row: PaymentExceptionRow): string | null {
+        return this.referenceLinker(row.PaymentProviderID, 'Payment', row.ExternalPaymentRef);
     }
 
     protected providerText(row: PaymentExceptionRow): string {

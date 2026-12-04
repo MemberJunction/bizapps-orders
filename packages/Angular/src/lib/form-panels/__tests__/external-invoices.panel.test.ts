@@ -38,6 +38,7 @@ function panel(): ExternalInvoicesPanel {
         cdr: { detectChanges: vi.fn() },
         loadRail: vi.fn(async () => ({ Present: true, Name: 'Bill.com' })),
         hasPaymentSchedule: vi.fn(async () => false),
+        loadReferenceLinker: vi.fn(async () => () => null),
         previewBlock: vi.fn(async () => null),
     });
     (p as unknown as { Record: unknown }).Record = { IsSaved: true, ID: ORDER, Status: 'Confirmed', CompanyID: ORDER };

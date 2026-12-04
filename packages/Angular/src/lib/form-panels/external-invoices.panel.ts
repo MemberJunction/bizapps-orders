@@ -25,11 +25,14 @@ import {
     StateLabel,
     type ExternalInvoiceLike,
 } from '../panels/external-invoice-view';
+import { LoadExternalReferenceLinker, NO_EXTERNAL_REFERENCE_LINKS, type ExternalReferenceLinker } from '../panels/external-reference-link';
 
 /** One `ExternalInvoice` row as this panel needs it. Read by name; the panel never writes one. */
 interface ExternalInvoiceRow {
     ID: string;
     CompanyID: string;
+    /** The provider row the invoice went through; its type decides whether the reference is a link. */
+    PaymentProviderID: string | null;
     OrderHeaderPaymentScheduleID: string | null;
     DocumentNumber: string;
     Amount: number;
@@ -124,7 +127,22 @@ const SECTION_KEY = 'externalInvoices';
                                     <td>
                                         <span class="mjo-chip" [class]="ChipClass(row)">{{ StateLabel(row) }}</span>
                                     </td>
-                                    <td class="mono muted">{{ row.ExternalInvoiceRef ?? '—' }}</td>
+                                    <td class="mono muted">
+                                        @if (ReferenceUrl(row); as url) {
+                                            <a
+                                                class="mjo-xi__reflink"
+                                                [href]="url"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                [title]="'Open this invoice in ' + ProviderName"
+                                                (click)="$event.stopPropagation()">
+                                                {{ row.ExternalInvoiceRef }}
+                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                            </a>
+                                        } @else {
+                                            {{ row.ExternalInvoiceRef ?? '—' }}
+                                        }
+                                    </td>
                                     <td class="muted">{{ row.SentAt ? date(row.SentAt) : '—' }}</td>
                                 </tr>
                                 @if (row.LastError) {
@@ -197,6 +215,9 @@ const SECTION_KEY = 'externalInvoices';
             .mjo-xi__table tr.is-selected td { background: var(--mj-bg-surface-active); }
             .mjo-xi__errrow td { color: var(--mj-status-error); cursor: default; padding-top: 0; }
             .mjo-xi__table .num { text-align: right; font-variant-numeric: tabular-nums; }
+            .mjo-xi__reflink { color: var(--mj-text-link); text-decoration: none; white-space: nowrap; }
+            .mjo-xi__reflink:hover, .mjo-xi__reflink:focus-visible { text-decoration: underline; }
+            .mjo-xi__reflink i { font-size: 0.75em; margin-left: var(--mj-space-1); }
             .mjo-xi__actions { align-items: center; gap: var(--mj-space-3); }
             .mjo-xi__inflight { border: 1px solid var(--mj-border-default); border-radius: var(--mj-radius-md); padding: var(--mj-space-3); margin-bottom: var(--mj-space-3); }
             .mjo-xi__inflight p { margin: 0 0 var(--mj-space-2); }
@@ -238,6 +259,9 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
      * the rule lives on the server and the panel only repeats its answer. Null when nothing blocks.
      */
     public SendBlocked: string | null = null;
+
+    /** Turns a row's reference into its page in the provider's site; links nothing until the settings load. */
+    private referenceLinker: ExternalReferenceLinker = NO_EXTERNAL_REFERENCE_LINKS;
 
     private sendRegistered = false;
     private recordEvents: { unsubscribe(): void } | null = null;
@@ -357,6 +381,14 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
     public Select(row: ExternalInvoiceRow): void {
         if (this.Selected?.ID !== row.ID) this.AdoptRef = '';
         this.Selected = row;
+    }
+
+    /**
+     * Where a row's reference opens in the provider's site, or `null` to show it as text: the
+     * provider type has no address pattern in the Orders application settings (#514).
+     */
+    public ReferenceUrl(row: ExternalInvoiceRow): string | null {
+        return this.referenceLinker(row.PaymentProviderID, 'Invoice', row.ExternalInvoiceRef);
     }
 
     public StateLabel(row: ExternalInvoiceLike): string {
@@ -582,13 +614,17 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
             if (rail.Name) this.ProviderName = rail.Name;
             if (!this.Visible) return;
 
-            const result = await rv.RunView<ExternalInvoiceRow>({
-                EntityName: EXTERNAL_INVOICE_ENTITY,
-                ExtraFilter: `OrderHeaderID = '${this.Record.ID}'`,
-                OrderBy: '__mj_CreatedAt DESC',
-                ResultType: 'simple',
-            });
+            const [result, referenceLinker] = await Promise.all([
+                rv.RunView<ExternalInvoiceRow>({
+                    EntityName: EXTERNAL_INVOICE_ENTITY,
+                    ExtraFilter: `OrderHeaderID = '${this.Record.ID}'`,
+                    OrderBy: '__mj_CreatedAt DESC',
+                    ResultType: 'simple',
+                }),
+                this.loadReferenceLinker(),
+            ]);
             if (seq !== this.loadSeq) return;
+            this.referenceLinker = referenceLinker;
             if (!result.Success) {
                 this.LoadError = result.ErrorMessage ?? 'The external invoices could not be read.';
                 return;
@@ -611,6 +647,11 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
         // app is zoneless, so an assignment across a check boundary aborts the update and freezes the
         // panel — showing an empty list, which reads as "nothing was sent" rather than as a fault.
         this.cdr.detectChanges();
+    }
+
+    /** The address patterns behind {@link ReferenceUrl}. Both engines cache, so a reload reads nothing new. */
+    private async loadReferenceLinker(): Promise<ExternalReferenceLinker> {
+        return LoadExternalReferenceLinker(this.FormComponent?.ProviderToUse);
     }
 
     /**
