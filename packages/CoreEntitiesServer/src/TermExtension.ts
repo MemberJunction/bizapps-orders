@@ -56,6 +56,7 @@ import {
     TASK_TYPE_ENTITY,
     type ApprovalTaskContext,
 } from './ConcessionApprovalTask.js';
+import { WithRevisedInvoiceNote } from './RevisedInvoiceNotice.js';
 import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { MarkAsOrdersOwnWrite, SanctionServicePeriodRedate } from './OrderLineEntityServer.js';
 import { OrdersSettings } from './OrdersSettings.js';
@@ -528,6 +529,11 @@ export interface RecutAcknowledgment {
     OrderHeaderID: string;
     /** Every active holder of the acknowledgment role except the requester. */
     AcknowledgerIDs: string[];
+    /**
+     * Whether the amendment revises the invoice without changing the amount due (extension, shift, shorten).
+     * Defaults to true; set to false for amount changes, which credit or reduce the amount instead.
+     */
+    RevisesInvoice?: boolean;
 }
 
 /**
@@ -549,7 +555,11 @@ export async function RaiseRecutAcknowledgment(facts: RecutAcknowledgment, ctx: 
     task.NewRecord();
     task.TypeID = typeID;
     task.Name = facts.Name;
-    task.Description = facts.Description;
+    // Service-period re-cuts revise the invoice without changing the amount due; amount changes credit or reduce it instead (golive #221).
+    task.Description =
+        facts.RevisesInvoice === false
+            ? facts.Description
+            : await WithRevisedInvoiceNote(facts.Description, facts.OrderHeaderID, ctx);
     task.Priority = 'High';
     task.Status = 'Open';
     if (!(await task.Save())) {
