@@ -26,7 +26,6 @@ import { IMetadataProvider, Metadata, UserInfo } from '@memberjunction/core';
 import { GetGlobalObjectStore } from '@memberjunction/global';
 import { ExternalReferenceUrlSettingName, FindOrdersApplicationID, ORDERS_APPLICATION_NAMES, ParseOrderReviewTriggers, type ExternalReferenceKind, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
 
-
 /** Setting keys, in one place so a typo is a compile error rather than a silent default. */
 export const ORDERS_SETTING = {
     /**
