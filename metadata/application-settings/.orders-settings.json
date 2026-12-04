@@ -256,5 +256,27 @@
     "primaryKey": {
       "ID": "D1E74A60-8B9C-4E12-B64C-2AF93E817DC3"
     }
+  },
+  {
+    "fields": {
+      "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
+      "Name": "BillComInvoiceUrlPattern",
+      "Value": "https://app02.us.bill.com/neo/invoice/{ref}",
+      "Comments": "The address that opens a Bill.com invoice, with {ref} where the invoice reference goes. The order form's External invoicing section shows each Bill.com invoice reference as a link built from it, and the invoice-ready task and webhook carry the same address (bc-aidp-next-golive#514). Empty shows the reference as plain text. A Bill.com sandbox has a different host, so a test host changes this value or empties it. Every provider type has its own setting, named <PaymentProviderType.Code>InvoiceUrlPattern; a type with no setting has no link."
+    },
+    "primaryKey": {
+      "ID": "C6DFECD5-3F10-4DDE-A101-36D55453B98B"
+    }
+  },
+  {
+    "fields": {
+      "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
+      "Name": "BillComPaymentUrlPattern",
+      "Value": "https://app02.us.bill.com/neo/advanced-payments-in/{ref}",
+      "Comments": "The address that opens a received payment in Bill.com, with {ref} where the payment reference goes. When set, a payment's side panel on Receivables > External invoicing > Payments shows its reference as a link built from it (bc-aidp-next-golive#514). Empty shows no link. A Bill.com sandbox has a different host, so a test host changes this value or empties it. Every provider type has its own setting, named <PaymentProviderType.Code>PaymentUrlPattern."
+    },
+    "primaryKey": {
+      "ID": "BC550651-351E-4E78-BE6D-F0B5E82BA707"
+    }
   }
 ]
