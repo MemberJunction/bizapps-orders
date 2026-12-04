@@ -274,7 +274,7 @@ describe('order header link wiring', () => {
             join(here, '../lib/custom/OrderHeader/order-lines-editor.component.html'),
             'utf8',
         );
-        expect(lines).toContain('mjo-ol-card__why');
+        expect(lines).toContain('Price override reason');
         expect(lines).toContain('OverrideReasonText(line)');
         expect(lines).toContain('ShowsForeignRevenue(line)');
         expect(lines).not.toMatch(/@if \(product\.CompanyName\) \{\s*<mjo-consequence-chip Kind="company"/);
@@ -293,8 +293,8 @@ describe('order header link wiring', () => {
         expect(lines).toContain('ToggleOverrideEditor(line)');
         expect(lines).toContain('IsOverrideEditorOpen(line)');
         expect(lines).toContain('<mjo-line-price-picker');
-        expect(lines).toContain('Use Default Price');
-        expect(picker).toContain('Override Explanation');
+        expect(lines).toContain('Use default price');
+        expect(picker).toContain('Price override reason');
         // The explanation box exists only on an overridden line, never as a disabled box (#723).
         expect(picker).toMatch(/@if \(CanExplainOverride\(Line\)\) \{\s*<label class="mjo-lpp__reason"/);
         expect(picker).not.toContain('is-off');

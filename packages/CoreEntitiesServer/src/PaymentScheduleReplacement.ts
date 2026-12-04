@@ -251,14 +251,14 @@ export function PlanScheduleReplacement(
         return refusal(
             'BILLED_WITHOUT_SCHEDULE',
             `Order ${order.OrderNumber} was confirmed with no payment schedule, so its full value was billed at confirm. ` +
-                `Adding instalments now would bill it twice.`,
+                `Adding installments now would bill it twice.`,
         );
     }
     if (booked && notCancelled.length > 0 && supplied.length === 0) {
         return refusal(
             'SCHEDULE_REQUIRED',
             `Order ${order.OrderNumber} is confirmed and billed by its payment schedule, so the schedule cannot be removed: ` +
-                `the instalments not yet invoiced would have nothing to bill them.`,
+                `the installments not yet invoiced would have nothing to bill them.`,
         );
     }
 
@@ -281,7 +281,7 @@ function checkNamedRows(
     for (const row of existing.filter((r) => r.Status === 'Scheduled' && r.NamedByPayment).sort(byNumber)) {
         const day = ToISODate(row.DueDate);
         const paid = Money(Number(row.AmountPaid ?? 0));
-        const which = `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${Money(row.Amount).toFixed(2)})`;
+        const which = `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${Money(row.Amount).toFixed(2)})`;
         const fix = `Keep that row's due date and an amount of at least ${paid.toFixed(2)}, or move the payment off it first.`;
         if (plan.Delete.includes(row.ID)) {
             return refusal('PAID_ROW_CHANGED', `${which} has a payment applied to it (${paid.toFixed(2)} paid), but the new schedule removes it. ${fix}`);
@@ -319,9 +319,9 @@ function matchFrozenRows(
             const document = row.DocumentNumber ? ` as ${row.DocumentNumber}` : '';
             return refusal(
                 'INVOICED_ROW_CHANGED',
-                `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${Money(row.Amount).toFixed(2)}) ` +
+                `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${Money(row.Amount).toFixed(2)}) ` +
                     `was invoiced${document} and cannot change, but the new schedule has no row with that date and amount. ` +
-                    `Keep that row as it is and change only the instalments not yet invoiced.`,
+                    `Keep that row as it is and change only the installments not yet invoiced.`,
             );
         }
         used.add(match);

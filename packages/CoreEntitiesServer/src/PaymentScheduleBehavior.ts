@@ -104,11 +104,11 @@ export function BuildPaymentSchedule(input: {
     Weights?: number[];
 }): ScheduleRowDraft[] {
     const count = Math.floor(Number(input.Count));
-    if (!(count >= 1)) throw new Error(`A payment schedule needs at least one instalment; got ${input.Count}.`);
+    if (!(count >= 1)) throw new Error(`A payment schedule needs at least one installment; got ${input.Count}.`);
     if (!(Money(input.Total) > 0)) throw new Error(`A payment schedule needs a positive total; got ${input.Total}.`);
     const weights = input.Weights ?? new Array<number>(count).fill(1);
     if (weights.length !== count) {
-        throw new Error(`${weights.length} weights were given for ${count} instalments.`);
+        throw new Error(`${weights.length} weights were given for ${count} installments.`);
     }
     const amounts = SplitExactly(input.Total, weights);
     const step = MONTHS_PER_STEP[input.Cadence];
@@ -456,7 +456,7 @@ export function ExplainShortfalls(orderNumber: string, shortfalls: ScheduleShort
         const direction = s.Difference > 0 ? `${s.Difference.toFixed(2)} unscheduled` : `${(-s.Difference).toFixed(2)} over-scheduled`;
         return `${name(s.CompanyID)}: ${s.Scheduled.toFixed(2)} scheduled against ${s.Lines.toFixed(2)} of lines (${direction})`;
     });
-    return `The payment schedule for order ${orderNumber} does not tie to its lines — ${parts.join('; ')}. Fix the schedule, or remove it to bill the order as one instalment.`;
+    return `The payment schedule for order ${orderNumber} does not tie to its lines — ${parts.join('; ')}. Fix the schedule, or remove it to bill the order as one installment.`;
 }
 
 /* ── Cash against a scheduled order (D91) ───────────────────────────────────────────────────── */

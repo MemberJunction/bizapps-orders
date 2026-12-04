@@ -326,7 +326,7 @@ export async function CheckAmountChange(request: AmountChangeRequest, ctx: Appro
         const paid = money(Number(row?.AmountPaid ?? 0));
         if (row && change.NewAmount < paid) {
             return (
-                `Instalment ${change.InstallmentNumber} has ${paid.toFixed(2)} paid on it and would go down to ` +
+                `Installment ${change.InstallmentNumber} has ${paid.toFixed(2)} paid on it and would go down to ` +
                 `${change.NewAmount.toFixed(2)}. Lower the amount by less, or name a paid invoice in AppliesToInvoiceID ` +
                 `and ask for a refund.`
             );
@@ -504,7 +504,7 @@ async function creditInvoices(checked: CheckedAmountChange, concession: Approved
     }
     for (const [id, amount] of credits) {
         const row = await ctx.Provider.GetEntityObject<OrderHeaderPaymentScheduleEntityServer>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ctx.User);
-        if (!(await row.Load(id))) throw new Error(`Instalment ${id} could not be loaded to credit it.`);
+        if (!(await row.Load(id))) throw new Error(`Installment ${id} could not be loaded to credit it.`);
         const credited = money(Number(row.AmountCredited ?? 0) + amount);
         if (credited > money(Number(row.Amount))) {
             throw new Error(
@@ -560,14 +560,14 @@ export async function LowerInstalments(
 ): Promise<void> {
     for (const change of changes) {
         const row = await ctx.Provider.GetEntityObject<OrderHeaderPaymentScheduleEntityServer>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ctx.User);
-        if (!(await row.Load(change.ID))) throw new Error(`Instalment ${change.InstallmentNumber} could not be loaded to lower it.`);
+        if (!(await row.Load(change.ID))) throw new Error(`Installment ${change.InstallmentNumber} could not be loaded to lower it.`);
         if (row.Status !== 'Scheduled' || row.DocumentNumber) {
-            throw new Error(`Instalment ${change.InstallmentNumber} was invoiced while ${waited}, so it can no longer be lowered.`);
+            throw new Error(`Installment ${change.InstallmentNumber} was invoiced while ${waited}, so it can no longer be lowered.`);
         }
         if (change.NewAmount > 0) row.Amount = change.NewAmount;
         else row.Status = 'Canceled';
         if (!(await row.Save(options))) {
-            throw new Error(`Instalment ${change.InstallmentNumber} could not be lowered: ${row.LatestResult?.CompleteMessage}`);
+            throw new Error(`Installment ${change.InstallmentNumber} could not be lowered: ${row.LatestResult?.CompleteMessage}`);
         }
     }
 }
@@ -635,9 +635,9 @@ function acknowledgmentDescription(checked: CheckedAmountChange, concession: App
     const where =
         memo.Gross > 0
             ? `The reduction and its tax came to ${checked.GrossReduction.toFixed(2)}: ${checked.ScheduleReduction.toFixed(2)} came ` +
-              `off the instalments not yet invoiced, and ${memo.Gross.toFixed(2)} (${memo.Net.toFixed(2)} and ${memo.Tax.toFixed(2)} ` +
+              `off the installments not yet invoiced, and ${memo.Gross.toFixed(2)} (${memo.Net.toFixed(2)} and ${memo.Tax.toFixed(2)} ` +
               `tax) was credited on credit memo ${concession.CreditMemoNumber}.`
-            : `The reduction and its tax, ${checked.GrossReduction.toFixed(2)}, came off the instalments not yet invoiced; no ` +
+            : `The reduction and its tax, ${checked.GrossReduction.toFixed(2)}, came off the installments not yet invoiced; no ` +
               `invoice was credited.`;
     const credited = billing.Applied.map((a) => `  ${a.DocumentNumber ?? 'the order'}  ${a.Amount.toFixed(2)}`).join('\n');
     const refund =
@@ -666,7 +666,7 @@ function acknowledgmentDescription(checked: CheckedAmountChange, concession: App
         `Catch-up on ${isoDay(checked.EffectiveDate)}: ${plan.CatchUp.toFixed(2)} of revenue already earned taken back.`,
         plan.Targets.length ? `Replaced: ${plan.Targets.length} staged entries, each offset on its own date.\n${before}` : '',
         plan.Respread.length ? `New schedule, ${plan.Remaining} over ${plan.Respread.length} entries:\n${after}` : '',
-        instalments ? `Instalments:\n${instalments}` : '',
+        instalments ? `Installments:\n${instalments}` : '',
         credited ? `Credited by the memo:\n${credited}` : '',
         send,
         refund,

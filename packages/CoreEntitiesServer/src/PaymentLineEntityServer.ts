@@ -384,7 +384,7 @@ export class PaymentLineEntityServer extends mjBizAppsOrdersPaymentLineEntity {
         // An instalment we cannot read is the FK's problem to report.
         if (!row) return null;
         if (String(row.OrderHeaderID).toLowerCase() !== String(this.OrderHeaderID ?? '').toLowerCase()) {
-            return `Instalment ${row.InstallmentNumber} belongs to a different order than this payment line settles.`;
+            return `Installment ${row.InstallmentNumber} belongs to a different order than this payment line settles.`;
         }
         return null;
     }

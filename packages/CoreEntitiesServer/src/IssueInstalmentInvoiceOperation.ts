@@ -138,14 +138,14 @@ export async function IssueInstalment(
             user,
         );
         const row = rowResult.Results?.[0];
-        if (!row) return refuse(`No instalment with ID ${scheduleID}.`);
+        if (!row) return refuse(`No installment with ID ${scheduleID}.`);
 
         const orderResult = await rv.RunView<{ ID: string; OrderNumber: string; Status: string; CompanyID: string }>(
             { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID = '${RequireUUID(row.OrderHeaderID, 'OrderHeaderID')}'`, Fields: ['ID', 'OrderNumber', 'Status', 'CompanyID'], ResultType: 'simple' },
             user,
         );
         const order = orderResult.Results?.[0];
-        if (!order) return refuse(`Instalment ${scheduleID} belongs to an order that could not be read.`);
+        if (!order) return refuse(`Installment ${scheduleID} belongs to an order that could not be read.`);
 
         const echo = {
             OrderHeaderPaymentScheduleID: row.ID,
@@ -161,7 +161,7 @@ export async function IssueInstalment(
             return {
                 Success: true,
                 AlreadyInvoiced: true,
-                Message: `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} was already invoiced as ${row.DocumentNumber}.`,
+                Message: `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} was already invoiced as ${row.DocumentNumber}.`,
                 DocumentNumber: row.DocumentNumber,
                 InvoicedAt: row.InvoicedAt ? new Date(row.InvoicedAt).toISOString() : null,
                 JournalEntryID: row.JournalEntryID ?? null,
@@ -169,7 +169,7 @@ export async function IssueInstalment(
             };
         }
         if (row.Status !== 'Scheduled') {
-            return refuse(`Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} is ${row.Status} and cannot be invoiced.`, echo);
+            return refuse(`Installment ${row.InstallmentNumber} of order ${order.OrderNumber} is ${row.Status} and cannot be invoiced.`, echo);
         }
         if (!BOOKED_STATUSES.has(order.Status)) {
             return refuse(`Order ${order.OrderNumber} is ${order.Status}; only a Confirmed order has a receivable to invoice.`, echo);
@@ -223,7 +223,7 @@ export async function IssueInstalment(
             OrderCompanyID: order.CompanyID,
         });
         if (allocationProblems.length) {
-            return refuse(`Order ${order.OrderNumber}'s instalments cannot be invoiced until their line allocations are corrected. ${allocationProblems.join(' ')}`, echo);
+            return refuse(`Order ${order.OrderNumber}'s installments cannot be invoiced until their line allocations are corrected. ${allocationProblems.join(' ')}`, echo);
         }
 
         // The number: the order number, plus the instalment number when the order has more than one
@@ -262,10 +262,10 @@ export async function IssueInstalment(
         );
         if (clash) {
             return refuse(
-                `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} would be numbered ` +
-                    `${documentNumber}, which instalment ${clash.InstallmentNumber} of the same order already ` +
+                `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} would be numbered ` +
+                    `${documentNumber}, which installment ${clash.InstallmentNumber} of the same order already ` +
                     `holds. Two documents cannot share a number — the customer's AP system and Bill.com both ` +
-                    `match on it. Renumber the instalments so each is distinct, then issue again.`,
+                    `match on it. Renumber the installments so each is distinct, then issue again.`,
                 echo,
             );
         }
@@ -284,7 +284,7 @@ export async function IssueInstalment(
             user,
         );
         if (!lineEntities.Success) {
-            return refuse(`Could not read order ${order.OrderNumber}'s lines to bill this instalment: ${lineEntities.ErrorMessage ?? 'unknown error'}`, echo);
+            return refuse(`Could not read order ${order.OrderNumber}'s lines to bill this installment: ${lineEntities.ErrorMessage ?? 'unknown error'}`, echo);
         }
         const factory = new OrderJournalEntryFactory(
             await BuildGLAccountResolver(provider, user),
@@ -354,7 +354,7 @@ export async function IssueInstalment(
             return refuse(err instanceof Error ? err.message : String(err), echo);
         }
         if (!billings.length) {
-            return refuse(`Order ${order.OrderNumber} has no lines for this instalment to bill, so there is nothing to invoice.`, echo);
+            return refuse(`Order ${order.OrderNumber} has no lines for this installment to bill, so there is nothing to invoice.`, echo);
         }
 
         // The entity refuses an issue it did not send (D91). Held across EVERY save below, since the
@@ -363,7 +363,7 @@ export async function IssueInstalment(
         BeginInstalmentIssue(row.ID);
         try {
             const entity = await provider.GetEntityObject<OrderHeaderPaymentScheduleEntityServer>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, user);
-            if (!(await entity.Load(row.ID))) throw new Error(`Instalment ${row.ID} could not be loaded for update.`);
+            if (!(await entity.Load(row.ID))) throw new Error(`Installment ${row.ID} could not be loaded for update.`);
             entity.DocumentNumber = documentNumber;
             entity.InvoicedAt = invoicedAt;
             entity.InvoicedByUserID = user.ID;
@@ -378,7 +378,7 @@ export async function IssueInstalment(
             const runView = provider as unknown as IRunViewProvider;
             const depositsBefore = await LoadInstalmentCashFacts(runView, user, order.ID);
             if (!(await entity.Save())) {
-                throw new Error(entity.LatestResult?.CompleteMessage ?? 'The instalment could not be updated.');
+                throw new Error(entity.LatestResult?.CompleteMessage ?? 'The installment could not be updated.');
             }
             const released = DepositReleasedByCompany(depositsBefore, await LoadInstalmentCashFacts(runView, user, order.ID));
 
@@ -418,10 +418,10 @@ export async function IssueInstalment(
                 // Reloaded first: the rollup rewrote AmountPaid and Status when the row became
                 // billed (a fully prepaid row is Paid by now), and saving the stale copy would write
                 // them back.
-                if (!(await entity.Load(row.ID))) throw new Error(`Instalment ${row.ID} could not be reloaded to record its billing entry.`);
+                if (!(await entity.Load(row.ID))) throw new Error(`Installment ${row.ID} could not be reloaded to record its billing entry.`);
                 entity.JournalEntryID = journalEntryID;
                 if (!(await entity.Save())) {
-                    throw new Error(entity.LatestResult?.CompleteMessage ?? 'The billing entry could not be recorded on the instalment.');
+                    throw new Error(entity.LatestResult?.CompleteMessage ?? 'The billing entry could not be recorded on the installment.');
                 }
             }
 
@@ -453,7 +453,7 @@ export async function IssueInstalment(
             return {
                 Success: true,
                 AlreadyInvoiced: false,
-                Message: `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} issued as ${documentNumber}.`,
+                Message: `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} issued as ${documentNumber}.`,
                 DocumentNumber: documentNumber,
                 InvoicedAt: invoicedAt.toISOString(),
                 JournalEntryID: journalEntryID,
