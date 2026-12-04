@@ -26,10 +26,26 @@
  */
 
 /**
- * The names the Orders `MJ: Applications` row has gone by. Orders application settings hang off that
- * row, so both tiers find it by these names: `OrdersSettings` on the server, the link loader in the browser.
+ * The names the Orders `MJ: Applications` row has gone by, the current one first. Orders application
+ * settings hang off that row, so both tiers find it by these names: `OrdersSettings` on the server,
+ * the link loader in the browser.
  */
 export const ORDERS_APPLICATION_NAMES: readonly string[] = ['__mj_BizAppsOrders', 'MJ_BizApps_Orders', 'Orders'];
+
+/**
+ * The ID of the application row the Orders settings hang off, or `undefined` when there is none.
+ *
+ * The names are tried in order, not the applications: a host can hold both `__mj_BizAppsOrders` and
+ * a navigation application called `Orders`, and the settings are on the first. Taking whichever of
+ * the two the metadata lists first would read every app-scoped setting as unset.
+ */
+export function FindOrdersApplicationID(applications: ReadonlyArray<{ ID: string; Name: string }> | null | undefined): string | undefined {
+    for (const name of ORDERS_APPLICATION_NAMES) {
+        const match = applications?.find((a) => a.Name === name);
+        if (match) return match.ID;
+    }
+    return undefined;
+}
 
 /** What the reference names in the provider's site. Each kind has its own page, so its own pattern. */
 export type ExternalReferenceKind = 'Invoice' | 'Payment' | 'Customer';

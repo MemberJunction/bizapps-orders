@@ -45,7 +45,7 @@ vi.mock('@mj-biz-apps/orders-entities', async (importOriginal) => {
 import type { IMetadataProvider } from '@memberjunction/core';
 import { LoadExternalReferenceLinker } from '../external-reference-link';
 
-const provider = { CurrentUser: {}, Applications: [{ ID: 'app-orders', Name: '__mj_BizAppsOrders' }, { ID: 'app-other', Name: 'Sales' }] } as unknown as IMetadataProvider;
+const provider = { CurrentUser: {}, Applications: [{ ID: 'app-nav', Name: 'Orders' }, { ID: 'app-orders', Name: '__mj_BizAppsOrders' }, { ID: 'app-other', Name: 'Sales' }] } as unknown as IMetadataProvider;
 
 beforeEach(() => {
     mocks.settings = {
@@ -71,7 +71,7 @@ describe('LoadExternalReferenceLinker', () => {
         expect(link('pp-live', 'Customer', '0cu02ABC')).toBe('https://provider.example/customers/0cu02ABC');
     });
 
-    it('reads the setting scoped to the Orders application', async () => {
+    it('reads the setting scoped to the application the Orders settings hang off, not a navigation app named Orders', async () => {
         const link = await LoadExternalReferenceLinker(provider);
         link('pp-live', 'Invoice', '00e02ABC');
         expect(mocks.askedApplicationIDs).toEqual(['app-orders']);
