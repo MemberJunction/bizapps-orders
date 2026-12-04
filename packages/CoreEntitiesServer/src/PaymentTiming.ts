@@ -11,9 +11,10 @@
  *      service start of the order's new-sale lines. The invoicing SOP's semi-annual shape is allowed: on an
  *      order of {@link SCHEDULE_DEFAULTS}.RecurringSemiAnnualMinGross or more, two equal instalments six
  *      months apart, the first due on or before the start;
- *   3. payment terms other than due on receipt: the terms the order carries at confirm have net days. An
- *      order that states no terms is judged on the ones the confirm save stamps on it (./OrderPaymentTerms.ts):
- *      the customer's negotiated terms, then the selling company's default. Inherited Net terms need the
+ *   3. payment terms other than due on receipt: the terms the order carries at confirm have net days, or
+ *      the order states a due date after the confirm day. An order that states no terms and no due date is
+ *      judged on the terms the confirm save stamps on it (./OrderPaymentTerms.ts): the customer's negotiated
+ *      terms, then the selling company's default. Inherited Net terms and a typed future due date need the
  *      same approval as Net terms chosen on the order.
  *
  * An order counts as a new sale when it has a line that renews no subscription (bundle components and
@@ -72,6 +73,8 @@ export interface PaymentTimingFacts {
     PaymentTermsName: string | null;
     /** The terms' net days; 0 when the order has no terms or its terms are due on receipt. */
     NetDays: number;
+    /** The due date stated on the order header (`yyyy-mm-dd`), or null when none is stated. */
+    StatedDueDate: string | null;
     /** The live instalments, by due date. */
     Instalments: Array<{ DueDate: string; Amount: number }>;
 }
@@ -85,11 +88,12 @@ export function IsNewSaleLine(line: PaymentTimingLine): boolean {
     return Number(line.Quantity ?? 1) >= 0;
 }
 
-/** The timing facts of an order from its lines, terms and schedule. */
+/** The timing facts of an order from its lines, terms, schedule and any stated due date. */
 export function PaymentTimingFactsOf(
     lines: readonly PaymentTimingLine[],
     terms: { Name: string | null; NetDays: number | null } | null,
     schedule: ReadonlyArray<{ Status: string; DueDate: Date | string; Amount: number }>,
+    statedDueDate: Date | string | null = null,
 ): PaymentTimingFacts {
     const newSale = lines.filter(IsNewSaleLine);
     const starts = new Set<string>();
@@ -105,6 +109,7 @@ export function PaymentTimingFactsOf(
         StartsAtConfirm: startsAtConfirm,
         PaymentTermsName: terms?.Name ?? null,
         NetDays: Math.max(0, Number(terms?.NetDays ?? 0)),
+        StatedDueDate: statedDueDate ? ToISODate(statedDueDate) : null,
         Instalments: schedule
             .filter((r) => LIVE_SCHEDULE_STATUSES.has(r.Status))
             .map((r) => ({ DueDate: ToISODate(r.DueDate) ?? '', Amount: Math.round(Number(r.Amount) * 100) / 100 }))
@@ -122,10 +127,11 @@ export function DescribePaymentTiming(facts: PaymentTimingFacts): string {
         facts.NetDays > 0
             ? `${facts.PaymentTermsName ?? 'payment terms'} (${facts.NetDays} days)`
             : `due on receipt${facts.PaymentTermsName ? ` (${facts.PaymentTermsName})` : ''}`;
+    const dueDate = facts.StatedDueDate ? ` Due date: ${facts.StatedDueDate}.` : '';
     const instalments = facts.Instalments.length
         ? facts.Instalments.map((i) => `${i.DueDate} ${i.Amount.toFixed(2)}`).join(', ')
         : 'none';
-    return `Service starts: ${starts.join(', ') || 'none'}. Payment terms: ${terms}. Instalments: ${instalments}.`;
+    return `Service starts: ${starts.join(', ') || 'none'}. Payment terms: ${terms}.${dueDate} Instalments: ${instalments}.`;
 }
 
 /**
@@ -183,6 +189,12 @@ export function PaymentTimingDeviations(
     if (facts.NetDays > 0) {
         deviations.push(
             `its payment terms, ${facts.PaymentTermsName ?? 'net'} (${facts.NetDays} days), are not due on receipt`,
+        );
+    }
+
+    if (facts.StatedDueDate && facts.StatedDueDate > confirmDay) {
+        deviations.push(
+            `its stated due date, ${facts.StatedDueDate}, is after ${confirmDay}`,
         );
     }
     return deviations;
@@ -308,7 +320,7 @@ export async function LoadPaymentTimingFacts(
           ])
         : [];
 
-    return PaymentTimingFactsOf(lines, terms ?? null, schedule);
+    return PaymentTimingFactsOf(lines, terms ?? null, schedule, order?.DueDate ?? null);
 }
 
 /** Today in the business time zone, `yyyy-mm-dd`: the day a confirm now would happen on. */

@@ -43,6 +43,16 @@ describe('PaymentTimingDeviations', () => {
         expect(found[0]).toContain('Net 30 (30 days)');
     });
 
+    it('flags a stated due date after the confirm day, and accepts one on or before it', () => {
+        const later = PaymentTimingFactsOf([newSale()], onReceipt, [], '2026-09-29');
+        const found = PaymentTimingDeviations(later, CONFIRM, null);
+        expect(found).toHaveLength(1);
+        expect(found[0]).toContain('stated due date, 2026-09-29, is after 2026-07-01');
+
+        expect(PaymentTimingDeviations(PaymentTimingFactsOf([newSale()], onReceipt, [], '2026-07-01'), CONFIRM, null)).toEqual([]);
+        expect(PaymentTimingDeviations(PaymentTimingFactsOf([newSale()], onReceipt, [], '2026-06-30'), CONFIRM, null)).toEqual([]);
+    });
+
     it('flags a start beyond the tolerance, and only when the tolerance is set', () => {
         const facts = PaymentTimingFactsOf([newSale('2027-01-01')], onReceipt, []);
         expect(PaymentTimingDeviations(facts, CONFIRM, null)).toEqual([]);
@@ -135,10 +145,16 @@ describe('DescribePaymentTiming', () => {
         );
     });
 
-    it('changes when the terms, a start or an instalment changes', () => {
+    it('changes when the terms, a start, a stated due date or an instalment changes', () => {
         const base = DescribePaymentTiming(PaymentTimingFactsOf([newSale('2027-01-01')], net30, [row('2027-01-01', 50)]));
         expect(DescribePaymentTiming(PaymentTimingFactsOf([newSale('2027-01-01')], onReceipt, [row('2027-01-01', 50)]))).not.toBe(base);
         expect(DescribePaymentTiming(PaymentTimingFactsOf([newSale('2027-02-01')], net30, [row('2027-01-01', 50)]))).not.toBe(base);
         expect(DescribePaymentTiming(PaymentTimingFactsOf([newSale('2027-01-01')], net30, [row('2027-01-02', 50)]))).not.toBe(base);
+        const withDue = DescribePaymentTiming(PaymentTimingFactsOf([newSale('2027-01-01')], net30, [row('2027-01-01', 50)], '2026-09-29'));
+        expect(withDue).toContain('Due date: 2026-09-29.');
+        expect(withDue).not.toBe(base);
+        expect(
+            DescribePaymentTiming(PaymentTimingFactsOf([newSale('2027-01-01')], net30, [row('2027-01-01', 50)], '2026-12-28')),
+        ).not.toBe(withDue);
     });
 });

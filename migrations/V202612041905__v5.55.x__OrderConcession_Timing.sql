@@ -1,5 +1,5 @@
 -- =============================================================================
--- V202611181100 — Payment timing on a new sale needs approval (golive #268, #1097)
+-- V202612041905 — Payment timing on a new sale needs approval (golive #268, #1097)
 -- =============================================================================
 -- Finance's rule: a new sale is invoiced at confirm and due on receipt, a renewal is
 -- due on the first day of its new term, and agreed instalments follow the order's
@@ -830,7 +830,8 @@ BEGIN
         [RefundRequested] = ISNULL(@RefundRequested, [RefundRequested]),
         [WithdrawnByUserID] = CASE WHEN @WithdrawnByUserID_Clear = 1 THEN NULL ELSE ISNULL(@WithdrawnByUserID, [WithdrawnByUserID]) END,
         [WithdrawnAt] = CASE WHEN @WithdrawnAt_Clear = 1 THEN NULL ELSE ISNULL(@WithdrawnAt, [WithdrawnAt]) END,
-        [TimingFacts] = CASE WHEN @TimingFacts_Clear = 1 THEN NULL ELSE ISNULL(@TimingFacts, [TimingFacts]) END
+        [TimingFacts] = CASE WHEN @TimingFacts_Clear = 1 THEN NULL ELSE ISNULL(@TimingFacts, [TimingFacts]) END,
+        [__mj_UpdatedAt] = GETUTCDATE()
     WHERE
         [ID] = @ID
 
@@ -867,15 +868,18 @@ AFTER UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
-    UPDATE
-        [${flyway:defaultSchema}].[OrderConcession]
-    SET
-        __mj_UpdatedAt = GETUTCDATE()
-    FROM
-        [${flyway:defaultSchema}].[OrderConcession] AS _organicTable
-    INNER JOIN
-        INSERTED AS I ON
-        _organicTable.[ID] = I.[ID];
+    IF NOT UPDATE([__mj_UpdatedAt])
+    BEGIN
+        UPDATE
+            [${flyway:defaultSchema}].[OrderConcession]
+        SET
+            __mj_UpdatedAt = GETUTCDATE()
+        FROM
+            [${flyway:defaultSchema}].[OrderConcession] AS _organicTable
+        INNER JOIN
+            INSERTED AS I ON
+            _organicTable.[ID] = I.[ID];
+    END
 END;
 GO
 

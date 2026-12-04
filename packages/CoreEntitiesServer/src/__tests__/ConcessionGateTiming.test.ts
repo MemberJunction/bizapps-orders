@@ -133,6 +133,44 @@ describe('the payment timing check', () => {
         expect(await gate([line('2026-07-15')], statesNoTerms)).toEqual([]);
     });
 
+    it('holds a new sale with a stated due date after the confirm day even when no terms are stated', async () => {
+        database({ rules: [RULE], customerTerms: [NET30_CUSTOMER_TERMS] });
+        const [problem] = await gate([line('2026-07-15')], { ...statesNoTerms, DueDate: '2026-09-29' });
+        expect(problem).toContain('its payment timing needs approval');
+        expect(problem).toContain('stated due date, 2026-09-29, is after 2026-07-01');
+    });
+
+    it('passes a new sale with a stated due date on the confirm day and no stated terms', async () => {
+        database({ rules: [RULE], customerTerms: [NET30_CUSTOMER_TERMS] });
+        expect(await gate([line('2026-07-15')], { ...statesNoTerms, DueDate: '2026-07-01' })).toEqual([]);
+    });
+
+    it('holds an order when DueDate is typed or moved after a Net 30 Timing concession was approved', async () => {
+        const approvedForNet30 = DescribePaymentTiming(PaymentTimingFactsOf([line('2026-07-15')], { Name: 'Net 30', NetDays: 30 }, []));
+        database({
+            rules: [RULE],
+            concessions: [{ Status: 'Approved', DeliveryForm: 'Timing', TimingFacts: approvedForNet30, ComputedValue: 0 }],
+        });
+        const [problem] = await gate([line('2026-07-15')], { PaymentTermsTypeID: NET30_ID, DueDate: '2026-12-28' });
+        expect(problem).toContain('was for other dates or terms');
+        expect(problem).toContain('Withdraw it and record a new one');
+    });
+
+    it('passes an order whose approved Timing concession matches its stated due date', async () => {
+        const approved = DescribePaymentTiming(PaymentTimingFactsOf([line('2026-07-15')], null, [], '2026-09-29'));
+        database({
+            rules: [RULE],
+            concessions: [{ Status: 'Approved', DeliveryForm: 'Timing', TimingFacts: approved, ComputedValue: 0 }],
+        });
+        expect(await gate([line('2026-07-15')], { ...statesNoTerms, DueDate: '2026-09-29' })).toEqual([]);
+    });
+
+    it('records the saved header due date when loading facts for a Timing concession', async () => {
+        database({ rules: [RULE], header: [{ ...statesNoTerms, DueDate: '2026-09-29' }] });
+        const facts = await LoadPaymentTimingFacts(ORDER_ID, { Lines: [line('2026-07-15')] as never }, provider, user);
+        expect(facts.StatedDueDate).toBe('2026-09-29');
+    });
+
     it('does not read the terms walk while no PaymentTiming rule is active', async () => {
         database({ rules: [], customerTerms: [NET30_CUSTOMER_TERMS] });
         expect(await gate([line('2026-07-15')], statesNoTerms)).toEqual([]);

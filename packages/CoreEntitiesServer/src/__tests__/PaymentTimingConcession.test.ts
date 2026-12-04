@@ -19,6 +19,7 @@ const gate = vi.hoisted(() => ({
     FindConcessionTier: vi.fn(),
     LinePriceConcessionFor: vi.fn(),
     LoadConcessionAuthority: vi.fn(),
+    OrderCatalogTotal: vi.fn(async () => 1000),
     OrderConcessionTotal: vi.fn(async () => 0),
     OrderNetTotal: vi.fn(async () => 1000),
 }));
