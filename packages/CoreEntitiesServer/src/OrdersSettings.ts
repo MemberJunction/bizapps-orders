@@ -24,7 +24,7 @@
 import { ApplicationSettingEngine } from '@memberjunction/core-entities';
 import { IMetadataProvider, Metadata, UserInfo } from '@memberjunction/core';
 import { GetGlobalObjectStore } from '@memberjunction/global';
-import { ExternalReferenceUrlSettingName, ORDERS_APPLICATION_NAMES, ParseOrderReviewTriggers, type ExternalReferenceKind, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
+import { ExternalReferenceUrlSettingName, FindOrdersApplicationID, ORDERS_APPLICATION_NAMES, ParseOrderReviewTriggers, type ExternalReferenceKind, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
 
 
 /** Setting keys, in one place so a typo is a compile error rather than a silent default. */
@@ -304,8 +304,7 @@ export class OrdersSettings {
     /** The `__mj_BizAppsOrders` Application ID, or undefined when the app row is absent. */
     private static applicationID(): string | undefined {
         try {
-            const apps = new Metadata().Applications;
-            return apps?.find((a) => ORDERS_APPLICATION_NAMES.includes(a.Name))?.ID;
+            return FindOrdersApplicationID(new Metadata().Applications);
         } catch {
             return undefined;
         }

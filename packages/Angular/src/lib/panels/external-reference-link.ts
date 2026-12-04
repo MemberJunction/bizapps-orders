@@ -4,7 +4,7 @@ import {
     BuildExternalReferenceUrl,
     ExternalReferenceUrlSettingName,
     LoadOrdersEngine,
-    ORDERS_APPLICATION_NAMES,
+    FindOrdersApplicationID,
     OrdersEngine,
     type ExternalReferenceKind,
 } from '@mj-biz-apps/orders-entities';
@@ -40,7 +40,7 @@ export async function LoadExternalReferenceLinker(provider?: IMetadataProvider |
             LoadOrdersEngine(md, md?.CurrentUser),
             ApplicationSettingEngine.Instance.Config(false, md?.CurrentUser, md ?? undefined),
         ]);
-        const applicationID = md?.Applications?.find((a) => ORDERS_APPLICATION_NAMES.includes(a.Name))?.ID;
+        const applicationID = FindOrdersApplicationID(md?.Applications);
 
         return (paymentProviderID, kind, reference) => {
             try {

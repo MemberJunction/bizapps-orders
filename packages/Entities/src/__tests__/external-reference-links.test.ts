@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BuildExternalReferenceUrl, ExternalReferenceUrlSettingName } from '../external-reference-links';
+import { BuildExternalReferenceUrl, ExternalReferenceUrlSettingName, FindOrdersApplicationID } from '../external-reference-links';
 
 describe('ExternalReferenceUrlSettingName', () => {
     it('names the setting from the provider type code and the kind of reference', () => {
@@ -12,6 +12,18 @@ describe('ExternalReferenceUrlSettingName', () => {
         expect(ExternalReferenceUrlSettingName(null, 'Invoice')).toBeNull();
         expect(ExternalReferenceUrlSettingName('', 'Invoice')).toBeNull();
         expect(ExternalReferenceUrlSettingName('Bill Com', 'Invoice')).toBeNull();
+    });
+});
+
+describe('FindOrdersApplicationID', () => {
+    it('takes the application the settings hang off when a navigation app named Orders is listed first', () => {
+        expect(FindOrdersApplicationID([{ ID: 'nav', Name: 'Orders' }, { ID: 'settings', Name: '__mj_BizAppsOrders' }])).toBe('settings');
+    });
+
+    it('falls back to an older name, and to nothing', () => {
+        expect(FindOrdersApplicationID([{ ID: 'nav', Name: 'Orders' }, { ID: 'sales', Name: 'Sales' }])).toBe('nav');
+        expect(FindOrdersApplicationID([{ ID: 'sales', Name: 'Sales' }])).toBeUndefined();
+        expect(FindOrdersApplicationID(null)).toBeUndefined();
     });
 });
 
