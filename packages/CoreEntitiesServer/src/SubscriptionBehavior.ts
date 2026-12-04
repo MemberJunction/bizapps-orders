@@ -908,7 +908,7 @@ export class SubscriptionBehavior {
                 return 'Reactivate';
             case 'ReactivateWithinWindow': {
                 const window = ctx.Rules.ReactivationWindowDays ?? 0;
-                const end = existing.LatestTermEnd ? new Date(existing.LatestTermEnd) : null;
+                const end = this.CanceledCoverageEnd(ctx) ?? (existing.LatestTermEnd ? new Date(existing.LatestTermEnd) : null);
                 const withinWindow = end != null && daysBetween(end, ctx.PurchaseDate) <= window;
                 return withinWindow ? 'Reactivate' : 'CreateNew';
             }

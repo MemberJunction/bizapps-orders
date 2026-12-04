@@ -506,6 +506,11 @@ describe('concurrency and reactivation', () => {
 
         expect(decide(r, new Date('2026-08-01T00:00:00Z'), 1200, { Existing: lapsed }).Action).toBe('Reactivate');
         expect(decide(r, new Date('2026-12-01T00:00:00Z'), 1200, { Existing: lapsed }).Action).toBe('CreateNew');
+
+        // Non-canceled statuses (e.g. Paused) still measure the window from LatestTermEnd.
+        const paused = { ID: 'sub-2', Status: 'Paused', LatestTermEnd: new Date('2026-06-30T00:00:00Z'), LatestTermNumber: 3 };
+        expect(decide(r, new Date('2026-08-01T00:00:00Z'), 1200, { Existing: paused }).Action).toBe('Reactivate');
+        expect(decide(r, new Date('2026-12-01T00:00:00Z'), 1200, { Existing: paused }).Action).toBe('CreateNew');
     });
 
     describe('a canceled subscription whose coverage still runs (#737)', () => {
@@ -577,6 +582,20 @@ describe('a canceled subscription whose term was cut short', () => {
         const after = new Date('2026-03-01T00:00:00Z');
         expect(decide(rules({ ReactivationMode: 'AlwaysCreateNew' }), after, 1200, { Existing: cutShort }).Action).toBe('CreateNew');
         expect(decide(rules({ ConcurrencyMode: 'RejectDuplicate', ReactivationMode: 'ReactivateExisting' }), after, 1200, { Existing: cutShort }).Action).toBe('Reactivate');
+    });
+
+    it('ReactivateWithinWindow measures from the coverage end rather than the cancelled term end', () => {
+        const window30 = rules({ ReactivationMode: 'ReactivateWithinWindow', ReactivationWindowDays: 30 });
+        const window0 = rules({ ReactivationMode: 'ReactivateWithinWindow', ReactivationWindowDays: 0 });
+
+        // 10 days after coverage ended (2026-02-01) -> inside 30-day window -> Reactivate
+        const inWindow = decide(window30, new Date('2026-02-11T00:00:00Z'), 1200, { Existing: cutShort });
+        expect(inWindow.Action).toBe('Reactivate');
+        expect(iso(inWindow.Term!.StartDate)).toBe('2026-02-11');
+
+        // 8 months after coverage ended, still before original term end (2026-12-31) -> outside window -> CreateNew
+        expect(decide(window30, new Date('2026-10-01T00:00:00Z'), 1200, { Existing: cutShort }).Action).toBe('CreateNew');
+        expect(decide(window0, new Date('2026-10-01T00:00:00Z'), 1200, { Existing: cutShort }).Action).toBe('CreateNew');
     });
 
     it('honors a stated start after the cancellation instead of displacing it', () => {
