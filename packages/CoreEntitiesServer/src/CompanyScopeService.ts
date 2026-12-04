@@ -16,6 +16,9 @@ const ROLES_ENTITY = 'MJ: Roles';
 
 /**
  * Roles that see all companies across Receivables worklists.
+ *
+ * Intentionally excludes MJ's default `UI` role (assigned to every auto-created user), as well as
+ * `Developer` and `Integration`, so non-Finance employees are scoped to their employee company.
  */
 export const RECEIVABLES_ALL_COMPANIES_ROLES = [
     'Senior Finance (AR)',
@@ -23,10 +26,7 @@ export const RECEIVABLES_ALL_COMPANIES_ROLES = [
     'CEO Approver',
     'Orders Revenue Supervisor',
     'Finance',
-    'Developer',
-    'Integration',
     'Administrator',
-    'UI',
 ] as const;
 
 const ALL_COMPANIES_ROLE_SET = new Set<string>(RECEIVABLES_ALL_COMPANIES_ROLES.map((r) => r.toLowerCase()));
@@ -87,6 +87,10 @@ export class CompanyScopeService {
      * Resolves the effective company IDs for a Receivables worklist read:
      * - `null`: all companies are in scope
      * - `string[]`: only the listed companies are in scope (`[]` means none match)
+     *
+     * Fallback behavior: users without a linked `EmployeeID`, employees with no `CompanyID`, and
+     * failed employee lookups fall back to all companies (`null`) so service/unlinked accounts are
+     * not locked out of worklists before employee-company records are populated.
      */
     public static async ResolveReceivablesCompanyIDs(
         requestedCompanyIDs: readonly string[] | null | undefined,

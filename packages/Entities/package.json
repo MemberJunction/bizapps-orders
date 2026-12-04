@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/orders-entities",
   "type": "module",
-  "version": "5.50.2",
+  "version": "6.3.0-edge.1",
   "description": "MJ BizApps Orders Entity Subclasses",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -21,6 +21,10 @@
     "./checkout-choices": {
       "types": "./dist/checkout-choices.d.ts",
       "default": "./dist/checkout-choices.js"
+    },
+    "./checkout-tracking": {
+      "types": "./dist/checkout-tracking.d.ts",
+      "default": "./dist/checkout-tracking.js"
     }
   },
   "publishConfig": {
@@ -30,15 +34,17 @@
     "/dist"
   ],
   "scripts": {
+    "start": "ts-node-dev src/index.ts",
     "build": "tsc && tsc-alias -f",
     "test": "vitest run --root ../.. packages/Entities/"
   },
   "author": "MemberJunction.com",
   "license": "BUSL-1.1",
   "devDependencies": {
-    "@memberjunction/core": "^6.2.1",
-    "@memberjunction/global": "^6.2.1",
+    "@memberjunction/core": "^6.3.0-edge.1",
+    "@memberjunction/global": "^6.3.0-edge.1",
     "@mj-biz-apps/common-entities": "5.56.0",
+    "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3"
   },
   "dependencies": {
@@ -46,9 +52,9 @@
     "zod": "^3.25.28"
   },
   "peerDependencies": {
-    "@memberjunction/core": "^6.2.1",
-    "@memberjunction/global": "^6.2.1",
-    "@mj-biz-apps/common-entities": "^5.56.0"
+    "@memberjunction/core": "^6.3.0-edge.1",
+    "@memberjunction/global": "^6.3.0-edge.1",
+    "@mj-biz-apps/common-entities": ">=5.56.0 <7.0.0"
   },
   "repository": {
     "type": "git",

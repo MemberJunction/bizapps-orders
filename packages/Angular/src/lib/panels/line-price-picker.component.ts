@@ -39,12 +39,13 @@ import {
     type PriceOverrideKind,
     type mjBizAppsOrdersOrderLineEntity,
 } from '@mj-biz-apps/orders-entities';
-import { FormatMoney, MJOMoneyPipe } from './money-format';
+import { FormatMoney, FormatMoneyInput, MJOMoneyPipe, ParseMoneyInput } from './money-format';
+import { MJOMoneyInputDirective } from './money-input.directive';
 
 @Component({
     standalone: true,
     selector: 'mjo-line-price-picker',
-    imports: [CommonModule, MJOMoneyPipe],
+    imports: [CommonModule, MJOMoneyPipe, MJOMoneyInputDirective],
     template: `
         @if (Line && (OverrideKind !== 'none' || BandChoiceOpen)) {
             <div class="mjo-lpp__row">
@@ -67,10 +68,9 @@ import { FormatMoney, MJOMoneyPipe } from './money-format';
                 @if (ShowCustomAmount(Line)) {
                     <input
                         class="mjo-lpp__amt"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        [value]="DisplayUnit(Line)"
+                        type="text"
+                        mjoMoneyInput
+                        [value]="UnitInput(Line)"
                         (change)="TypeAmount(Line, $event)"
                         aria-label="Custom unit price">
                 }
@@ -78,14 +78,14 @@ import { FormatMoney, MJOMoneyPipe } from './money-format';
             <!-- Shown only once the line has left its default: a disabled box on every line read as a field to fill in. -->
             @if (CanExplainOverride(Line)) {
                 <label class="mjo-lpp__reason" [class.is-required]="NeedsOverrideReason(Line)">
-                    <span>Override Explanation <em class="mjo-lpp__req" aria-hidden="true">*</em></span>
+                    <span>Price override reason <em class="mjo-lpp__req" aria-hidden="true">*</em></span>
                     <textarea
                         rows="2"
                         required
                         aria-required="true"
                         [value]="OverrideReasonText(Line)"
                         (input)="SetOverrideReason(Line, $event)"
-                        placeholder="Required — why this price differs from the default"></textarea>
+                        placeholder="Required. Explain the price change."></textarea>
                 </label>
             }
         }
@@ -129,7 +129,7 @@ import { FormatMoney, MJOMoneyPipe } from './money-format';
                 padding: 0 8px;
                 text-align: right;
                 font-weight: var(--mj-font-semibold);
-                width: 108px;
+                width: 148px;
                 flex: none;
             }
             .mjo-lpp__reason span {
@@ -251,6 +251,11 @@ export class MJOLinePricePickerComponent implements OnInit {
         return this.CustomAmountOffered && this.SelectedPriceID(line) === PRICE_PICK_CUSTOM;
     }
 
+    /** The custom price box's text: the unit price as every other amount on the form reads. */
+    public UnitInput(line: mjBizAppsOrdersOrderLineEntity): string {
+        return FormatMoneyInput(this.DisplayUnit(line));
+    }
+
     public DisplayUnit(line: mjBizAppsOrdersOrderLineEntity): number | null {
         if (this.IsOverridden(line)) return Number(line.UnitPrice ?? 0);
         return this.PricedUnit;
@@ -321,8 +326,12 @@ export class MJOLinePricePickerComponent implements OnInit {
         if (!this.CustomAmountOffered) return;
         const target = event.target;
         if (!(target instanceof HTMLInputElement)) return;
-        const amount = Number.parseFloat(target.value);
-        if (!Number.isFinite(amount) || amount < 0) return;
+        const amount = ParseMoneyInput(target.value);
+        if (amount === null || amount < 0) {
+            // Not a price: put back the one in force, so the box never shows an amount the line does not carry.
+            target.value = this.UnitInput(line);
+            return;
+        }
         this.customAmountOpen = true;
         this.applied(PinLineToAmount(line, amount, this.DefaultUnit, this.EngineDefault));
     }

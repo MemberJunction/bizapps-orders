@@ -37,6 +37,7 @@ import {
     LogError,
     RunView,
     type IMetadataProvider,
+    type BaseEntity,
     type UserInfo,
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
@@ -47,12 +48,16 @@ import {
     type mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
 } from '@mj-biz-apps/orders-entities';
 
-import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ORDER_LINE_ENTITY, PAYMENT_LINE_ENTITY } from './entity-names.js';
-import { ExplainShortfalls, ScheduleShortfalls } from './PaymentScheduleBehavior.js';
+import { INSTALMENT_LINE_ALLOCATION_ENTITY, ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ORDER_LINE_ENTITY, PAYMENT_LINE_ENTITY } from './entity-names.js';
+import { CompanySlices, ExplainShortfalls, ScheduleShortfalls } from './PaymentScheduleBehavior.js';
+import { AllocationLinesOf, AllocationProblems, FixedCompanyPieces, ReadInstalmentBillingFacts, type AllocationRow, type LineAllocation } from './InstalmentAllocation.js';
+import type { RecordedBilledPart } from './InstalmentBilledSoFar.js';
 import {
     NormaliseReplacementRows,
     PlanScheduleReplacement,
     type ExistingScheduleRow,
+    type PlannedScheduleRow,
+    type ScheduleReplacementAllocation,
     type ScheduleReplacementPlan,
     type ScheduleReplacementRefusalCode,
 } from './PaymentScheduleReplacement.js';
@@ -95,16 +100,44 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
 
         const read = await this.readOrder(orderID, provider, user);
         if ('Message' in read) return empty({ OrderHeaderID: orderID, ...read });
-        const { order, rows, lines } = read;
+        const { order, rows, lines, orderLines, reductions, allocations, recorded } = read;
 
         const echo = { OrderHeaderID: order.ID, OrderNumber: order.OrderNumber, WasPreview: !!input.Preview };
-        const plan = PlanScheduleReplacement(order, rows, supplied);
+        const existingAllocations = new Map<string, ScheduleReplacementAllocation[]>();
+        for (const a of allocations) {
+            const key = a.OrderHeaderPaymentScheduleID.toLowerCase();
+            existingAllocations.set(key, [...(existingAllocations.get(key) ?? []), { OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent ?? null }]);
+        }
+        const plan = PlanScheduleReplacement(order, rows, supplied, existingAllocations);
         if ('Refused' in plan) return empty({ ...echo, Code: plan.Code, Message: plan.Message });
 
+        // The rows must add up to the lines before anything bills from them: at confirm, and from then on.
+        // On a draft or quoted order the lines are still moving, so a schedule that does not add up yet is
+        // saved with a warning; confirm runs the same check and refuses (golive #507).
         const shortfalls = ScheduleShortfalls(plan.Final, lines, order.CompanyID);
-        if (shortfalls.length) {
+        const draft = order.Status === 'Draft' || order.Status === 'Quoted';
+        if (shortfalls.length && !draft) {
             return empty({ ...echo, Code: 'TIE_FAILED', Message: ExplainShortfalls(order.OrderNumber, shortfalls) });
         }
+
+        // Line allocations (golive #505): each allocated instalment adds up, and no line is over-allocated.
+        const finalRows: AllocationRow[] = plan.Final.map((r, i) => ({
+            ID: r.ID ?? `new-${i}`,
+            CompanyID: r.CompanyID,
+            InstallmentNumber: r.InstallmentNumber,
+            Amount: Number(r.Amount),
+            Status: r.Status,
+            DocumentNumber: r.DocumentNumber,
+        }));
+        const finalAllocations: LineAllocation[] = plan.Final.flatMap((r, i) =>
+            r.Allocations.map((a) => ({ OrderHeaderPaymentScheduleID: r.ID ?? `new-${i}`, OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent ?? null })),
+        );
+        const allocationLines = AllocationLinesOf(orderLines, reductions);
+        const problems = AllocationProblems({ Rows: finalRows, Lines: allocationLines, Allocations: finalAllocations, Recorded: recorded, OrderCompanyID: order.CompanyID });
+        if (problems.length) return empty({ ...echo, Code: 'ALLOCATION_INVALID', Message: problems.join(' ') });
+
+        const moved = this.movedMoney(order, rows, allocations, finalRows, finalAllocations, lines, orderLines, recorded);
+        if (moved) return empty({ ...echo, Code: 'PAID_ROW_CHANGED', Message: moved });
 
         const out: OrdersReplacePaymentScheduleOutput = {
             ...echo,
@@ -116,23 +149,93 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 Amount: Number(r.Amount),
                 Status: r.Status,
                 DocumentNumber: r.DocumentNumber,
+                InvoiceText: r.InvoiceText,
                 Kept: r.Kept,
+                Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent ?? null })),
             })),
+            Warning:
+                [
+                    shortfalls.length ? ExplainShortfalls(order.OrderNumber, shortfalls) : '',
+                    plan.AllocationsDropped.length
+                        ? `Installment ${plan.AllocationsDropped.join(', ')} had line allocations, and they were removed because its due date or amount changed. ` +
+                          `It now bills what is left of every line. Enter the allocations again if it should bill specific lines.`
+                        : '',
+                    plan.InvoiceTextDropped.length
+                        ? `Installment ${plan.InvoiceTextDropped.join(', ')} had invoice text, and it was removed because its due date or amount changed. ` +
+                          `Its invoice will print the standard wording. Enter the invoice text again if it should print.`
+                        : '',
+                ]
+                    .filter(Boolean)
+                    .join(' ') || null,
             Kept: plan.Final.filter((r) => r.Kept).length,
             Written: plan.Update.length + plan.Insert.length,
             Removed: plan.Delete.length,
             Changed: !plan.Unchanged,
             Message: plan.Unchanged
                 ? `Order ${order.OrderNumber}'s payment schedule already matches; nothing was changed.`
-                : `Order ${order.OrderNumber}'s payment schedule now has ${plan.Final.length} instalment(s).`,
+                : `Order ${order.OrderNumber}'s payment schedule now has ${plan.Final.length} installment(s).`,
         };
         if (input.Preview || plan.Unchanged) return out;
 
         const failure = await this.apply(order, plan, provider, user, out, (status) => {
-            const recheck = PlanScheduleReplacement({ ...order, Status: status }, rows, supplied);
-            return 'Refused' in recheck ? recheck : null;
+            const recheck = PlanScheduleReplacement({ ...order, Status: status }, rows, supplied, existingAllocations);
+            if ('Refused' in recheck) return recheck;
+            // A draft that was confirmed since the first read no longer has the draft's latitude.
+            return shortfalls.length && status !== 'Draft' && status !== 'Quoted'
+                ? { Code: 'TIE_FAILED' as const, Message: ExplainShortfalls(order.OrderNumber, shortfalls) }
+                : null;
         });
         return failure ? empty({ ...echo, ...failure }) : out;
+    }
+
+    /**
+     * Why the new allocations cannot stand beside money already on an instalment, or null.
+     *
+     * Cash on an instalment is booked per product company: a receivable settled, or a deposit held, in
+     * each company for its piece of the row. Changing which lines a row bills after that would leave the
+     * deposit in one company and the invoice that clears it in another. So a row holding money keeps the
+     * split between companies it had.
+     */
+    private movedMoney(
+        order: OrderFacts,
+        existing: ExistingScheduleRow[],
+        existingAllocations: LineAllocation[],
+        finalRows: AllocationRow[],
+        finalAllocations: LineAllocation[],
+        lines: Array<{ CompanyID: string; LineTotalGross: number }>,
+        orderLines: Array<{ ID: string; CompanyID: string }>,
+        recorded: RecordedBilledPart[],
+    ): string | null {
+        const lineCompany = new Map(orderLines.map((l) => [String(l.ID).toLowerCase(), String(l.CompanyID)]));
+        if (new Set([...lineCompany.values()].map((c) => c.toLowerCase())).size < 2) return null;
+        // Without allocations a row's split between companies follows the lines, as it always has, and a
+        // schedule edit that shifts it is not this rule's business.
+        if (!existingAllocations.length && !finalAllocations.length) return null;
+        const paid = existing.filter((r) => r.Status === 'Scheduled' && Math.round(Number(r.AmountPaid ?? 0) * 100) > 0);
+        if (!paid.length) return null;
+        const pieces = (rows: AllocationRow[], allocations: LineAllocation[]): Map<string, string> => {
+            const live = rows.filter((r) => r.Status !== 'Canceled');
+            const slices = CompanySlices(live, lines, order.CompanyID, FixedCompanyPieces(live, lineCompany, recorded, allocations));
+            const out = new Map<string, string>();
+            for (const row of live) {
+                const mine = slices.filter((s) => s.ID === row.ID).map((s) => `${String(s.CompanyID).toLowerCase()}=${Math.round(Number(s.Amount) * 100)}`);
+                out.set(row.ID.toLowerCase(), mine.sort().join(';'));
+            }
+            return out;
+        };
+        const before = pieces(existing.map((r) => ({ ID: r.ID, CompanyID: r.CompanyID, InstallmentNumber: Number(r.InstallmentNumber), Amount: Number(r.Amount), Status: r.Status, DocumentNumber: r.DocumentNumber })), existingAllocations);
+        const after = pieces(finalRows, finalAllocations);
+        for (const row of paid.sort((a, b) => Number(a.InstallmentNumber) - Number(b.InstallmentNumber))) {
+            const now = after.get(row.ID.toLowerCase());
+            if (now !== undefined && now !== before.get(row.ID.toLowerCase())) {
+                return (
+                    `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} has ${Number(row.AmountPaid ?? 0).toFixed(2)} paid on it, held in each company ` +
+                    `for the lines it bills today. The new schedule would change which companies' lines it bills. Refund or move that payment first, ` +
+                    `or leave the lines this installment bills as they are.`
+                );
+            }
+        }
+        return null;
     }
 
     /** The order, its schedule rows (cancelled included) and the line totals the tie is checked against. */
@@ -141,7 +244,16 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
         provider: IMetadataProvider,
         user: UserInfo,
     ): Promise<
-        | { order: OrderFacts; rows: ExistingScheduleRow[]; lines: Array<{ CompanyID: string; LineTotalGross: number }> }
+        | {
+              order: OrderFacts;
+              rows: ExistingScheduleRow[];
+              /** Line totals with returns and amount changes taken off: what the tie is checked against. */
+              lines: Array<{ CompanyID: string; LineTotalGross: number }>;
+              orderLines: Array<{ ID: string; CompanyID: string; LineNumber: number | null; LineTotalGross: number | null }>;
+              reductions: Array<{ OrderLineID: string; Gross: number }>;
+              allocations: LineAllocation[];
+              recorded: RecordedBilledPart[];
+          }
         | { Code: 'NOT_FOUND' | 'READ_FAILED'; Message: string }
     > {
         const rv = RunView.FromMetadataProvider(provider);
@@ -151,11 +263,11 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 {
                     EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                     ExtraFilter: `OrderHeaderID = '${orderID}'`,
-                    Fields: ['ID', 'CompanyID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Status', 'DocumentNumber', 'Description'],
+                    Fields: ['ID', 'CompanyID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Status', 'DocumentNumber', 'Description', 'InvoiceText'],
                     ResultType: 'simple',
                     BypassCache: true,
                 },
-                { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID = '${orderID}'`, Fields: ['CompanyID', 'LineTotalGross'], ResultType: 'simple', BypassCache: true },
+                { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID = '${orderID}'`, Fields: ['ID', 'CompanyID', 'LineNumber', 'LineTotalGross'], ResultType: 'simple', BypassCache: true },
                 // Any payment line naming a row, whatever its payment's status: the foreign key holds
                 // for all of them, so each one stops that row being deleted.
                 {
@@ -179,13 +291,25 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
         const namedIDs = new Set(
             ((named.Results ?? []) as Array<{ OrderHeaderPaymentScheduleID: string }>).map((p) => p.OrderHeaderPaymentScheduleID.toLowerCase()),
         );
+        const orderLines = (lines.Results ?? []) as Array<{ ID: string; CompanyID: string; LineNumber: number | null; LineTotalGross: number | null }>;
+        let allocations: LineAllocation[];
+        let recorded: RecordedBilledPart[];
+        try {
+            ({ Allocations: allocations, Recorded: recorded } = await ReadInstalmentBillingFacts(order.ID, provider, user));
+        } catch (err) {
+            return { Code: 'READ_FAILED', Message: err instanceof Error ? err.message : String(err) };
+        }
         return {
             order,
             rows: ((rows.Results ?? []) as ExistingScheduleRow[]).map((r) => ({ ...r, NamedByPayment: namedIDs.has(r.ID.toLowerCase()) })),
             lines: [
-                ...((lines.Results ?? []) as Array<{ CompanyID: string; LineTotalGross: number }>),
+                ...orderLines.map((l) => ({ CompanyID: l.CompanyID, LineTotalGross: Number(l.LineTotalGross ?? 0) })),
                 ...reductions.map((c) => ({ CompanyID: c.CompanyID, LineTotalGross: -c.Gross })),
             ],
+            orderLines,
+            reductions,
+            allocations,
+            recorded,
         };
     }
 
@@ -202,8 +326,8 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
         provider: IMetadataProvider,
         user: UserInfo,
         out: OrdersReplacePaymentScheduleOutput,
-        recheck: (status: string) => { Code: ScheduleReplacementRefusalCode; Message: string } | null,
-    ): Promise<{ Code: ScheduleReplacementRefusalCode | 'WRITE_FAILED'; Message: string } | null> {
+        recheck: (status: string) => { Code: ScheduleReplacementRefusalCode | 'TIE_FAILED'; Message: string } | null,
+    ): Promise<{ Code: ScheduleReplacementRefusalCode | 'TIE_FAILED' | 'WRITE_FAILED'; Message: string } | null> {
         const db = provider as unknown as DatabaseProviderBase;
         await db.BeginTransaction();
         try {
@@ -218,12 +342,12 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
             }
             for (const id of plan.Delete) {
                 const row = await this.load(id, provider, user);
-                if (!(await row.Delete())) throw new Error(`instalment ${row.InstallmentNumber} could not be removed: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                if (!(await row.Delete())) throw new Error(`installment ${row.InstallmentNumber} could not be removed: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
             }
             for (const change of plan.Update) {
                 const row = await this.load(change.ID, provider, user);
                 this.assign(row, change);
-                if (!(await row.Save())) throw new Error(`instalment ${change.InstallmentNumber} could not be saved: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                if (!(await row.Save())) throw new Error(`installment ${change.InstallmentNumber} could not be saved: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
             }
             for (const add of plan.Insert) {
                 const row = await provider.GetEntityObject<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, user);
@@ -233,10 +357,11 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 row.CompanyID = order.CompanyID;
                 row.Status = 'Scheduled';
                 this.assign(row, add);
-                if (!(await row.Save())) throw new Error(`instalment ${add.InstallmentNumber} could not be added: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                if (!(await row.Save())) throw new Error(`installment ${add.InstallmentNumber} could not be added: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
                 const echoed = out.Rows.find((r) => r.OrderHeaderPaymentScheduleID === null && r.InstallmentNumber === add.InstallmentNumber);
                 if (echoed) echoed.OrderHeaderPaymentScheduleID = row.ID;
             }
+            if (plan.AllocationsChanged || plan.Update.length || plan.Insert.length) await this.writeAllocations(order, plan, out, provider, user);
             await db.CommitTransaction();
             return null;
         } catch (err) {
@@ -245,6 +370,58 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
             await this.rollback(db);
             return { Code: 'WRITE_FAILED', Message: message };
         }
+    }
+
+    /**
+     * Rewrite the line allocations of every instalment not yet invoiced, inside the caller's transaction.
+     *
+     * Scheduled rows are reused by position, so an allocation left on a row would follow whatever date and
+     * amount that position took. Deleting them all and writing the plan's is the only way they stay with
+     * the instalment they were entered for. An invoiced row's allocations are history and are not touched;
+     * a deleted row's went with it.
+     */
+    private async writeAllocations(
+        order: OrderFacts,
+        plan: ScheduleReplacementPlan,
+        out: OrdersReplacePaymentScheduleOutput,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<void> {
+        const open = plan.Final.filter((r) => !r.Kept);
+        const idOf = (row: PlannedScheduleRow): string => {
+            const id = row.ID ?? out.Rows.find((r) => r.InstallmentNumber === row.InstallmentNumber && !r.Kept)?.OrderHeaderPaymentScheduleID;
+            if (!id) throw new Error(`installment ${row.InstallmentNumber} has no ID to hang its line allocations on`);
+            return id;
+        };
+        const ids = open.map(idOf);
+        if (!ids.length) return;
+        const current = await RunView.FromMetadataProvider(provider).RunView<BaseEntity>(
+            {
+                EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY,
+                ExtraFilter: `OrderHeaderPaymentScheduleID IN (${ids.map((id) => `'${RequireUUID(id, 'OrderHeaderPaymentScheduleID')}'`).join(',')})`,
+                ResultType: 'entity_object',
+                BypassCache: true,
+            },
+            user,
+        );
+        if (!current.Success) throw new Error(`the line allocations could not be read: ${current.ErrorMessage ?? 'unknown error'}`);
+        for (const row of current.Results ?? []) {
+            if (!(await row.Delete())) throw new Error(`a line allocation could not be removed: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        }
+        for (const row of open) {
+            for (const a of row.Allocations) {
+                const allocation = await provider.GetEntityObject<BaseEntity>(INSTALMENT_LINE_ALLOCATION_ENTITY, user);
+                allocation.NewRecord();
+                allocation.Set('OrderHeaderPaymentScheduleID', idOf(row));
+                allocation.Set('OrderLineID', RequireUUID(a.OrderLineID, 'OrderLineID'));
+                allocation.Set('Amount', a.Amount);
+                allocation.Set('Percent', a.Percent ?? null);
+                if (!(await allocation.Save())) {
+                    throw new Error(`installment ${row.InstallmentNumber}'s line allocation could not be saved: ${allocation.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                }
+            }
+        }
+        void order;
     }
 
     private async rollback(db: DatabaseProviderBase): Promise<void> {
@@ -275,18 +452,19 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
 
     private async load(id: string, provider: IMetadataProvider, user: UserInfo): Promise<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity> {
         const row = await provider.GetEntityObject<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, user);
-        if (!(await row.Load(id))) throw new Error(`instalment ${id} could not be loaded`);
+        if (!(await row.Load(id))) throw new Error(`installment ${id} could not be loaded`);
         return row;
     }
 
     private assign(
         row: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
-        values: { InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null },
+        values: { InstallmentNumber: number; DueDate: string; Amount: number; Description: string | null; InvoiceText: string | null },
     ): void {
         row.InstallmentNumber = values.InstallmentNumber;
         row.DueDate = new Date(`${values.DueDate}T00:00:00Z`);
         row.Amount = values.Amount;
         row.Description = values.Description;
+        row.InvoiceText = values.InvoiceText;
     }
 }
 

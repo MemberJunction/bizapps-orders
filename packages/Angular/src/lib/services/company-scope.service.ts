@@ -10,6 +10,9 @@ const ROLES_ENTITY = 'MJ: Roles';
 /**
  * Roles that see all companies across Receivables surfaces. Users without one of these roles are
  * scoped to the companies their employee record belongs to.
+ *
+ * Intentionally excludes MJ's default `UI` role (assigned to every auto-created user), as well as
+ * `Developer` and `Integration`, matching server-side `RECEIVABLES_ALL_COMPANIES_ROLES`.
  */
 export const ORDERS_FINANCE_ROLES = [
     'Senior Finance (AR)',
@@ -17,10 +20,7 @@ export const ORDERS_FINANCE_ROLES = [
     'CEO Approver',
     'Orders Revenue Supervisor',
     'Finance',
-    'Developer',
-    'Integration',
     'Administrator',
-    'UI',
 ] as const;
 
 const FINANCE_ROLE_SET = new Set<string>(ORDERS_FINANCE_ROLES.map((r) => r.toLowerCase()));

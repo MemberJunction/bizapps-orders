@@ -2502,6 +2502,20 @@ export interface RefundPaymentOutput {
 }
 
 /**
+ * One order line an instalment bills, and how much of it (golive #505).
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface ReplacePaymentScheduleAllocation {
+    /** A line of the same order. */
+    OrderLineID: string;
+    /** What the instalment bills of the line, tax and charges included; greater than zero, rounded to the cent. */
+    Amount: number;
+    /** The percent of the line the user entered, above 0 and up to 100. Kept for display; `Amount` is what is billed. */
+    Percent?: number | null;
+}
+
+/**
  * One instalment as the caller wants it on the order.
  *
  * NO import statements — definitions are emitted verbatim.
@@ -2511,8 +2525,22 @@ export interface ReplacePaymentScheduleRow {
     DueDate: string;
     /** A number greater than zero; rounded to the cent. */
     Amount: number;
-    /** Up to 500 characters. */
+    /** Up to 500 characters. An internal note; it is not printed on the invoice. */
     Description?: string | null;
+    /**
+     * What the instalment's invoice prints in place of "Installment 2 of 4", exactly as written, up to
+     * 500 characters. Null or empty: the standard wording. Left out, the instalment keeps the text of the
+     * not-yet-invoiced instalment that has the same due date and amount today, if there is one. Ignored
+     * on an instalment already invoiced.
+     */
+    InvoiceText?: string | null;
+    /**
+     * The order lines this instalment bills, when the contract ties it to specific products. They must
+     * add up to `Amount`. An empty list means the instalment bills what is left of the order's lines
+     * pro rata. Left out, the instalment keeps the allocations of the not-yet-invoiced instalment that
+     * has the same due date and amount today, if there is one. Ignored on an instalment already invoiced.
+     */
+    Allocations?: ReplacePaymentScheduleAllocation[] | null;
 }
 
 /**
@@ -2546,7 +2574,10 @@ export interface OrdersReplacePaymentScheduleInput {
  *   another due date, or lowered below what is paid on it.
  * - `BILLED_WITHOUT_SCHEDULE` — the order was confirmed with no schedule and billed in full.
  * - `SCHEDULE_REQUIRED` — the order is confirmed and billed by its schedule, which cannot be removed.
- * - `TIE_FAILED` — the rows do not add up to the order's lines.
+ * - `TIE_FAILED` — the rows do not add up to the order's lines. Only on an order already confirmed; on a
+ *   draft or quoted order the schedule is saved and `Warning` says what does not add up.
+ * - `ALLOCATION_INVALID` — an instalment's line allocations do not add up to it, name a line that is not
+ *   on the order, or allocate more of a line than it has left to bill.
  * - `WRITE_FAILED` — a save failed; the transaction was rolled back.
  *
  * NO import statements — definitions are emitted verbatim.
@@ -2563,7 +2594,15 @@ export type ReplacePaymentScheduleCode =
     | 'BILLED_WITHOUT_SCHEDULE'
     | 'SCHEDULE_REQUIRED'
     | 'TIE_FAILED'
+    | 'ALLOCATION_INVALID'
     | 'WRITE_FAILED';
+
+/** One order line an instalment is allocated to. */
+export interface ReplacedPaymentScheduleAllocation {
+    OrderLineID: string;
+    Amount: number;
+    Percent?: number | null;
+}
 
 /** One instalment of the order's schedule after the call. */
 export interface ReplacedPaymentScheduleRow {
@@ -2574,8 +2613,12 @@ export interface ReplacedPaymentScheduleRow {
     Amount: number;
     Status: string;
     DocumentNumber?: string | null;
+    /** What the instalment's invoice prints in place of the standard wording; null when it prints the standard wording. */
+    InvoiceText?: string | null;
     /** True for an invoiced, paid or written-off instalment kept exactly as it was. */
     Kept: boolean;
+    /** The order lines the instalment is allocated to; empty when it bills what is left pro rata. */
+    Allocations: ReplacedPaymentScheduleAllocation[];
 }
 
 /**
@@ -2592,6 +2635,11 @@ export interface OrdersReplacePaymentScheduleOutput {
     OrderNumber?: string | null;
     /** The schedule after the call (or, on a preview, as it would be), by instalment number. */
     Rows: ReplacedPaymentScheduleRow[];
+    /**
+     * On a draft or quoted order: what does not yet add up to the order's lines. The schedule was saved
+     * all the same; the order cannot be confirmed until it does.
+     */
+    Warning?: string | null;
     /** Instalments already invoiced and kept unchanged. */
     Kept: number;
     /** Rows created or changed. */

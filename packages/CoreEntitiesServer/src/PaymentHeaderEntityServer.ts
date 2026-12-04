@@ -48,6 +48,7 @@
  *   OP:         'Accounting.CreateJournalEntries' — the same op OrderEntityServer uses
  *   TABLE:      __mj_BizAppsOrders.PaymentHeader
  */
+import { WeightOrderLinesForCash } from './InstalmentCashWeights.js';
 import {
     BaseEntity,
     BaseEntityResult,
@@ -670,8 +671,24 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 .map((l) => l.OrderHeaderPaymentScheduleID);
             const working =
                 workingByOrder.get(orderKey) ?? (await this.depositWorkingFor(orderKey, before, isReversal, namedRowIDs));
+            // Cash on an instalment settles the lines that instalment bills, not every line by gross (golive #505).
+            const weightedLines = await WeightOrderLinesForCash({
+                OrderHeaderID: line.OrderHeaderID,
+                OrderLines: orderLines,
+                Amount: line.Amount ?? 0,
+                NamedRowID: line.OrderHeaderPaymentScheduleID ?? null,
+                TargetOrderLineID: line.OrderLineID ?? null,
+                IsReversal: isReversal,
+                // An earlier line of this payment on the same order has already filled its instalments.
+                Before: isReversal ? before : working.Facts,
+                After: isReversal && before.length && !line.OrderHeaderPaymentScheduleID
+                    ? await LoadInstalmentCashFacts(provider as unknown as IRunViewProvider, user, orderKey)
+                    : null,
+                Provider: provider,
+                User: user,
+            });
             const plan = PlanLineDeposits(
-                AllocateByCompany(Math.abs(line.Amount ?? 0), orderLines, line.OrderLineID ?? null),
+                AllocateByCompany(Math.abs(line.Amount ?? 0), weightedLines, line.OrderLineID ?? null),
                 isReversal,
                 line.OrderHeaderPaymentScheduleID ?? null,
                 working,
@@ -685,7 +702,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 CustomerName: order.CustomerName,
                 Amount: line.Amount ?? 0,
                 ReceivingCompanyID: this.ReceivingCompanyID,
-                OrderLines: orderLines,
+                OrderLines: weightedLines,
                 TargetOrderLineID: line.OrderLineID ?? null,
                 Deposits: plan.Deposits,
                 // The allocation entry's `EffectiveDate` comes from this (#209): a day, so the

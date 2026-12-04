@@ -29,13 +29,13 @@ import {
     ViewContainerRef,
     inject,
     type ComponentRef,
-    type EventEmitter,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RegisterClass } from '@memberjunction/global';
 import { BaseResourceComponent } from '@memberjunction/ng-shared';
 import type { MJLeftNavSection } from '@memberjunction/ng-ui-components';
-import type { ResourceData } from '@memberjunction/core-entities';
+import { MJBadgeComponent } from '@memberjunction/ui-primitives-core/angular';
+import { UserInfoEngine, type ResourceData } from '@memberjunction/core-entities';
 
 import { MJOSectionShellComponent } from './section-shell.component';
 import { MJOPricingScheduler } from '../services/pricing-scheduler.service';
@@ -59,9 +59,22 @@ import { MJOProductsPageComponent, MJOChargesTaxPageComponent } from '../pages/c
 import { MJOPricingPageComponent, MJOPromotionsPageComponent } from '../pages/catalog/pricing.page';
 import { MJOReturnPageComponent } from '../pages/orders/return.page';
 import { MJAlertComponent, MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { CompositeKey } from '@memberjunction/core';
+import { CompositeKey, Metadata } from '@memberjunction/core';
 import { MJO_ENTITIES } from '../data/entity-names';
+import type { RecordOpenRequest } from '../pages/workspace-requests';
 import { GetCatalogOptions, GetPaymentTypes, type MJOProductOption } from '../data/orders-queries';
+
+/**
+ * An order and its lines, loaded together.
+ *
+ * A free function rather than a service method: it constructs an entity and asks it to load itself,
+ * which is `docs/ui-architecture.md`'s definition of work that does not belong behind an injectable.
+ */
+async function loadOrder(orderHeaderID: string): Promise<OrderHeaderEntity | null> {
+    const md = new Metadata();
+    const order = await md.GetEntityObject<OrderHeaderEntity>(MJO_ENTITIES.OrderHeader);
+    return (await order.LoadWithLines(orderHeaderID)) ? order : null;
+}
 
 import {
     BuildLeftNavSections,
@@ -73,6 +86,43 @@ import {
     type OrdersNavBadges,
     type OrdersSubPage,
 } from './section-nav.model';
+
+interface SubscribableEvent<T> {
+    subscribe(observer: (value: T) => void): { unsubscribe(): void };
+}
+
+export interface MJOTenderOption {
+    ID: string;
+    Code: string;
+    Name: string;
+    RequiresReference: boolean;
+    RequiresInstrument: boolean;
+}
+
+interface MJOSharedPageInputs {
+    Catalog: MJOProductOption[];
+    Tenders: MJOTenderOption[];
+    Draft?: OrderHeaderEntity;
+    OrderID?: string;
+}
+
+export interface MJOOrdersPageInstance {
+    ngOnInit?(): void | Promise<void>;
+    ApplyAddress?: (params: Record<string, string>) => void;
+    OnShown?: () => Promise<void> | void;
+    Reset?: () => Promise<void> | void;
+    NavigateRequested?: SubscribableEvent<string>;
+    AddressChanged?: SubscribableEvent<Record<string, string | null>>;
+    OrderOpened?: SubscribableEvent<{ ID?: string } | string>;
+    PaymentOpened?: SubscribableEvent<{ ID?: string } | string>;
+    ProductOpened?: SubscribableEvent<{ ID?: string } | string>;
+    SubscriptionOpened?: SubscribableEvent<{ ID?: string } | string>;
+    RecordOpenRequested?: SubscribableEvent<RecordOpenRequest>;
+    RecordCreateRequested?: SubscribableEvent<string>;
+    ConfirmRequested?: SubscribableEvent<OrderHeaderEntity>;
+    OrderConfirmed?: SubscribableEvent<string>;
+    EscalateRequested?: SubscribableEvent<OrderHeaderEntity>;
+}
 
 /**
  * Shared behaviour for the five sections: rail construction, active-page state,
@@ -102,7 +152,7 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
     /** Live counts the rail badges. Sections refresh these; zero badges do not render. */
     protected badges: OrdersNavBadges = {};
 
-    protected readonly mounted = new Map<string, ComponentRef<unknown>>();
+    protected readonly mounted = new Map<string, ComponentRef<MJOOrdersPageInstance>>();
 
     /** The section's pages, in rail order. */
     protected abstract get subPages(): OrdersSubPage[];
@@ -115,12 +165,15 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
      * Returning null renders the "not built yet" notice rather than throwing —
      * a rail item that cannot open is a bug, but a blank tab is a worse one.
      */
-    protected abstract resolvePage(pageId: string): Type<unknown> | null;
+    protected abstract resolvePage(pageId: string): Type<MJOOrdersPageInstance> | null;
 
     public override ngOnInit(): void {
         super.ngOnInit();
         this.NavSections = BuildLeftNavSections(this.subPages, this.badges);
-        this.ActivePageId = this.restorePageId();
+        // A link that names something a page shows (a customer on Customer A/R) opens that page,
+        // whatever page this user was last on.
+        this.address = { ...this.GetQueryParams() };
+        this.ActivePageId = this.pageForAddress(this.address) ?? this.restorePageId();
         // The host view has to exist before a page can be created into it, AND the
         // page must be created outside the change-detection pass that is running now.
         //
@@ -147,11 +200,75 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
         });
     }
 
-    /** Rail click handler. */
+    /**
+     * This tab's address as the section last knew it.
+     *
+     * KEPT HERE, NOT READ FROM `GetQueryParams()` EACH TIME. That call returns what the tab was
+     * opened with: the shell replaces the tab's configuration on every change, so the copy this
+     * component was mounted with never moves. Seeded once, then kept current from what the shell
+     * delivers (`OnQueryParamsChanged`, which also echoes this section's own writes) and from what
+     * the section writes.
+     */
+    protected address: Record<string, string> = {};
+
+    /**
+     * The page a tab address belongs to, or null when the address names nothing page-specific.
+     * A section whose pages keep state in the address overrides this.
+     */
+    protected pageForAddress(_params: Record<string, string>): string | null {
+        return null;
+    }
+
+    /** The address keys to clear when the user leaves the page {@link pageForAddress} names. */
+    protected get pageAddressKeys(): string[] {
+        return [];
+    }
+
+    /**
+     * Back, Forward or a link changed this tab's address: hand it to the page it belongs to.
+     *
+     * THE SECTION OWNS THE TAB, SO THE SECTION TALKS TO THE SHELL. A page that wrote the address
+     * itself would have to use "the active tab", which is whatever the user is looking at, and a
+     * cached page finishing work in the background would then rewrite another tab's link.
+     */
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.address = { ...params };
+        const target = this.pageForAddress(params);
+        // Showing the page delivers the address to it, so both branches end with the page told.
+        if (target && target !== this.ActivePageId) void this.OnPageSelected(target);
+        else this.deliverAddress(this.mounted.get(this.ActivePageId ?? ''));
+    }
+
+    /** Write to this tab's address and remember what was written; the shell's echo arrives later. */
+    private writeAddress(params: Record<string, string | null>): void {
+        const next = { ...this.address };
+        for (const [key, value] of Object.entries(params)) {
+            if (value === null) delete next[key];
+            else next[key] = value;
+        }
+        this.address = next;
+        this.UpdateQueryParams(params);
+    }
+
+    /** Give a page the tab's address, when it is a page that reads one. */
+    private deliverAddress(ref: ComponentRef<MJOOrdersPageInstance> | undefined): void {
+        ref?.instance.ApplyAddress?.(this.address);
+    }
+
+    /** Rail click handler. Also where a link or Back lands when it names another page of this section. */
     public async OnPageSelected(pageId: string): Promise<void> {
+        // Leaving the page the address belongs to: take its keys out, or a reload or a copied link
+        // would pull the user straight back to it.
+        const owner = this.pageForAddress(this.address);
+        if (owner && owner !== pageId && this.pageAddressKeys.length) {
+            this.writeAddress(Object.fromEntries(this.pageAddressKeys.map((key) => [key, null])));
+        }
         this.ActivePageId = pageId;
         this.persistPageId(pageId);
         await this.showPage(pageId);
+        // Cached or new, the page is told the address it is being shown under. A page that kept
+        // something open while it was off screen comes back matching the address, not ahead of it.
+        this.deliverAddress(this.mounted.get(pageId));
         this.cdr.detectChanges();
     }
 
@@ -176,6 +293,30 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
         const cached = this.mounted.get(pageId);
         if (cached) {
             host.insert(cached.hostView);
+
+            // A CACHED PAGE STILL HAS TO BE TOLD WHICH RECORD TO OPEN. Clicking a row in All
+            // orders sets PendingRecordID and navigates here; the fresh-mount path below hands
+            // that to the page, but this path returned without doing so — so opening an order
+            // worked exactly once, before the editor had ever been visited, and silently did
+            // nothing every time after. From the user's side the row simply stopped responding.
+            if (this.PendingRecordID) {
+                const instance = cached.instance;
+                if ('OrderID' in instance) cached.setInput('OrderID', this.PendingRecordID);
+                else if ('RecordID' in instance) cached.setInput('RecordID', this.PendingRecordID);
+                this.PendingRecordID = null;
+                // The page is detached-and-reinserted rather than constructed, so nothing has
+                // scheduled a check for it — without this the input lands and nothing repaints.
+                cached.changeDetectorRef.detectChanges();
+            }
+
+            // A PAGE THAT MUST RE-READ ON EVERY VISIT says so by exposing `OnShown()`, the same
+            // opt-in shape as `Reset()` below. Most cached pages are fine showing what they loaded;
+            // one that lists money a later act can change (Account credits after a return, golive
+            // #475) is not, and recreating every page on every visit would lose part-typed work.
+            const page = cached.instance;
+            if (typeof page.OnShown === 'function') {
+                void Promise.resolve(page.OnShown()).finally(() => cached.changeDetectorRef.detectChanges());
+            }
             return;
         }
 
@@ -195,17 +336,38 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
             // so an input that arrives afterwards is an input that arrives too late.
             const inputs = await this.sharedInputs();
 
+            // Another call may have created this page while the inputs were being read: a link
+            // delivered just after mount asks for the page the first show is still building.
+            const raced = this.mounted.get(pageId);
+            if (raced) {
+                host.detach();
+                host.insert(raced.hostView);
+                return;
+            }
+
+            // A page opened FOR A RECORD needs that record, not a blank one.
+            // Opening an order used to set PendingRecordID and navigate, and the
+            // editor — which only accepts a Draft — was handed an empty one, so
+            // the screen came up blank and the click looked broken.
+            if (this.PendingRecordID && (pageId === 'editor' || pageId === 'document')) {
+                const draft = await loadOrder(this.PendingRecordID);
+                if (draft) inputs.Draft = draft;
+                inputs.OrderID = this.PendingRecordID;
+                this.PendingRecordID = null;
+            }
+
             const ref = host.createComponent(type);
-            const instance = ref.instance as Record<string, unknown>;
+            const instance = ref.instance;
             for (const [name, value] of Object.entries(inputs)) {
                 // `setInput` rather than assignment: it marks the view dirty and
                 // runs ngOnChanges, which direct assignment on an imperatively
                 // created component does not.
-                if (name in instance) ref.setInput(name, value);
+                if (value !== undefined && name in instance) ref.setInput(name, value);
             }
 
             this.wirePage(ref);
             this.mounted.set(pageId, ref);
+            this.deliverAddress(ref);
             this.LoadError = null;
         } catch (e) {
             // A page that fails to construct must not take the section down with
@@ -231,13 +393,13 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
      * Subscribed by NAME and only when present, because the four sections host
      * different pages and a missing output is normal rather than an error.
      */
-    private wirePage(ref: ComponentRef<unknown>): void {
-        const instance = ref.instance as Record<string, unknown>;
+    private wirePage(ref: ComponentRef<MJOOrdersPageInstance>): void {
+        const instance = ref.instance;
 
         const subscriptions: Array<{ unsubscribe(): void }> = [];
 
-        const on = <T>(name: string, handler: (value: T) => void): void => {
-            const output = instance[name] as EventEmitter<T> | undefined;
+        const on = <T>(name: keyof MJOOrdersPageInstance, handler: (value: T) => void): void => {
+            const output = instance[name] as SubscribableEvent<T> | undefined;
             if (!output?.subscribe) return;
             subscriptions.push(output.subscribe(handler));
         };
@@ -245,14 +407,24 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
         // Navigation within the rail.
         on<string>('NavigateRequested', (pageId) => this.OnPageSelected(pageId));
 
+        // A page that keeps state in the tab's address (the open customer on Customer A/R) asks the
+        // section to write it: `UpdateQueryParams` is scoped to this section's own tab.
+        on<Record<string, string | null>>('AddressChanged', (params) => this.writeAddress(params));
+
         // Opening a record routes to the page that shows it. Each carries its id,
         // which the destination reads on activation.
         on<{ ID?: string } | string>('OrderOpened', (row) => this.openEntity(MJO_ENTITIES.OrderHeader, row));
         on<{ ID?: string } | string>('PaymentOpened', (row) => this.openEntity(MJO_ENTITIES.PaymentHeader, row));
         on<{ ID?: string } | string>('ProductOpened', (row) => this.openEntity(MJO_ENTITIES.Product, row));
         on<{ ID?: string } | string>('SubscriptionOpened', (row) => this.openEntity(MJO_ENTITIES.Subscription, row));
-        // New record = an empty key, same as the section's own primary actions.
-        on<void>('ProductCreateRequested', () => this.navigationService.OpenEntityRecord(MJO_ENTITIES.Product, new CompositeKey()));
+
+        // Grids of any other entity open and create by NAME. The grid's New button only announces
+        // the request; nothing creates a record unless the host routes it, and an unrouted request
+        // fails with no error. Routing by entity name means a new grid needs no handler here.
+        on<RecordOpenRequest>('RecordOpenRequested', (request) =>
+            this.navigationService.OpenEntityRecord(request.EntityName, request.Key),
+        );
+        on<string>('RecordCreateRequested', (entityName) => this.navigationService.OpenNewEntityRecord(entityName));
 
         // The irreversible step. Straight to the engine — there is no dry run in front of it.
         on<OrderHeaderEntity>('ConfirmRequested', (draft) => void this.Confirm(draft));
@@ -290,7 +462,7 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
      * needs the same list, and re-reading it per page would be a round trip to
      * produce an answer already in memory.
      */
-    private async sharedInputs(): Promise<Record<string, unknown>> {  // eslint-disable-line
+    private async sharedInputs(): Promise<MJOSharedPageInputs> {
         const [Catalog, Tenders] = await Promise.all([
             this.catalogOptions(),
             this.tenderOptions(),
@@ -308,21 +480,27 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
         return this.catalogCache;
     }
 
-    private tenderCache: Array<Record<string, unknown>> | null = null;
+    private tenderCache: MJOTenderOption[] | null = null;
 
     /** Tenders a payment can be taken on. */
-    private async tenderOptions(): Promise<Array<Record<string, unknown>>> {
+    private async tenderOptions(): Promise<MJOTenderOption[]> {
         if (!this.tenderCache) {
             const types = await GetPaymentTypes();
             this.tenderCache = types.map((type) => ({
-                ID: String(type['ID']),
-                Code: String(type['Code'] ?? ''),
-                Name: String(type['Name'] ?? ''),
-                RequiresReference: !!type['RequiresReference'],
-                RequiresInstrument: !!type['RequiresInstrument'],
+                ID: String(type.ID),
+                Code: String(type.Code ?? ''),
+                Name: String(type.Name ?? ''),
+                RequiresReference: Boolean(type.RequiresReference),
+                RequiresInstrument: Boolean(type.RequiresInstrument),
             }));
         }
         return this.tenderCache;
+    }
+
+    /** Remember which record a destination page should open, then go there. */
+    protected openRecord(pageId: string, row: { ID?: string } | string): void {
+        this.PendingRecordID = typeof row === 'string' ? row : (row?.ID ?? null);
+        this.OnPageSelected(pageId);
     }
 
     /** Open an entity record in Explorer — same path as the generated form host. */
@@ -331,6 +509,9 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
         if (!id) return;
         this.navigationService.OpenEntityRecord(entityName, CompositeKey.FromID(id));
     }
+
+    /** Set when a page was opened for a specific record. */
+    public PendingRecordID: string | null = null;
 
     /* ── Header ─────────────────────────────────────────────────────────── */
 
@@ -395,7 +576,7 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
             // item), so navigating alone hands back whatever was on screen last time. A page that can
             // be started fresh says so by exposing `Reset()`; one that must NOT be blanked simply does
             // not, which is why this asks rather than destroying the cached view.
-            const page = this.mounted.get(action.PageId)?.instance as { Reset?: () => unknown } | undefined;
+            const page = this.mounted.get(action.PageId)?.instance;
             if (typeof page?.Reset === 'function') void page.Reset();
         }
     }
@@ -520,17 +701,17 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
      */
     protected restorePageId(): string {
         try {
-            const saved = globalThis.localStorage?.getItem(this.preferenceKey);
+            const saved = UserInfoEngine.Instance.GetSetting(this.preferenceKey);
             if (saved && this.subPages.some((p) => p.Id === saved)) return saved;
         } catch {
-            /* storage unavailable — the default is a fine answer */
+            /* user settings unavailable — the default is a fine answer */
         }
         return this.defaultPageId;
     }
 
     protected persistPageId(pageId: string): void {
         try {
-            globalThis.localStorage?.setItem(this.preferenceKey, pageId);
+            UserInfoEngine.Instance.SetSettingDebounced(this.preferenceKey, pageId);
         } catch {
             /* preferences simply do not persist */
         }
@@ -570,7 +751,7 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
 @Component({
     selector: 'mjo-orders-section',
     standalone: true,
-    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent, MJAlertComponent],
+    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent, MJBadgeComponent, MJAlertComponent],
     template: `
         <mjo-section-shell
             Title="Orders"
@@ -584,9 +765,9 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
 
             <div meta>
                 @if (LoadedAtDisplay) {
-                    <span class="mjo-chip mjo-chip--outline" title="When this screen last read the database">
+                    <mj-badge Tone="neutral" Variant="outline" Size="sm" title="When this screen last read the database">
                         as of {{ LoadedAtDisplay }}
-                    </span>
+                    </mj-badge>
                 }
             </div>
 
@@ -659,7 +840,7 @@ export class OrdersSectionResource extends MJOSectionBaseComponent {
      * Dashboard, list, fulfillment, and returns. New/existing orders open as
      * Explorer record tabs via NavigationService, not as rail pages.
      */
-    protected resolvePage(pageId: string): Type<unknown> | null {
+    protected resolvePage(pageId: string): Type<MJOOrdersPageInstance> | null {
         switch (pageId) {
             case 'list':
                 return MJOOrdersListPageComponent;
@@ -684,7 +865,7 @@ export class OrdersSectionResource extends MJOSectionBaseComponent {
 @Component({
     selector: 'mjo-payments-section',
     standalone: true,
-    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent],
+    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent, MJBadgeComponent],
     template: `
         <mjo-section-shell
             Title="Payments"
@@ -698,9 +879,9 @@ export class OrdersSectionResource extends MJOSectionBaseComponent {
 
             <div meta>
                 @if (LoadedAtDisplay) {
-                    <span class="mjo-chip mjo-chip--outline" title="When this screen last read the database">
+                    <mj-badge Tone="neutral" Variant="outline" Size="sm" title="When this screen last read the database">
                         as of {{ LoadedAtDisplay }}
-                    </span>
+                    </mj-badge>
                 }
             </div>
 
@@ -739,7 +920,7 @@ export class PaymentsSectionResource extends MJOSectionBaseComponent {
     protected get sectionIcon(): string {
         return 'fa-solid fa-money-check-dollar';
     }
-    protected resolvePage(pageId: string): Type<unknown> | null {
+    protected resolvePage(pageId: string): Type<MJOOrdersPageInstance> | null {
         switch (pageId) {
             case 'list':
                 return MJOPaymentsListPageComponent;
@@ -771,7 +952,7 @@ export class PaymentsSectionResource extends MJOSectionBaseComponent {
 @Component({
     selector: 'mjo-receivables-section',
     standalone: true,
-    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent],
+    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent, MJBadgeComponent],
     template: `
         <mjo-section-shell
             Title="Receivables"
@@ -785,9 +966,9 @@ export class PaymentsSectionResource extends MJOSectionBaseComponent {
 
             <div meta>
                 @if (LoadedAtDisplay) {
-                    <span class="mjo-chip mjo-chip--outline" title="When this screen last read the database">
+                    <mj-badge Tone="neutral" Variant="outline" Size="sm" title="When this screen last read the database">
                         as of {{ LoadedAtDisplay }}
-                    </span>
+                    </mj-badge>
                 }
             </div>
 
@@ -816,13 +997,20 @@ export class ReceivablesSectionResource extends MJOSectionBaseComponent {
     protected get preferenceKey(): string {
         return 'mjOrders.section.receivables.page';
     }
+    /** `?customer=` is Customer A/R's: a link to a customer opens that page. */
+    protected override pageForAddress(params: Record<string, string>): string | null {
+        return params['customer'] ? 'aging' : null;
+    }
+    protected override get pageAddressKeys(): string[] {
+        return ['customer'];
+    }
     protected get sectionTitle(): string {
         return 'Receivables';
     }
     protected get sectionIcon(): string {
         return 'fa-solid fa-chart-column';
     }
-    protected resolvePage(pageId: string): Type<unknown> | null {
+    protected resolvePage(pageId: string): Type<MJOOrdersPageInstance> | null {
         switch (pageId) {
             case 'overdue':
                 return MJOOverduePageComponent;
@@ -855,7 +1043,7 @@ export class ReceivablesSectionResource extends MJOSectionBaseComponent {
 @Component({
     selector: 'mjo-subscriptions-section',
     standalone: true,
-    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent],
+    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent, MJBadgeComponent],
     template: `
         <mjo-section-shell
             Title="Subscriptions"
@@ -869,9 +1057,9 @@ export class ReceivablesSectionResource extends MJOSectionBaseComponent {
 
             <div meta>
                 @if (LoadedAtDisplay) {
-                    <span class="mjo-chip mjo-chip--outline" title="When this screen last read the database">
+                    <mj-badge Tone="neutral" Variant="outline" Size="sm" title="When this screen last read the database">
                         as of {{ LoadedAtDisplay }}
-                    </span>
+                    </mj-badge>
                 }
             </div>
 
@@ -906,7 +1094,7 @@ export class SubscriptionsSectionResource extends MJOSectionBaseComponent {
     protected get sectionIcon(): string {
         return 'fa-solid fa-rotate';
     }
-    protected resolvePage(pageId: string): Type<unknown> | null {
+    protected resolvePage(pageId: string): Type<MJOOrdersPageInstance> | null {
         switch (pageId) {
             case 'renewals':
                 return MJORenewalsPageComponent;
@@ -933,7 +1121,7 @@ export class SubscriptionsSectionResource extends MJOSectionBaseComponent {
 @Component({
     selector: 'mjo-catalog-section',
     standalone: true,
-    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent],
+    imports: [MJButtonDirective, CommonModule, MJOSectionShellComponent, MJBadgeComponent],
     template: `
         <mjo-section-shell
             Title="Catalog"
@@ -947,9 +1135,9 @@ export class SubscriptionsSectionResource extends MJOSectionBaseComponent {
 
             <div meta>
                 @if (LoadedAtDisplay) {
-                    <span class="mjo-chip mjo-chip--outline" title="When this screen last read the database">
+                    <mj-badge Tone="neutral" Variant="outline" Size="sm" title="When this screen last read the database">
                         as of {{ LoadedAtDisplay }}
-                    </span>
+                    </mj-badge>
                 }
             </div>
 
@@ -984,7 +1172,7 @@ export class CatalogSectionResource extends MJOSectionBaseComponent {
     protected get sectionIcon(): string {
         return 'fa-solid fa-box-open';
     }
-    protected resolvePage(pageId: string): Type<unknown> | null {
+    protected resolvePage(pageId: string): Type<MJOOrdersPageInstance> | null {
         switch (pageId) {
             case 'products':
                 return MJOProductsPageComponent;

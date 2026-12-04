@@ -74,7 +74,7 @@ import {
 } from './checkout-draft-line';
 import { PostWithTurnstile, TurnstileError, TurnstileWidget, type TurnstileState } from './checkout-turnstile';
 // Deep import on purpose: a dependency-free module the server also runs (see checkout-widget.component.ts).
-import { ParseCaptureCookieNames, ReadNamedCookies } from '@mj-biz-apps/orders-entities/dist/checkout-tracking.js';
+import { ParseCaptureCookieNames, ReadNamedCookies } from '@mj-biz-apps/orders-entities/checkout-tracking';
 import {
     CheckoutTransportError,
     COMPLETE_DELAYED_MESSAGE,

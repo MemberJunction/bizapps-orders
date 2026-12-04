@@ -67,3 +67,5 @@ export const SUBSCRIPTION_FAMILY_ENTITY = 'MJ_BizApps_Orders: Subscription Famil
 
 /** What each instalment invoice billed each line, part by part (#681). */
 export const INSTALMENT_LINE_BILLING_ENTITY = 'MJ_BizApps_Orders: Instalment Line Billings';
+/** Which lines an instalment bills, when the contract says so (golive #505). */
+export const INSTALMENT_LINE_ALLOCATION_ENTITY = 'MJ_BizApps_Orders: Instalment Line Allocations';

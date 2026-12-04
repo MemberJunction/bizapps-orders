@@ -47,10 +47,12 @@ import {
     type PriceOverrideKind,
     type mjBizAppsOrdersOrderAdjustmentEntity,
     type mjBizAppsOrdersOrderLineEntity,
+    IsRevenueBandMessage,
 } from '@mj-biz-apps/orders-entities';
 import { MJOConsequenceChipComponent, MJOPriceSourceBadgeComponent } from '../../panels/chips.component';
 import { MJOLinePricePickerComponent } from '../../panels/line-price-picker.component';
-import { FormatMoney, MJOMoneyPipe } from '../../panels/money-format';
+import { FormatDate, FormatMoney, FormatMoneyInput, MJOMoneyPipe, ParseMoneyInput } from '../../panels/money-format';
+import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
 import { MJO_ENTITIES } from '../../data/entity-names';
 import {
     ContinuationStartFrom,
@@ -85,10 +87,19 @@ import {
     AsDateValue,
     DescendantLines,
     ExtendChoiceTextFor,
+    DescribeInstalmentsBeforeMovedTerm,
     ExtendOutcomeFor,
+    FindInstalmentsBeforeMovedTerms,
     HoldingSubscriberFor,
+    ORDER_LINE_DESCRIPTION_MAX_LENGTH,
+    ORDER_LINE_INVOICE_TEXT_MAX_LENGTH,
+    SetLineDescription,
+    SetLineInvoiceText,
     TodayAsDateValue,
+    ToISODate,
     type ExtendChoiceText,
+    type MovedTermLine,
+    type mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
 } from '@mj-biz-apps/orders-entities';
 
 /**
@@ -162,6 +173,7 @@ type CoverageOverlapLine = CheckCoverageOverlapOutput['Lines'][number];
         MJOPriceSourceBadgeComponent,
         MJOLinePricePickerComponent,
         MJOMoneyPipe,
+        MJOMoneyInputDirective,
         MJOOrderLineDetailsPanelComponent,
         MJEmptyStateComponent,
     ],
@@ -179,6 +191,12 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     @Input() public Provider: IMetadataProvider | null = null;
     @Input() public EditMode = true;
+    /**
+     * The order's payment schedule, as the order form read it. The extend-or-new choice warns when
+     * adding the line as the next term would leave instalments due before that term starts
+     * (golive #467). Null or empty: nothing to warn about.
+     */
+    @Input() public Instalments: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity[] | null = null;
 
     @Input()
     public set Order(value: OrderHeaderEntity | null) {
@@ -562,6 +580,64 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         line.CoverageOverlapReason = target.value;
     }
 
+    /** `OrderLine.Description` is 500 characters; the input stops there so nothing is cut on save. */
+    public readonly DescriptionMaxLength = ORDER_LINE_DESCRIPTION_MAX_LENGTH;
+
+    /**
+     * The line's own wording, which the invoice and the invoicing rail print after the product
+     * name. Written on every keystroke, so the order shows as unsaved while the user is still
+     * in the field; the box itself is left alone until they leave it, or a typed space would
+     * be taken back out from under the cursor.
+     */
+    public TypeDescription(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineDescription(line, target.value);
+    }
+
+    /** On leaving the field: store the text and show it as stored (one line, trimmed). */
+    public SetDescription(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineDescription(line, target.value);
+        target.value = line.Description ?? '';
+    }
+
+    /** `OrderLine.InvoiceText` is 500 characters; the input stops there so nothing is cut on save. */
+    public readonly InvoiceTextMaxLength = ORDER_LINE_INVOICE_TEXT_MAX_LENGTH;
+
+    /** What the invoice prints for the line in place of the standard wording. Written as the user types, as the description is. */
+    /**
+     * True when the order is billed in more than one installment: each installment then carries its
+     * own invoice text on the payment schedule, and the box on the line is locked.
+     */
+    public get InvoiceTextSetBySchedule(): boolean {
+        return (this.Instalments ?? []).filter((r) => r.Status !== 'Canceled').length > 1;
+    }
+
+    /** A line's pricing error as the card says it: a missing revenue band names where to pick one. */
+    public LineErrorText(error: string): string {
+        return IsRevenueBandMessage(error) ? 'Needs a revenue band. Click the pencil beside the price and pick one.' : error;
+    }
+
+    public TypeInvoiceText(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode || this.InvoiceTextSetBySchedule) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineInvoiceText(line, target.value);
+    }
+
+    /** On leaving the field: store the text and show it as stored (one line, trimmed). */
+    public SetInvoiceText(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.EditMode || this.InvoiceTextSetBySchedule) return;
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        SetLineInvoiceText(line, target.value);
+        target.value = line.InvoiceText ?? '';
+    }
+
     private async refreshCoverage(): Promise<void> {
         const order = this._order;
         if (!order?.IsSaved || order.Status !== 'Draft') {
@@ -695,11 +771,73 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         // "As entered" is only true of a start somebody typed; a start the order date supplies was not.
         const moved = !!line.ServicePeriodStart && !!own.Start && !!own.End && (own.Start !== start || own.End !== end);
         return {
-            Choice: `Renew ${holding.SubscriptionNumber} (${start} to ${end})`,
+            Choice: `Renew ${holding.SubscriptionNumber} (${this.Day(start)} to ${this.Day(end)})`,
             Hint: moved
-                ? `${text.Hint} It will run ${start} to ${end}, not ${own.Start} to ${own.End} as entered, ` +
+                ? `${text.Hint} It will run ${this.Day(start)} to ${this.Day(end)}, not ${this.Day(own.Start)} to ${this.Day(own.End)} as entered, ` +
                   `because a new term starts the day after the current one ends.`
                 : text.Hint,
+        };
+    }
+
+    /**
+     * What the renew choice would leave behind in the payment schedule (golive #467): the
+     * instalments due before the new term starts, which confirm refuses. Null when the line is not
+     * set to extend, states no start, would not move, or the schedule is fine.
+     *
+     * Runs `FindInstalmentsBeforeMovedTerms`, the test confirm runs, over the same inputs confirm
+     * uses: every moved line on the order, not just this one, since a later-starting moved line
+     * lowers what the rest of the order can account for; and the order's gross summed from the
+     * lines in hand, not the header's stored `TotalGross`, which is a rollup from the last save. One
+     * input still differs: when two lines extend the same subscription, confirm starts the second a
+     * term after the first, while this screen starts both at the subscription's current end.
+     */
+    public HoldingScheduleWarning(line: mjBizAppsOrdersOrderLineEntity, holding: MJOExistingHolding): string | null {
+        if (!this.Instalments?.length || !this.movedTermLineFor(line, holding)) return null;
+        const lines = this._order?.Lines?.Items ?? [];
+        const moved: MovedTermLine[] = [];
+        let mine: MovedTermLine | null = null;
+        for (const other of lines) {
+            const otherHolding = other === line ? holding : this.ExistingHoldingFor(other);
+            const entry = otherHolding ? this.movedTermLineFor(other, otherHolding) : null;
+            if (!entry) continue;
+            moved.push(entry);
+            if (other === line) mine = entry;
+        }
+        if (!mine) return null;
+        const orderGross = lines.reduce((sum, l) => sum + Number(l.LineTotalGross ?? 0), 0);
+        const found = FindInstalmentsBeforeMovedTerms(
+            this.Instalments.map((r) => ({
+                InstallmentNumber: r.InstallmentNumber ?? null,
+                DueDate: r.DueDate,
+                Amount: Number(r.Amount ?? 0),
+                Status: r.Status,
+            })),
+            moved,
+            orderGross,
+        ).find((f) => f.Line === mine);
+        return found ? `${DescribeInstalmentsBeforeMovedTerm(found)} Confirm will refuse until they move into the new term.` : null;
+    }
+
+    /**
+     * The line as `FindInstalmentsBeforeMovedTerms` reads it, when the renew choice moves its
+     * stated start: set to extend, a start stated, and the subscription's continuation later than
+     * that start. Null otherwise.
+     */
+    private movedTermLineFor(line: mjBizAppsOrdersOrderLineEntity, holding: MJOExistingHolding): MovedTermLine | null {
+        if (line.SubscriptionAction !== 'ExtendExisting' || !line.ServicePeriodStart) return null;
+        const purchaseDay = AsDateValue(this._order?.OrderDate) ?? TodayAsDateValue();
+        if (ExtendOutcomeFor(holding, purchaseDay).Kind !== 'NextTerm') return null;
+        const statedStart = ToISODate(line.ServicePeriodStart);
+        const settledStart = ToISODate(ContinuationStartFrom(holding));
+        if (!statedStart || !settledStart || settledStart <= statedStart) return null;
+        return {
+            LineNumber: line.LineNumber ?? null,
+            Product: line.Product ?? null,
+            LineTotalGross: Number(line.LineTotalGross ?? 0),
+            StatedStart: statedStart,
+            StatedEnd: ToISODate(line.ServicePeriodEnd),
+            SettledStart: settledStart,
+            SettledEnd: this.HoldingContinuationEnd(line, holding) || null,
         };
     }
 
@@ -710,7 +848,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     public HoldingNewSubscriptionText(line: mjBizAppsOrdersOrderLineEntity): string {
         const own = this.ownTermDates(line);
         return own.Start && own.End
-            ? `Create new subscription (${own.Start} to ${own.End})`
+            ? `Create new subscription (${this.Day(own.Start)} to ${this.Day(own.End)})`
             : `Create new subscription (keeps this line's dates)`;
     }
 
@@ -928,6 +1066,23 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     }
 
     /** `<input type="date">` speaks `yyyy-MM-dd` and nothing else. */
+    /** A day as this form prints it: `12/02/2026`. Empty for no day, so a template can fall back to a dash. */
+    public Day(iso: string | null | undefined): string {
+        return iso ? FormatDate(iso, { Numeric: true }) : '';
+    }
+
+    /**
+     * What the invoice prints for this line when it has no invoice text, shown greyed in the empty box:
+     * the product name, with the service period when the line has one. The period is written as the
+     * invoice writes it, which is not this form's date format.
+     */
+    public InvoiceTextDefault(line: mjBizAppsOrdersOrderLineEntity): string {
+        const name = this.ProductFor(line)?.Name ?? 'the product name';
+        const own = this.IsSubscriptionLine(line) ? this.ownTermDates(line) : { Start: this.ServicePeriodValue(line, 'Start'), End: this.ServicePeriodValue(line, 'End') };
+        const period = own.Start && own.End ? ` (${FormatDate(own.Start)} – ${FormatDate(own.End)})` : '';
+        return `Default: ${name}${period}`;
+    }
+
     private dateInputValue(value: Date | null): string {
         if (!value) return '';
         const date = value instanceof Date ? value : new Date(value);
@@ -1302,13 +1457,35 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         this.syncStagedDiscount(line);
     }
 
+    /** What is being typed in a line's discount box, by line ID, until focus leaves it. */
+    private readonly discountTyping = new Map<string, string>();
+
+    /** Focus left the discount box: it goes back to showing the stored value, formatted. */
+    public EndDiscountTyping(line: mjBizAppsOrdersOrderLineEntity): void {
+        this.discountTyping.delete(line.ID);
+    }
+
+    /**
+     * The discount box's text: a dollar amount reads as money, a percent as the bare number. While the
+     * box has focus it holds exactly what was typed, so formatting never moves the caret mid-entry.
+     */
+    public DiscountInput(line: mjBizAppsOrdersOrderLineEntity): string {
+        const typing = this.discountTyping.get(line.ID);
+        if (typing !== undefined) return typing;
+        const draft = this.DiscountDraft(line);
+        if (draft.Value === null || draft.Value === undefined) return '';
+        return draft.Mode === 'amount' ? FormatMoneyInput(draft.Value) : String(draft.Value);
+    }
+
     public SetDiscountValue(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
         if (!this.CanDiscountLine(line)) return;
         const target = event.target;
         if (!(target instanceof HTMLInputElement)) return;
         const draft = this.mutableDiscountDraft(line);
-        const parsed = Number.parseFloat(target.value);
-        draft.Value = Number.isFinite(parsed) ? parsed : null;
+        this.discountTyping.set(line.ID, target.value);
+        // A percent is read as a plain number; only a dollar amount takes the money box's "$1,234.50".
+        const percent = Number.parseFloat(target.value);
+        draft.Value = draft.Mode === 'amount' ? ParseMoneyInput(target.value) : Number.isFinite(percent) ? percent : null;
         this.syncStagedDiscount(line);
     }
 
@@ -1474,9 +1651,8 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
                 return line.Extension.Entity;
             }
             if (line.IsSaved && !this.hydratingLineIds.has(line.ID)) {
-                const extName = this.ProductFor(line)?.OrderLineExtensionEntity;
-                if (extName) {
-                    void this.hydrateSingleLine(line, extName);
+                if (this.ProductFor(line)?.OrderLineExtensionEntity) {
+                    void this.hydrateSingleLine(line);
                 }
             }
             return null;
@@ -1724,20 +1900,22 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     private async addExtendedLine(product: MJOProductOption): Promise<void> {
         if (!this._order || !product.OrderLineExtensionEntity) return;
-        CachedExtensionEntityInfo(this.metadata, product.OrderLineExtensionEntity);
         const line = (await this._order.Lines.Create()) as OrderLineEntity;
         line.ProductID = product.ID;
         line.Quantity = ClampLineQuantity(1, product.MaxQuantityPerLine);
-        await line.EnsureISAChild(product.OrderLineExtensionEntity);
+        const child = await line.EnsureISAChild();
+        CachedExtensionEntityInfo(this.metadata, child?.EntityInfo?.Name ?? product.OrderLineExtensionEntity);
         this.expandedLineIds.add(line.ID);
     }
 
-    private async hydrateSingleLine(line: OrderLineEntity, extName: string): Promise<void> {
+    private async hydrateSingleLine(line: OrderLineEntity): Promise<void> {
         if (this.hydratingLineIds.has(line.ID)) return;
         this.hydratingLineIds.add(line.ID);
         try {
-            CachedExtensionEntityInfo(this.metadata, extName);
-            await line.EnsureISAChild(extName);
+            const child = await line.EnsureISAChild();
+            if (child?.EntityInfo?.Name) {
+                CachedExtensionEntityInfo(this.metadata, child.EntityInfo.Name);
+            }
             this.cdr.detectChanges();
         } finally {
             this.hydratingLineIds.delete(line.ID);
@@ -1748,12 +1926,11 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         if (!this._order) return;
         if (this.Catalog.length === 0) await this.loadCatalog();
         for (const line of this.Lines) {
-            const extName = this.ProductFor(line)?.OrderLineExtensionEntity;
-            if (extName && line.IsSaved) {
+            if (this.ProductFor(line)?.OrderLineExtensionEntity && line.IsSaved) {
                 if (line instanceof OrderLineEntity) {
-                    await this.hydrateSingleLine(line, extName);
+                    await this.hydrateSingleLine(line);
                 } else if ((line as unknown as OrderLineEntity).Extension) {
-                    await this.hydrateSingleLine(line as unknown as OrderLineEntity, extName);
+                    await this.hydrateSingleLine(line as unknown as OrderLineEntity);
                 }
             }
         }

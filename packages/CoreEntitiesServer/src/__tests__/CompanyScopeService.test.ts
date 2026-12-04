@@ -41,6 +41,18 @@ describe('CompanyScopeService', () => {
                 UserRoles: [{ Role: 'Sales' }],
             } as unknown as UserInfo),
         ).toBe(false);
+
+        expect(
+            UserHoldsAllCompaniesRole({
+                UserRoles: [{ Role: 'UI' }],
+            } as unknown as UserInfo),
+        ).toBe(false);
+
+        expect(
+            UserHoldsAllCompaniesRole({
+                UserRoles: [{ Role: 'Developer' }, { Role: 'Integration' }],
+            } as unknown as UserInfo),
+        ).toBe(false);
     });
 
     it('intersects requested CompanyIDs with user allowed companies so non-Finance callers cannot widen scope', () => {
@@ -64,5 +76,35 @@ describe('CompanyScopeService', () => {
             { ID: 'user-1', EmployeeID: EMP_1, UserRoles: [{ Role: 'Operations' }] } as unknown as UserInfo,
         );
         expect(scoped).toEqual([CO_A]);
+    });
+
+    it('scopes a default UI-only employee to their own company and blocks requests for other companies', async () => {
+        const uiOnlyUser = {
+            ID: 'user-ui',
+            EmployeeID: EMP_1,
+            UserRoles: [{ Role: 'UI' }],
+        } as unknown as UserInfo;
+
+        mocks.runViewImpl.mockResolvedValueOnce({
+            Success: true,
+            Results: [{ CompanyID: CO_A }],
+        });
+        const defaultScope = await CompanyScopeService.ResolveReceivablesCompanyIDs(
+            undefined,
+            {} as unknown as IMetadataProvider,
+            uiOnlyUser,
+        );
+        expect(defaultScope).toEqual([CO_A]);
+
+        mocks.runViewImpl.mockResolvedValueOnce({
+            Success: true,
+            Results: [{ CompanyID: CO_A }],
+        });
+        const otherScope = await CompanyScopeService.ResolveReceivablesCompanyIDs(
+            [CO_B],
+            {} as unknown as IMetadataProvider,
+            uiOnlyUser,
+        );
+        expect(otherScope).toEqual([]);
     });
 });

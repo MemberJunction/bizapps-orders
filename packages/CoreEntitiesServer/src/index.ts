@@ -92,6 +92,7 @@ export {
     LoadConcessionAuthority,
     LoadShareLimitMixTiers,
     OrderConcessionTotal,
+    OrderCatalogTotal,
     OrderNetTotal,
     OrderProductTypeCount,
     type ConcessionLineFacts,
@@ -163,7 +164,6 @@ export {
     ScheduledCompanyIDs,
 } from './PaymentScheduleBehavior.js';
 export type {
-    RecordedInstalmentCompanyPart,
     ScheduleCadence,
     ScheduleLineFacts,
     ScheduleRowDraft,
