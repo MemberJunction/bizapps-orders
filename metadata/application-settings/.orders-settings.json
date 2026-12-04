@@ -284,7 +284,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "BillComCustomerUrlPattern",
       "Value": "https://app02.us.bill.com/neo/frame/customers/{ref}",
-      "Comments": "The address that opens a customer in Bill.com, with {ref} where the customer reference goes. The order form's External invoicing section shows the bill-to party's Bill.com customer as a link built from it (bc-aidp-next-golive#514). Empty shows the reference as plain text. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>CustomerUrlPattern."
+      "Comments": "The address that opens a customer in Bill.com, with {ref} where the customer reference goes. The order form's External invoicing section shows the bill-to party's Bill.com customer as a link built from it, and so does the customer reference in a payment's side panel on Receivables > Invoicing queue (bc-aidp-next-golive#514). Empty shows the reference as plain text. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>CustomerUrlPattern."
     },
     "primaryKey": {
       "ID": "1F41DD90-A2B4-4E13-9072-24231F7B611C"
