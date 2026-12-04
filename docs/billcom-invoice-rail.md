@@ -203,11 +203,14 @@ Nothing runs until a host sets it up; the 5.20.0 release notes list the steps.
    form's External invoicing section shows each reference as a link built from it, opening in a new
    tab, and the invoice-ready task and webhook (`ExternalInvoiceUrl`) carry the same address.
    `BillComPaymentUrlPattern` does the same for a payment's reference in the queue's Payments side
-   panel; it ships as `https://app02.us.bill.com/neo/advanced-payments-in/{ref}`. The setting is found from the provider type's code,
-   `<Code>InvoiceUrlPattern` and `<Code>PaymentUrlPattern`, so another provider type gets links by
+   panel; it ships as `https://app02.us.bill.com/neo/advanced-payments-in/{ref}`.
+   `BillComCustomerUrlPattern` (`https://app02.us.bill.com/neo/frame/customers/{ref}`) links the
+   bill-to party's BILL customer, which the order form's External invoicing section shows above the
+   invoices once the party has an `ExternalCustomer` row. The setting is found from the provider type's code,
+   `<Code>InvoiceUrlPattern`, `<Code>PaymentUrlPattern` and `<Code>CustomerUrlPattern`, so another provider type gets links by
    adding its own setting row. With no setting, an empty one, or one that is not an http(s) address
-   containing `{ref}`, the reference shows as plain text. A sandbox has another host: change the
-   value on a test host, or empty it.
+   containing `{ref}`, the reference shows as plain text. The patterns are the production site's, so a provider row that
+   is not in live mode (`IsLiveMode` off) is never linked.
 
 ## Known limits
 

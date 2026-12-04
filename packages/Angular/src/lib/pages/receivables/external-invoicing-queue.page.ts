@@ -23,7 +23,7 @@ import { MJOStatTileComponent } from '../../panels/stat-tile.component';
 import { MJOWorklistTableComponent, type MJOColumn } from '../../panels/worklist-table.component';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
 import { DispositionChipClass, DispositionLabel } from '../../panels/external-invoice-view';
-import { LoadExternalReferenceLinker, NO_EXTERNAL_REFERENCE_LINKS, type ExternalReferenceLinker } from '../../panels/external-reference-link';
+import { LoadExternalReferenceLinker } from '../../panels/external-reference-link';
 import { MJOWorklistBarComponent, type MJOWorklistExport } from '../../panels/worklist-bar.component';
 import { InvoicedDay } from './customer-ar-page.model';
 import {
@@ -94,6 +94,11 @@ interface PaymentExceptionRow {
     PaymentHeaderID: string | null;
     FirstSeenAt?: string | null;
     LastSeenAt: string | null;
+    /**
+     * Not a column: where `ExternalPaymentRef` opens in the provider's site, worked out once when the
+     * rows load. Null when the provider type has no `<Code>PaymentUrlPattern` setting (bc-aidp-next-golive#514).
+     */
+    ReferenceUrl?: string | null;
 }
 
 const EXTERNAL_PAYMENT_ENTITY = 'MJ_BizApps_Orders: External Payments';
@@ -393,7 +398,7 @@ function stateLabel(state: ExternalInvoicingWorklistRow['State']): string {
                             (Closed)="SelectedPayment = null">
                             <div class="mjo-side-panel__amount">{{ money(row.Amount) }}</div>
                             <dl class="mjo-side-panel__facts">
-                                @if (paymentUrl(row); as url) {
+                                @if (row.ReferenceUrl; as url) {
                                     <dt>Payment reference</dt>
                                     <dd>
                                         <a class="mjo-xq__reflink mono" [href]="url" target="_blank" rel="noopener noreferrer" [title]="'Open this payment in ' + (row.PaymentProvider || 'the payment provider')">
@@ -630,8 +635,6 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     public SelectedPayment: PaymentExceptionRow | null = null;
     /** Rows ticked for setting aside; always a subset of `ShownExceptions`. */
     public CheckedIDs: string[] = [];
-    /** Turns a payment's reference into its page in the provider's site; links nothing until the settings load. */
-    private referenceLinker: ExternalReferenceLinker = NO_EXTERNAL_REFERENCE_LINKS;
     /** Payment provider ID (lower case) -> the company it belongs to: a payment reaches its company through its provider. */
     private providerCompany = new Map<string, { ID: string; Name: string }>();
     /** Provider ID (lower case) and the provider's customer reference -> our customer's name. */
@@ -1191,14 +1194,16 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
             LoadExternalReferenceLinker(Metadata.Provider),
         ]);
         if (seq !== this.loadSeq) return;
-        this.referenceLinker = referenceLinker;
         const customerNames = await this.loadCustomers(rv, result.Success ? (result.Results ?? []) : []);
         if (seq !== this.loadSeq) return;
         this.customerNames = customerNames;
         this.providerCompany = new Map(
             (providers?.Results ?? []).filter((p) => p.CompanyID).map((p) => [String(p.ID).toLowerCase(), { ID: String(p.CompanyID).toLowerCase(), Name: String(p.Company ?? '') }]),
         );
-        this.Exceptions = result.Success ? (result.Results ?? []) : [];
+        this.Exceptions = (result.Success ? (result.Results ?? []) : []).map((row) => ({
+            ...row,
+            ReferenceUrl: referenceLinker(row.PaymentProviderID, 'Payment', row.ExternalPaymentRef),
+        }));
         this.applyExceptionFilter();
         this.cdr.detectChanges();
     }
@@ -1319,14 +1324,6 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
 
     private providerOf(row: PaymentExceptionRow): { ID: string; Name: string } | undefined {
         return this.providerCompany.get(String(row.PaymentProviderID ?? '').toLowerCase());
-    }
-
-    /**
-     * Where a payment's reference opens in the provider's site, or `null` when the provider type has
-     * no `<Code>PaymentUrlPattern` in the Orders application settings (bc-aidp-next-golive#514).
-     */
-    protected paymentUrl(row: PaymentExceptionRow): string | null {
-        return this.referenceLinker(row.PaymentProviderID, 'Payment', row.ExternalPaymentRef);
     }
 
     protected providerText(row: PaymentExceptionRow): string {

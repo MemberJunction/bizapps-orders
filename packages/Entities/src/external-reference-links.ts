@@ -1,9 +1,11 @@
 /**
  * Links from a payment provider's reference to the page that shows it in the provider's own site.
  *
- * An external invoice carries the provider's reference for it (`ExternalInvoice.ExternalInvoiceRef`).
- * A person who wants to see that invoice otherwise copies the reference and builds the address by
- * hand (bc-aidp-next-golive#514).
+ * An external invoice carries the provider's reference for it (`ExternalInvoice.ExternalInvoiceRef`),
+ * an external payment its own (`ExternalPayment.ExternalPaymentRef`), and a bill-to party the
+ * provider's customer (`ExternalCustomer.ExternalCustomerRef`). A person who wants to see one of
+ * those in the provider's site otherwise copies the reference and builds the address by hand
+ * (bc-aidp-next-golive#514).
  *
  * THE PATTERN IS A SETTING, ONE PER PROVIDER TYPE. The address is the provider's, and it differs by
  * provider and by environment (a sandbox has another host), so it is not in code. Each provider type
@@ -12,6 +14,10 @@
  * setting row and no code change. A type with no setting, or an empty one, has no link, and its
  * references stay plain text.
  *
+ * THE PATTERN IS FOR LIVE PROVIDERS. A provider row that is not in live mode (`IsLiveMode` off) talks
+ * to the provider's sandbox, whose site has another host, so its references are never linked: a link
+ * to the production site for a sandbox reference opens nothing.
+ *
  * Pure: this module names the setting and builds the address. Reading the setting is the caller's,
  * because the two tiers read settings differently (`OrdersSettings` on the server, MJ's
  * `ApplicationSettingEngine` in the browser).
@@ -19,8 +25,14 @@
  * @module @mj-biz-apps/orders-entities
  */
 
+/**
+ * The names the Orders `MJ: Applications` row has gone by. Orders application settings hang off that
+ * row, so both tiers find it by these names: `OrdersSettings` on the server, the link loader in the browser.
+ */
+export const ORDERS_APPLICATION_NAMES: readonly string[] = ['__mj_BizAppsOrders', 'MJ_BizApps_Orders', 'Orders'];
+
 /** What the reference names in the provider's site. Each kind has its own page, so its own pattern. */
-export type ExternalReferenceKind = 'Invoice' | 'Payment';
+export type ExternalReferenceKind = 'Invoice' | 'Payment' | 'Customer';
 
 /** Where the reference goes in a pattern, for example `https://provider.example/invoice/{ref}`. */
 export const EXTERNAL_REFERENCE_PLACEHOLDER = '{ref}';
@@ -39,11 +51,17 @@ export function ExternalReferenceUrlSettingName(typeCode: string | null | undefi
 /**
  * The address a reference opens, or `null` when it should show as plain text.
  *
- * `null` for an empty reference, an empty pattern, a pattern without `{ref}`, and anything that is
- * not an http(s) address: the result becomes an `href`, so a `javascript:` value must never pass.
+ * `null` for a provider that is not in live mode, an empty reference, an empty pattern, a pattern
+ * without `{ref}`, and anything that is not an http(s) address: the result becomes an `href`, so a
+ * `javascript:` value must never pass.
  * The reference is percent-encoded, so one carrying `/`, `?` or `#` cannot change where the link goes.
  */
-export function BuildExternalReferenceUrl(pattern: string | null | undefined, reference: string | null | undefined): string | null {
+export function BuildExternalReferenceUrl(
+    pattern: string | null | undefined,
+    reference: string | null | undefined,
+    isLiveMode: boolean | null | undefined,
+): string | null {
+    if (!isLiveMode) return null;
     const template = (pattern ?? '').trim();
     const ref = (reference ?? '').trim();
     if (!template || !ref || !template.includes(EXTERNAL_REFERENCE_PLACEHOLDER)) return null;
