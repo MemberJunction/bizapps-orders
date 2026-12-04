@@ -1,5 +1,5 @@
 -- =============================================================================
--- V202611170300 — Recurring monthly and annual totals on the order header (golive #485)
+-- V202612041905 — Recurring monthly and annual totals on the order header (golive #485)
 -- =============================================================================
 -- A deal's MRR and ARR were typed by hand and nothing calculated them, because the sales app
 -- never computes money: only orders may. Orders had no recurring total to offer. This adds one,
@@ -13,6 +13,9 @@
 --     (DefaultTermMonths, or the billing cadence's months when the type states none). A period
 --     that is not a whole number of months counts the remaining days as a fraction of the month
 --     they fall in, the same arithmetic as MonthsCovered in subscription-term-length.ts.
+--     Exception: for a CalendarAnchored type with PartialPeriodMode = 'ChargeFull', confirm writes
+--     a short first stub period while charging the full term price, so a period shorter than the
+--     type's term divides by the type's term months rather than the stub.
 --   * Bundle rollup parents are skipped; their children carry the amounts.
 --   * RecurringAnnualTotal is twelve times RecurringMonthlyTotal.
 -- An order with no recurring lines holds 0, as TotalGross holds 0 for an order whose lines sum
@@ -63,6 +66,17 @@ RETURN
     FROM [${flyway:defaultSchema}].[OrderLine] ol
     JOIN [${flyway:defaultSchema}].[Product] pr ON pr.ID = ol.ProductID
     JOIN [${flyway:defaultSchema}].[SubscriptionType] st ON st.ID = pr.SubscriptionTypeID
+    -- The subscription type's own term in months.
+    CROSS APPLY (
+        SELECT CAST(ISNULL(st.DefaultTermMonths,
+                           CASE st.BillingCadence
+                               WHEN 'Monthly' THEN 1
+                               WHEN 'Quarterly' THEN 3
+                               WHEN 'Annual' THEN 12
+                               ELSE CASE WHEN ROUND(ISNULL(st.CustomCycleDays, 30) / 30.0, 0) < 1 THEN 1
+                                         ELSE ROUND(ISNULL(st.CustomCycleDays, 30) / 30.0, 0) END
+                           END) AS DECIMAL(18,6)) AS TermMonths
+    ) t
     -- The day after the period ends, so the span is start (inclusive) to this (exclusive).
     CROSS APPLY (
         SELECT CASE WHEN ol.ServicePeriodStart IS NOT NULL AND ol.ServicePeriodEnd >= ol.ServicePeriodStart
@@ -76,20 +90,23 @@ RETURN
                     ELSE DATEDIFF(MONTH, ol.ServicePeriodStart, e.AfterEnd) END AS Whole
     ) w
     CROSS APPLY (
-        SELECT CAST(CASE
-                   WHEN e.AfterEnd IS NOT NULL THEN
-                       w.Whole + CAST(DATEDIFF(DAY, DATEADD(MONTH, w.Whole, ol.ServicePeriodStart), e.AfterEnd) AS DECIMAL(18,6))
-                               / DATEDIFF(DAY, DATEADD(MONTH, w.Whole, ol.ServicePeriodStart),
-                                               DATEADD(MONTH, w.Whole + 1, ol.ServicePeriodStart))
-                   ELSE ISNULL(st.DefaultTermMonths,
-                               CASE st.BillingCadence
-                                   WHEN 'Monthly' THEN 1
-                                   WHEN 'Quarterly' THEN 3
-                                   WHEN 'Annual' THEN 12
-                                   ELSE CASE WHEN ROUND(ISNULL(st.CustomCycleDays, 30) / 30.0, 0) < 1 THEN 1
-                                             ELSE ROUND(ISNULL(st.CustomCycleDays, 30) / 30.0, 0) END
-                               END)
-               END AS DECIMAL(18,6)) AS Months
+        SELECT CASE WHEN e.AfterEnd IS NOT NULL THEN
+                   CAST(w.Whole + CAST(DATEDIFF(DAY, DATEADD(MONTH, w.Whole, ol.ServicePeriodStart), e.AfterEnd) AS DECIMAL(18,6))
+                                / DATEDIFF(DAY, DATEADD(MONTH, w.Whole, ol.ServicePeriodStart),
+                                                DATEADD(MONTH, w.Whole + 1, ol.ServicePeriodStart)) AS DECIMAL(18,6))
+               END AS PeriodMonths
+    ) p
+    CROSS APPLY (
+        -- A calendar-anchored ChargeFull type bills the full term's price for a short first
+        -- stub period (purchase to day before next anchor). Dividing by the stub would inflate
+        -- MRR, so use the type's term whenever the line's period is shorter than the term.
+        SELECT CASE
+                   WHEN p.PeriodMonths IS NULL THEN t.TermMonths
+                   WHEN st.StartMode = 'CalendarAnchored'
+                        AND st.PartialPeriodMode = 'ChargeFull'
+                        AND p.PeriodMonths < t.TermMonths THEN t.TermMonths
+                   ELSE p.PeriodMonths
+               END AS Months
     ) m
     WHERE ol.OrderHeaderID = @OrderHeaderID
       AND ol.IsRollupParent = 0
@@ -1101,7 +1118,8 @@ BEGIN
         [CardIssuingCountry] = CASE WHEN @CardIssuingCountry_Clear = 1 THEN NULL ELSE ISNULL(@CardIssuingCountry, [CardIssuingCountry]) END,
         [InitialPaymentReceivedDate] = CASE WHEN @InitialPaymentReceivedDate_Clear = 1 THEN NULL ELSE ISNULL(@InitialPaymentReceivedDate, [InitialPaymentReceivedDate]) END,
         [RecurringMonthlyTotal] = CASE WHEN @RecurringMonthlyTotal_Clear = 1 THEN NULL ELSE ISNULL(@RecurringMonthlyTotal, [RecurringMonthlyTotal]) END,
-        [RecurringAnnualTotal] = CASE WHEN @RecurringAnnualTotal_Clear = 1 THEN NULL ELSE ISNULL(@RecurringAnnualTotal, [RecurringAnnualTotal]) END
+        [RecurringAnnualTotal] = CASE WHEN @RecurringAnnualTotal_Clear = 1 THEN NULL ELSE ISNULL(@RecurringAnnualTotal, [RecurringAnnualTotal]) END,
+        [__mj_UpdatedAt] = GETUTCDATE()
     WHERE
         [ID] = @ID
 
@@ -1138,15 +1156,18 @@ AFTER UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
-    UPDATE
-        [${flyway:defaultSchema}].[OrderHeader]
-    SET
-        __mj_UpdatedAt = GETUTCDATE()
-    FROM
-        [${flyway:defaultSchema}].[OrderHeader] AS _organicTable
-    INNER JOIN
-        INSERTED AS I ON
-        _organicTable.[ID] = I.[ID];
+    IF NOT UPDATE([__mj_UpdatedAt])
+    BEGIN
+        UPDATE
+            [${flyway:defaultSchema}].[OrderHeader]
+        SET
+            __mj_UpdatedAt = GETUTCDATE()
+        FROM
+            [${flyway:defaultSchema}].[OrderHeader] AS _organicTable
+        INNER JOIN
+            INSERTED AS I ON
+            _organicTable.[ID] = I.[ID];
+    END
 END;
 GO
 
