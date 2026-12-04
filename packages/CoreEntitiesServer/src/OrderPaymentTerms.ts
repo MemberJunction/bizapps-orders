@@ -27,6 +27,8 @@ export interface OrderTermsFacts {
     BillToPersonID: string | null;
     DueDate: Date | string | null;
     PaymentTermsTypeID: string | null;
+    /** Optional rung 3b for renewal drafts: terms from the order being renewed (golive #477). */
+    PriorPaymentTermsTypeID?: string | null;
 }
 
 /**
@@ -60,6 +62,7 @@ export async function ResolveOrderPaymentTerms(
         OrderDate: orderDate,
         CompanyID: order.CompanyID ?? null,
         CustomerTerms: customerTerms,
+        PriorOrderTerms: order.PriorPaymentTermsTypeID ? (terms.get(order.PriorPaymentTermsTypeID.toLowerCase()) ?? null) : null,
         CompanyDefault: companyDefault,
         TermsByID: terms,
     });

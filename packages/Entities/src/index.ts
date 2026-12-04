@@ -28,6 +28,7 @@ export * from './booked-money';
 export * from './order-address-snapshot';
 export * from './field-dirty';
 export * from './line-quantity';
+export * from './line-description';
 export * from './attendee-seats';
 export * from './bundle-lines';
 export * from './order-line-edit-veto';
@@ -170,3 +171,5 @@ export * from './external-payment-poll-job.js';
 // What a subscription renews at: the lapsed discount, the annual increase and the successor move (golive #304).
 export * from './renewal-price.js';
 export * from './renewal-worklist.js';
+// The payment schedule as a person edits it, with the lines each instalment bills (golive #505, #507).
+export * from './payment-schedule-draft.js';

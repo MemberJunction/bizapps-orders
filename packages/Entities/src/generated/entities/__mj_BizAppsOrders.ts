@@ -1249,6 +1249,10 @@ export const mjBizAppsOrdersEventOrderLineSchema = z.object({
         * * Field Name: CreditMemoAmount
         * * Display Name: Credit Memo Amount
         * * SQL Data Type: decimal(18, 2)`),
+    InvoiceText: z.string().nullable().describe(`
+        * * Field Name: InvoiceText
+        * * Display Name: Invoice Text
+        * * SQL Data Type: nvarchar(500)`),
     Person: z.string().describe(`
         * * Field Name: Person
         * * Display Name: Person
@@ -1756,6 +1760,55 @@ export const mjBizAppsOrdersExternalPaymentSchema = z.object({
 });
 
 export type mjBizAppsOrdersExternalPaymentEntityType = z.infer<typeof mjBizAppsOrdersExternalPaymentSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Instalment Line Allocations
+ */
+export const mjBizAppsOrdersInstalmentLineAllocationSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    OrderHeaderPaymentScheduleID: z.string().describe(`
+        * * Field Name: OrderHeaderPaymentScheduleID
+        * * Display Name: Payment Schedule
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Header Payment Schedules (vwOrderHeaderPaymentSchedules.ID)
+        * * Description: The instalment.`),
+    OrderLineID: z.string().describe(`
+        * * Field Name: OrderLineID
+        * * Display Name: Order Line
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Lines (vwOrderLines.ID)
+        * * Description: The line of the same order that the instalment bills.`),
+    Amount: z.number().describe(`
+        * * Field Name: Amount
+        * * Display Name: Amount
+        * * SQL Data Type: decimal(18, 2)
+        * * Description: How much of the line the instalment bills, tax and charges included. This is what is invoiced.`),
+    Percent: z.number().nullable().describe(`
+        * * Field Name: Percent
+        * * Display Name: Percent
+        * * SQL Data Type: decimal(9, 4)
+        * * Description: The percent of the line the user entered, when the allocation was entered as a percent. Shown beside the amount and never used to bill.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    OrderHeaderPaymentSchedule: z.string().nullable().describe(`
+        * * Field Name: OrderHeaderPaymentSchedule
+        * * Display Name: Payment Schedule
+        * * SQL Data Type: nvarchar(40)`),
+});
+
+export type mjBizAppsOrdersInstalmentLineAllocationEntityType = z.infer<typeof mjBizAppsOrdersInstalmentLineAllocationSchema>;
 
 /**
  * zod schema definition for the entity MJ_BizApps_Orders: Instalment Line Billings
@@ -2573,7 +2626,7 @@ export const mjBizAppsOrdersOrderHeaderPaymentScheduleSchema = z.object({
         * * Field Name: Description
         * * Display Name: Description
         * * SQL Data Type: nvarchar(500)
-        * * Description: What this instalment is for, as it should print on the invoice (e.g. "Year 2 of 3").`),
+        * * Description: What this instalment is for (e.g. "Year 2 of 3"), shown on the order and the billing worklist. An internal note: the invoice does not print it. InvoiceText is what the invoice prints.`),
     Notes: z.string().nullable().describe(`
         * * Field Name: Notes
         * * Display Name: Notes
@@ -2595,6 +2648,11 @@ export const mjBizAppsOrdersOrderHeaderPaymentScheduleSchema = z.object({
         * * SQL Data Type: decimal(18, 2)
         * * Default Value: 0
         * * Description: What credit memos have credited on this instalment's invoice. Balance is Amount less AmountCredited less AmountPaid.`),
+    InvoiceText: z.string().nullable().describe(`
+        * * Field Name: InvoiceText
+        * * Display Name: Invoice Text
+        * * SQL Data Type: nvarchar(500)
+        * * Description: What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced.`),
     OrderHeader: z.string().describe(`
         * * Field Name: OrderHeader
         * * Display Name: Order Header
@@ -3485,6 +3543,11 @@ export const mjBizAppsOrdersOrderLineSchema = z.object({
         * * Display Name: Credit Memo Amount
         * * SQL Data Type: decimal(18, 2)
         * * Description: On a returning line whose origin is billed by instalment: the credit memo the return booked, the returned units' share of what was invoiced and not yet earned. Zero when nothing was credited. The return order's balance is this, not the value of its lines. Set by the server when the return is confirmed. NULL on every other line.`),
+    InvoiceText: z.string().nullable().describe(`
+        * * Field Name: InvoiceText
+        * * Display Name: Invoice Text
+        * * SQL Data Type: nvarchar(500)
+        * * Description: What the invoice prints for this line, exactly as written, in place of the product name, SKU, description and service period: on our document and as the text of the line sent to the external invoicing rail. Empty means the standard wording. The components of a bundle still print beneath their parent. Credit memos print the product name.`),
     OrderHeader: z.string().describe(`
         * * Field Name: OrderHeader
         * * Display Name: Order Header
@@ -10838,6 +10901,19 @@ export class mjBizAppsOrdersEventOrderLineEntity extends BaseEntity<mjBizAppsOrd
     }
 
     /**
+    * * Field Name: InvoiceText
+    * * Display Name: Invoice Text
+    * * SQL Data Type: nvarchar(500)
+    * * IS-A Source: Inherited from MJ_BizApps_Orders: Order Lines
+    */
+    get InvoiceText(): string | null {
+        return this.Get('InvoiceText');
+    }
+    set InvoiceText(value: string | null) {
+        this.Set('InvoiceText', value);
+    }
+
+    /**
     * * Field Name: Person
     * * Display Name: Person
     * * SQL Data Type: nvarchar(201)
@@ -12326,6 +12402,185 @@ export class mjBizAppsOrdersExternalPaymentEntity extends BaseEntity<mjBizAppsOr
     */
     get PaymentHeader(): string | null {
         return this.Get('PaymentHeader');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Instalment Line Allocations - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: InstalmentLineAllocation
+ * * Base View: vwInstalmentLineAllocations
+ * * @description Which order lines an instalment bills, when the contract ties the payment to specific products. One row per instalment and line. An instalment with rows bills exactly those amounts, and they must add up to the instalment; an instalment with none bills what is left of the order's lines pro rata. Written with the schedule through Orders.ReplacePaymentSchedule. Once the instalment is invoiced the rows are history: InstalmentLineBilling records what it billed.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Instalment Line Allocations')
+export class mjBizAppsOrdersInstalmentLineAllocationEntity extends BaseEntity<mjBizAppsOrdersInstalmentLineAllocationEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Instalment Line Allocations record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Instalment Line Allocations record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersInstalmentLineAllocationEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Instalment Line Allocations entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * Amount: Amount must be greater than zero.
+    * * Percent: Percent, if specified, must be greater than 0 and less than or equal to 100.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateAmountGreaterThanZero(result);
+        this.ValidatePercentRange(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Amount must be greater than zero.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateAmountGreaterThanZero(result: ValidationResult) {
+    	if (this.Amount != null && this.Amount <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Amount",
+    			"Amount must be greater than zero.",
+    			this.Amount,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * Percent, if specified, must be greater than 0 and less than or equal to 100.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidatePercentRange(result: ValidationResult) {
+    	if (this.Percent != null && (this.Percent <= 0 || this.Percent > 100)) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Percent",
+    			"Percent must be greater than 0 and less than or equal to 100.",
+    			this.Percent,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: OrderHeaderPaymentScheduleID
+    * * Display Name: Payment Schedule
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Header Payment Schedules (vwOrderHeaderPaymentSchedules.ID)
+    * * Description: The instalment.
+    */
+    get OrderHeaderPaymentScheduleID(): string {
+        return this.Get('OrderHeaderPaymentScheduleID');
+    }
+    set OrderHeaderPaymentScheduleID(value: string) {
+        this.Set('OrderHeaderPaymentScheduleID', value);
+    }
+
+    /**
+    * * Field Name: OrderLineID
+    * * Display Name: Order Line
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Lines (vwOrderLines.ID)
+    * * Description: The line of the same order that the instalment bills.
+    */
+    get OrderLineID(): string {
+        return this.Get('OrderLineID');
+    }
+    set OrderLineID(value: string) {
+        this.Set('OrderLineID', value);
+    }
+
+    /**
+    * * Field Name: Amount
+    * * Display Name: Amount
+    * * SQL Data Type: decimal(18, 2)
+    * * Description: How much of the line the instalment bills, tax and charges included. This is what is invoiced.
+    */
+    get Amount(): number {
+        return this.Get('Amount');
+    }
+    set Amount(value: number) {
+        this.Set('Amount', value);
+    }
+
+    /**
+    * * Field Name: Percent
+    * * Display Name: Percent
+    * * SQL Data Type: decimal(9, 4)
+    * * Description: The percent of the line the user entered, when the allocation was entered as a percent. Shown beside the amount and never used to bill.
+    */
+    get Percent(): number | null {
+        return this.Get('Percent');
+    }
+    set Percent(value: number | null) {
+        this.Set('Percent', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: OrderHeaderPaymentSchedule
+    * * Display Name: Payment Schedule
+    * * SQL Data Type: nvarchar(40)
+    */
+    get OrderHeaderPaymentSchedule(): string | null {
+        return this.Get('OrderHeaderPaymentSchedule');
     }
 }
 
@@ -15005,7 +15260,7 @@ export class mjBizAppsOrdersOrderHeaderPaymentScheduleEntity extends BaseEntity<
     * * Field Name: Description
     * * Display Name: Description
     * * SQL Data Type: nvarchar(500)
-    * * Description: What this instalment is for, as it should print on the invoice (e.g. "Year 2 of 3").
+    * * Description: What this instalment is for (e.g. "Year 2 of 3"), shown on the order and the billing worklist. An internal note: the invoice does not print it. InvoiceText is what the invoice prints.
     */
     get Description(): string | null {
         return this.Get('Description');
@@ -15059,6 +15314,19 @@ export class mjBizAppsOrdersOrderHeaderPaymentScheduleEntity extends BaseEntity<
     }
     set AmountCredited(value: number) {
         this.Set('AmountCredited', value);
+    }
+
+    /**
+    * * Field Name: InvoiceText
+    * * Display Name: Invoice Text
+    * * SQL Data Type: nvarchar(500)
+    * * Description: What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced.
+    */
+    get InvoiceText(): string | null {
+        return this.Get('InvoiceText');
+    }
+    set InvoiceText(value: string | null) {
+        this.Set('InvoiceText', value);
     }
 
     /**
@@ -17790,6 +18058,19 @@ export class mjBizAppsOrdersOrderLineEntity extends BaseEntity<mjBizAppsOrdersOr
     }
     set CreditMemoAmount(value: number | null) {
         this.Set('CreditMemoAmount', value);
+    }
+
+    /**
+    * * Field Name: InvoiceText
+    * * Display Name: Invoice Text
+    * * SQL Data Type: nvarchar(500)
+    * * Description: What the invoice prints for this line, exactly as written, in place of the product name, SKU, description and service period: on our document and as the text of the line sent to the external invoicing rail. Empty means the standard wording. The components of a bundle still print beneath their parent. Credit memos print the product name.
+    */
+    get InvoiceText(): string | null {
+        return this.Get('InvoiceText');
+    }
+    set InvoiceText(value: string | null) {
+        this.Set('InvoiceText', value);
     }
 
     /**

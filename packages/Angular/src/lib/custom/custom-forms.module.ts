@@ -34,6 +34,7 @@ import { BizAppsProductSubscriptionWidgetComponent } from './Product/widgets/pro
 import { BizAppsOrderHeaderFormComponent, LoadOrderHeaderFormComponent } from './OrderHeader/order-header-form.component';
 import { MJOOrderLinesEditorComponent } from './OrderHeader/order-lines-editor.component';
 import { MJOPartyAddressPickerComponent } from './OrderHeader/party-address-picker.component';
+import { MJOPaymentScheduleEditorComponent } from './OrderHeader/payment-schedule-editor.component';
 import { BizAppsPaymentHeaderFormComponent, LoadPaymentHeaderFormComponent } from './PaymentHeader/payment-header-form.component';
 import { MJOChangePaymentDateComponent } from './PaymentHeader/change-payment-date.component';
 import { MJOOrderPaymentDatesComponent } from './PaymentHeader/order-payment-dates.component';
@@ -69,6 +70,7 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         FilterBuilderModule,
         MJOOrderLinesEditorComponent,
         MJOPartyAddressPickerComponent,
+        MJOPaymentScheduleEditorComponent,
         MJOChangePaymentDateComponent,
         MJOOrderPaymentDatesComponent,
         DeferredRevenueWaterfallModule,
