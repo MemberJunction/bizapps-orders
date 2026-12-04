@@ -94,7 +94,7 @@ export class CancelExternalInvoiceOperation extends OrdersCancelExternalInvoiceO
                 Success: true,
                 ResultCode: 'CANCELED',
                 Message: instalment
-                    ? `${row.DocumentNumber} was archived on ${rail.Config.Name}. The instalment keeps this number as history — instalments are never re-issued; cancel the instalment to raise a credit memo and a replacement row with the next number.`
+                    ? `${row.DocumentNumber} was archived on ${rail.Config.Name}. The installment keeps this number as history — installments are never re-issued; cancel the installment to raise a credit memo and a replacement row with the next number.`
                     : `${row.DocumentNumber} was archived on ${rail.Config.Name}. The unit reads as unsent.`,
                 ExternalInvoiceID: row.ID,
                 CanceledAt: canceledAt.toISOString(),

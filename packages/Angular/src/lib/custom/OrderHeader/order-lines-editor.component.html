@@ -63,9 +63,6 @@
                     @if (HasDiscount(line)) {
                         <span class="mjo-ol-discpill" title="Discount on this line">−{{ AppliedDiscount(line) | mjoMoney }}</span>
                     }
-                    @if (PricedLine(line)?.Error; as why) {
-                        <div class="mjo-ol-card__err">{{ why }}</div>
-                    }
                 </div>
 
                 <div class="mjo-ol-card__tot">{{ PricedLine(line)?.NetAmount | mjoMoney }}</div>
@@ -91,6 +88,12 @@
                     </button>
                 }
             </div>
+
+            <!-- Why the line has no price, on its own row: these messages run to a few sentences, and
+                 inside the price column they stretched it across the card and crushed the product name. -->
+            @if (PricedLine(line)?.Error; as why) {
+                <div class="mjo-ol-card__err" role="alert">{{ LineErrorText(why) }}</div>
+            }
 
             @if (IsOverrideEditorOpen(line)) {
                 <div class="mjo-ol-override" role="region" [attr.aria-label]="'Price and discount for ' + (ProductFor(line)?.Name ?? 'line')">
@@ -123,7 +126,7 @@
                         <div class="mjo-ol-discount" role="group" [attr.aria-label]="'Discount for ' + (ProductFor(line)?.Name ?? 'line')">
                             <div class="mjo-ol-discount__head">
                                 <span class="mjo-ol-discount__title">Discount</span>
-                                <span class="mjo-ol-discount__cap">your authority: {{ DiscountCapLabel }}</span>
+                                <span class="mjo-ol-discount__cap">Your limit: {{ DiscountCapLabel }}</span>
                             </div>
                             @if (CanDiscountLine(line)) {
                                 <div class="mjo-ol-discount__row">
@@ -143,12 +146,12 @@
                                     </div>
                                     <input
                                         class="mjo-ol-discount__val"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        [value]="DiscountDraft(line).Value"
+                                        type="text"
+                                        [mjoMoneyInput]="DiscountDraft(line).Mode === 'amount'"
+                                        [value]="DiscountInput(line)"
                                         (input)="SetDiscountValue(line, $event)"
-                                        [attr.placeholder]="DiscountDraft(line).Mode === 'percent' ? '0' : '0.00'"
+                                        (blur)="EndDiscountTyping(line)"
+                                        [attr.placeholder]="DiscountDraft(line).Mode === 'percent' ? '0' : '$0.00'"
                                         [attr.aria-label]="DiscountDraft(line).Mode === 'percent' ? 'Discount percent' : 'Discount amount'">
                                     <span class="mjo-ol-discount__calc">
                                         @if (DraftDiscountAmount(line); as amount) {
@@ -159,12 +162,12 @@
                                     </span>
                                 </div>
                                 <label class="mjo-ol-discount__reason" [class.is-required]="NeedsDiscountReason(line)">
-                                    <span>Discount Reason @if (DraftDiscountAmount(line)) {<em class="mjo-ol-override__req" aria-hidden="true">*</em>}</span>
+                                    <span>Discount reason @if (DraftDiscountAmount(line)) {<em class="mjo-ol-override__req" aria-hidden="true">*</em>}</span>
                                     <textarea
                                         rows="2"
                                         [value]="DiscountDraft(line).Reason"
                                         (input)="SetDiscountReason(line, $event)"
-                                        placeholder="Required — why value was given away on this line"></textarea>
+                                        placeholder="Required. Explain the discount."></textarea>
                                 </label>
                                 @if (DiscountError(line); as problem) {
                                     <div class="mjo-ol-discount__err" role="alert">{{ problem }}</div>
@@ -183,8 +186,7 @@
                                 }
                             } @else {
                                 <div class="mjo-ol-discount__note">
-                                    This line is booked, so its money is frozen. Reverse the line to re-sell it at a
-                                    discounted price.
+                                    This line is booked and its amounts are locked. To discount it, reverse the line and sell it again.
                                 </div>
                             }
                         </div>
@@ -200,7 +202,7 @@
                             [attr.title]="NeedsOverrideReason(line) ? 'Enter a reason for the price override' : (NeedsDiscountReason(line) ? 'Enter a reason for the discount' : null)"
                             (click)="DoneOverrideEditor(line)">Done</button>
                         @if (CanOverride) {
-                            <button type="button" class="mjo-ol-override__reset" [disabled]="!CanRestoreDefault(line)" (click)="ResetOverride(line)">Use Default Price</button>
+                            <button type="button" class="mjo-ol-override__reset" [disabled]="!CanRestoreDefault(line)" (click)="ResetOverride(line)">Use default price</button>
                         }
                     </div>
                 </div>
@@ -212,15 +214,70 @@
                         <mjo-consequence-chip Kind="fulfillment">Ships — holds the order at Posted</mjo-consequence-chip>
                     }
                     @if (!product.Taxable) {
-                        <mjo-consequence-chip Kind="untaxable">Untaxable</mjo-consequence-chip>
+                        <mjo-consequence-chip Kind="untaxable">Non-taxable</mjo-consequence-chip>
                     }
                     @if (ShowsForeignRevenue(line)) {
                         <mjo-consequence-chip Kind="company">Revenue to {{ product.CompanyName }}</mjo-consequence-chip>
                     }
                 }
             </div>
-            @if (OverrideReasonText(line); as why) {
-                <div class="mjo-ol-card__why">{{ why }}</div>
+            <!--
+                THE LINE'S OWN WORDS, each under its name: why the price was overridden, the internal
+                note, and what the invoice says in place of the product name. The note is for the
+                people working the order and is printed nowhere; invoice text is the wording the
+                customer reads. Editable while the order is; shown as labelled text afterwards, and
+                only when there is something to show.
+            -->
+            @if (EditMode) {
+                @if (OverrideReasonText(line); as why) {
+                    <div class="mjo-ol-facts">
+                        <span class="mjo-ol-facts__label">Price override reason</span>
+                        <span class="mjo-ol-facts__value">{{ why }}</span>
+                    </div>
+                }
+                <label class="mjo-ol-desc">
+                    <span>Internal note</span>
+                    <textarea
+                        rows="1"
+                        [attr.maxlength]="DescriptionMaxLength"
+                        [attr.aria-label]="'Internal note for ' + (ProductFor(line)?.Name ?? 'line')"
+                        [value]="line.Description ?? ''"
+                        (input)="TypeDescription(line, $event)"
+                        (change)="SetDescription(line, $event)"
+                        data-testid="order-line-description"></textarea>
+                </label>
+                <label class="mjo-ol-desc">
+                    <span>Invoice text</span>
+                    <textarea
+                        rows="1"
+                        [attr.maxlength]="InvoiceTextMaxLength"
+                        [attr.aria-label]="'Invoice text for ' + (ProductFor(line)?.Name ?? 'line')"
+                        [attr.placeholder]="InvoiceTextSetBySchedule ? 'Set by payment schedule' : InvoiceTextDefault(line)"
+                        [disabled]="InvoiceTextSetBySchedule"
+                        [attr.title]="InvoiceTextSetBySchedule ? 'This order has more than one installment, so each installment carries its own invoice text. Edit it on the payment schedule.' : null"
+                        [value]="line.InvoiceText ?? ''"
+                        (input)="TypeInvoiceText(line, $event)"
+                        (change)="SetInvoiceText(line, $event)"
+                        data-testid="order-line-invoice-text"></textarea>
+                    @if (InvoiceTextSetBySchedule && line.InvoiceText) {
+                        <small class="mjo-ol-desc__hint">Not printed: each installment's invoice text is set on the payment schedule.</small>
+                    }
+                </label>
+            } @else if (OverrideReasonText(line) || line.Description || line.InvoiceText) {
+                <div class="mjo-ol-facts">
+                    @if (OverrideReasonText(line); as why) {
+                        <span class="mjo-ol-facts__label">Price override reason</span>
+                        <span class="mjo-ol-facts__value">{{ why }}</span>
+                    }
+                    @if (line.Description) {
+                        <span class="mjo-ol-facts__label">Internal note</span>
+                        <span class="mjo-ol-facts__value" data-testid="order-line-description-text">{{ line.Description }}</span>
+                    }
+                    @if (line.InvoiceText) {
+                        <span class="mjo-ol-facts__label">Invoice text</span>
+                        <span class="mjo-ol-facts__value" data-testid="order-line-invoice-text-text">{{ line.InvoiceText }}</span>
+                    }
+                </div>
             }
 
             <!--
@@ -243,7 +300,7 @@
                     <!-- A renewal of LIVE coverage has no choice to offer: the term begins the day
                          after the current one ends. Read-only rather than editable-and-ignored. -->
                     @if (TermStartIsDictated(line)) {
-                        <span class="mjo-ol-term__value is-dictated">{{ ContinuationStartValue(line) }}</span>
+                        <span class="mjo-ol-term__value is-dictated">{{ Day(ContinuationStartValue(line)) }}</span>
                     } @else if (EditMode) {
                         <input
                             type="date"
@@ -264,19 +321,17 @@
                             </button>
                         }
                     } @else {
-                        <span class="mjo-ol-term__value">{{ TermStartValue(line) }}</span>
+                        <span class="mjo-ol-term__value">{{ Day(TermStartValue(line)) }}</span>
                     }
                     <span class="mjo-ol-term__hint">
                         @if (IsSubscriptionBundleLine(line)) {
                             Applies to the subscriptions in this bundle.
                         } @else if (TermStartIsDictated(line)) {
-                            Continuing existing coverage, so the term begins the day after the current
-                            one ends — not something this line can set.
+                            Renews existing coverage. Starts the day after the current term ends.
                         } @else if (TermStartFollowsOrderDate(line)) {
-                            Following the order date. The subscription type's rules may still adjust
-                            the actual start.
+                            Follows the order date. Subscription rules may adjust it at confirmation.
                         } @else {
-                            Stated on this line, so a later change to the order date leaves it alone.
+                            Set manually. Changing the order date does not move it.
                         }
                     </span>
                 </div>
@@ -292,19 +347,17 @@
             @if (IsSubscriptionLine(line)) {
                 <div class="mjo-ol-term">
                     <span class="mjo-ol-term__label">Term end</span>
-                    <span class="mjo-ol-term__value">{{ TermEndValue(line) }}</span>
+                    <span class="mjo-ol-term__value">{{ Day(TermEndValue(line)) }}</span>
                     @if (TermEndBeforeStart(line)) {
                         <span class="mjo-ol-term__hint is-error" role="alert">
                             The term end must be on or after the term start.
                         </span>
-                    } @else if (!IsMoneyLocked) {
+                    } @else if (!IsMoneyLocked && !TermEndFollowsType(line)) {
                         <span class="mjo-ol-term__hint">
-                            @if (TermEndFollowsType(line)) {
-                                One term of the subscription type.
-                            } @else if (KeptTermEndValue(line); as kept) {
-                                Confirm keeps this length from the continuation date, so the term ends {{ kept }}.
+                            @if (KeptTermEndValue(line); as kept) {
+                                Keeps this term length from the renewal date. Ends {{ Day(kept) }}.
                             } @else {
-                                Stated on this line, and confirm keeps these dates.
+                                Set manually. Confirmation keeps these dates.
                             }
                         </span>
                     }
@@ -317,7 +370,7 @@
                 @if (ExistingHoldingFor(line); as holding) {
                     <div class="mjo-ol-holding" role="group" [attr.aria-label]="'Existing subscription ' + holding.SubscriptionNumber">
                         <span class="mjo-ol-holding__text">
-                            This customer already has this product on {{ holding.SubscriptionNumber }}@if (HoldingCoverageEnd(holding)) {, which runs through {{ HoldingCoverageEnd(holding) }}}.
+                            This customer already has this product on {{ holding.SubscriptionNumber }}@if (HoldingCoverageEnd(holding)) {, which runs through {{ Day(HoldingCoverageEnd(holding)) }}}.
                             Is this line a renewal of that subscription, or a new one?
                         </span>
                         @if (CanEditServicePeriod()) {
@@ -342,12 +395,11 @@
                         }
                         <span class="mjo-ol-term__hint" [class.is-error]="!line.SubscriptionAction">
                             @if (line.SubscriptionAction === 'CreateNew') {
-                                Confirm creates a new subscription for this customer, separate from
-                                {{ holding.SubscriptionNumber }}.
+                                Confirmation creates a new subscription, separate from {{ holding.SubscriptionNumber }}.
                             } @else if (line.SubscriptionAction === 'ExtendExisting') {
                                 {{ HoldingExtendLineText(line, holding).Hint }}
                             } @else {
-                                Not chosen. Confirm will not go ahead until you choose.
+                                Choose one to confirm the order.
                             }
                         </span>
                         <!-- Instalments the next term would leave behind (golive #467): confirm refuses them. -->
@@ -387,7 +439,7 @@
                             (change)="SetServicePeriod(line, 'End', $event)">
                     } @else {
                         <span class="mjo-ol-term__value">
-                            {{ ServicePeriodValue(line, 'Start') || '—' }} to {{ ServicePeriodValue(line, 'End') || '—' }}
+                            {{ Day(ServicePeriodValue(line, 'Start')) || '—' }} to {{ Day(ServicePeriodValue(line, 'End')) || '—' }}
                         </span>
                     }
                     @if (ServicePeriodBackwards(line)) {
@@ -396,7 +448,7 @@
                         </span>
                     } @else if (ServicePeriodMissing(line)) {
                         <span class="mjo-ol-term__hint">
-                            Needed to confirm: revenue on this line is recognized against these dates.
+                            Required to confirm. Revenue is recognized over these dates.
                         </span>
                     }
                 </div>
@@ -425,9 +477,9 @@
                             (change)="SetServicePeriod(line, 'End', $event)">
                     } @else {
                         <span class="mjo-ol-term__label">Expected start</span>
-                        <span class="mjo-ol-term__value">{{ ServicePeriodValue(line, 'Start') || '—' }}</span>
+                        <span class="mjo-ol-term__value">{{ Day(ServicePeriodValue(line, 'Start')) || '—' }}</span>
                         <span class="mjo-ol-term__label">Expected end</span>
-                        <span class="mjo-ol-term__value">{{ ServicePeriodValue(line, 'End') || '—' }}</span>
+                        <span class="mjo-ol-term__value">{{ Day(ServicePeriodValue(line, 'End')) || '—' }}</span>
                     }
                     @if (ServicePeriodBackwards(line)) {
                         <span class="mjo-ol-term__hint is-error" role="alert">
@@ -435,7 +487,7 @@
                         </span>
                     } @else if (CanEditServicePeriod()) {
                         <span class="mjo-ol-term__hint">
-                            Optional. Revenue on this line follows recorded progress, not these dates.
+                            Optional. Revenue follows recorded progress, not these dates.
                         </span>
                     }
                 </div>
@@ -474,7 +526,7 @@
                                         [value]="line.CoverageOverlapReason ?? ''"
                                         [disabled]="!EditMode"
                                         (input)="SetOverlapReason(line, $event)"
-                                        placeholder="Required — why both subscriptions should be billed"></textarea>
+                                        placeholder="Required. Explain why both subscriptions are billed."></textarea>
                                 </label>
                             }
                         }
@@ -581,7 +633,7 @@
                         </span>
                         <span class="end">
                             <span class="mjo-ol-pick__price">{{ product.ListPrice === null ? 'No price' : (product.ListPrice | mjoMoney) }}</span>
-                            <span class="sub">{{ product.Taxable ? 'taxable' : 'untaxable' }}</span>
+                            <span class="sub">{{ product.Taxable ? 'taxable' : 'non-taxable' }}</span>
                         </span>
                     </button>
                 } @empty {

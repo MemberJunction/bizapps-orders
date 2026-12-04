@@ -227,7 +227,7 @@ describe('A. One unpicked band line does not unprice the order (golive #470)', (
         expect(first.ProductPriceID).toBe(B60);
         expect(second.UnitPrice).toBe(0);
         expect(p.out.LineErrors.has(first)).toBe(false);
-        expect(p.out.LineErrors.get(second)).toMatch(/Pick the band on the line/);
+        expect(p.out.LineErrors.get(second)).toMatch(/^Needs a revenue band: /);
         expect(p.out.EngineDefaults.get(second)).toBeNull();
     });
 });
