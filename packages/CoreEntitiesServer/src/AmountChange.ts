@@ -442,6 +442,7 @@ export async function ApplyAmountChange(concession: ApprovedAmountChange, ctx: A
             OrderConcessionID: concession.ID,
             OrderHeaderID: checked.OrderHeaderID,
             AcknowledgerIDs: checked.AcknowledgerIDs,
+            RevisesInvoice: false,
         },
         ctx,
     );
