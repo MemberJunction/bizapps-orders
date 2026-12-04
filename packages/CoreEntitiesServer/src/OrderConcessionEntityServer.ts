@@ -334,7 +334,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                     const applied = await ApplyAmountChange(this.asApprovedAmountChange(), ctx);
                     if (applied.ScheduleReduction !== Number(this.ScheduleReduction)) {
                         throw new Error(
-                            `The amount change would take ${applied.ScheduleReduction.toFixed(2)} off the instalments, not the ` +
+                            `The amount change would take ${applied.ScheduleReduction.toFixed(2)} off the installments, not the ` +
                                 `${Number(this.ScheduleReduction).toFixed(2)} recorded on approval; the order changed meanwhile. Try again.`,
                         );
                     }

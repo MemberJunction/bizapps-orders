@@ -358,10 +358,16 @@
   <td class="col-n">{{ '' if isChild else row.LineNumber }}</td>
   <td>
     <div class="{{ 'child-indent' if isChild }}">
+      {# Invoice text on the line is printed alone, exactly as written, in place of the name, SKU,
+         description and service period. #}
+      {% if row.InvoiceText %}
+      <div class="item-name">{{ row.InvoiceText }}</div>
+      {% else %}
       <div class="item-name">{{ row.ProductName }}</div>
       {% if row.ProductSKU %}<div class="item-note">{{ row.ProductSKU }}</div>{% endif %}
       {% if row.Description %}<div class="item-desc">{{ row.Description }}</div>{% endif %}
       {% if row.ServicePeriodText %}<div class="item-note">Service period {{ row.ServicePeriodText }}</div>{% endif %}
+      {% endif %}
       {% if row.ReversesOrderLineID %}<div class="item-note">Returned against the original sale</div>{% endif %}
     </div>
   </td>

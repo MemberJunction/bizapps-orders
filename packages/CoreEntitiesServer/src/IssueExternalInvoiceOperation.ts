@@ -99,6 +99,7 @@ interface ScheduleRow extends Record<string, unknown> {
     Status: string;
     DocumentNumber: string | null;
     InvoicedAt: string | Date | null;
+    InvoiceText?: string | null;
 }
 
 /** An `ExternalInvoice` row, as the operations read it. */
@@ -240,13 +241,13 @@ export async function IssueOneUnit(
         }
         scheduleRows = (s.Results ?? []).filter((r) => r.Status !== 'Canceled');
     } else if (unit.OrderHeaderPaymentScheduleID) {
-        return refuse('ERROR', 'This database has no payment-schedule table yet (PR #220); an instalment cannot be named.');
+        return refuse('ERROR', 'This database has no payment-schedule table yet (PR #220); an installment cannot be named.');
     }
     const row = unit.OrderHeaderPaymentScheduleID
         ? scheduleRows.find((r) => String(r.ID).toLowerCase() === unit.OrderHeaderPaymentScheduleID!.toLowerCase())
         : undefined;
     if (unit.OrderHeaderPaymentScheduleID && !row) {
-        return refuse('ERROR', `Instalment ${unit.OrderHeaderPaymentScheduleID} is not a live instalment of order ${order.OrderNumber}.`);
+        return refuse('ERROR', `Installment ${unit.OrderHeaderPaymentScheduleID} is not a live installment of order ${order.OrderNumber}.`);
     }
 
     // 2. Whose rail bills this unit: the ORDER's company (golive #311), so the customer pays the
@@ -340,6 +341,7 @@ export async function IssueOneUnit(
               DueDate: isoDate(row.DueDate),
               Amount: Number(row.Amount),
               DocumentNumber: row.DocumentNumber,
+              InvoiceText: row.InvoiceText ?? null,
           }
         : {
               CompanyID: companyID,
@@ -756,7 +758,7 @@ export async function stampScheduleRow(
     if (!(await entity.InnerLoad(CompositeKey.FromID(scheduleID)))) return;
     entity.SetMany(fields, true);
     if (!(await entity.Save())) {
-        LogError(`Instalment ${scheduleID} could not be stamped with the rail reference: ${entity.LatestResult?.CompleteMessage ?? 'unknown'}`);
+        LogError(`Installment ${scheduleID} could not be stamped with the rail reference: ${entity.LatestResult?.CompleteMessage ?? 'unknown'}`);
     }
 }
 

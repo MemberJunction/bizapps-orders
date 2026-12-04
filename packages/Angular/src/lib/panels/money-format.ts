@@ -350,6 +350,36 @@ export class MJOMoneyPipe implements PipeTransform {
     }
 }
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * Money typed into a box. A money box shows what every read-only amount on the
+ * screen shows (`$12,500.00`) and accepts whatever a person types or pastes:
+ * `12500`, `12,500`, `$12,500.00`.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The amount typed in a money box, or null when the box is empty or holds no number.
+ *
+ * @example
+ * ```typescript
+ * ParseMoneyInput('$12,500.00')   // 12500
+ * ParseMoneyInput(' 560000 ')        // 560000
+ * ParseMoneyInput('')                // null
+ * ParseMoneyInput('abc')             // null
+ * ```
+ */
+export function ParseMoneyInput(raw: string | null | undefined): number | null {
+    const text = (raw ?? '').replace(/[$,\s]/g, '').replace(/\u2212/g, '-');
+    if (!text || !/^-?(\d+\.?\d*|\.\d+)$/.test(text)) return null;
+    const value = Number(text);
+    return Number.isFinite(value) ? value : null;
+}
+
+/** What a money box shows for `value`: `$12,500.00`, and empty for no amount. */
+export function FormatMoneyInput(value: number | null | undefined): string {
+    if (value === null || value === undefined || Number.isNaN(value)) return '';
+    return FormatMoney(value, { Sign: 'minus' }).replace(/\u2212/g, '-');
+}
+
 /** `{{ value | mjoQuantity }}` */
 @Pipe({ name: 'mjoQuantity', standalone: true })
 export class MJOQuantityPipe implements PipeTransform {

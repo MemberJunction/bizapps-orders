@@ -19,6 +19,7 @@ import { LoadOrdersEngine, OrdersEngine } from '@mj-biz-apps/orders-entities';
 import type { GiftCardSaleLine, OrderLineShare } from './PaymentAllocationFactory.js';
 import type { PaymentJELineDimension } from './PaymentJournalEntryFactory.js';
 import { CompanySlices, type InstalmentCashFacts } from './PaymentScheduleBehavior.js';
+import { FixedPiecesWhenAllocated, ReadInstalmentBillingFacts } from './InstalmentAllocation.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ORDER_LINE_DIMENSION_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { RunViewsBatch } from './run-views-batch.js';
 import { RequireUUID, RequireUUIDs } from './sql-guards.js';
@@ -196,12 +197,12 @@ export async function LoadInstalmentCashFacts(
         provider,
         [
             { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${orderID}'`, Fields: ['CompanyID'], ResultType: 'simple', BypassCache: true },
-            { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID='${orderID}'`, Fields: ['CompanyID', 'LineTotalGross'], ResultType: 'simple', BypassCache: true },
+            { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID='${orderID}'`, Fields: ['ID', 'CompanyID', 'LineTotalGross'], ResultType: 'simple', BypassCache: true },
         ],
         user,
     );
     const headerRows = (header?.Results as Array<{ CompanyID: string }> | undefined) ?? [];
-    const lineRows = (lines?.Results as Array<{ CompanyID: string; LineTotalGross: number }> | undefined) ?? [];
+    const lineRows = (lines?.Results as Array<{ ID: string; CompanyID: string; LineTotalGross: number }> | undefined) ?? [];
     const orderCompanyID = headerRows[0]?.CompanyID;
     if (!header?.Success || !lines?.Success || !orderCompanyID) {
         throw new Error(
@@ -209,10 +210,18 @@ export async function LoadInstalmentCashFacts(
                 `${header?.ErrorMessage ?? lines?.ErrorMessage ?? 'order not found'}`,
         );
     }
+    // On an order with lines from several companies, a row that says what it bills (its billing record once
+    // invoiced, its line allocations before) decides its own split between them (golive #505). One company
+    // takes every row whole, so there is nothing to read.
+    const severalCompanies = new Set(lineRows.map((l) => String(l.CompanyID).toLowerCase())).size > 1;
+    const fixed = severalCompanies
+        ? FixedPiecesWhenAllocated(rows, lineRows, await ReadInstalmentBillingFacts(orderID, provider as unknown as IMetadataProvider, user))
+        : undefined;
     return CompanySlices(
         rows,
         lineRows.map((l) => ({ CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
         orderCompanyID,
+        fixed,
     ).map(({ InstallmentNumber: _number, ...fact }) => fact);
 }
 

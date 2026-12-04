@@ -83,6 +83,8 @@ export interface InvoiceLineFacts {
     ProductName: string;
     ProductSKU: string | null;
     Description: string | null;
+    /** The line's invoice text. Printed exactly, in place of the name, description and service period, when present. */
+    InvoiceText?: string | null;
     CompanyID: string;
     CompanyName: string;
     Quantity: number;
@@ -176,6 +178,8 @@ export interface InvoiceRow {
     ProductName: string;
     ProductSKU: string | null;
     Description: string | null;
+    /** The line's invoice text. A renderer prints it alone, in place of the name, SKU, description and service period. */
+    InvoiceText?: string | null;
     Quantity: number;
     UnitPrice: number;
     DiscountAmount: number;
@@ -220,6 +224,8 @@ export interface InvoiceInstalmentFacts {
     AmountPaid: number;
     /** Frozen at invoicing; null while Scheduled, when the number is derived from position instead. */
     DocumentNumber: string | null;
+    /** The schedule's invoice text for this instalment. Printed exactly, in place of "Installment 2 of 4", when present. */
+    InvoiceText?: string | null;
     /**
      * What credit memos took off this instalment (#684). The instalment keeps its amount, since the customer
      * holds that invoice, and what is due falls by the credit.
@@ -619,6 +625,7 @@ export function BuildRows(lines: InvoiceLineFacts[]): InvoiceRow[] {
             ProductName: line.ProductName,
             ProductSKU: line.ProductSKU,
             Description: line.Description,
+            InvoiceText: line.InvoiceText?.trim() || null,
             Quantity: Number(line.Quantity),
             UnitPrice: Money(line.UnitPrice),
             DiscountAmount: LineDiscountOf(line),
@@ -705,7 +712,7 @@ export function BuildLadder(input: {
     AmountDue: number;
     DueLabel: string;
     /** Printed only when it is one of several. */
-    Instalment?: Pick<InvoiceInstalmentFacts, 'InstallmentNumber' | 'InstallmentCount' | 'Amount' | 'DueDate'> | null;
+    Instalment?: Pick<InvoiceInstalmentFacts, 'InstallmentNumber' | 'InstallmentCount' | 'Amount' | 'DueDate' | 'InvoiceText'> | null;
 }): LadderRow[] {
     const rows: LadderRow[] = [{ Label: 'Subtotal', Note: null, Amount: input.ListSubtotal, Kind: 'Subtotal' }];
 
@@ -735,9 +742,12 @@ export function BuildLadder(input: {
     // The instalment demanded, when the document is one of several. A single instalment IS the
     // total and would print the same figure twice.
     if (input.Instalment && input.Instalment.InstallmentCount > 1) {
+        // Invoice text on the schedule is the whole label: the user wrote what the customer should read,
+        // so neither the position nor the due date is added to it.
+        const text = input.Instalment.InvoiceText?.trim();
         rows.push({
-            Label: `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
-            Note: input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
+            Label: text || `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
+            Note: text ? null : input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
             Amount: Money(input.Instalment.Amount),
             Kind: 'Instalment',
         });
@@ -1036,7 +1046,10 @@ export function BuildDocuments(input: {
             Description: order.Description,
             Revisions: revisions,
 
-            Rows: BuildRows(myLines),
+            // On an order billed in more than one installment each installment carries its own invoice
+            // text, and the order form locks the lines' text for that reason, so a line's text is not
+            // printed on an installment's document. Its rows read as the product, as they would with none.
+            Rows: BuildRows(instalment.InstallmentCount > 1 ? myLines.map((line) => ({ ...line, InvoiceText: null })) : myLines),
             Ladder: ladder,
 
             ListSubtotal: listSubtotal,
