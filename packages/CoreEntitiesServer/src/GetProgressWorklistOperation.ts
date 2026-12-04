@@ -22,6 +22,7 @@ import {
     type ProgressWorklistRow,
 } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY, ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from './entity-names.js';
+import { RoleSeparationRefusal } from './ProgressRoleSeparation.js';
 import { EffectiveObservations, PROGRESS_SUPERSEDE_AUTH } from './ProgressSupersede.js';
 import { RunViewsBatch } from './run-views-batch.js';
 import { RequireUUID } from './sql-guards.js';
@@ -172,14 +173,26 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
             if (last) lastByLine.set(key, last);
         }
 
+        // WHO MAY DO WHAT ON EACH ORDER (golive #397): the posted rows on the order's lines, read
+        // above, are the ones the rule judges. Every observation is on a POC line, and every POC line
+        // of a confirmed order is in this read, so nothing the rule needs is missing — the
+        // `IncludeComplete` filter and the cap apply only after.
+        const postedByOrder = new Map<string, MeasurementShape[]>();
+        for (const l of lineRows) {
+            const orderKey = String(l.OrderHeaderID).toLowerCase();
+            postedByOrder.set(orderKey, [...(postedByOrder.get(orderKey) ?? []), ...(byLine.get(String(l.ID).toLowerCase()) ?? [])]);
+        }
+
         const all: ProgressWorklistRow[] = lineRows.map((l) => {
             const key = String(l.ID).toLowerCase();
             const order = orderByID.get(String(l.OrderHeaderID).toLowerCase());
             const last = lastByLine.get(key);
+            const onOrder = postedByOrder.get(String(l.OrderHeaderID).toLowerCase()) ?? [];
+            const orderNumber = order?.OrderNumber ?? '—';
             return {
                 OrderLineID: l.ID,
                 OrderHeaderID: l.OrderHeaderID,
-                OrderNumber: order?.OrderNumber ?? '—',
+                OrderNumber: orderNumber,
                 LineNumber: Number(l.LineNumber),
                 ProductName: l.Product ?? '—',
                 CompanyID: l.CompanyID,
@@ -196,6 +209,8 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
                 LastAttestedByUserID: last?.AttestedByUserID ?? null,
                 OrderStatus: order?.Status ?? '—',
                 ConfirmedAt: isoInstant(order?.ConfirmedAt),
+                RecordBlockedReason: RoleSeparationRefusal('Record', user.ID, orderNumber, onOrder),
+                SupersedeBlockedReason: canSupersede ? RoleSeparationRefusal('Supersede', user.ID, orderNumber, onOrder) : null,
             };
         });
         const open = input?.IncludeComplete ? all : all.filter((r) => r.LastPercentComplete < 1);
