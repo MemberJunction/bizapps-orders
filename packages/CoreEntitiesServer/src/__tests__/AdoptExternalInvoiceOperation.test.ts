@@ -127,7 +127,7 @@ describe('adopting the invoice the rail already holds', () => {
         expect(wroteTo('Order Headers').length).toBeGreaterThan(0);
     });
 
-    it('stamps the instalment row when the unit is an instalment', async () => {
+    it('stamps the installment row when the unit is an installment', async () => {
         mocks.row = claimed({ OrderHeaderPaymentScheduleID: INSTALMENT });
         await adopt({ ExternalInvoiceID: INVOICE, ExternalInvoiceRef: '00e01ABC' });
         const stamped = Object.assign({}, ...wroteTo('Payment Schedules').map((w) => w.fields)) as Record<string, unknown>;

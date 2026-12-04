@@ -199,19 +199,19 @@ describe('the Overdue tile and the past-due buckets are the same money', () => {
  * never moved as instalments were paid. The rule is `AddOrderToAgingBuckets`, stated once beside
  * `AgingBucketOf`; these pin what it means.
  */
-describe('AddOrderToAgingBuckets ages each instalment on its own due date', () => {
+describe('AddOrderToAgingBuckets ages each installment on its own due date', () => {
     const TODAY = '2026-11-18';
     const ORDER = 'aaaaaaaa-0000-4000-8000-000000000001';
     const inst = (due: string, balance: number, orderID = ORDER) => ({ OrderHeaderID: orderID, DueDate: due, Balance: balance });
 
-    it('ages an order with no instalments on its header date, as it always did', () => {
+    it('ages an order with no installments on its header date, as it always did', () => {
         const b = EmptyAgingBuckets();
         AddOrderToAgingBuckets(b, { ID: ORDER, DueDate: '2026-11-01', Balance: 500 }, undefined, TODAY);
         AddOrderToAgingBuckets(b, { ID: ORDER, DueDate: '2026-12-01', Balance: 200 }, [], TODAY);
         expect(b).toEqual({ Current: 200, Days1To30: 500, Days31To60: 0, Days61Plus: 0 });
     });
 
-    it('puts only the late instalment past due, not the whole balance', () => {
+    it('puts only the late installment past due, not the whole balance', () => {
         const b = EmptyAgingBuckets();
         // Header date is the order date, months ago: the reported defect aged all 300 at 61+.
         AddOrderToAgingBuckets(b, { ID: ORDER, DueDate: '2026-07-01', Balance: 300 },
@@ -219,14 +219,14 @@ describe('AddOrderToAgingBuckets ages each instalment on its own due date', () =
         expect(b).toEqual({ Current: 200, Days1To30: 100, Days31To60: 0, Days61Plus: 0 });
     });
 
-    it('spreads instalments across every bucket by their own age', () => {
+    it('spreads installments across every bucket by their own age', () => {
         const b = EmptyAgingBuckets();
         AddOrderToAgingBuckets(b, { ID: ORDER, DueDate: null, Balance: 1000 },
             [inst('2026-08-01', 400), inst('2026-10-01', 300), inst('2026-11-10', 200), inst('2027-02-01', 100)], TODAY);
         expect(b).toEqual({ Current: 100, Days1To30: 200, Days31To60: 300, Days61Plus: 400 });
     });
 
-    it('ages the part of the balance no instalment accounts for on the header date', () => {
+    it('ages the part of the balance no installment accounts for on the header date', () => {
         const b = EmptyAgingBuckets();
         AddOrderToAgingBuckets(b, { ID: ORDER, DueDate: '2026-11-10', Balance: 500 }, [inst('2027-01-01', 300)], TODAY);
         expect(b).toEqual({ Current: 300, Days1To30: 200, Days31To60: 0, Days61Plus: 0 });
@@ -247,7 +247,7 @@ describe('AddOrderToAgingBuckets ages each instalment on its own due date', () =
         expect(b).toEqual(EmptyAgingBuckets());
     });
 
-    it('keeps cents exact across many instalments', () => {
+    it('keeps cents exact across many installments', () => {
         const b = EmptyAgingBuckets();
         // Nine instalments of a round total: eight equal and one that absorbs the odd cent.
         const rows = [...Array.from({ length: 8 }, (_, i) => inst(`2027-0${i + 1}-01`, 1111.11)), inst('2027-09-01', 1111.12)];
@@ -262,13 +262,13 @@ describe('AddOrderToAgingBuckets ages each instalment on its own due date', () =
         expect(PastDueAmountOf({ ...order, DueDate: '2026-12-01' }, undefined, TODAY)).toBe(0);
     });
 
-    it('reads the next due day from the next unpaid instalment, else the header', () => {
+    it('reads the next due day from the next unpaid installment, else the header', () => {
         expect(NextDueDayOf({ NextDueDate: '2026-12-01', DueDate: '2026-07-01' })).toBe('2026-12-01');
         expect(NextDueDayOf({ NextDueDate: null, DueDate: '2026-07-01' })).toBe('2026-07-01');
         expect(NextDueDayOf({})).toBeNull();
     });
 
-    it('groups instalments by order whatever the case of the id', () => {
+    it('groups installments by order whatever the case of the id', () => {
         const other = 'BBBBBBBB-0000-4000-8000-000000000002';
         const grouped = GroupInstalmentsByOrder([inst('2026-11-01', 1, ORDER.toUpperCase()), inst('2026-12-01', 2), inst('2026-12-01', 3, other)]);
         expect(grouped.get(ORDER)?.map((r) => r.Balance)).toEqual([1, 2]);
@@ -281,7 +281,7 @@ describe('AddOrderToAgingBuckets ages each instalment on its own due date', () =
  * buckets (golive#361) once instalments are in play: the tile is what is LATE, not the whole balance
  * of every order that has something late.
  */
-describe('the dashboard ages instalment orders by instalment', () => {
+describe('the dashboard ages installment orders by installment', () => {
     const engine = BusinessTimeZoneEngine.Instance as unknown as { _configurations: InstanceConfigurationRow[]; _loaded: boolean };
     const original = { rows: engine._configurations, loaded: engine._loaded };
     beforeEach(() => {
@@ -313,7 +313,7 @@ describe('the dashboard ages instalment orders by instalment', () => {
     ];
     const instalments = [inst(A, '2026-11-01', 100), inst(A, '2026-12-01', 100), inst(A, '2027-01-01', 100)];
 
-    it('buckets each instalment on its own date', () => {
+    it('buckets each installment on its own date', () => {
         expect(dashboardWith(rows, instalments).AgingBuckets).toEqual({ Current: 200, Days1To30: 100, Days31To60: 500, Days61Plus: 0 });
     });
 
@@ -337,7 +337,7 @@ describe('the dashboard ages instalment orders by instalment', () => {
         expect(onlyA.WorthALook[0]?.Detail).not.toContain('300');
     });
 
-    it('calls an order overdue on its next unpaid instalment, not its header date', () => {
+    it('calls an order overdue on its next unpaid installment, not its header date', () => {
         // Header date long past, but the next unpaid instalment is still ahead: not overdue.
         const page = dashboardWith(
             [{ ID: A, Status: 'Confirmed', Balance: 200, DueDate: '2026-07-01', NextDueDate: '2026-12-01' }],

@@ -296,7 +296,7 @@ interface ScenarioStep {
 }
 
 const SCENARIO_4: ScenarioStep[] = [
-    { Kind: 'invoice', Label: 'Order confirmed — instalment 1 issued', Instalment: 1, AR: 25_000, Deferred: -25_000, Unbilled: 0, Billed: 25_000, Recognized: 0 },
+    { Kind: 'invoice', Label: 'Order confirmed — installment 1 issued', Instalment: 1, AR: 25_000, Deferred: -25_000, Unbilled: 0, Billed: 25_000, Recognized: 0 },
     { Kind: 'attest', Label: 'Month 1, attested 40%', Date: '2026-07-31', Percent: 0.4, Sales: -40_000, Deferred: 25_000, Unbilled: 15_000, Billed: 25_000, Recognized: 40_000 },
     { Kind: 'invoice', Label: 'Quarter 2 invoice', Instalment: 2, AR: 25_000, Deferred: -10_000, Unbilled: -15_000, Billed: 50_000, Recognized: 40_000 },
     { Kind: 'attest', Label: 'Month 5, attested 45%', Date: '2026-11-30', Percent: 0.45, Sales: -5_000, Deferred: 5_000, Unbilled: 0, Billed: 50_000, Recognized: 45_000 },
@@ -324,7 +324,7 @@ async function invoiceStep(ctx: IntegrationCheckContext, scheduleID: string): Pr
     // Instalment 1 is already Invoiced: confirm issues everything due on or before the order date,
     // through this same path. Issuing it again would be refused, quite correctly (PS-E).
     if (before.Status !== 'Scheduled') {
-        Assert(!!before.JournalEntryID, 'an instalment issued at confirm carries its billing entry');
+        Assert(!!before.JournalEntryID, 'an installment issued at confirm carries its billing entry');
         return before.JournalEntryID!;
     }
     await issue(ctx, scheduleID);
@@ -332,7 +332,7 @@ async function invoiceStep(ctx: IntegrationCheckContext, scheduleID: string): Pr
         ctx,
         `SELECT JournalEntryID FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE ID = '${scheduleID}'`,
     );
-    Assert(!!after.JournalEntryID, 'invoicing an instalment writes its billing entry');
+    Assert(!!after.JournalEntryID, 'invoicing an installment writes its billing entry');
     return after.JournalEntryID!;
 }
 
@@ -576,7 +576,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
     },
     {
         Id: 'progress-measurement.PM9',
-        Name: 'PM9: a POC project billed by instalment APPEARS on the attestation screen — the case the screen exists for',
+        Name: 'PM9: a POC project billed by installment APPEARS on the attestation screen — the case the screen exists for',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {

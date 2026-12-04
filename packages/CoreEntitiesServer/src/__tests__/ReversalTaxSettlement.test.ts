@@ -114,7 +114,7 @@ describe('OrderEntityServer.applyReversalOrigin — settled tax', () => {
         expect(Math.round(cityTotal * 100) / 100).toBe(-1);
     });
 
-    it('settles no tax when the origin was billed by instalment, and does not read its charges', async () => {
+    it('settles no tax when the origin was billed by installment, and does not read its charges', async () => {
         mockContext.mockResolvedValue({ ...(await mockContext()), OriginScheduled: true });
         const line = reversal(1, -1);
         const order = orderWith([line]);

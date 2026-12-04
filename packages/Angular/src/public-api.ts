@@ -38,6 +38,10 @@ import {
     ReceivablesSectionResource,
     SubscriptionsSectionResource,
 } from './lib/sections/orders-sections.component';
+import {
+    LoadOrdersFulfillmentExceptionsWidget,
+    LoadOrdersRevenuePipelineWidget,
+} from './lib/widgets';
 
 // Re-export for consumers
 export { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest';
@@ -51,6 +55,8 @@ export {
 } from './lib/custom/Product/product-save-guard-form.component';
 export { BizAppsProductPricingWidgetComponent } from './lib/custom/Product/widgets/product-pricing-widget.component';
 export { MJOCurrencyInputDirective, ParseCurrencyInput } from './lib/custom/currency-input.directive';
+// The payment schedule editor, with the lines each installment bills; the sales app's deal form embeds it (golive #505, #507).
+export { MJOPaymentScheduleEditorComponent } from './lib/custom/OrderHeader/payment-schedule-editor.component';
 export { BizAppsProductPromotionsWidgetComponent } from './lib/custom/Product/widgets/product-promotions-widget.component';
 export { BizAppsProductAccountingWidgetComponent } from './lib/custom/Product/widgets/product-accounting-widget.component';
 export { BizAppsProductFulfillmentWidgetComponent } from './lib/custom/Product/widgets/product-fulfillment-widget.component';
@@ -117,6 +123,7 @@ export * from './lib/data/entity-names';
 export * from './lib/data/orders-queries';
 
 /** Screens. */
+export * from './lib/pages/workspace-requests';
 export * from './lib/pages/orders/orders-list.page';
 export * from './lib/pages/orders/orders-dashboard.page';
 export * from './lib/pages/orders/fulfillment.page';
@@ -138,6 +145,9 @@ export * from './lib/pages/subscriptions/renewals-page.model';
 export * from './lib/pages/catalog/products.page';
 export * from './lib/pages/catalog/pricing.page';
 export * from './lib/pages/orders/return.page';
+
+/** Pluggable compiled Angular dashboard widgets. */
+export * from './lib/widgets';
 
 /** The information architecture, as data — testable, and injectable for badges. */
 export {
@@ -162,4 +172,6 @@ export function LoadBizAppsOrdersClient(): void {
     void [OrdersSectionResource, PaymentsSectionResource, ReceivablesSectionResource, SubscriptionsSectionResource, CatalogSectionResource];
     void CLASS_REGISTRATIONS;
     LoadCustomForms();
+    LoadOrdersRevenuePipelineWidget();
+    LoadOrdersFulfillmentExceptionsWidget();
 }

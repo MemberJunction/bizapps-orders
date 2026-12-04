@@ -13,10 +13,39 @@
  * @module @mj-biz-apps/orders-ng
  */
 
+import { UserInfoEngine } from '@memberjunction/core-entities';
+
 const lower = (value: string | null | undefined): string => (value ?? '').toLowerCase();
 
 type ReadableStorage = { getItem(key: string): string | null } | null | undefined;
 type WritableStorage = { setItem(key: string, value: string): void } | null | undefined;
+
+export interface UserSettingStorage {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+/**
+ * Persists per-user UI preferences through `UserInfoEngine.Instance` instead of browser `localStorage`.
+ */
+export function GetUserSettingStorage(): UserSettingStorage {
+    return {
+        getItem(key: string): string | null {
+            try {
+                return UserInfoEngine.Instance.GetSetting(key) ?? null;
+            } catch {
+                return null;
+            }
+        },
+        setItem(key: string, value: string): void {
+            try {
+                UserInfoEngine.Instance.SetSettingDebounced(key, value);
+            } catch {
+                /* preferences simply do not persist when no provider is configured */
+            }
+        },
+    };
+}
 
 /* ── Company filter ───────────────────────────────────────────────────────── */
 
