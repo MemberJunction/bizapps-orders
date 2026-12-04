@@ -3969,5 +3969,41 @@
       "lastModified": "2026-12-02T03:23:17.579Z",
       "checksum": "4b4913129641164035dc468cbf29e8014cc285f9dbaaacb51b60fe5c68a55155"
     }
+  },
+  {
+    "fields": {
+      "Category": "Subscription and Entitlements",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products&Name=SubscriptionFamily"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Customer Information",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=EngagementLeadUserID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Customer Information",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=EngagementLeadUser"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Shipping Details",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines&Name=ShipToAddress"
+    }
   }
 ]

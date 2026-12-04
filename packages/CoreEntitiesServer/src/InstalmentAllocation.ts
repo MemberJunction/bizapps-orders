@@ -305,15 +305,19 @@ export async function ReadInstalmentBillingFacts(orderHeaderID: string, provider
 }
 
 /**
- * {@link FixedCompanyPieces} for an order that has allocations, and nothing for one that has none, so
- * an order that never used the feature is split between its companies exactly as before.
+ * {@link FixedCompanyPieces} for an order that has line allocations or recorded billing parts, and
+ * nothing for one that has neither.
+ *
+ * Including `facts.Recorded` even when `facts.Allocations` is empty ensures that already-invoiced
+ * instalments keep the company split they actually billed instead of replaying against
+ * post-reduction company totals (#695).
  */
 export function FixedPiecesWhenAllocated(
     rows: AllocationRow[],
     lines: Array<{ ID: string; CompanyID: string }>,
     facts: InstalmentBillingFacts,
 ): Map<string, Map<string, number>> | undefined {
-    if (!facts.Allocations.length) return undefined;
+    if (!facts.Allocations.length && !facts.Recorded.length) return undefined;
     return FixedCompanyPieces(rows, new Map(lines.map((l) => [lower(l.ID), String(l.CompanyID)])), facts.Recorded, facts.Allocations);
 }
 

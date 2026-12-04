@@ -106,6 +106,9 @@ interface MJOAttentionItem {
     ],
     template: `
         <div class="mjo-dashboard-container">
+            @if (LoadError) {
+                <mj-alert Variant="error" Icon="fa-solid fa-triangle-exclamation" role="alert">{{ LoadError }}</mj-alert>
+            }
             <div class="mjo-tab-container">
                 <mj-tab-nav [Tabs]="Tabs" [ActiveKey]="ActiveTab" (TabChange)="OnTabChange($event)"></mj-tab-nav>
             </div>
@@ -697,6 +700,8 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
     public FulfillmentQueueView: MJUserViewEntityExtended | null = null;
     /** Set when the working view cannot be loaded; the Order Headers grids show it instead. */
     public ViewError: string | null = null;
+    /** Set when the dashboard summary read fails. */
+    public LoadError: string | null = null;
 
     private orders: MJODashboardOrderRow[] = [];
     /**
@@ -716,9 +721,16 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
     }
 
     private async loadOrders(): Promise<void> {
-        const { Orders, Instalments } = await GetDashboardOrdersAndInstalments();
-        this.orders = Orders;
-        this.instalmentsByOrder = GroupInstalmentsByOrder(Instalments);
+        try {
+            const { Orders, Instalments } = await GetDashboardOrdersAndInstalments();
+            this.LoadError = null;
+            this.orders = Orders;
+            this.instalmentsByOrder = GroupInstalmentsByOrder(Instalments);
+        } catch (err) {
+            this.LoadError = err instanceof Error ? err.message : String(err);
+            this.orders = [];
+            this.instalmentsByOrder = undefined;
+        }
         this.cdr.detectChanges();
     }
 

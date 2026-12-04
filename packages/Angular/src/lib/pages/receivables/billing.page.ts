@@ -15,6 +15,7 @@ import { MJOStatTileComponent } from '../../panels/stat-tile.component';
 import { MJOWorklistBarComponent, type MJOWorklistExport } from '../../panels/worklist-bar.component';
 import { MJOWorklistTableComponent, type MJOColumn } from '../../panels/worklist-table.component';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
+import { CompanyScopeService } from '../../services/company-scope.service';
 import { IssueInvoiceBlockedReason } from './billing-issue';
 import {
     BuildWorklistExport,
@@ -330,6 +331,7 @@ export class MJOBillingPageComponent implements OnInit {
     /** Same NG0100 reasoning as every other imperatively-created page here: write the DOM after a load. */
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly confirm = inject(MJConfirmService);
+    private readonly companyScope = inject(CompanyScopeService);
 
     @Output() OrderOpened = new EventEmitter<{ ID: string }>();
     /** The company choice or the window changed: the section writes it to the tab's address. A null value removes the key. */
@@ -711,8 +713,10 @@ export class MJOBillingPageComponent implements OnInit {
         this.Loading = true;
         this.cdr.detectChanges();
         try {
+            await this.companyScope.Load();
             const result = await new OrdersGetBillingWorklistOperation().Execute({
                 WindowDays: windowDays,
+                CompanyIDs: this.companyScope.EffectiveCompanyIDs,
                 // The operation fills its cap from the earliest due date. A long window needs room, and so
                 // does a range with a first day: without it the cap can fill with rows before that day.
                 ...(windowDays > 90 || range.From ? { MaxCount: WIDE_WINDOW_MAX_ROWS } : {}),

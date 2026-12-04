@@ -25,6 +25,7 @@ import { MJOStatTileComponent } from '../../panels/stat-tile.component';
 import { MJOWorklistTableComponent, type MJOColumn } from '../../panels/worklist-table.component';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
 import { DispositionChipClass, DispositionLabel } from '../../panels/external-invoice-view';
+import { CompanyScopeService } from '../../services/company-scope.service';
 import { MJOWorklistBarComponent, type MJOWorklistExport } from '../../panels/worklist-bar.component';
 import { InvoicedDay } from './customer-ar-page.model';
 import {
@@ -572,6 +573,7 @@ function stateLabel(state: ExternalInvoicingWorklistRow['State']): string {
 export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly confirm = inject(MJConfirmService);
+    private readonly companyScope = inject(CompanyScopeService);
 
     @Output() OrderOpened = new EventEmitter<{ ID: string }>();
     /** The company choice, the due-date filter or the open tab changed: the section writes it to the tab's address. A null value removes the key. */
@@ -979,7 +981,12 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
         if (!proceed) return;
 
         await this.run(async () => {
-            const result = await new OrdersSendExternalInvoicesOperation().Execute({ Preview: false, MaxCount: SWEEP_MAX, ...(companyIDs.length ? { CompanyIDs: companyIDs } : {}) });
+            const effectiveCompanyIDs = companyIDs.length ? companyIDs : this.companyScope.EffectiveCompanyIDs;
+            const result = await new OrdersSendExternalInvoicesOperation().Execute({
+                Preview: false,
+                MaxCount: SWEEP_MAX,
+                ...(effectiveCompanyIDs?.length ? { CompanyIDs: effectiveCompanyIDs } : {}),
+            });
             const out = result.Output;
             if (!result.Success || !out) {
                 return { Tone: 'error' as const, Text: result.ErrorMessage?.trim() || 'The invoices could not be sent.' };
@@ -1109,6 +1116,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
         this.Loading = true;
         this.cdr.detectChanges();
         try {
+            await this.companyScope.Load();
             await Promise.all([this.loadInvoices(seq), this.loadExceptions(seq), this.loadPollJob()]);
         } finally {
             if (seq === this.loadSeq) this.Loading = false;
@@ -1117,7 +1125,10 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     }
 
     private async loadInvoices(seq: number): Promise<void> {
-        const result = await new OrdersGetExternalInvoicingWorklistOperation().Execute({ IncludeFailed: true });
+        const result = await new OrdersGetExternalInvoicingWorklistOperation().Execute({
+            IncludeFailed: true,
+            CompanyIDs: this.companyScope.EffectiveCompanyIDs,
+        });
         if (seq !== this.loadSeq) return;
         const output = result.Output;
         if (!result.Success || !output?.Success) {
@@ -1166,17 +1177,21 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     private async loadExceptions(seq: number): Promise<void> {
         const rv = new RunView();
         const list = EXCEPTION_DISPOSITIONS.map((d) => `'${d}'`).join(',');
+        const filter = await this.companyScope.ExternalPaymentFilter(`Disposition IN (${list})`);
         const md = new Metadata();
         const [result] = await Promise.all([
             rv.RunView<PaymentExceptionRow>({
                 EntityName: EXTERNAL_PAYMENT_ENTITY,
-                ExtraFilter: `Disposition IN (${list})`,
+                ExtraFilter: filter,
                 OrderBy: 'LastSeenAt DESC',
                 ResultType: 'simple',
             }),
             LoadOrdersEngine(Metadata.Provider, md.CurrentUser).catch(() => undefined),
         ]);
         if (seq !== this.loadSeq) return;
+        if (!result.Success && !this.LoadError) {
+            this.LoadError = result.ErrorMessage?.trim() || 'Payment exceptions could not be loaded.';
+        }
         const customerNames = await this.loadCustomers(rv, result.Success ? (result.Results ?? []) : []);
         if (seq !== this.loadSeq) return;
         this.customerNames = customerNames;

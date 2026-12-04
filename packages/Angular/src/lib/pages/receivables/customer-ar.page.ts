@@ -19,6 +19,7 @@ import { FormatDate, FormatMoney, Initials } from '../../panels/money-format';
 import { MJOMultiSelectComponent } from '../../panels/multi-select.component';
 import { MJOStatTileComponent } from '../../panels/stat-tile.component';
 import { AddressKey, AdoptCompanyChoice, COMPANY_ADDRESS_KEY, CompaniesToAddress, GetUserSettingStorage, SameChoice, WriteSharedCompanies } from './worklist-view.model';
+import { CompanyScopeService } from '../../services/company-scope.service';
 import {
     GetCustomerPaymentsAndSubscriptions,
     GetInvoiceServiceByCompany,
@@ -1102,6 +1103,7 @@ const PRESET_LABELS: Record<ARPreset, string> = {
 })
 export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
     private readonly cdr = inject(ChangeDetectorRef);
+    private readonly companyScope = inject(CompanyScopeService);
     private readonly exporter = inject(ExportService);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly confirm = inject(MJConfirmService);
@@ -1639,10 +1641,11 @@ export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
         this.Loading = true;
         this.cdr.detectChanges();
         try {
+            await this.companyScope.Load();
             // The invoice services only word the issue dialog and come from OrdersEngine; orders +
             // instalments batch into a single RunViews call.
             const [{ Orders: orders, Instalments: instalments }, services] = await Promise.all([
-                GetReceivableOrdersAndInstalments(),
+                GetReceivableOrdersAndInstalments(undefined, this.companyScope.EffectiveCompanyIDs),
                 GetInvoiceServiceByCompany(),
             ]);
             if (this.destroyed || sequence !== this.loadSequence) return;
@@ -1669,7 +1672,11 @@ export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
         const key = customer.Key;
         this.DetailLoading = true;
         this.cdr.detectChanges();
-        const identity = { OrganizationID: customer.IsOrganization ? key : null, PersonID: customer.IsOrganization ? null : key };
+        const identity = {
+            OrganizationID: customer.IsOrganization ? key : null,
+            PersonID: customer.IsOrganization ? null : key,
+            CompanyIDs: this.companyScope.EffectiveCompanyIDs,
+        };
         try {
             const { Payments: payments, Subscriptions: subscriptions } = await GetCustomerPaymentsAndSubscriptions(identity);
             if (this.destroyed || this.SelectedKey !== key) return;

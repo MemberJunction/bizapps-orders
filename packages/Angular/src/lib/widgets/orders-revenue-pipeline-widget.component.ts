@@ -934,7 +934,7 @@ export class OrdersRevenuePipelineWidgetComponent
     @Input() public MaxItems: number = DEFAULT_MAX_REVENUE_PIPELINE_ITEMS;
     @Input() public CompanyId: string | null = null;
     @Input() public UserStateScope: string | null = null;
-    @Output() public UserSettingsChanged = new EventEmitter<OrdersWidgetJsonObject>();
+    @Output() public UserSettingsChanged: EventEmitter<OrdersWidgetJsonObject> = new EventEmitter<OrdersWidgetJsonObject>();
 
     public ActiveStage: RevenuePipelineStageId | null = null;
     public Summary: RevenuePipelineSummary = BuildRevenuePipelineSummary({

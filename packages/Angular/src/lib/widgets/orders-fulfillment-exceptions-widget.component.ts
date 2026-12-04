@@ -1023,7 +1023,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
     @Input() public SlaDays: number = DEFAULT_FULFILLMENT_SLA_DAYS;
     @Input() public CompanyId: string | null = null;
     @Input() public UserStateScope: string | null = null;
-    @Output() public UserSettingsChanged = new EventEmitter<OrdersWidgetJsonObject>();
+    @Output() public UserSettingsChanged: EventEmitter<OrdersWidgetJsonObject> = new EventEmitter<OrdersWidgetJsonObject>();
 
     public ActiveCategory: FulfillmentExceptionCategory | null = null;
     public Summary: FulfillmentExceptionsSummary = BuildFulfillmentExceptionsSummary({

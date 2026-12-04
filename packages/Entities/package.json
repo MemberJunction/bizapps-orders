@@ -5,6 +5,28 @@
   "description": "MJ BizApps Orders Entity Subclasses",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./billing-location": {
+      "types": "./dist/billing-location.d.ts",
+      "default": "./dist/billing-location.js"
+    },
+    "./checkout-questions": {
+      "types": "./dist/checkout-questions.d.ts",
+      "default": "./dist/checkout-questions.js"
+    },
+    "./checkout-choices": {
+      "types": "./dist/checkout-choices.d.ts",
+      "default": "./dist/checkout-choices.js"
+    },
+    "./checkout-tracking": {
+      "types": "./dist/checkout-tracking.d.ts",
+      "default": "./dist/checkout-tracking.js"
+    }
+  },
   "publishConfig": {
     "access": "public"
   },
