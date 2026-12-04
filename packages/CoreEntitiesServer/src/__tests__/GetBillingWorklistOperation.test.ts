@@ -45,7 +45,7 @@ describe('GetBillingWorklistOperation', () => {
         mocks.filters = [];
     });
 
-    it('asks only for instalments of confirmed orders, in the query itself', async () => {
+    it('asks only for installments of confirmed orders, in the query itself', async () => {
         engine._configurations = [{ FeatureKey: 'BizApps.BusinessTimeZone', Value: '{"iana":"UTC","sql":"UTC"}', DefaultValue: '{"iana":"UTC","sql":"UTC"}' }];
         engine._loaded = true;
 

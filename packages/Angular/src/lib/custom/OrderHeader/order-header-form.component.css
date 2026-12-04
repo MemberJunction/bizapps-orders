@@ -675,6 +675,150 @@
     background: var(--mj-bg-surface-sunken);
 }
 
+/* The Entries view: an entry's lines open beneath it, in the same columns as the entry's own amounts. */
+.mjo-oh-je__table--entries tbody tr.is-open {
+    background: var(--mj-bg-surface-sunken);
+}
+
+.mjo-oh-je__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    margin-right: 4px;
+    border: 0;
+    border-radius: var(--mj-radius-sm);
+    background: transparent;
+    color: var(--mj-text-muted);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.mjo-oh-je__toggle:hover {
+    background: var(--mj-bg-surface-hover);
+    color: var(--mj-text-primary);
+}
+
+.mjo-oh-je__indent {
+    padding-left: 24px;
+}
+
+.mjo-oh-je__open {
+    text-align: right;
+}
+
+/* Fixed layout, so the grid is exactly as wide as its frame: every column but the description has a
+   set width, the description takes the rest, and text that does not fit is cut short. */
+.mjo-oh-je__scroll {
+    overflow-x: auto;
+}
+
+.mjo-oh-je__table--entries {
+    table-layout: fixed;
+    min-width: 1100px;
+}
+
+.mjo-oh-je__col-first { width: 132px; }
+.mjo-oh-je__col-date { width: 104px; }
+.mjo-oh-je__col-amount { width: 124px; }
+.mjo-oh-je__col-batch { width: 112px; }
+.mjo-oh-je__col-entry { width: 250px; }
+.mjo-oh-je__col-open { width: 40px; }
+
+.mjo-oh-je__dims {
+    margin-top: 0;
+}
+
+/* A heading is a button that sorts its column; it looks like the heading it replaces, with an arrow. */
+.mjo-oh-je__sort {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+
+.mjo-oh-je__sort:hover {
+    color: var(--mj-text-primary);
+}
+
+.mjo-oh-je__sort i {
+    font-size: 10px;
+    opacity: 0.45;
+}
+
+.mjo-oh-je__table--entries th[aria-sort='ascending'] .mjo-oh-je__sort,
+.mjo-oh-je__table--entries th[aria-sort='descending'] .mjo-oh-je__sort {
+    color: var(--mj-text-primary);
+}
+
+.mjo-oh-je__table--entries th[aria-sort='ascending'] .mjo-oh-je__sort i,
+.mjo-oh-je__table--entries th[aria-sort='descending'] .mjo-oh-je__sort i {
+    opacity: 1;
+}
+
+/* The first heading starts where the dates do, past the expand arrow. */
+.mjo-oh-je__table--entries thead th.mjo-oh-je__th-first {
+    padding-left: calc(var(--mj-space-3) + 24px);
+}
+
+/* A long account name wraps beside its code, not beneath it. */
+.mjo-oh-je__line .mjo-oh-acctline {
+    flex-wrap: nowrap;
+    align-items: baseline;
+}
+
+/* Headings may take two lines ("Effective date"), so a date column is no wider than a date. */
+.mjo-oh-je__table--entries thead th {
+    white-space: normal;
+    vertical-align: bottom;
+}
+
+.mjo-oh-je__table--entries td,
+.mjo-oh-je__clip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mjo-oh-je__table--entries td.mjo-oh-je__desc {
+    color: var(--mj-text-secondary);
+}
+
+.mjo-oh-je__desc > div {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mjo-oh-je__table--entries td.mjo-oh-je__open {
+    padding-left: 0;
+    padding-right: var(--mj-space-2);
+    text-overflow: clip;
+}
+
+.mjo-oh-je__table--entries .mjo-oh-je__line td:not(.is-num) {
+    white-space: normal;
+}
+
+.mjo-oh-je__table--entries .mjo-oh-je__line--head td {
+    color: var(--mj-text-secondary);
+    font-size: var(--mj-text-xs);
+}
+
+.mjo-oh-je__line td {
+    background: var(--mj-bg-surface-card);
+    border-bottom: 1px solid var(--mj-border-subtle);
+}
+
 .mjo-oh-jecard {
     border: 1px solid var(--mj-border-default);
     border-radius: var(--mj-radius-md);

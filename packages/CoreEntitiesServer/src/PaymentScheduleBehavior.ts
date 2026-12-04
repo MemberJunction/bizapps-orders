@@ -104,11 +104,11 @@ export function BuildPaymentSchedule(input: {
     Weights?: number[];
 }): ScheduleRowDraft[] {
     const count = Math.floor(Number(input.Count));
-    if (!(count >= 1)) throw new Error(`A payment schedule needs at least one instalment; got ${input.Count}.`);
+    if (!(count >= 1)) throw new Error(`A payment schedule needs at least one installment; got ${input.Count}.`);
     if (!(Money(input.Total) > 0)) throw new Error(`A payment schedule needs a positive total; got ${input.Total}.`);
     const weights = input.Weights ?? new Array<number>(count).fill(1);
     if (weights.length !== count) {
-        throw new Error(`${weights.length} weights were given for ${count} instalments.`);
+        throw new Error(`${weights.length} weights were given for ${count} installments.`);
     }
     const amounts = SplitExactly(input.Total, weights);
     const step = MONTHS_PER_STEP[input.Cadence];
@@ -295,8 +295,18 @@ export interface SliceableScheduleRow extends ScheduleRowFacts {
  * Where the rows cover one company, which is nearly every order, the copies are the rows with that
  * company stamped and the amounts unchanged. Cancelled rows and a product company's own rows pass
  * through as they are. `AmountPaid` and `AmountCredited` are divided in proportion to the row's pieces.
+ *
+ * `fixed` holds the rows that say for themselves what they bill each company (golive #505): an invoiced
+ * row from its billing record, an uninvoiced row from its line allocations (`FixedCompanyPieces`,
+ * keyed by lower-cased row id then lower-cased company id). Those rows take their pieces as given and
+ * the others split what each company has left. Omitted, or on a single-company order, nothing changes.
  */
-export function CompanySlices<T extends SliceableScheduleRow>(rows: T[], lines: ScheduleLineFacts[], orderCompanyID: string): T[] {
+export function CompanySlices<T extends SliceableScheduleRow>(
+    rows: T[],
+    lines: ScheduleLineFacts[],
+    orderCompanyID: string,
+    fixed?: Map<string, Map<string, number>>,
+): T[] {
     const live = rows.filter((r) => LIVE_STATUSES.has(r.Status));
     const coverage = ScheduleCoverage(live, lines.map((l) => l.CompanyID), orderCompanyID);
 
@@ -322,7 +332,11 @@ export function CompanySlices<T extends SliceableScheduleRow>(rows: T[], lines: 
         if (!ownerRows.length) continue;
         const totals = companies.map((c) => gross.get(c) as number);
         const amounts = ownerRows.map((r) => Money(Number(r.Amount)));
-        const pieces = companies.length === 1 ? amounts.map((a) => [a]) : splitRows(totals, amounts);
+        const given = ownerRows.map((r) => {
+            const pieces = fixed?.get(lower(r.ID));
+            return pieces ? companies.map((c) => pieces.get(c) ?? 0) : null;
+        });
+        const pieces = companies.length === 1 ? amounts.map((a) => [a]) : splitRows(totals, amounts, given);
         ownerRows.forEach((r, i) =>
             sliced.set(lower(r.ID), companies.map((c, j) => ({ CompanyID: spelling.get(c) as string, Amount: pieces[i][j] }))),
         );
@@ -359,17 +373,25 @@ export function CompanySlices<T extends SliceableScheduleRow>(rows: T[], lines: 
  * Split each row across companies so the pieces tie both ways, or by gross when the rows do not sum
  * to the totals. `pieces[i][j]` is row `i`'s share for company `j`.
  */
-function splitRows(totals: number[], rows: number[]): number[][] {
+function splitRows(totals: number[], rows: number[], given: Array<number[] | null> = []): number[][] {
     const cents = (n: number): number => Math.round(Number(n) * 100);
     const weights = totals.map((t) => Math.max(0, t));
     const ties =
         totals.every((t) => t >= 0) && rows.reduce((s, r) => s + cents(r), 0) === totals.reduce((s, t) => s + cents(t), 0);
-    if (!ties) return rows.map((r) => SplitExactly(r, weights));
+    if (!ties) return rows.map((r, i) => given[i] ?? SplitExactly(r, weights));
 
+    // Rows that say what they bill (golive #505) come off first; the others split what is left.
     let remaining = totals.map(cents);
+    for (const pieces of given) {
+        if (pieces) remaining = remaining.map((r, j) => r - cents(pieces[j]));
+    }
+    if (remaining.some((r) => r < 0)) return rows.map((r, i) => given[i] ?? SplitExactly(r, weights));
+    const open = rows.map((_, i) => i).filter((i) => !given[i]);
     return rows.map((row, i) => {
+        const fixedPieces = given[i];
+        if (fixedPieces) return fixedPieces;
         const mine =
-            i === rows.length - 1
+            i === open[open.length - 1]
                 ? remaining
                 : SplitExactly(row, remaining.map((r) => r / 100)).map(cents);
         remaining = remaining.map((r, j) => r - mine[j]);
@@ -434,7 +456,7 @@ export function ExplainShortfalls(orderNumber: string, shortfalls: ScheduleShort
         const direction = s.Difference > 0 ? `${s.Difference.toFixed(2)} unscheduled` : `${(-s.Difference).toFixed(2)} over-scheduled`;
         return `${name(s.CompanyID)}: ${s.Scheduled.toFixed(2)} scheduled against ${s.Lines.toFixed(2)} of lines (${direction})`;
     });
-    return `The payment schedule for order ${orderNumber} does not tie to its lines — ${parts.join('; ')}. Fix the schedule, or remove it to bill the order as one instalment.`;
+    return `The payment schedule for order ${orderNumber} does not tie to its lines — ${parts.join('; ')}. Fix the schedule, or remove it to bill the order as one installment.`;
 }
 
 /* ── Cash against a scheduled order (D91) ───────────────────────────────────────────────────── */

@@ -25,3 +25,18 @@ export function SetLineDescription(line: mjBizAppsOrdersOrderLineEntity, text: s
     if (next === (line.Description ?? null)) return;
     line.Description = next;
 }
+
+/** `OrderLine.InvoiceText` is `NVARCHAR(500)`. An input enforces it; nothing truncates. */
+export const ORDER_LINE_INVOICE_TEXT_MAX_LENGTH = 500;
+
+/**
+ * Put invoice text on an order line. When a line has it, the customer's invoice and the invoicing
+ * rail print it exactly, in place of the product name, the description and the service period;
+ * when it is blank they print those, as before. Stored the way a description is: one line,
+ * trimmed, nothing when blank. Setting it to what the line already holds leaves the line clean.
+ */
+export function SetLineInvoiceText(line: mjBizAppsOrdersOrderLineEntity, text: string | null | undefined): void {
+    const next = NormalizeLineDescription(text);
+    if (next === (line.InvoiceText ?? null)) return;
+    line.InvoiceText = next;
+}

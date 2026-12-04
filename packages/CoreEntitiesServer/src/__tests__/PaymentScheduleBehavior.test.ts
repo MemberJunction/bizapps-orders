@@ -72,7 +72,7 @@ describe('ScheduleShortfalls', () => {
         { CompanyID: CO_B, LineTotalGross: 200 },
     ];
 
-    it('is empty with no rows — the implicit instalment needs nothing', () => {
+    it('is empty with no rows — the implicit installment needs nothing', () => {
         expect(ScheduleShortfalls([], lines, CO_A)).toEqual([]);
     });
 
@@ -180,7 +180,7 @@ describe('ScheduledCompanyIDs', () => {
         expect(ScheduledCompanyIDs([row({ Status: 'Canceled' }), row()], CO_A, [CO_A]).has(CO_A)).toBe(true);
     });
 
-    it('does NOT depend on the due date — D92 asks whether a company is billed by instalment, not when', () => {
+    it('does NOT depend on the due date — D92 asks whether a company is billed by installment, not when', () => {
         const past = ScheduledCompanyIDs([row({ DueDate: '2020-01-01' })], CO_A, [CO_A]);
         const future = ScheduledCompanyIDs([row({ DueDate: '2099-01-01' })], CO_A, [CO_A]);
         expect(past.has(CO_A)).toBe(true);
@@ -308,12 +308,12 @@ describe('RenewalDueDate (golive #477)', () => {
 describe('InstalmentsToIssueAtConfirm (D92, #963, golive #477)', () => {
     const row = (n: number, due: string | Date, status = 'Scheduled') => ({ InstallmentNumber: n, DueDate: due, Status: status });
 
-    it('issues the Scheduled rows due on or before the cutoff, in instalment order', () => {
+    it('issues the Scheduled rows due on or before the cutoff, in installment order', () => {
         const rows = [row(3, '2026-03-01'), row(2, '2026-02-01'), row(1, '2026-01-01')];
         expect(InstalmentsToIssueAtConfirm(rows, '2026-02-01').map((r) => r.InstallmentNumber)).toEqual([1, 2]);
     });
 
-    it('leaves a row due after the cutoff Scheduled, so an instalment due months later waits (#963)', () => {
+    it('leaves a row due after the cutoff Scheduled, so an installment due months later waits (#963)', () => {
         expect(InstalmentsToIssueAtConfirm([row(1, '2027-06-30')], '2026-12-14')).toEqual([]);
     });
 

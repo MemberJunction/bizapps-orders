@@ -287,7 +287,7 @@ export class AmendArrangementOperation extends OrdersAmendArrangementOperationBa
                 Message:
                     `Term ${checked.TermNumber} of ${checked.SubscriptionNumber} would go from ${checked.CurrentAmount.toFixed(2)} to ` +
                     `${checked.NewAmount.toFixed(2)}: ${plan.CatchUp.toFixed(2)} taken back from revenue already earned, ` +
-                    `${checked.ScheduleReduction.toFixed(2)} off the instalments not yet invoiced, ` +
+                    `${checked.ScheduleReduction.toFixed(2)} off the installments not yet invoiced, ` +
                     `${billing.CreditMemo.toFixed(2)} credited on a credit memo` +
                     (billing.Refund > 0 ? `, of which ${billing.Refund.toFixed(2)} is refunded.` : '.'),
             };

@@ -115,7 +115,7 @@ import { DeriveLineDimensions, type DimensionVocabulary } from './LineDimensionR
 import { MergeDerivedTags, MergeLineDimensions, type LineDimensionTag } from './LineDimensionMerge.js';
 import type { mjBizAppsOrdersOrderLineDimensionEntity } from '@mj-biz-apps/orders-entities';
 import type { DisplacedTermStartEventData } from '@mj-biz-apps/orders-entities';
-import { ChildLinesFirst, DescendantLines } from '@mj-biz-apps/orders-entities';
+import { ChildLinesFirst, DescendantLines, RevenueBandMessage, RevenueBandRequiredError } from '@mj-biz-apps/orders-entities';
 import { DisplacedStartEventData } from './displaced-start-event.js';
 import { ORDER_LINE_DIMENSION_ENTITY } from './entity-names.js';
 import {
@@ -124,12 +124,15 @@ import {
     type OrderRollups,
     type ResolvedOrderRollups,
 } from './OrderRollupBehavior.js';
-import { AddDays, ResolveDueDate, type CustomerTermsFacts } from './PaymentTermsBehavior.js';
+import { AddDays } from './PaymentTermsBehavior.js';
+import { ResolveOrderPaymentTerms, type OrderTermsFacts } from './OrderPaymentTerms.js';
 import { PaymentTermsChangeGranted } from './PaymentTermsSanction.js';
 import { ExplainShortfalls, InstalmentsToIssueAtConfirm, ScheduleCoverage, ScheduleShortfalls, type ScheduleTimingFacts } from './PaymentScheduleBehavior.js';
 import { LowerInstalments } from './AmountChange.js';
 import { PlanReduction } from './AmountChangePlan.js';
 import { OrderStillToBill, ReturnScheduleReduction } from './ReversalScheduleReduction.js';
+import { ReadInstalmentLineBillings } from './InstalmentBilledSoFar.js';
+import { AllocationLinesOf, AllocationProblems, OpenAllocationRefusal, ReadInstalmentBillingFacts } from './InstalmentAllocation.js';
 import { IssueInstalment } from './IssueInstalmentInvoiceOperation.js';
 import {
     ORDER_CONCESSION_ENTITY,
@@ -141,8 +144,6 @@ import type { OrderHeaderPaymentScheduleEntityServer } from './OrderHeaderPaymen
 import { CheckOrderBillToName, LoadBillToName } from './RailCustomerNameLimit.js';
 import { Today, AllocateProRata, AuthorizeManualDiscount, DeletePromotionAdjustments, DeleteTaxCharges, LineGross, LoadOrdersEngine, NetAfterDiscount, OrderPricingService, OrdersEngine, ReadStandingDiscounts, ReadStatedTaxCharges, ResolvePrice, ResolveTax, ResolveTaxability, RunCharges, RunPromotions, SplitChargesByLine, WriteAdjustments, WriteCharges, type ComputeChargesResult, type ManualDiscountRequest, type PromotableLine, type PromotionRunResult, type RequestedCharge, type ResolvedPrice, type ResolvedTaxability, type StackingMode, type TaxAddress, type TaxabilityCategoryLevel } from '@mj-biz-apps/orders-entities';
 
-const CUSTOMER_PAYMENT_TERMS_ENTITY = 'MJ_BizApps_Orders: Customer Payment Terms';
-const ORDER_COMPANY_POLICY_ENTITY = 'MJ_BizApps_Orders: Order Company Policies';
 import {
     SubscriptionBehavior,
     ResolveSubscriptionTypeID,
@@ -222,6 +223,9 @@ const REMOVED_LINE_DEPENDENT_ENTITIES = [
     'MJ_BizApps_Orders: Order Adjustment Allocations',
     'MJ_BizApps_Orders: Order Adjustments',
     'MJ_BizApps_Orders: Order Line Dimensions',
+    // What instalments are allocated to the line (golive #505). The instalment is then short of its
+    // amount, which the confirm refuses until the schedule is put right.
+    'MJ_BizApps_Orders: Instalment Line Allocations',
 ] as const;
 
 /** Per-table ceiling on one removed line's dependent rows. Reaching it is a refusal, not a page. */
@@ -1208,39 +1212,19 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * the customer has no terms of their own (golive #477).
      */
     public async resolveDueDate(options: { PriorPaymentTermsTypeID?: string | null } = {}): Promise<void> {
-        const provider = this.ProviderToUse as unknown as IMetadataProvider;
-        const user = this.ContextCurrentUser as UserInfo;
         const orderDate = this.OrderDate ? new Date(this.OrderDate).toISOString().slice(0, 10) : null;
         if (!orderDate) return;
 
         try {
-            await LoadOrdersEngine(provider, user);
-            const terms = new Map(
-                OrdersEngine.Instance.PaymentTermsTypes.map((t) => [
-                    String(t.ID).toLowerCase(),
-                    { PaymentTermsTypeID: String(t.ID), NetDays: t.NetDays ?? null },
-                ]),
+            const resolution = await ResolveOrderPaymentTerms(
+                {
+                    ...this.termsFacts(),
+                    PriorPaymentTermsTypeID: options.PriorPaymentTermsTypeID ?? null,
+                },
+                this.ProviderToUse as unknown as IMetadataProvider,
+                this.ContextCurrentUser as UserInfo,
             );
-
-            const [customerTerms, companyDefault] = await Promise.all([
-                this.customerPaymentTerms(provider, user),
-                this.companyDefaultTerms(provider, user, terms),
-            ]);
-
-            const resolution = ResolveDueDate({
-                // `OldValue` is what is on disk. On the confirm save the caller may have set a date
-                // moments ago, so the CURRENT value is what "stated" means here.
-                StatedDueDate: this.DueDate ? new Date(this.DueDate).toISOString().slice(0, 10) : null,
-                StatedPaymentTermsTypeID: this.PaymentTermsTypeID ?? null,
-                OrderDate: orderDate,
-                CompanyID: this.CompanyID ?? null,
-                CustomerTerms: customerTerms,
-                PriorOrderTerms: options.PriorPaymentTermsTypeID ? (terms.get(options.PriorPaymentTermsTypeID.toLowerCase()) ?? null) : null,
-                CompanyDefault: companyDefault,
-                TermsByID: terms,
-            });
-
-            if (resolution.WasStated) return;
+            if (!resolution || resolution.WasStated) return;
             if (resolution.DueDate) this.DueDate = new Date(resolution.DueDate);
             if (resolution.PaymentTermsTypeID) {
                 this.PaymentTermsTypeID = resolution.PaymentTermsTypeID;
@@ -1255,85 +1239,18 @@ export class OrderEntityServer extends OrderHeaderEntity {
         }
     }
 
-    /** This buyer's negotiated terms, joined to their net days. */
-    private async customerPaymentTerms(provider: IMetadataProvider, user: UserInfo): Promise<CustomerTermsFacts[]> {
-        const orgID = this.BillToOrganizationID;
-        const personID = this.BillToPersonID;
-        if (!orgID && !personID) return [];
-
-        const clause = orgID
-            ? `OrganizationID = '${RequireUUID(orgID, 'BillToOrganizationID')}'`
-            : `PersonID = '${RequireUUID(personID as string, 'BillToPersonID')}'`;
-
-        const rv = new RunView(provider as unknown as IRunViewProvider);
-        const result = await rv.RunView<{
-            PaymentTermsTypeID: string;
-            CompanyID: string | null;
-            StartedAt: string | null;
-            EndedAt: string | null;
-            Status: string;
-        }>(
-            {
-                EntityName: CUSTOMER_PAYMENT_TERMS_ENTITY,
-                ExtraFilter: `${clause} AND Status = 'Active'`,
-                // ORDER IS PART OF THE CONTRACT, not a convenience. `BestCustomerTerms` picks the
-                // most recently started row, and without an ORDER BY the rows arrive in whatever
-                // order the engine chooses — so a bug that simply kept the FIRST row would give the
-                // right answer or the wrong one depending on the plan, and a test could pass twice
-                // and fail on the third run. Oldest first makes "keep the first" always wrong, which
-                // is what makes the guard against it meaningful.
-                OrderBy: 'StartedAt',
-                ResultType: 'simple',
-            },
-            user,
-        );
-        if (!result?.Success) return [];
-
-        const byID = new Map(OrdersEngine.Instance.PaymentTermsTypes.map((t) => [String(t.ID).toLowerCase(), t]));
-        return (result.Results ?? []).map((row) => ({
-            PaymentTermsTypeID: row.PaymentTermsTypeID,
-            NetDays: byID.get(String(row.PaymentTermsTypeID).toLowerCase())?.NetDays ?? null,
-            CompanyID: row.CompanyID ?? null,
-            StartedAt: row.StartedAt ? new Date(row.StartedAt).toISOString() : null,
-            EndedAt: row.EndedAt ? new Date(row.EndedAt).toISOString() : null,
-            Status: row.Status,
-        }));
-    }
-
-    /**
-     * The selling company's default terms — the last step of the due-date walk before "due on
-     * receipt" (D83).
-     *
-     * Reads `OrderCompanyPolicy`, NOT accounting's `AccountingCompanyProfile`.
-     *
-     * It used to read the latter, and accounting removed that column (their issue #22) on grounds
-     * this codebase agrees with: accounting records what was owed and when, but deciding WHEN AN
-     * ORDER IS DUE is a selling decision, so the default belongs to the app that makes it. Orders
-     * kept reading the removed column, so every order whose customer had no negotiated terms failed
-     * the walk with `Invalid column name 'DefaultPaymentTermsTypeID'` — six integration checks, and
-     * in production the entire company-default step.
-     *
-     * `OrderCompanyPolicy` is the right home and needed no new table: it is already the per-company
-     * orders policy row, IS-A `__mj.Company` so its ID *is* the company ID, and a company with no
-     * row simply takes the defaults — which here means falling through to due on receipt.
-     */
-    private async companyDefaultTerms(
-        provider: IMetadataProvider,
-        user: UserInfo,
-        terms: Map<string, { PaymentTermsTypeID: string; NetDays: number | null }>,
-    ): Promise<{ PaymentTermsTypeID: string; NetDays: number | null } | null> {
-        if (!this.CompanyID) return null;
-        const rv = new RunView(provider as unknown as IRunViewProvider);
-        const result = await rv.RunView<{ DefaultPaymentTermsTypeID: string | null }>(
-            {
-                EntityName: ORDER_COMPANY_POLICY_ENTITY,
-                ExtraFilter: `ID = '${RequireUUID(this.CompanyID, 'CompanyID')}'`,
-                ResultType: 'simple',
-            },
-            user,
-        );
-        const id = result?.Results?.[0]?.DefaultPaymentTermsTypeID;
-        return id ? (terms.get(String(id).toLowerCase()) ?? null) : null;
+    /** The fields the terms walk reads, as this order holds them now. */
+    private termsFacts(): OrderTermsFacts {
+        return {
+            // `OldValue` is what is on disk. On the confirm save the caller may have set a date
+            // moments ago, so the CURRENT values are what "stated" means here.
+            OrderDate: this.OrderDate ?? null,
+            CompanyID: this.CompanyID ?? null,
+            BillToOrganizationID: this.BillToOrganizationID ?? null,
+            BillToPersonID: this.BillToPersonID ?? null,
+            DueDate: this.DueDate ?? null,
+            PaymentTermsTypeID: this.PaymentTermsTypeID ?? null,
+        };
     }
 
     /**
@@ -1376,7 +1293,16 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * the move to Confirmed waits, so the work is kept and the concession stays visible as a queue.
      */
     private async passesConcessionGate(): Promise<boolean> {
-        const problems = await this.concessionGateProblems();
+        let problems: string[];
+        try {
+            problems = await this.concessionGateProblems();
+        } catch (err) {
+            // A line with no revenue band cannot be valued, so the gate cannot run. Refuse the confirm
+            // in the words the form already uses for it, naming the line, instead of the resolver's own.
+            if (!(err instanceof RevenueBandRequiredError)) throw err;
+            this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(RevenueBandMessage(this.Lines.Items, err.ProductID))));
+            return false;
+        }
         if (problems.length === 0) return true;
 
         this.RegisterResultHistoryEntry(
@@ -1452,6 +1378,9 @@ export class OrderEntityServer extends OrderHeaderEntity {
             true,
             this.ProviderToUse as unknown as IMetadataProvider,
             user,
+            // The terms fields as held: with none stated, check 5 judges the terms `resolveDueDate`
+            // stamps later in this save (the customer's, then the selling company's default).
+            this.termsFacts(),
         );
     }
 
@@ -1611,6 +1540,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             ProductPriceID: line.ProductPriceID,
             DiscountPct: line.DiscountPct,
             RenewsSubscriptionID: line.RenewsSubscriptionID ?? null,
+            ServicePeriodStart: line.ServicePeriodStart ?? null,
             // A renewal line's price is the renewal pass's own decision (golive #304), not a stated one.
             // A saved line whose product changed without a price edit is about to be re-priced (#907).
             PriceStated:
@@ -3021,11 +2951,16 @@ export class OrderEntityServer extends OrderHeaderEntity {
             }));
 
             if (!(await IsWholeOrderReversed(originOrder, provider, user))) {
+                // The spread below goes by instalment amount, not by line (golive #505).
+                if (reductions.some((r) => Math.round(r.gross * 100) > 0)) {
+                    const refusal = await OpenAllocationRefusal(originOrder, 'return', provider, user);
+                    if (refusal) throw new Error(refusal);
+                }
                 await this.lowerOriginInstalments(originOrder, reductions, ctx, options);
             }
 
             for (const { line, gross } of reductions) {
-                await this.stampReturnLine(line.ID, lines, (l) => (l.ScheduleReduction = gross), "what it took off its origin's instalments", provider, options);
+                await this.stampReturnLine(line.ID, lines, (l) => (l.ScheduleReduction = gross), "what it took off its origin's installments", provider, options);
             }
         }
     }
@@ -3059,7 +2994,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         );
         const origin = (order?.Results as Array<{ OrderNumber: string | null; CompanyID: string }> | undefined)?.[0];
         if (!order?.Success || !rows?.Success || !origin) {
-            throw new Error(`The order a return takes back from (${originOrder}) could not be read to lower its instalments.`);
+            throw new Error(`The order a return takes back from (${originOrder}) could not be read to lower its installments.`);
         }
         const schedule = (rows.Results as Array<{ ID: string; CompanyID: string; InstallmentNumber: number; DueDate: Date | string; Amount: number; AmountPaid: number | null; Balance: number | null; Status: string; DocumentNumber: string | null }> | undefined) ?? [];
         const coverage = ScheduleCoverage(
@@ -3090,10 +3025,10 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 OrderBalance: 0,
             });
             const label = `order ${origin.OrderNumber ?? originOrder}`;
-            if (typeof plan === 'string') throw new Error(`The instalments of ${label} could not be lowered for the return: ${plan}`);
+            if (typeof plan === 'string') throw new Error(`The installments of ${label} could not be lowered for the return: ${plan}`);
             if (plan.CreditMemo > 0) {
                 throw new Error(
-                    `The return takes ${gross.toFixed(2)} off the instalments of ${label}, but they bill only ` +
+                    `The return takes ${gross.toFixed(2)} off the installments of ${label}, but they bill only ` +
                         `${(gross - plan.CreditMemo).toFixed(2)} not yet invoiced. The rest needs a credit memo this return cannot issue.`,
                 );
             }
@@ -3101,7 +3036,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 const paid = Number(instalments.find((r) => r.ID === change.ID)?.AmountPaid ?? 0);
                 if (change.NewAmount < paid) {
                     throw new Error(
-                        `Instalment ${change.InstallmentNumber} of ${label} has ${paid.toFixed(2)} paid on it and the return would ` +
+                        `Installment ${change.InstallmentNumber} of ${label} has ${paid.toFixed(2)} paid on it and the return would ` +
                             `lower it to ${change.NewAmount.toFixed(2)}. Giving back money already paid needs a credit memo this return cannot issue.`,
                     );
                 }
@@ -3151,7 +3086,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                     user,
                 );
                 if (!(await row.Load(scheduleID))) {
-                    throw new Error(`Instalment ${scheduleID} could not be loaded to cancel it for the reversal.`);
+                    throw new Error(`Installment ${scheduleID} could not be loaded to cancel it for the reversal.`);
                 }
                 toCancel.push(row);
             }
@@ -3168,7 +3103,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 if (!(await row.Save(options))) {
                     throw new Error(
                         row.LatestResult?.CompleteMessage ??
-                            `Instalment ${scheduleID} could not be cancelled for the reversal of order ${this.OrderNumber ?? this.ID}.`,
+                            `Installment ${scheduleID} could not be cancelled for the reversal of order ${this.OrderNumber ?? this.ID}.`,
                     );
                 }
             }
@@ -5575,7 +5510,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             {
                 EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                 ExtraFilter: `OrderHeaderID='${RequireUUID(this.ID, 'ID')}'`,
-                Fields: ['ID', 'CompanyID', 'Company', 'Amount', 'Status', 'DueDate', 'InstallmentNumber'],
+                Fields: ['ID', 'CompanyID', 'Company', 'Amount', 'Status', 'DueDate', 'InstallmentNumber', 'DocumentNumber'],
                 ResultType: 'simple',
                 BypassCache: true,
             },
@@ -5589,9 +5524,39 @@ export class OrderEntityServer extends OrderHeaderEntity {
             lines.map((l) => ({ CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
             String(this.CompanyID ?? ''),
         );
-        if (!shortfalls.length) return rows.Results ?? [];
-        const names = new Map((rows.Results ?? []).map((r) => [String(r.CompanyID).toLowerCase(), r.Company ?? r.CompanyID]));
-        throw new Error(ExplainShortfalls(this.OrderNumber ?? '', shortfalls, (id) => String(names.get(id) ?? id)));
+        if (shortfalls.length) {
+            const names = new Map((rows.Results ?? []).map((r) => [String(r.CompanyID).toLowerCase(), r.Company ?? r.CompanyID]));
+            throw new Error(ExplainShortfalls(this.OrderNumber ?? '', shortfalls, (id) => String(names.get(id) ?? id)));
+        }
+        // AND WHERE INSTALMENTS ARE ALLOCATED TO LINES, THE ALLOCATIONS MUST HOLD (golive #505): each
+        // allocated instalment adds up to its amount and no line is allocated more than it carries. Lines
+        // change freely on a draft without touching the schedule, so this is where a stale allocation stops.
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const user = this.ContextCurrentUser as UserInfo;
+        const { Allocations: allocations, Recorded: recorded } = await ReadInstalmentBillingFacts(this.ID, provider, user);
+        if (allocations.length) {
+            const problems = AllocationProblems({
+                Rows: (rows.Results ?? []).map((r) => ({
+                    ID: String((r as { ID?: string }).ID),
+                    CompanyID: String(r.CompanyID),
+                    InstallmentNumber: Number(r.InstallmentNumber),
+                    Amount: Number(r.Amount),
+                    Status: r.Status,
+                    DocumentNumber: (r as { DocumentNumber?: string | null }).DocumentNumber ?? null,
+                })),
+                Lines: AllocationLinesOf(
+                    lines.map((l) => ({ ID: String(l.ID), CompanyID: String(l.CompanyID), LineNumber: l.LineNumber ?? null, LineTotalGross: Number(l.LineTotalGross ?? 0) })),
+                    [],
+                ),
+                Allocations: allocations,
+                Recorded: recorded,
+                OrderCompanyID: String(this.CompanyID ?? ''),
+            });
+            if (problems.length) {
+                throw new Error(`Order ${this.OrderNumber ?? ''} cannot be confirmed until its installments' line allocations are corrected. ${problems.join(' ')}`);
+            }
+        }
+        return rows.Results ?? [];
     }
 
     /**
@@ -5713,7 +5678,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             const outcome = await IssueInstalment(String(row.ID), provider, user, this.InstalmentInvoiceDay);
             if (!outcome.Success) {
                 throw new Error(
-                    `Order ${this.OrderNumber} could not issue instalment ${row.InstallmentNumber}, which this ` +
+                    `Order ${this.OrderNumber} could not issue installment ${row.InstallmentNumber}, which this ` +
                         `confirm invoices (due ${ToISODate(row.DueDate)}, cutoff ${cutoffDate}): ${outcome.Message}`,
                 );
             }

@@ -115,6 +115,8 @@ export * from './accessOverride';
 export * from './coverage-overlap';
 // Reversing booked money (bc-aidp-next-golive#454) — cancel, refund, credit transfer and amount change are finance's.
 export * from './order-reversal';
+// Refund requests (bc-aidp-next-golive#355) — no one approves their own refund.
+export * from './refundRequest';
 export * from './permission-messages';
 // A payment's date and correcting it (bc-aidp-next-golive#448) — the authorization and the initial payment's day.
 export * from './payment-date';
@@ -171,3 +173,5 @@ export * from './external-payment-poll-job.js';
 // What a subscription renews at: the lapsed discount, the annual increase and the successor move (golive #304).
 export * from './renewal-price.js';
 export * from './renewal-worklist.js';
+// The payment schedule as a person edits it, with the lines each instalment bills (golive #505, #507).
+export * from './payment-schedule-draft.js';
