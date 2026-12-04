@@ -48,6 +48,7 @@
  *   OP:         'Accounting.CreateJournalEntries' — the same op OrderEntityServer uses
  *   TABLE:      __mj_BizAppsOrders.PaymentHeader
  */
+import { WeightOrderLinesForCash } from './InstalmentCashWeights.js';
 import {
     BaseEntity,
     BaseEntityResult,
@@ -85,7 +86,7 @@ import { ResolvePaymentProvider } from './PaymentProviderResolver.js';
 import { ShouldHoldForLateSettlement, SplitCapturedAmount } from './PaymentProviderBehavior.js';
 import { PaymentJournalEntryFactory, type PaymentJEDraft } from './PaymentJournalEntryFactory.js';
 import { AllocateByCompany, PaymentAllocationFactory } from './PaymentAllocationFactory.js';
-import { LoadGiftCardAccountID, LoadGiftCardSale, LoadInstalmentCashFacts, LoadOrderLineShares } from './PaymentAllocationInputs.js';
+import { LoadGiftCardAccountID, LoadGiftCardSale, LoadInstalmentCashFacts, LoadIsAccountCredit, LoadOrderLineShares } from './PaymentAllocationInputs.js';
 import {
     PlanLineDeposits,
     ReversalDepositWorking,
@@ -638,6 +639,8 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
             user,
             this.PaymentDetailID,
         );
+        // A credit spent on another order moves a receivable and no cash; the allocation posts it so.
+        const accountCredit = await LoadIsAccountCredit(provider as unknown as IRunViewProvider, user, this.PaymentDetailID);
 
         for (const line of unbookedLines) {
             const orderLines = await LoadOrderLineShares(
@@ -667,8 +670,24 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 .map((l) => l.OrderHeaderPaymentScheduleID);
             const working =
                 workingByOrder.get(orderKey) ?? (await this.depositWorkingFor(orderKey, before, isReversal, namedRowIDs));
+            // Cash on an instalment settles the lines that instalment bills, not every line by gross (golive #505).
+            const weightedLines = await WeightOrderLinesForCash({
+                OrderHeaderID: line.OrderHeaderID,
+                OrderLines: orderLines,
+                Amount: line.Amount ?? 0,
+                NamedRowID: line.OrderHeaderPaymentScheduleID ?? null,
+                TargetOrderLineID: line.OrderLineID ?? null,
+                IsReversal: isReversal,
+                // An earlier line of this payment on the same order has already filled its instalments.
+                Before: isReversal ? before : working.Facts,
+                After: isReversal && before.length && !line.OrderHeaderPaymentScheduleID
+                    ? await LoadInstalmentCashFacts(provider as unknown as IRunViewProvider, user, orderKey)
+                    : null,
+                Provider: provider,
+                User: user,
+            });
             const plan = PlanLineDeposits(
-                AllocateByCompany(Math.abs(line.Amount ?? 0), orderLines, line.OrderLineID ?? null),
+                AllocateByCompany(Math.abs(line.Amount ?? 0), weightedLines, line.OrderLineID ?? null),
                 isReversal,
                 line.OrderHeaderPaymentScheduleID ?? null,
                 working,
@@ -682,7 +701,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 CustomerName: order.CustomerName,
                 Amount: line.Amount ?? 0,
                 ReceivingCompanyID: this.ReceivingCompanyID,
-                OrderLines: orderLines,
+                OrderLines: weightedLines,
                 TargetOrderLineID: line.OrderLineID ?? null,
                 Deposits: plan.Deposits,
                 // The allocation entry's `EffectiveDate` comes from this (#209): a day, so the
@@ -690,14 +709,16 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 PaymentDate: await CalendarDayOrToday(this.PaymentDate, provider, user),
                 IsReversal: isReversal,
                 GiftCardSale: giftCardSale,
+                AccountCredit: accountCredit,
             });
 
             allDrafts.push(...Drafts);
         }
 
-        if (allDrafts.length === 0) return;
-
-        const result = await this.createJournalEntries(allDrafts, provider, user);
+        // No drafts is a real outcome, not an early exit: an account credit applied inside one set of
+        // books moves nothing between accounts. Its lines are still stamped booked below, or every
+        // later save of this payment would find them unbooked and plan them again.
+        const result = allDrafts.length > 0 ? await this.createJournalEntries(allDrafts, provider, user) : { Success: true, Results: [] };
         if ((result.Results?.length ?? 0) !== allDrafts.length) {
             throw new Error(
                 `Accounting returned ${result.Results?.length ?? 0} journal entries for allocations that ` +

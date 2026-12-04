@@ -29,6 +29,8 @@ import {
     HostOrderLineEditVeto,
     ResolveOrderLineEditRefusal,
     OrdersConfirmReadinessOperation as OrdersConfirmReadinessOperationBase,
+    RevenueBandMessage,
+    RevenueBandRequiredError,
     type ConfirmReadinessInput,
     type ConfirmReadinessOutput,
 } from '@mj-biz-apps/orders-entities';
@@ -66,7 +68,14 @@ export class ConfirmReadinessOperation extends OrdersConfirmReadinessOperationBa
         if (!CanOfferConfirm(order.Status).Allowed) return { ConcessionProblems: [] };
 
         const [clauses, lineEditRefusal] = await Promise.all([
-            order.PreviewConcessionProblems(),
+            order.PreviewConcessionProblems().catch((err) => {
+                // The gate could not price a line because nobody has picked its revenue band. The resolver's
+                // message names neither the line nor what to do, so say both: which line, and where to click.
+                if (err instanceof RevenueBandRequiredError) {
+                    throw new Error(RevenueBandMessage(order.Lines.Items, err.ProductID), { cause: err });
+                }
+                throw err;
+            }),
             ResolveOrderLineEditRefusal(
                 HostOrderLineEditVeto(),
                 { OrderHeaderID: orderID, OrderLineID: null, Kind: 'update', ContextUser: user },

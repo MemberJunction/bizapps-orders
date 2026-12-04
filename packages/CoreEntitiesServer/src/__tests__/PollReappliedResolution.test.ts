@@ -175,7 +175,7 @@ describe('a payment Finance re-applied on the rail', () => {
         expect(mocks.written?.Disposition).toBe('Captured');
     });
 
-    it('sees money moved between two instalments of ONE order', async () => {
+    it('sees money moved between two installments of ONE order', async () => {
         const I1 = 'cccccccc-2222-4333-8444-555555555555';
         const I2 = 'dddddddd-2222-4333-8444-555555555555';
         mocks.paymentLines = [{ OrderHeaderID: ORDER_A, OrderHeaderPaymentScheduleID: I1, Amount: 700 }];

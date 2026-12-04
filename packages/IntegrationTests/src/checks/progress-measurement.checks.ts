@@ -52,6 +52,9 @@
  *        month books its reversal on the first open day, while the replacement's catch-up posts on
  *        the date entered, and preview and post agree on the dates
  *
+ *   PM26 progress is recorded on a line another app has frozen (a closed deal's): the line's
+ *        RecognizedToDate is Orders' own running total, not an edit to what was sold
+ *
  * Every attestation here is made as an Engagement Lead-only user, never the System owner, so each
  * check also proves the role is enough on its own.
  *
@@ -84,7 +87,7 @@ import {
     TxOne,
     TxQuery,
 } from '../fixture.js';
-import { Today } from '@mj-biz-apps/orders-entities';
+import { RegisterOrderLineEditVeto, Today } from '@mj-biz-apps/orders-entities';
 import { ConfirmOrder } from '../order-builder.js';
 import { ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
 import { issue, scheduledOrder, type Instalment } from './payment-schedule.checks.js';
@@ -293,7 +296,7 @@ interface ScenarioStep {
 }
 
 const SCENARIO_4: ScenarioStep[] = [
-    { Kind: 'invoice', Label: 'Order confirmed — instalment 1 issued', Instalment: 1, AR: 25_000, Deferred: -25_000, Unbilled: 0, Billed: 25_000, Recognized: 0 },
+    { Kind: 'invoice', Label: 'Order confirmed — installment 1 issued', Instalment: 1, AR: 25_000, Deferred: -25_000, Unbilled: 0, Billed: 25_000, Recognized: 0 },
     { Kind: 'attest', Label: 'Month 1, attested 40%', Date: '2026-07-31', Percent: 0.4, Sales: -40_000, Deferred: 25_000, Unbilled: 15_000, Billed: 25_000, Recognized: 40_000 },
     { Kind: 'invoice', Label: 'Quarter 2 invoice', Instalment: 2, AR: 25_000, Deferred: -10_000, Unbilled: -15_000, Billed: 50_000, Recognized: 40_000 },
     { Kind: 'attest', Label: 'Month 5, attested 45%', Date: '2026-11-30', Percent: 0.45, Sales: -5_000, Deferred: 5_000, Unbilled: 0, Billed: 50_000, Recognized: 45_000 },
@@ -321,7 +324,7 @@ async function invoiceStep(ctx: IntegrationCheckContext, scheduleID: string): Pr
     // Instalment 1 is already Invoiced: confirm issues everything due on or before the order date,
     // through this same path. Issuing it again would be refused, quite correctly (PS-E).
     if (before.Status !== 'Scheduled') {
-        Assert(!!before.JournalEntryID, 'an instalment issued at confirm carries its billing entry');
+        Assert(!!before.JournalEntryID, 'an installment issued at confirm carries its billing entry');
         return before.JournalEntryID!;
     }
     await issue(ctx, scheduleID);
@@ -329,7 +332,7 @@ async function invoiceStep(ctx: IntegrationCheckContext, scheduleID: string): Pr
         ctx,
         `SELECT JournalEntryID FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE ID = '${scheduleID}'`,
     );
-    Assert(!!after.JournalEntryID, 'invoicing an instalment writes its billing entry');
+    Assert(!!after.JournalEntryID, 'invoicing an installment writes its billing entry');
     return after.JournalEntryID!;
 }
 
@@ -573,7 +576,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
     },
     {
         Id: 'progress-measurement.PM9',
-        Name: 'PM9: a POC project billed by instalment APPEARS on the attestation screen — the case the screen exists for',
+        Name: 'PM9: a POC project billed by installment APPEARS on the attestation screen — the case the screen exists for',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -868,7 +871,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 const before = await counts();
                 const out = await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-07-31', PercentComplete: 0.4 }, withOnlyRole(ctx, roleName));
                 Assert(!out.Success, `a ${roleName} user must not be able to attest`);
-                Assert(/MJ\.BizApps\.Orders\.Progress\.Attest/.test(out.Message ?? ''), `the refusal names the authorization: ${out.Message}`);
+                Assert(/Engagement Lead role/.test(out.Message ?? ''), `the refusal names the role that can: ${out.Message}`);
                 const after = await counts();
                 AssertEqual(after.Obs, before.Obs, 'no observation row was written');
                 AssertEqual(after.JE, before.JE, 'no journal entry was written');
@@ -1185,6 +1188,33 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 AssertEqual(JSON.stringify(on('2026-08-31')), JSON.stringify([300.01]), 'nothing new posts into closed August: only the typo is there');
                 AssertEqual(cents(entries.reduce((sum, e) => sum + Number(e.Signed), 0)), 550.01, 'the ledger holds exactly 55%');
                 AssertEqual(Number((await lineTotal(ctx, lineID)).RecognizedToDate), 550.01, "and so does the line's running total");
+            }),
+    },
+    {
+        Id: 'progress-measurement.PM26',
+        Name: "PM26: progress is recorded on a line another app has frozen, and the line's RecognizedToDate moves",
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // A deal closed Won freezes its order's lines through the line-edit veto. Recording
+                // progress advances the line's RecognizedToDate, which is Orders' own bookkeeping. The
+                // veto goes on after the order books, and refuses everything it is asked.
+                const { lineID } = await bookedProjectLine(ctx);
+                let asked = 0;
+                RegisterOrderLineEditVeto({
+                    MayEdit: async () => {
+                        asked++;
+                        return 'This deal is closed. Set the status back to Open before changing what was sold.';
+                    },
+                });
+                try {
+                    const out = await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-07-31', PercentComplete: 0.4 });
+                    Assert(out.Success, `progress must record with the line frozen: ${out.Message}`);
+                    AssertEqual(cents(Number((await lineTotals(ctx, lineID)).RecognizedToDate)), 400, 'the line carries what was recognised');
+                    AssertEqual(asked, 0, 'the veto was never asked: this is not an edit to what was sold');
+                } finally {
+                    RegisterOrderLineEditVeto(null);
+                }
             }),
     },
 ];
