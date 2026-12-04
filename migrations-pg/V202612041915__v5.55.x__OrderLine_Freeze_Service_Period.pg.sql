@@ -1,5 +1,5 @@
 -- =============================================================================================
--- PostgreSQL counterpart of V202611161530__v5.51.x__OrderLine_Freeze_Service_Period.sql
+-- PostgreSQL counterpart of V202612041915__v5.55.x__OrderLine_Freeze_Service_Period.sql
 -- =============================================================================================
 -- Written by hand in PL/pgSQL from the T-SQL (the converter passes T-SQL triggers through
 -- untranslated). The trigger function is replaced whole from V202611031730 with the added

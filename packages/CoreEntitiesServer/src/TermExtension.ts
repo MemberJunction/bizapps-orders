@@ -249,7 +249,7 @@ export async function ApplyTermExtension(concession: ApprovedDurationConcession,
     const results = written.Results ?? [];
 
     await moveTermEnd(checked, ctx);
-    await moveLineServicePeriodEnd(checked, ctx);
+    await MoveLineServicePeriodEnd(checked, ctx);
     await extendTermGrants(checked, ctx);
     await logExtended(checked, concession, results, ctx);
     await RaiseAmendmentAcknowledgment(checked, concession, ctx);
@@ -418,7 +418,7 @@ async function moveTermEnd(checked: CheckedTermExtension, ctx: ApprovalTaskConte
 }
 
 /** Booking set the line's service period from the term; keep them the same so a later reversal reads the term's window. */
-async function moveLineServicePeriodEnd(checked: CheckedTermExtension, ctx: ApprovalTaskContext): Promise<void> {
+export async function MoveLineServicePeriodEnd(checked: CheckedTermExtension, ctx: ApprovalTaskContext): Promise<void> {
     const line = await ctx.Provider.GetEntityObject<mjBizAppsOrdersOrderLineEntity>(ORDER_LINE_ENTITY, ctx.User);
     MarkAsOrdersOwnWrite(line);
     if (!(await line.Load(checked.OrderLineID))) throw new Error(`Order line ${checked.OrderLineID} was not found.`);

@@ -1,5 +1,5 @@
 -- =============================================================================
--- V202611161530 — The confirmed-line freeze (51003) covers the service period
+-- V202612041915 — The confirmed-line freeze (51003) covers the service period
 --                 (bc-aidp-next-golive #391)
 -- =============================================================================
 -- Confirm schedules revenue recognition over ServicePeriodStart/End, so a booked

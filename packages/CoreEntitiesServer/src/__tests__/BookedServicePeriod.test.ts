@@ -10,10 +10,12 @@
  * `Object.create` matches the sibling line tests: the server entity without metadata, with the
  * generated accessors shadowed by plain properties.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ValidationResult } from '@memberjunction/core';
-import { ORDER_LINE_MONEY_FIELDS } from '@mj-biz-apps/orders-entities';
+import { ORDER_LINE_MONEY_FIELDS, OrderLineEntity } from '@mj-biz-apps/orders-entities';
 import { OrderLineEntityServer, SanctionServicePeriodRedate } from '../OrderLineEntityServer.js';
+import { MoveLineServicePeriodEnd, type CheckedTermExtension } from '../TermExtension.js';
+import { MoveLineServicePeriod, type CheckedTermShift } from '../TermShift.js';
 
 type LineUnderTest = OrderLineEntityServer & { refuseBookedMoneyEdits(result: ValidationResult): void };
 
@@ -73,5 +75,73 @@ describe("Orders' term amendment may move it, and only it", () => {
 
     it('refuses to sanction an object the server subclass did not produce', () => {
         expect(() => SanctionServicePeriodRedate({} as never)).toThrow(/server's entity subclass/);
+    });
+
+    it('consumes the sanction after one save so the line is frozen again', async () => {
+        const line = bookedLine(['ServicePeriodEnd']);
+        line.PrepareForSave = vi.fn(async () => {});
+        const superSave = vi.spyOn(OrderLineEntity.prototype, 'Save').mockImplementationOnce(async function (this: LineUnderTest) {
+            expect(refusal(this)).toBeNull();
+            return false;
+        });
+        try {
+            SanctionServicePeriodRedate(line);
+            await line.Save();
+            expect(refusal(line)).toContain('ServicePeriodEnd');
+        } finally {
+            superSave.mockRestore();
+        }
+    });
+
+    it('sanctions the booked line during TermExtension.MoveLineServicePeriodEnd', async () => {
+        const line = bookedLine(['ServicePeriodEnd']);
+        let refusalDuringSave: string | null = 'not-checked';
+        Object.defineProperty(line, 'Load', { value: vi.fn(async () => true) });
+        Object.defineProperty(line, 'ServicePeriodEnd', { value: null, writable: true });
+        Object.defineProperty(line, 'Save', {
+            value: vi.fn(async () => {
+                refusalDuringSave = refusal(line);
+                return true;
+            }),
+        });
+        const ctx = {
+            Provider: { GetEntityObject: vi.fn(async () => line) },
+            User: {} as never,
+        } as never;
+
+        await MoveLineServicePeriodEnd(
+            { OrderLineID: 'line-1', TermNumber: 1, NewEndDate: new Date('2027-01-31T00:00:00Z') } as CheckedTermExtension,
+            ctx,
+        );
+        expect(refusalDuringSave).toBeNull();
+    });
+
+    it('sanctions the booked line during TermShift.MoveLineServicePeriod', async () => {
+        const line = bookedLine(['ServicePeriodStart', 'ServicePeriodEnd']);
+        let refusalDuringSave: string | null = 'not-checked';
+        Object.defineProperty(line, 'Load', { value: vi.fn(async () => true) });
+        Object.defineProperty(line, 'ServicePeriodStart', { value: null, writable: true });
+        Object.defineProperty(line, 'ServicePeriodEnd', { value: null, writable: true });
+        Object.defineProperty(line, 'Save', {
+            value: vi.fn(async () => {
+                refusalDuringSave = refusal(line);
+                return true;
+            }),
+        });
+        const ctx = {
+            Provider: { GetEntityObject: vi.fn(async () => line) },
+            User: {} as never,
+        } as never;
+
+        await MoveLineServicePeriod(
+            {
+                OrderLineID: 'line-1',
+                TermNumber: 1,
+                NewStartDate: new Date('2026-02-01T00:00:00Z'),
+                NewEndDate: new Date('2027-01-31T00:00:00Z'),
+            } as CheckedTermShift,
+            ctx,
+        );
+        expect(refusalDuringSave).toBeNull();
     });
 });
