@@ -19,7 +19,9 @@ import { LoadOrdersEngine, OrdersEngine } from '@mj-biz-apps/orders-entities';
 import type { GiftCardSaleLine, OrderLineShare } from './PaymentAllocationFactory.js';
 import type { PaymentJELineDimension } from './PaymentJournalEntryFactory.js';
 import { CompanySlices, type InstalmentCashFacts } from './PaymentScheduleBehavior.js';
+import { FixedPiecesWhenAllocated, ReadInstalmentBillingFacts } from './InstalmentAllocation.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ORDER_LINE_DIMENSION_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
+import { RunViewsBatch } from './run-views-batch.js';
 import { RequireUUID, RequireUUIDs } from './sql-guards.js';
 
 const PAYMENT_DETAIL_ENTITY = 'MJ_BizApps_Orders: Payment Details';
@@ -191,28 +193,53 @@ export async function LoadInstalmentCashFacts(
     }));
     if (!rows.length) return [];
 
-    const [header, lines] = await Promise.all([
-        rv.RunView<{ CompanyID: string }>(
+    const [header, lines] = await RunViewsBatch(
+        provider,
+        [
             { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${orderID}'`, Fields: ['CompanyID'], ResultType: 'simple', BypassCache: true },
-            user,
-        ),
-        rv.RunView<{ CompanyID: string; LineTotalGross: number }>(
-            { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID='${orderID}'`, Fields: ['CompanyID', 'LineTotalGross'], ResultType: 'simple', BypassCache: true },
-            user,
-        ),
-    ]);
-    const orderCompanyID = header?.Results?.[0]?.CompanyID;
+            { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID='${orderID}'`, Fields: ['ID', 'CompanyID', 'LineTotalGross'], ResultType: 'simple', BypassCache: true },
+        ],
+        user,
+    );
+    const headerRows = (header?.Results as Array<{ CompanyID: string }> | undefined) ?? [];
+    const lineRows = (lines?.Results as Array<{ ID: string; CompanyID: string; LineTotalGross: number }> | undefined) ?? [];
+    const orderCompanyID = headerRows[0]?.CompanyID;
     if (!header?.Success || !lines?.Success || !orderCompanyID) {
         throw new Error(
             `Could not read order ${orderID} to divide its payment schedule among its companies: ` +
                 `${header?.ErrorMessage ?? lines?.ErrorMessage ?? 'order not found'}`,
         );
     }
+    // On an order with lines from several companies, a row that says what it bills (its billing record once
+    // invoiced, its line allocations before) decides its own split between them (golive #505). One company
+    // takes every row whole, so there is nothing to read.
+    const severalCompanies = new Set(lineRows.map((l) => String(l.CompanyID).toLowerCase())).size > 1;
+    const fixed = severalCompanies
+        ? FixedPiecesWhenAllocated(rows, lineRows, await ReadInstalmentBillingFacts(orderID, provider as unknown as IMetadataProvider, user))
+        : undefined;
     return CompanySlices(
         rows,
-        (lines.Results ?? []).map((l) => ({ CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
+        lineRows.map((l) => ({ CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
         orderCompanyID,
+        fixed,
     ).map(({ InstallmentNumber: _number, ...fact }) => fact);
+}
+
+/**
+ * True when a payment's instrument is account credit: a `PaymentDetail` carrying
+ * `SourceOrderHeaderID`, the order whose credit is being spent (`Orders.ApplyAccountCredit`). Such a
+ * payment moves a receivable between orders and no cash, which is what the allocation needs to know.
+ */
+export async function LoadIsAccountCredit(
+    provider: IRunViewProvider,
+    user: UserInfo,
+    paymentDetailID: string | null | undefined,
+): Promise<boolean> {
+    if (!paymentDetailID) return false;
+    const detail = await readRow<{ SourceOrderHeaderID: string | null }>(
+        provider, user, PAYMENT_DETAIL_ENTITY, paymentDetailID, ['SourceOrderHeaderID'], "the payment's instrument",
+    );
+    return !!detail.SourceOrderHeaderID;
 }
 
 /**

@@ -1,12 +1,15 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { RunView } from '@memberjunction/core';
+import { Metadata, RunView } from '@memberjunction/core';
 import { RegisterClassEx } from '@memberjunction/global';
 import { BaseFormPanel } from '@memberjunction/ng-base-forms';
 import { MJConfirmService } from '@memberjunction/ng-ui-components';
 import {
+    LoadOrdersEngine,
     OrdersAdoptExternalInvoiceOperation,
     OrdersCancelExternalInvoiceOperation,
+    OrdersEngine,
     OrdersIssueExternalInvoiceOperation,
+    OrdersPollExternalPaymentsOperation,
     type mjBizAppsOrdersOrderHeaderEntity,
 } from '@mj-biz-apps/orders-entities';
 import { FormatInstantDate, FormatMoney } from '../panels/money-format';
@@ -39,8 +42,6 @@ interface ExternalInvoiceRow {
 }
 
 const EXTERNAL_INVOICE_ENTITY = 'MJ_BizApps_Orders: External Invoices';
-const PAYMENT_PROVIDER_ENTITY = 'MJ_BizApps_Orders: Payment Providers';
-const PAYMENT_PROVIDER_TYPE_ENTITY = 'MJ_BizApps_Orders: Payment Provider Types';
 const ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY = 'MJ_BizApps_Orders: Order Header Payment Schedules';
 
 /** Provider type codes that invoice through an external rail. Mirrors `INVOICE_RAIL_TYPE_CODES`. */
@@ -170,6 +171,11 @@ const SECTION_KEY = 'externalInvoices';
                 }
 
                 <div class="row mjo-xi__actions">
+                    @if (CanCheckPayments) {
+                        <button type="button" mjButton variant="outline" [disabled]="Busy" (click)="CheckPayments()">
+                            <i class="fa-solid fa-rotate" aria-hidden="true"></i> Check for payments now
+                        </button>
+                    }
                     @if (Cancellable) {
                         <button type="button" mjButton variant="outline" [disabled]="Busy" (click)="Cancel()">
                             <i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel in {{ ProviderName }}
@@ -336,6 +342,15 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
     /** A send that was never confirmed, which only a person with the rail open can resolve. */
     public get Resolvable(): boolean {
         return CanResolveInFlight(this.Selected, this.Visible);
+    }
+
+    /** Whether this order has a Sent invoice on the rail and an open balance waiting on payment. */
+    public get CanCheckPayments(): boolean {
+        return (
+            this.Visible &&
+            Number(this.Record?.Balance ?? 0) > 0 &&
+            this.Rows.some((r) => r.Status === 'Sent')
+        );
     }
 
     /** Selecting a different row drops a half-typed reference: it was meant for the row it was typed against. */
@@ -513,6 +528,42 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
         }
     }
 
+    /** Poll the rail for payments now, so a payment just made in the rail shows on the order without switching screens. */
+    public async CheckPayments(): Promise<void> {
+        if (this.Busy || !this.CanCheckPayments) return;
+        // The poll is not scoped to this order, so it asks first, as the invoicing queue does.
+        if (!(await this.confirm.Confirm({
+            title: 'Check the rail for payments now?',
+            message: 'This reads every payment the rail reported since the last poll, for all orders on it, not only this one, and records each cleared one as cash against its order.',
+            detail: 'The scheduled poll would do this on its own at its next run.',
+            type: 'warning',
+            confirmText: 'Check and record',
+            cancelText: 'Not yet',
+        }))) return;
+        this.Busy = true;
+        this.Notice = null;
+        this.cdr.detectChanges();
+        try {
+            const result = await new OrdersPollExternalPaymentsOperation().Execute({ Preview: false });
+            const out = result.Output;
+            if (!result.Success || !out) {
+                this.Notice = { Tone: 'error', Text: result.ErrorMessage?.trim() || 'The payment check could not run.' };
+                return;
+            }
+            this.Notice = {
+                Tone: out.Success ? 'success' : 'warning',
+                Text: out.Message ?? `${out.Captured} payment(s) recorded.`,
+            };
+            await this.load();
+            if (typeof (this.FormComponent as { RefreshRecord?: () => Promise<boolean> } | null)?.RefreshRecord === 'function') {
+                await (this.FormComponent as unknown as { RefreshRecord(): Promise<boolean> }).RefreshRecord();
+            }
+        } finally {
+            this.Busy = false;
+            this.cdr.detectChanges();
+        }
+    }
+
     /* ── Loading ────────────────────────────────────────────────────────── */
 
     /**
@@ -613,24 +664,19 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
      * because this runs on every order form including the great majority with no rail at all.
      */
     private async loadRail(): Promise<{ Present: boolean; Name: string | null }> {
-        const rv = new RunView();
-        const codes = RAIL_TYPE_CODES.map((c) => `'${c}'`).join(',');
-        const types = await rv.RunView<{ ID: string }>({
-            EntityName: PAYMENT_PROVIDER_TYPE_ENTITY,
-            ExtraFilter: `Code IN (${codes})`,
-            Fields: ['ID'],
-            ResultType: 'simple',
-        });
-        const typeIDs = (types.Results ?? []).map((t) => `'${t.ID}'`);
-        if (!typeIDs.length) return { Present: false, Name: null };
+        const provider = this.FormComponent?.ProviderToUse ?? Metadata.Provider;
+        await LoadOrdersEngine(provider, provider?.CurrentUser);
+        const engine = OrdersEngine.Instance;
+        const typeIDs = new Set(
+            RAIL_TYPE_CODES
+                .map((c) => engine.PaymentProviderTypeByCode(c)?.ID?.toLowerCase())
+                .filter((id): id is string => Boolean(id)),
+        );
+        if (!typeIDs.size) return { Present: false, Name: null };
 
-        const providers = await rv.RunView<{ Name: string }>({
-            EntityName: PAYMENT_PROVIDER_ENTITY,
-            ExtraFilter: `CompanyID = '${this.Record.CompanyID}' AND IsActive = 1 AND PaymentProviderTypeID IN (${typeIDs.join(',')})`,
-            Fields: ['Name'],
-            ResultType: 'simple',
-        });
-        const first = providers.Results?.[0];
+        const first = engine
+            .PaymentProvidersByCompanyID(this.Record.CompanyID)
+            .find((p) => p.IsActive && typeIDs.has((p.PaymentProviderTypeID ?? '').toLowerCase()));
         return { Present: !!first, Name: first?.Name ?? null };
     }
 }

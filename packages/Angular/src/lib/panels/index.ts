@@ -24,7 +24,8 @@
 export * from './money-format';
 export * from './order-stages';
 
-/* Components. */
+/* Components and directives. */
+export * from './money-input.directive';
 export * from './money-strip.component';
 export * from './decomposition-ladder.component';
 export * from './status-stepper.component';
@@ -32,6 +33,7 @@ export * from './chips.component';
 export * from './aging-bar.component';
 export * from './journal-entry-preview.component';
 export * from './line-price-picker.component';
+export * from './order-review-queue.component';
 
 import { MJOMoneyStripComponent } from './money-strip.component';
 import { MJODecompositionLadderComponent } from './decomposition-ladder.component';

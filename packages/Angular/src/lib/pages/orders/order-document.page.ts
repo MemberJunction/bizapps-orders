@@ -190,7 +190,7 @@ export interface MJOIssuer {
             </article>
         } @else {
             <mj-empty-state
-                Icon="fa-regular fa-file-lines"
+                Icon="fa-solid fa-file-lines"
                 Title="No document yet"
                 Message="An invoice is available once the order is confirmed." />
         }

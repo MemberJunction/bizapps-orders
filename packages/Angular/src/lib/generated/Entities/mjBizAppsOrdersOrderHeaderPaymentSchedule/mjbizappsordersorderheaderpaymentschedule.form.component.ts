@@ -24,7 +24,8 @@ export class mjBizAppsOrdersOrderHeaderPaymentScheduleFormComponent extends Base
             { sectionKey: 'mJBizAppsOrdersPaymentLines', sectionName: 'Payment Lines', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersExternalInvoices', sectionName: 'External Invoices', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersOrderConcessions', sectionName: 'Order Concessions', isExpanded: false },
-            { sectionKey: 'mJBizAppsOrdersInstalmentLineBillings', sectionName: 'Instalment Line Billings', isExpanded: false }
+            { sectionKey: 'mJBizAppsOrdersInstalmentLineBillings', sectionName: 'Instalment Line Billings', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersInstalmentLineAllocations', sectionName: 'Instalment Line Allocations', isExpanded: false }
         ]);
     }
 }

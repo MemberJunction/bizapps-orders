@@ -18,8 +18,12 @@
  *   AC8   billed as a whole: all of it is a credit memo on the order, whose balance falls by it
  *   AC9   a refund of a paid invoice's credit: recorded on that invoice, then paid with Orders.RefundPayment
  *   AC10  two lines on one schedule, one lowered: the later instalments bill each line what it has left (#681)
+ *   AC13  an instalment allocated to lines refuses a reduction that would lower it; cleared, it applies (golive #505)
  *   AC11  billed as a whole and partly paid, with a refund asked for: the applied change refunds what the preview
  *         said, not the open balance as well
+ *
+ *   AC12  billed as a whole on an order whose lines another app has frozen (a closed deal's): the credit memo
+ *         still lowers the line's BilledToDate
  *
  * AC7–AC9 also render the customer's credit memo from what the approval recorded, and the invoices it credited
  * re-rendered with the credit (#684).
@@ -40,6 +44,7 @@ import {
 import { BaseRemotableOperation, Metadata } from "@memberjunction/core";
 import { MJGlobal } from "@memberjunction/global";
 import { BuildCreditMemoDocuments, BuildInvoiceDocuments, ORDERS_SETTING, OrdersSettings } from "@mj-biz-apps/orders-core-entities-server";
+import { RegisterOrderLineEditVeto } from "@mj-biz-apps/orders-entities";
 import type { mjBizAppsOrdersOrderConcessionEntity, OrderHeaderEntity } from "@mj-biz-apps/orders-entities";
 import {
   ACCT_SCHEMA,
@@ -55,7 +60,7 @@ import {
 } from "../fixture.js";
 import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from "../entity-names.js";
 import { BuildOrder, ConfirmOrder } from "../order-builder.js";
-import { issue, pay } from "./payment-schedule.checks.js";
+import { issue, pay, replaceSchedule } from "./payment-schedule.checks.js";
 import { acknowledgmentOf, grantAuthority, ruleDecidedBy } from "./term-extension.checks.js";
 
 const DAY = 86_400_000;
@@ -146,8 +151,8 @@ async function bookByInstalment(ctx: IntegrationCheckContext, prices: number[] =
   const rows = await TxQuery<{ ID: string; InstallmentNumber: number; Status: string; DocumentNumber: string | null }>(ctx,
     `SELECT ID, InstallmentNumber, Status, DocumentNumber FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule
       WHERE OrderHeaderID = '${orderID}' ORDER BY InstallmentNumber`);
-  Assert(rows[0].DocumentNumber != null, "instalment 1 fell due on the order date, so confirm invoiced it");
-  Assert(rows.slice(1).every((r) => r.Status === "Scheduled"), "instalments 2 to 4 are still to come");
+  Assert(rows[0].DocumentNumber != null, "installment 1 fell due on the order date, so confirm invoiced it");
+  Assert(rows.slice(1).every((r) => r.Status === "Scheduled"), "installments 2 to 4 are still to come");
   const terms = await termsOf(ctx, orderID);
   return { OrderID: orderID, Term: terms[0], Terms: terms, InstalmentIDs: ids };
 }
@@ -206,7 +211,7 @@ export const AmountChangeChecks: NamedCheck[] = [
         AssertEqual(out.NewAmount, 900, "to the new one");
         AssertEqual(out.Value, 300, "the reduction is the concession's value");
         AssertEqual(out.GrossReduction, money(300 + Number(out.TaxReduction)), "billed less by the reduction and its tax");
-        AssertEqual(out.Instalments?.length ?? 0, 0, "no instalments to take it from");
+        AssertEqual(out.Instalments?.length ?? 0, 0, "no installments to take it from");
         AssertEqual(out.CreditMemo, out.GrossReduction, "so all of it is a credit memo");
         const applied = out.CreditApplied ?? [];
         Assert(applied.every((a) => a.InstalmentID == null), "applied to the order, which is the invoice");
@@ -218,7 +223,7 @@ export const AmountChangeChecks: NamedCheck[] = [
   },
   {
     Id: "amount-change.AC2",
-    Name: "AC2: billed by instalment, the reduction comes off the uninvoiced instalments with no document",
+    Name: "AC2: billed by installment, the reduction comes off the uninvoiced installments with no document",
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {
@@ -229,10 +234,10 @@ export const AmountChangeChecks: NamedCheck[] = [
         const out = await amend(ctx, { SubscriptionTermID: Term.ID, NewAmount: 900, Preview: true, ...REASON });
         Assert(out.Success, `the preview failed: ${out.Message}`);
         const changed = out.Instalments ?? [];
-        AssertEqual(changed.map((c) => c.InstallmentNumber).join(","), "2,3,4", "only the instalments not yet invoiced change");
+        AssertEqual(changed.map((c) => c.InstallmentNumber).join(","), "2,3,4", "only the installments not yet invoiced change");
         AssertEqual(money(changed.reduce((s, c) => s + c.CurrentAmount - c.NewAmount, 0)), out.GrossReduction, "and they absorb all of it");
         Assert(changed.every((c) => c.NewAmount === 200), `pro rata: each of 300 becomes 200, got ${changed.map((c) => c.NewAmount).join(", ")}`);
-        AssertEqual(String(changed[0].InstalmentID).toLowerCase(), InstalmentIDs[1].toLowerCase(), "naming each instalment");
+        AssertEqual(String(changed[0].InstalmentID).toLowerCase(), InstalmentIDs[1].toLowerCase(), "naming each installment");
         AssertEqual(out.CreditMemo, 0, "no customer document is needed");
         await assertRecognitionFoots(ctx, Term, out);
         AssertEqual(await footprint(ctx, OrderID, Term.ID), before, "a preview writes nothing");
@@ -240,7 +245,7 @@ export const AmountChangeChecks: NamedCheck[] = [
   },
   {
     Id: "amount-change.AC3",
-    Name: "AC3: applies to invoice credits that invoice first; an uninvoiced instalment cannot be the target",
+    Name: "AC3: applies to invoice credits that invoice first; an uninvoiced installment cannot be the target",
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {
@@ -251,13 +256,13 @@ export const AmountChangeChecks: NamedCheck[] = [
         Assert(out.Success, `the preview failed: ${out.Message}`);
         AssertEqual(out.CreditApplied?.length ?? 0, 1, "one invoice is credited");
         AssertEqual(String(out.CreditApplied![0].InstalmentID).toLowerCase(), InstalmentIDs[0].toLowerCase(), "the one named");
-        Assert(Number(out.GrossReduction) < 300, "the reduction is less than instalment 1 still owes");
+        Assert(Number(out.GrossReduction) < 300, "the reduction is less than installment 1 still owes");
         AssertEqual(out.CreditApplied![0].Amount, out.GrossReduction, "so all of it is credited there");
-        AssertEqual(out.Instalments?.length ?? 0, 0, "and no instalment changes");
+        AssertEqual(out.Instalments?.length ?? 0, 0, "and no installment changes");
         AssertEqual(out.CreditMemo, out.GrossReduction, "the credit memo is that credit");
 
         const wrong = await amend(ctx, { SubscriptionTermID: Term.ID, NewAmount: 1000, AppliesToInvoiceID: InstalmentIDs[2], Preview: true, ...REASON });
-        Assert(!wrong.Success && /has not been invoiced/.test(wrong.Message ?? ""), `an uninvoiced instalment is refused: ${wrong.Message}`);
+        Assert(!wrong.Success && /has not been invoiced/.test(wrong.Message ?? ""), `an uninvoiced installment is refused: ${wrong.Message}`);
       }),
   },
   {
@@ -290,7 +295,7 @@ export const AmountChangeChecks: NamedCheck[] = [
   },
   {
     Id: "amount-change.AC5",
-    Name: "AC5: inside authority, a reduction the uninvoiced instalments absorb is recorded, approved and applied",
+    Name: "AC5: inside authority, a reduction the uninvoiced installments absorb is recorded, approved and applied",
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {
@@ -312,7 +317,7 @@ export const AmountChangeChecks: NamedCheck[] = [
         Assert(!task.Assigned(ctx.User.ID), "and never to the requester");
 
         const next = await issue(ctx, InstalmentIDs[1]);
-        Assert(next.Success, `the lowered instalment 2 still invoices: ${next.Message}`);
+        Assert(next.Success, `the lowered installment 2 still invoices: ${next.Message}`);
         const billed = await TxOne<{ Amount: number; Status: string }>(ctx,
           `SELECT Amount, Status FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE ID = '${InstalmentIDs[1]}'`);
         AssertEqual(billed.Status, "Invoiced", "at its lowered amount");
@@ -342,7 +347,7 @@ export const AmountChangeChecks: NamedCheck[] = [
         AssertEqual(Number(pending.Amount), 1200, "a Pending change leaves the term's amount");
         AssertEqual(pending.ScheduleReduction, null, "and takes nothing off the schedule");
         AssertEqual(await footprint(ctx, OrderID, Term.ID).then((f) => f.split("|").filter((_, i) => i !== 1).join("|")),
-          before.split("|").filter((_, i) => i !== 1).join("|"), "no entry or instalment moved");
+          before.split("|").filter((_, i) => i !== 1).join("|"), "no entry or installment moved");
         AssertEqual(await orderBalance(ctx, OrderID), balanceBefore, "nor the order's balance");
 
         await rule.handToRequester();
@@ -370,14 +375,14 @@ export const AmountChangeChecks: NamedCheck[] = [
         Assert(out.Success, `recording failed: ${out.Message}`);
         AssertEqual(out.Status, "Approved", "inside authority, approved on save");
         const gross = Number(out.GrossReduction);
-        AssertEqual(out.CreditMemo, gross, "instalment 1 still owes more than the reduction, so all of it is credited there");
+        AssertEqual(out.CreditMemo, gross, "installment 1 still owes more than the reduction, so all of it is credited there");
 
         const memo = await assertCreditMemo(ctx, { OrderID, Out: out, Gross: gross });
         const rows = await scheduleOf(ctx, OrderID);
-        AssertEqual(Number(rows[0].AmountCredited), gross, "instalment 1 is credited by the memo");
+        AssertEqual(Number(rows[0].AmountCredited), gross, "installment 1 is credited by the memo");
         AssertEqual(Number(rows[0].Amount), 300, "and keeps the amount on the invoice the customer holds");
         AssertEqual(Number(rows[0].Balance), money(300 - gross), "so it owes the memo less");
-        Assert(rows.slice(1).every((r) => Number(r.Amount) === 300 && Number(r.AmountCredited) === 0), "the instalments still to come are untouched");
+        Assert(rows.slice(1).every((r) => Number(r.Amount) === 300 && Number(r.AmountCredited) === 0), "the installments still to come are untouched");
         AssertEqual(await orderBalance(ctx, OrderID), money(balanceBefore - gross), "the order owes the reduction and its tax less");
         AssertEqual(await billedToDate(ctx, Term.OrderLineID), money(billedBefore - memo.Net), "the line is billed the memo's net less");
         AssertEqual(await recognised(ctx, Term.ID), money(recognisedBefore - 200), "the term recognises 200 less in all");
@@ -389,14 +394,14 @@ export const AmountChangeChecks: NamedCheck[] = [
         AssertEqual(applied[0].Amount, gross, "for the whole memo");
         AssertEqual(doc.AmountDue, 0, "so no credit is left to the customer");
         const invoice = await BuildInvoiceDocuments(OrderID, ctx.Provider, ctx.User, { PaymentScheduleID: InstalmentIDs[0] });
-        Assert(invoice.Success, `instalment 1 re-renders: ${invoice.Message}`);
+        Assert(invoice.Success, `installment 1 re-renders: ${invoice.Message}`);
         AssertEqual(invoice.Documents[0].AmountDue, money(300 - gross), "the re-rendered invoice asks for its balance");
         Assert(invoice.Documents[0].Ladder.some((r) => r.Label === `Credit memo ${doc.DocumentNumber}`), "and names the memo that credited it");
         const task = await acknowledgmentOf(ctx, out.OrderConcessionID!);
         Assert(/Orders\.SendDocument/.test(String(task.Task.Description ?? "")), "the acknowledgment task says how to send the memo");
 
         const next = await issue(ctx, InstalmentIDs[1]);
-        Assert(next.Success, `the next instalment still invoices: ${next.Message}`);
+        Assert(next.Success, `the next installment still invoices: ${next.Message}`);
       }),
   },
   {
@@ -442,7 +447,7 @@ export const AmountChangeChecks: NamedCheck[] = [
         const { OrderID, Term, InstalmentIDs } = await bookByInstalment(ctx);
         await grantAuthority(ctx, 100_000, 1);
         const paid = await pay(ctx, OrderID, 300, InstalmentIDs[0]);
-        Assert(paid.Saved, `paying instalment 1 failed: ${paid.Message}`);
+        Assert(paid.Saved, `paying installment 1 failed: ${paid.Message}`);
         const balanceBefore = await orderBalance(ctx, OrderID);
 
         const out = await amend(ctx, { SubscriptionTermID: Term.ID, NewAmount: 1000, AppliesToInvoiceID: InstalmentIDs[0], RefundRequested: true, ...REASON });
@@ -450,7 +455,7 @@ export const AmountChangeChecks: NamedCheck[] = [
         AssertEqual(out.Status, "Approved", "inside authority, approved on save");
         const gross = Number(out.GrossReduction);
         AssertEqual(out.Refund, gross, "all of it is refunded");
-        AssertEqual(out.Instalments?.length ?? 0, 0, "and nothing comes off the next instalment");
+        AssertEqual(out.Instalments?.length ?? 0, 0, "and nothing comes off the next installment");
         await assertCreditMemo(ctx, { OrderID, Out: out, Gross: gross });
         let rows = await scheduleOf(ctx, OrderID);
         AssertEqual(Number(rows[0].AmountCredited), gross, "the paid invoice is credited");
@@ -507,7 +512,7 @@ export const AmountChangeChecks: NamedCheck[] = [
   },
   {
     Id: "amount-change.AC10",
-    Name: "AC10: two lines on one schedule, one lowered: the later instalments bill each line what it has left",
+    Name: "AC10: two lines on one schedule, one lowered: the later installments bill each line what it has left",
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {
@@ -518,19 +523,83 @@ export const AmountChangeChecks: NamedCheck[] = [
         const { Terms, InstalmentIDs } = await bookByInstalment(ctx, [600, 600]);
         await grantAuthority(ctx, 100_000, 1);
         const [lineA, lineB] = Terms.map((t) => t.OrderLineID);
-        AssertEqual(`${await billedToDate(ctx, lineA)}/${await billedToDate(ctx, lineB)}`, "150/150", "instalment 1 billed each line half its row");
+        AssertEqual(`${await billedToDate(ctx, lineA)}/${await billedToDate(ctx, lineB)}`, "150/150", "installment 1 billed each line half its row");
 
         const out = await amend(ctx, { SubscriptionTermID: Terms[0].ID, NewAmount: 375, ...REASON, ReasonCategory: "Dispute" });
         Assert(out.Success, `recording failed: ${out.Message}`);
         AssertEqual(out.Status, "Approved", "inside authority, approved on save");
-        AssertEqual(out.GrossReduction, 225, "the whole reduction comes off the instalments not yet invoiced");
+        AssertEqual(out.GrossReduction, 225, "the whole reduction comes off the installments not yet invoiced");
 
         for (const id of InstalmentIDs.slice(1)) {
           const issued = await issue(ctx, id);
-          Assert(issued.Success, `the lowered instalment must invoice: ${issued.Message}`);
+          Assert(issued.Success, `the lowered installment must invoice: ${issued.Message}`);
         }
         AssertEqual(await billedToDate(ctx, lineA), 375, "line A ends billed its lowered 375");
         AssertEqual(await billedToDate(ctx, lineB), 600, "line B ends billed its 600");
+      }),
+  },
+  {
+    Id: "amount-change.AC12",
+    Name: "AC12: on an order whose lines another app has frozen, the credit memo still lowers the line's BilledToDate",
+    RequiresMutation: true,
+    Fn: async (ctx) =>
+      InRolledBackTransaction(ctx, async () => {
+        // A deal closed Won freezes its order's lines through the line-edit veto. The memo's write to the
+        // line's BilledToDate is Orders' own bookkeeping. The veto goes on after the order books.
+        await AcknowledgeAmendmentsWith(ctx);
+        const { Term } = await bookWhole(ctx);
+        await grantAuthority(ctx, 100_000, 1);
+        const billedBefore = await billedToDate(ctx, Term.OrderLineID);
+        let asked = 0;
+        RegisterOrderLineEditVeto({
+          MayEdit: async () => {
+            asked++;
+            return "This deal is closed. Set the status back to Open before changing what was sold.";
+          },
+        });
+        try {
+          const out = await amend(ctx, { SubscriptionTermID: Term.ID, NewAmount: 900, ...REASON });
+          Assert(out.Success, `the amount change must apply with the line frozen: ${out.Message}`);
+          AssertEqual(out.Status, "Approved", "inside authority, approved on save");
+          AssertEqual(await billedToDate(ctx, Term.OrderLineID), money(billedBefore - 300), "the line is billed 300 less");
+          AssertEqual(asked, 0, "the veto was never asked: this is not an edit to what was sold");
+        } finally {
+          RegisterOrderLineEditVeto(null);
+        }
+      }),
+  },
+  {
+    Id: "amount-change.AC13",
+    Name: "AC13: a reduction is refused while an uninvoiced installment is allocated to lines, and applies once the allocations are cleared (golive #505)",
+    RequiresMutation: true,
+    Fn: async (ctx) =>
+      InRolledBackTransaction(ctx, async () => {
+        // AC10's order: two 600 memberships in four 300 instalments, instalment 1 invoiced at 150 a line.
+        // Instalment 2 is then allocated wholly to line B. A reduction on line A is spread over instalments
+        // 2 to 4 by amount, so it would take 75 off instalment 2 and leave its allocation 75 over.
+        await AcknowledgeAmendmentsWith(ctx);
+        const { OrderID, Terms } = await bookByInstalment(ctx, [600, 600]);
+        await grantAuthority(ctx, 100_000, 1);
+        const lineB = Terms[1].OrderLineID;
+        const rows = await TxQuery<{ DueDate: string; Amount: number }>(ctx,
+          `SELECT CONVERT(varchar(10), DueDate, 23) AS DueDate, Amount FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule
+            WHERE OrderHeaderID = '${OrderID}' ORDER BY InstallmentNumber`);
+        const rowsWith = (second: Array<{ OrderLineID: string; Amount: number }>) =>
+          rows.map((r, n) => (n === 1 ? { DueDate: r.DueDate, Amount: Number(r.Amount), Allocations: second } : { DueDate: r.DueDate, Amount: Number(r.Amount) }));
+        const allocated = await replaceSchedule(ctx, OrderID, rowsWith([{ OrderLineID: lineB, Amount: 300 }]));
+        Assert(allocated.Success, `installment 2 must take 300 of line B: ${allocated.Message ?? ""}`);
+
+        const before = await footprint(ctx, OrderID, Terms[0].ID);
+        const refused = await amend(ctx, { SubscriptionTermID: Terms[0].ID, NewAmount: 375, ...REASON, ReasonCategory: "Dispute" });
+        Assert(!refused.Success, "the reduction must be refused while installment 2 is allocated");
+        Assert(/allocated to specific lines \(installment 2\)/.test(refused.Message ?? ""), `the refusal names the installment: ${refused.Message}`);
+        AssertEqual(await footprint(ctx, OrderID, Terms[0].ID), before, "and nothing was written");
+
+        const cleared = await replaceSchedule(ctx, OrderID, rowsWith([]));
+        Assert(cleared.Success, `clearing the allocation must save: ${cleared.Message ?? ""}`);
+        const out = await amend(ctx, { SubscriptionTermID: Terms[0].ID, NewAmount: 375, ...REASON, ReasonCategory: "Dispute" });
+        Assert(out.Success, `with the allocation cleared the reduction records: ${out.Message}`);
+        AssertEqual(out.GrossReduction, 225, "and its 225 comes off the installments not yet invoiced");
       }),
   },
 ];
@@ -556,18 +625,18 @@ async function assertAmountApplied(
 
   const rows = await TxQuery<{ ID: string; Amount: number; Status: string }>(ctx,
     `SELECT ID, Amount, Status FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${a.OrderID}' ORDER BY InstallmentNumber`);
-  AssertEqual(Number(rows[0].Amount), 300, "the invoiced instalment is untouched");
+  AssertEqual(Number(rows[0].Amount), 300, "the invoiced installment is untouched");
   for (const change of a.Out.Instalments ?? []) {
     const row = rows.find((r) => r.ID.toLowerCase() === String(change.InstalmentID).toLowerCase());
-    Assert(row != null, `instalment ${change.InstallmentNumber} is on the order`);
-    AssertEqual(Number(row!.Amount), change.NewAmount, `instalment ${change.InstallmentNumber} is lowered as planned`);
+    Assert(row != null, `installment ${change.InstallmentNumber} is on the order`);
+    AssertEqual(Number(row!.Amount), change.NewAmount, `installment ${change.InstallmentNumber} is lowered as planned`);
   }
 
   const gross = Number(a.Out.GrossReduction);
   const concession = await TxOne<{ Status: string; NewAmount: number; ScheduleReduction: number }>(ctx,
     `SELECT Status, NewAmount, ScheduleReduction FROM ${ORDERS_SCHEMA}.OrderConcession WHERE ID = '${a.Out.OrderConcessionID}'`);
   AssertEqual(concession.Status, "Approved", "the concession is approved");
-  AssertEqual(Number(concession.ScheduleReduction), gross, "and records what it took off the instalments");
+  AssertEqual(Number(concession.ScheduleReduction), gross, "and records what it took off the installments");
   AssertEqual(await orderBalance(ctx, a.OrderID), money(a.BalanceBefore - gross), "the order owes the reduction and its tax less");
 
   AssertEqual(await recognised(ctx, a.Term.ID), money(a.RecognisedBefore - 300), "the term now recognises 300 less in all — nothing twice");
@@ -600,7 +669,7 @@ async function assertCreditMemo(ctx: IntegrationCheckContext, a: { OrderID: stri
       WHERE c.ID = '${a.Out.OrderConcessionID}'`);
   AssertEqual(Number(concession.CreditMemoAmount), a.Gross, "the concession carries the credit memo");
   AssertEqual(concession.CreditMemoNumber, `${concession.OrderNumber}-CM1`, "numbered after its order");
-  AssertEqual(concession.ScheduleReduction, null, "nothing came off the instalments");
+  AssertEqual(concession.ScheduleReduction, null, "nothing came off the installments");
   const lines = await TxQuery<{ Account: string; Debit: number; Credit: number }>(ctx,
     `SELECT a.Name AS Account, ISNULL(l.DebitAmount, 0) AS Debit, ISNULL(l.CreditAmount, 0) AS Credit
        FROM ${ACCT_SCHEMA}.JournalEntry je

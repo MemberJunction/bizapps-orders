@@ -34,6 +34,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                 return {
                     RunViews: async (params: Array<{ EntityName: string }>) =>
                         params.map((p) => ({ Success: true, Results: results(p.EntityName) })),
+                    // Line allocations and billing records (golive #505): none on these orders.
+                    RunView: async (p: { EntityName: string }) => ({ Success: true, Results: results(p.EntityName) }),
                 };
             }
         },
@@ -68,7 +70,7 @@ function provider(): IMetadataProvider {
         },
         GetEntityObject: async () => {
             const entity: Record<string, unknown> = {
-                ID: 'new-row',
+                ID: 'eeeeeeee-0000-4000-8000-000000000009',
                 NewRecord: () => undefined,
                 Load: async (id: string) => {
                     entity.ID = id;
@@ -164,13 +166,13 @@ describe('the order status, re-read under a lock inside the transaction', () => 
     });
 });
 
-describe('payments that name an instalment', () => {
+describe('payments that name an installment', () => {
     it('refuses to re-date a row a payment names, before opening a transaction', async () => {
         mocks.rows = [{ ID: ROW1, CompanyID: CO, InstallmentNumber: 1, DueDate: '2027-11-01', Amount: 10000, AmountPaid: 500, Status: 'Scheduled' }];
         mocks.named = [{ OrderHeaderPaymentScheduleID: ROW1.toUpperCase() }];
         const out = await replace({ Rows: TWO });
         expect(out.Code).toBe('PAID_ROW_CHANGED');
-        expect(out.Message).toContain('Instalment 1 of order ORD-1');
+        expect(out.Message).toContain('Installment 1 of order ORD-1');
         expect(db.log).toEqual([]);
     });
 
