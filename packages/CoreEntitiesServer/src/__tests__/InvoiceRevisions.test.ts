@@ -58,13 +58,17 @@ describe('the document carries its revisions', () => {
     const build = (revisions?: InvoiceRevisionFacts[]) =>
         BuildDocuments({ Order: order, Lines: [], Charges: [], Adjustments: [], Payments: [], BillTo: { Name: 'Buyer', AttentionOf: null, AddressLines: [], Email: null }, ShipTo: null, AsOf: '2026-12-01', Revisions: revisions })[0];
 
-    it('keeps the number and lists the change', () => {
-        const doc = build([fact({})]);
+    it('keeps the number, lists each change, and marks Revised with the latest revision date', () => {
+        const doc = build([
+            fact({ DeliveryForm: 'Duration', DecidedAt: '2026-11-02' }),
+            fact({ DeliveryForm: 'Terms', DecidedAt: '2026-11-20', PriorPaymentTerms: 'Net 30', NewPaymentTerms: 'Net 45' }),
+        ]);
         expect(doc.DocumentNumber).toBe('ORD-1');
-        expect(doc.Revisions).toHaveLength(1);
+        expect(doc.Revisions).toHaveLength(2);
         const shown = DecorateInvoice(doc);
-        expect(shown.RevisedOnText).not.toBeNull();
-        expect(shown.Revisions[0].DateText).toBe(shown.RevisedOnText);
+        expect(shown.Revisions[0].DateText).toBe('Nov 2, 2026');
+        expect(shown.Revisions[1].DateText).toBe('Nov 20, 2026');
+        expect(shown.RevisedOnText).toBe('Nov 20, 2026');
     });
 
     it('an unrevised document has none', () => {

@@ -527,6 +527,11 @@ export interface RecutAcknowledgment {
     OrderHeaderID: string;
     /** Every active holder of the acknowledgment role except the requester. */
     AcknowledgerIDs: string[];
+    /**
+     * Whether the amendment revises the invoice without changing the amount due (extension, shift, shorten).
+     * Defaults to true; set to false for amount changes, which credit or reduce the amount instead.
+     */
+    RevisesInvoice?: boolean;
 }
 
 /**
@@ -548,8 +553,11 @@ export async function RaiseRecutAcknowledgment(facts: RecutAcknowledgment, ctx: 
     task.NewRecord();
     task.TypeID = typeID;
     task.Name = facts.Name;
-    // Every re-cut moves a service period on the invoice; say so when it already went out (golive #221).
-    task.Description = await WithRevisedInvoiceNote(facts.Description, facts.OrderHeaderID, ctx);
+    // Service-period re-cuts revise the invoice without changing the amount due; amount changes credit or reduce it instead (golive #221).
+    task.Description =
+        facts.RevisesInvoice === false
+            ? facts.Description
+            : await WithRevisedInvoiceNote(facts.Description, facts.OrderHeaderID, ctx);
     task.Priority = 'High';
     task.Status = 'Open';
     if (!(await task.Save())) {
