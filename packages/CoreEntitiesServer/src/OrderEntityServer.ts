@@ -114,7 +114,7 @@ import { DeriveLineDimensions, type DimensionVocabulary } from './LineDimensionR
 import { MergeDerivedTags, MergeLineDimensions, type LineDimensionTag } from './LineDimensionMerge.js';
 import type { mjBizAppsOrdersOrderLineDimensionEntity } from '@mj-biz-apps/orders-entities';
 import type { DisplacedTermStartEventData } from '@mj-biz-apps/orders-entities';
-import { ChildLinesFirst, DescendantLines } from '@mj-biz-apps/orders-entities';
+import { ChildLinesFirst, DescendantLines, RevenueBandMessage, RevenueBandRequiredError } from '@mj-biz-apps/orders-entities';
 import { DisplacedStartEventData } from './displaced-start-event.js';
 import { ORDER_LINE_DIMENSION_ENTITY } from './entity-names.js';
 import {
@@ -1380,7 +1380,16 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * the move to Confirmed waits, so the work is kept and the concession stays visible as a queue.
      */
     private async passesConcessionGate(): Promise<boolean> {
-        const problems = await this.concessionGateProblems();
+        let problems: string[];
+        try {
+            problems = await this.concessionGateProblems();
+        } catch (err) {
+            // A line with no revenue band cannot be valued, so the gate cannot run. Refuse the confirm
+            // in the words the form already uses for it, naming the line, instead of the resolver's own.
+            if (!(err instanceof RevenueBandRequiredError)) throw err;
+            this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(RevenueBandMessage(this.Lines.Items, err.ProductID))));
+            return false;
+        }
         if (problems.length === 0) return true;
 
         this.RegisterResultHistoryEntry(
@@ -3034,7 +3043,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             }
 
             for (const { line, gross } of reductions) {
-                await this.stampReturnLine(line.ID, lines, (l) => (l.ScheduleReduction = gross), "what it took off its origin's instalments", provider, options);
+                await this.stampReturnLine(line.ID, lines, (l) => (l.ScheduleReduction = gross), "what it took off its origin's installments", provider, options);
             }
         }
     }
@@ -3071,7 +3080,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         ]);
         const origin = order.Results?.[0];
         if (!order.Success || !rows.Success || !origin) {
-            throw new Error(`The order a return takes back from (${originOrder}) could not be read to lower its instalments.`);
+            throw new Error(`The order a return takes back from (${originOrder}) could not be read to lower its installments.`);
         }
         const schedule = rows.Results ?? [];
         const coverage = ScheduleCoverage(
@@ -3102,10 +3111,10 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 OrderBalance: 0,
             });
             const label = `order ${origin.OrderNumber ?? originOrder}`;
-            if (typeof plan === 'string') throw new Error(`The instalments of ${label} could not be lowered for the return: ${plan}`);
+            if (typeof plan === 'string') throw new Error(`The installments of ${label} could not be lowered for the return: ${plan}`);
             if (plan.CreditMemo > 0) {
                 throw new Error(
-                    `The return takes ${gross.toFixed(2)} off the instalments of ${label}, but they bill only ` +
+                    `The return takes ${gross.toFixed(2)} off the installments of ${label}, but they bill only ` +
                         `${(gross - plan.CreditMemo).toFixed(2)} not yet invoiced. The rest needs a credit memo this return cannot issue.`,
                 );
             }
@@ -3113,7 +3122,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 const paid = Number(instalments.find((r) => r.ID === change.ID)?.AmountPaid ?? 0);
                 if (change.NewAmount < paid) {
                     throw new Error(
-                        `Instalment ${change.InstallmentNumber} of ${label} has ${paid.toFixed(2)} paid on it and the return would ` +
+                        `Installment ${change.InstallmentNumber} of ${label} has ${paid.toFixed(2)} paid on it and the return would ` +
                             `lower it to ${change.NewAmount.toFixed(2)}. Giving back money already paid needs a credit memo this return cannot issue.`,
                     );
                 }
@@ -3163,7 +3172,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                     user,
                 );
                 if (!(await row.Load(scheduleID))) {
-                    throw new Error(`Instalment ${scheduleID} could not be loaded to cancel it for the reversal.`);
+                    throw new Error(`Installment ${scheduleID} could not be loaded to cancel it for the reversal.`);
                 }
                 toCancel.push(row);
             }
@@ -3180,7 +3189,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 if (!(await row.Save(options))) {
                     throw new Error(
                         row.LatestResult?.CompleteMessage ??
-                            `Instalment ${scheduleID} could not be cancelled for the reversal of order ${this.OrderNumber ?? this.ID}.`,
+                            `Installment ${scheduleID} could not be cancelled for the reversal of order ${this.OrderNumber ?? this.ID}.`,
                     );
                 }
             }
@@ -5630,7 +5639,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 OrderCompanyID: String(this.CompanyID ?? ''),
             });
             if (problems.length) {
-                throw new Error(`Order ${this.OrderNumber ?? ''} cannot be confirmed until its instalments' line allocations are corrected. ${problems.join(' ')}`);
+                throw new Error(`Order ${this.OrderNumber ?? ''} cannot be confirmed until its installments' line allocations are corrected. ${problems.join(' ')}`);
             }
         }
         return rows.Results ?? [];
@@ -5755,7 +5764,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             const outcome = await IssueInstalment(String(row.ID), provider, user, this.InstalmentInvoiceDay);
             if (!outcome.Success) {
                 throw new Error(
-                    `Order ${this.OrderNumber} could not issue instalment ${row.InstallmentNumber}, which this ` +
+                    `Order ${this.OrderNumber} could not issue installment ${row.InstallmentNumber}, which this ` +
                         `confirm invoices (due ${ToISODate(row.DueDate)}, cutoff ${cutoffDate}): ${outcome.Message}`,
                 );
             }

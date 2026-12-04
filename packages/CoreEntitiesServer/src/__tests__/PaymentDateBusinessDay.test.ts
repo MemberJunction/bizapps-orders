@@ -673,7 +673,7 @@ describe('PaymentDate is the business calendar day, not the clock instant (#209)
         });
     });
 
-    describe('the instalment invoice entry (IssueInstalment, #305 review)', () => {
+    describe('the installment invoice entry (IssueInstalment, #305 review)', () => {
         it('dates a 3 AM UTC month-end issue by the business day, not the next period', async () => {
             // The renewal job's own hour: 03:00 UTC on Nov 1 is 23:00 EDT on Oct 31. The operation
             // dates the entry with exactly this call, so the receivable stays in October.

@@ -12,8 +12,10 @@
  * A component binds to it and calls the operation.
  *
  * AMOUNTS ARE ENTERED IN DOLLARS OR AS A PERCENT OF THE LINE. The dollars are what is billed. A
- * percent is turned into dollars as it is typed and kept beside them so the screen can say "50%";
- * it is never recalculated behind the user's back.
+ * percent is turned into dollars as it is typed. The percent the screen shows is always what those
+ * dollars are of the line's total (`AllocationPercent`): the typed percent while it still gives that
+ * amount, and the amount over the total otherwise, so a line whose price moved is not left claiming
+ * a share it no longer is.
  *
  * CONNECTS TO:
  *   CALLER: the orders app's payment schedule editor · the sales app's deal form
@@ -22,7 +24,7 @@
 import { RunView, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 
 import type { OrdersReplacePaymentScheduleInput, ReplacePaymentScheduleRow } from './generated/remote_operations.js';
-import { RequireUUID } from './sql-guards.js';
+import { RequireUUID, RequireUUIDs } from './sql-guards.js';
 import { ToISODate } from './date-cell.js';
 
 const SCHEDULE_ENTITY = 'MJ_BizApps_Orders: Order Header Payment Schedules';
@@ -40,7 +42,7 @@ const lower = (id: string | null | undefined): string => String(id ?? '').toLowe
 export interface ScheduleDraftLine {
     ID: string;
     LineNumber: number;
-    /** The product, and the line's description when it has one. */
+    /** The product name. The line's Description is an internal note and is not part of it. */
     Label: string;
     /** The line's total, tax and charges included. */
     Gross: number;
@@ -52,7 +54,7 @@ export interface ScheduleDraftLine {
 export interface ScheduleDraftAllocation {
     OrderLineID: string;
     Amount: number;
-    /** Set while the amount is the one the percent produced; cleared when the amount is typed. */
+    /** The percent as typed, or null when the amount was typed. Shown and sent through {@link AllocationPercent}. */
     Percent: number | null;
 }
 
@@ -159,6 +161,24 @@ export function SetAllocationPercent(draft: PaymentScheduleDraft, row: ScheduleD
     setAllocation(row, lineID, money(Math.abs(share - left) <= 1 && left > 0 ? left : share), capped);
 }
 
+/**
+ * What percent of its line an allocation is, as the screen shows it and as it is stored: the percent
+ * the user typed while it still gives this amount, and otherwise the amount over the line's total, to
+ * four places, which is what the operation keeps. So a typed dollar amount shows its percent, and a
+ * percent typed before the line's price changed is restated instead of left claiming a share the
+ * amount no longer is. Null when the line is not on the order, has no total to take a share of, or
+ * the share is not a percent the operation accepts (it rounds to nothing, or is over 100).
+ */
+export function AllocationPercent(draft: PaymentScheduleDraft, allocation: ScheduleDraftAllocation): number | null {
+    const line = draft.Lines.find((l) => lower(l.ID) === lower(allocation.OrderLineID));
+    const gross = line ? cents(line.Gross) : 0;
+    if (!(gross > 0)) return null;
+    const typed = allocation.Percent;
+    if (typed != null && typed > 0 && Math.abs(Math.round((gross * typed) / 100) - cents(allocation.Amount)) <= 1) return typed;
+    const derived = Math.round((cents(allocation.Amount) / gross) * 1000000) / 10000;
+    return derived > 0 && derived <= 100 ? derived : null;
+}
+
 function setAllocation(row: ScheduleDraftRow, lineID: string, amount: number | null, percent: number | null): void {
     const at = row.Allocations.findIndex((a) => lower(a.OrderLineID) === lower(lineID));
     if (amount == null || !(cents(amount) > 0)) {
@@ -180,29 +200,56 @@ export function ScheduleGap(draft: PaymentScheduleDraft): number {
     return money(draft.Rows.reduce((t, r) => t + cents(r.Amount), 0) - cents(draft.OrderTotal));
 }
 
-/**
- * What would stop the schedule being saved, one sentence each. The server checks all of this again;
- * this is so the screen can say it before the round trip.
- */
-export function ScheduleDraftProblems(draft: PaymentScheduleDraft): string[] {
-    const problems: string[] = [];
+/** One thing the operation would refuse a draft for. */
+export interface ScheduleDraftIssue {
+    Text: string;
+    /**
+     * The index in `draft.Rows` of an installment whose lines do not add up to its amount, which the
+     * editor can fix in one step by setting the amount to the lines' total. Null for every other issue.
+     */
+    MismatchedRow: number | null;
+}
+
+/** What the operation would refuse this draft for, in the order the screen lists it. Empty when it can be saved. */
+export function ScheduleDraftIssues(draft: PaymentScheduleDraft): ScheduleDraftIssue[] {
+    const issues: ScheduleDraftIssue[] = [];
     draft.Rows.forEach((row, i) => {
         if (row.Locked) return;
         const which = `Installment ${i + 1}`;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(row.DueDate)) problems.push(`${which} needs a due date.`);
-        if (!(cents(row.Amount) > 0)) problems.push(`${which} needs an amount greater than zero.`);
-        const gap = AllocationGap(row);
-        if (gap !== 0) {
-            problems.push(`${which} is ${money(cents(row.Amount)).toFixed(2)} but its lines add up to ${AllocatedTotal(row).toFixed(2)}.`);
-        }
-        for (const a of row.Allocations) {
-            const line = draft.Lines.find((l) => lower(l.ID) === lower(a.OrderLineID));
-            if (line && cents(LineLeftFor(draft, a.OrderLineID, row)) < cents(a.Amount)) {
-                problems.push(`${which} bills ${a.Amount.toFixed(2)} of line ${line.LineNumber}, which has ${LineLeftFor(draft, a.OrderLineID, row).toFixed(2)} left.`);
-            }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(row.DueDate)) issues.push({ Text: `${which} needs a due date.`, MismatchedRow: null });
+        if (!(cents(row.Amount) > 0)) issues.push({ Text: `${which} needs an amount greater than zero.`, MismatchedRow: null });
+        if (AllocationGap(row) !== 0) {
+            issues.push({ Text: `${which} is ${usd(money(cents(row.Amount)))}, but its lines total ${usd(AllocatedTotal(row))}.`, MismatchedRow: i });
         }
     });
-    return problems;
+    // One sentence per over-billed line, not one per installment that names it: the line is what is
+    // wrong, and every installment on it would otherwise repeat the same fact with different numbers.
+    for (const line of draft.Lines) {
+        const billed = draft.Rows.filter((r) => !r.Locked)
+            .flatMap((r) => r.Allocations)
+            .filter((a) => lower(a.OrderLineID) === lower(line.ID))
+            .reduce((t, a) => t + cents(a.Amount), 0);
+        const available = cents(line.Gross) - cents(line.Invoiced);
+        if (billed > available) {
+            issues.push({
+                Text:
+                    `Line ${line.LineNumber} (${line.Label}) is billed ${usd(money(billed))} across its installments, ` +
+                    `${usd(money(billed - available))} more than the ${usd(money(available))} it has to bill.`,
+                MismatchedRow: null,
+            });
+        }
+    }
+    return issues;
+}
+
+/** {@link ScheduleDraftIssues} as sentences. */
+export function ScheduleDraftProblems(draft: PaymentScheduleDraft): string[] {
+    return ScheduleDraftIssues(draft).map((issue) => issue.Text);
+}
+
+/** Dollars as the forms print them: `$12,500.00`. */
+function usd(amount: number): string {
+    return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
 /** The draft as `Orders.ReplacePaymentSchedule` takes it. Every row says which lines it bills, even when none. */
@@ -212,7 +259,7 @@ export function ToReplaceScheduleInput(draft: PaymentScheduleDraft, preview = fa
         Amount: Number(r.Amount ?? 0),
         Description: r.Description?.trim() || null,
         InvoiceText: r.InvoiceText?.replace(/\s+/g, ' ').trim() || null,
-        ...(r.Locked ? {} : { Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent })) }),
+        ...(r.Locked ? {} : { Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: AllocationPercent(draft, a) })) }),
     }));
     return { OrderHeaderID: draft.OrderHeaderID, Rows: rows, ...(preview ? { Preview: true } : {}) };
 }
@@ -234,12 +281,19 @@ interface RowRecord {
     InvoiceText: string | null;
 }
 
+/** `column IN (ids)` for rows already read, each ID checked; a filter that matches nothing when there are none. */
+function idList(column: string, records: ReadonlyArray<{ ID: string }>): string {
+    if (!records.length) return '1 = 0';
+    return `${column} IN (${RequireUUIDs(records.map((r) => r.ID), column).map((id) => `'${id}'`).join(', ')})`;
+}
+
 /** Read an order's schedule, lines and allocations into a draft. Reads only. */
 export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?: IRunViewProvider, user?: UserInfo): Promise<PaymentScheduleDraft> {
     const orderID = RequireUUID(orderHeaderID, 'OrderHeaderID');
     const rv = provider ? new RunView(provider) : new RunView();
-    const onRows = `OrderHeaderPaymentScheduleID IN (SELECT ID FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}')`;
-    const [header, rows, lines, allocations, billings, returns, changes] = await rv.RunViews(
+    // Two steps. The server refuses a client filter whose subquery reads a table, so the rows that hang
+    // off the instalments and the lines are read by ID once those are known.
+    const [header, rows, lines, changes] = await rv.RunViews(
         [
             { EntityName: HEADER_ENTITY, ExtraFilter: `ID = '${orderID}'`, Fields: ['ID', 'OrderNumber', 'Status', 'TotalGross'], ResultType: 'simple' },
             {
@@ -256,16 +310,8 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
                 OrderBy: 'LineNumber',
                 ResultType: 'simple',
             },
-            { EntityName: ALLOCATION_ENTITY, ExtraFilter: onRows, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent'], ResultType: 'simple' },
-            { EntityName: BILLING_ENTITY, ExtraFilter: onRows, Fields: ['OrderLineID', 'Amount'], ResultType: 'simple' },
-            // What returns and approved amount changes took off the instalments, and so off what each line
-            // still has to bill: the server checks the schedule against the lines less these.
-            {
-                EntityName: LINE_ENTITY,
-                ExtraFilter: `ScheduleReduction > 0 AND ReversesOrderLineID IN (SELECT ID FROM __mj_BizAppsOrders.OrderLine WHERE OrderHeaderID = '${orderID}')`,
-                Fields: ['ReversesOrderLineID', 'ScheduleReduction'],
-                ResultType: 'simple',
-            },
+            // What approved amount changes took off the instalments, and so off what each line still
+            // has to bill: the server checks the schedule against the lines less these and the returns.
             {
                 EntityName: CONCESSION_ENTITY,
                 ExtraFilter: `OrderHeaderID = '${orderID}' AND Status = 'Approved' AND NewAmount IS NOT NULL AND ScheduleReduction > 0`,
@@ -275,7 +321,20 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
         ],
         user,
     );
-    const failed = [header, rows, lines, allocations, billings, returns, changes].find((r) => !r.Success);
+    const firstFailed = [header, rows, lines, changes].find((r) => !r.Success);
+    if (firstFailed) throw new Error(`Could not read this order's payment schedule: ${firstFailed.ErrorMessage ?? 'unknown error'}`);
+
+    const onRows = idList('OrderHeaderPaymentScheduleID', (rows.Results ?? []) as Array<{ ID: string }>);
+    const onLines = idList('ReversesOrderLineID', (lines.Results ?? []) as Array<{ ID: string }>);
+    const [allocations, billings, returns] = await rv.RunViews(
+        [
+            { EntityName: ALLOCATION_ENTITY, ExtraFilter: onRows, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent'], ResultType: 'simple' },
+            { EntityName: BILLING_ENTITY, ExtraFilter: onRows, Fields: ['OrderLineID', 'Amount'], ResultType: 'simple' },
+            { EntityName: LINE_ENTITY, ExtraFilter: `ScheduleReduction > 0 AND ${onLines}`, Fields: ['ReversesOrderLineID', 'ScheduleReduction'], ResultType: 'simple' },
+        ],
+        user,
+    );
+    const failed = [allocations, billings, returns].find((r) => !r.Success);
     if (failed) throw new Error(`Could not read this order's payment schedule: ${failed.ErrorMessage ?? 'unknown error'}`);
     const order = (header.Results ?? [])[0] as { OrderNumber: string | null; Status: string; TotalGross: number | null } | undefined;
     if (!order) throw new Error('The order could not be found.');
@@ -305,7 +364,8 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
         Lines: ((lines.Results ?? []) as Array<{ ID: string; LineNumber: number; Product: string | null; Description: string | null; LineTotalGross: number | null }>).map((l) => ({
             ID: l.ID,
             LineNumber: Number(l.LineNumber),
-            Label: [l.Product, l.Description].filter((s) => !!s && String(s).trim()).join(' — ') || `Line ${l.LineNumber}`,
+            // The product alone: a line's Description is an internal note, and the line number already tells two lines of one product apart.
+            Label: (l.Product && String(l.Product).trim()) || `Line ${l.LineNumber}`,
             Gross: money(cents(Number(l.LineTotalGross ?? 0)) - (reduced.get(lower(l.ID)) ?? 0)),
             Invoiced: money(invoiced.get(lower(l.ID)) ?? 0),
         })),

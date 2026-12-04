@@ -35,7 +35,7 @@ describe('FirstPaymentAmount', () => {
         expect(FirstPaymentAmount(1200, [])).toBe(1200);
     });
 
-    it('is the first instalment when there is a schedule', () => {
+    it('is the first installment when there is a schedule', () => {
         const rows = [
             { CompanyID: 'A', InstallmentNumber: 2, Amount: 400, Status: 'Scheduled' },
             { CompanyID: 'A', InstallmentNumber: 1, Amount: 400, Status: 'Invoiced' },
@@ -44,7 +44,7 @@ describe('FirstPaymentAmount', () => {
         expect(FirstPaymentAmount(1200, rows)).toBe(400);
     });
 
-    it("sums each selling company's first instalment", () => {
+    it("sums each selling company's first installment", () => {
         const rows = [
             { CompanyID: 'A', InstallmentNumber: 1, Amount: 300, Status: 'Invoiced' },
             { CompanyID: 'a', InstallmentNumber: 2, Amount: 300, Status: 'Scheduled' },
@@ -53,7 +53,7 @@ describe('FirstPaymentAmount', () => {
         expect(FirstPaymentAmount(750.5, rows)).toBe(450.5);
     });
 
-    it('skips a cancelled instalment, which was never due', () => {
+    it('skips a cancelled installment, which was never due', () => {
         const rows = [
             { CompanyID: 'A', InstallmentNumber: 1, Amount: 500, Status: 'Canceled' },
             { CompanyID: 'A', InstallmentNumber: 2, Amount: 250, Status: 'Scheduled' },
@@ -71,12 +71,12 @@ describe('DecideGrantStatus — OnFirstPayment, new purchase', () => {
         expect(DecideGrantStatus('OnFirstPayment', false, order(), 14)).toEqual({ Status: 'Suspended', Reason: 'AwaitingPayment' });
     });
 
-    it('goes live on the first instalment, not on paid-in-full', () => {
+    it('goes live on the first installment, not on paid-in-full', () => {
         const o = order({ FirstPaymentAmount: 400, AmountPaid: 400, Balance: 800 });
         expect(DecideGrantStatus('OnFirstPayment', false, o, 14)).toEqual({ Status: 'Active', Reason: null });
     });
 
-    it('stays held on a part-payment of the first instalment', () => {
+    it('stays held on a part-payment of the first installment', () => {
         const o = order({ FirstPaymentAmount: 400, AmountPaid: 399.99, Balance: 800.01 });
         expect(DecideGrantStatus('OnFirstPayment', false, o, 14).Status).toBe('Suspended');
     });
@@ -199,7 +199,7 @@ describe('DecideGrantStatus — OnPaidInFull, paid after confirm (#296)', () => 
         expect(DecideGrantStatus('OnPaidInFull', false, order(), 14)).toEqual({ Status: 'Suspended', Reason: 'AwaitingPayment' });
     });
 
-    it('stays held through a part-payment, even one that covers the first instalment', () => {
+    it('stays held through a part-payment, even one that covers the first installment', () => {
         const part = order({ AmountPaid: 400, Balance: 800, FirstPaymentAmount: 400 });
         const decided = DecideGrantStatus('OnPaidInFull', false, part, 14);
         expect(decided).toEqual({ Status: 'Suspended', Reason: 'AwaitingPayment' });

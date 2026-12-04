@@ -171,7 +171,7 @@ describe('AlreadyPaidReason', () => {
         expect(AlreadyPaidReason('0rp01', 'Bill.com', two, half, new Map())).toContain('2.00 to ORD-1, which has 1.50 open');
     });
 
-    it('names a paid instalment on an order that still owes others', () => {
+    it('names a paid installment on an order that still owes others', () => {
         const owing = new Map([[ORDER_A, { OrderNumber: 'ORD-1', Balance: 500 }]]);
         const schedules = new Map([[SCHEDULE_1, { InstallmentNumber: 1, Balance: 0 }]]);
         const why = AlreadyPaidReason('0rp01', 'Bill.com', [{ OrderHeaderID: ORDER_A, Amount: 250, OrderHeaderPaymentScheduleID: SCHEDULE_1 }], owing, schedules);
@@ -189,7 +189,7 @@ describe('the poll and an order already paid here', () => {
         expect(mocks.writes.at(-1)).toMatchObject({ Disposition: 'Held', PaymentHeaderID: null });
     });
 
-    it('holds a payment on an instalment already paid', async () => {
+    it('holds a payment on an installment already paid', async () => {
         mocks.externalInvoices = [invoice(SCHEDULE_1)];
         mocks.balances = { [ORDER_A]: 100 };
         mocks.schedules = [{ ID: SCHEDULE_1, InstallmentNumber: 1, Balance: 0 }];

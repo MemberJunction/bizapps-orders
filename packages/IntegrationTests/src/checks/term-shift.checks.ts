@@ -366,7 +366,7 @@ export const TermShiftChecks: NamedCheck[] = [
   },
   {
     Id: "term-shift.TS6",
-    Name: "TS6: instalments not yet invoiced move with the term",
+    Name: "TS6: installments not yet invoiced move with the term",
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {
@@ -398,7 +398,7 @@ export const TermShiftChecks: NamedCheck[] = [
         Assert(c.Saved && c.Entity.Status === "Approved", `the shift did not apply: ${c.Message}`);
         const rows = await TxQuery<{ DueDate: Date }>(ctx,
           `SELECT DueDate FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}' ORDER BY InstallmentNumber`);
-        AssertSame(rows.map((r) => iso(r.DueDate)), dues.map((d) => iso(addDays(d, 15))), "each instalment not yet invoiced moved 15 days");
+        AssertSame(rows.map((r) => iso(r.DueDate)), dues.map((d) => iso(addDays(d, 15))), "each installment not yet invoiced moved 15 days");
       }),
   },
   {

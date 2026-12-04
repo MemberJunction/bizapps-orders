@@ -142,7 +142,7 @@ describe('PlanScheduleReplacement', () => {
             { DueDate: '2027-01-15', Amount: 7400.03 },
         ]);
         expect('Refused' in out && out.Code).toBe('INVOICED_ROW_CHANGED');
-        expect('Refused' in out && out.Message).toContain('Instalment 1 of order ORD-1 (due 2026-10-15, 2500.00) was invoiced as ORD-1-1');
+        expect('Refused' in out && out.Message).toContain('Installment 1 of order ORD-1 (due 2026-10-15, 2500.00) was invoiced as ORD-1-1');
     });
 
     it('never reuses a cancelled row or its number', () => {
@@ -239,7 +239,7 @@ describe('PlanScheduleReplacement', () => {
             expect(p.Update.map((u) => [u.ID, u.InvoiceText])).toEqual([['row-1', null], ['row-2', 'Second half']]);
         });
 
-        it('moves the text with its instalment when an earlier row is added in front of it', () => {
+        it('moves the text with its installment when an earlier row is added in front of it', () => {
             const existing = [row(1, 'Scheduled', '2026-10-15', 100, { InvoiceText: 'First half' }), row(2, 'Scheduled', '2027-01-15', 100, { InvoiceText: 'Second half' })];
             const p = plan(QUOTED, existing, [{ DueDate: '2026-09-01', Amount: 50 }, ...TWO]);
             expect(p.Final.map((r) => [r.DueDate, r.InvoiceText])).toEqual([
@@ -315,7 +315,7 @@ describe('PlanScheduleReplacement', () => {
         ];
         const one = PlanScheduleReplacement(CONFIRMED, existing, [{ DueDate: '2026-10-15', Amount: 5000 }]);
         expect('Refused' in one && one.Code).toBe('INVOICED_ROW_CHANGED');
-        expect('Refused' in one && one.Message).toContain('Instalment 2');
+        expect('Refused' in one && one.Message).toContain('Installment 2');
         const both = plan(CONFIRMED, existing, [
             { DueDate: '2026-10-15', Amount: 5000 },
             { DueDate: '2026-10-15', Amount: 5000 },
@@ -340,14 +340,14 @@ describe('a row a payment names', () => {
     const paid = (n: number, due: string, amount: number, amountPaid: number) =>
         row(n, 'Scheduled', due, amount, { AmountPaid: amountPaid, NamedByPayment: true });
 
-    it('refuses to re-date it, naming the instalment', () => {
+    it('refuses to re-date it, naming the installment', () => {
         // Reuse is by position: prepending a row would move #1 (and its payment) to 2026-11-01.
         const out = PlanScheduleReplacement(QUOTED, [paid(1, '2026-12-01', 500, 500)], [
             { DueDate: '2026-11-01', Amount: 300 },
             { DueDate: '2026-12-01', Amount: 500 },
         ]);
         expect('Refused' in out && out.Code).toBe('PAID_ROW_CHANGED');
-        expect('Refused' in out && out.Message).toContain('Instalment 1 of order ORD-1 (due 2026-12-01, 500.00) has a payment applied to it (500.00 paid)');
+        expect('Refused' in out && out.Message).toContain('Installment 1 of order ORD-1 (due 2026-12-01, 500.00) has a payment applied to it (500.00 paid)');
         expect('Refused' in out && out.Message).toContain('moves it to 2026-11-01');
     });
 
@@ -362,7 +362,7 @@ describe('a row a payment names', () => {
             { DueDate: '2026-11-01', Amount: 1000 },
         ]);
         expect('Refused' in out && out.Code).toBe('PAID_ROW_CHANGED');
-        expect('Refused' in out && out.Message).toContain('Instalment 2');
+        expect('Refused' in out && out.Message).toContain('Installment 2');
         expect('Refused' in out && out.Message).toContain('removes it');
     });
 
@@ -375,7 +375,7 @@ describe('a row a payment names', () => {
         expect(renumbered.Update.map((u) => u.InstallmentNumber)).toEqual([1]);
     });
 
-    it('does not limit a row whose AmountPaid comes only from payments that name no instalment', () => {
+    it('does not limit a row whose AmountPaid comes only from payments that name no installment', () => {
         const p = plan(QUOTED, [row(1, 'Scheduled', '2026-12-01', 500, { AmountPaid: 500 })], [{ DueDate: '2026-11-01', Amount: 300 }]);
         expect(p.Update.map((u) => [u.DueDate, u.Amount])).toEqual([['2026-11-01', 300]]);
     });

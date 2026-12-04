@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The price picker's Override Explanation box appears only once the line has left its default
+ * The price picker's Price override reason box appears only once the line has left its default
  * (bizapps-orders#723). A disabled box on every line read as a field to fill in. Rendered through the
  * picker's real template; the line is a stand-in that holds field values the way an entity does.
  */
@@ -85,13 +85,13 @@ function render(line: mjBizAppsOrdersOrderLineEntity) {
     return fixture;
 }
 
-describe('Override Explanation (#723)', () => {
+describe('Price override reason (#723)', () => {
     it('is not shown while the Default row is selected', () => {
         const el = render(defaultLine()).nativeElement as HTMLElement;
         expect(el.querySelector('select')).not.toBeNull();
         expect(el.querySelector('.mjo-lpp__reason')).toBeNull();
         expect(el.querySelector('textarea')).toBeNull();
-        expect(el.textContent).not.toContain('Override Explanation');
+        expect(el.textContent).not.toContain('Price override reason');
     });
 
     it('is shown, enabled and required, once a named price is selected', () => {
@@ -107,6 +107,6 @@ describe('Override Explanation (#723)', () => {
         expect(box).not.toBeNull();
         expect(box?.disabled).toBe(false);
         expect(box?.required).toBe(true);
-        expect(el.querySelector('.mjo-lpp__reason')?.textContent).toContain('Override Explanation');
+        expect(el.querySelector('.mjo-lpp__reason')?.textContent).toContain('Price override reason');
     });
 });
