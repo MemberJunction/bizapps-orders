@@ -101,7 +101,7 @@ function describeRows(rows: readonly MovedTermScheduleRow[]): string {
     const first = ToISODate(rows[0].DueDate);
     const last = ToISODate(rows[rows.length - 1].DueDate);
     const due = first === last ? `due ${first}` : `due ${first} to ${last}`;
-    return `${rows.length === 1 ? 'Instalment' : 'Instalments'} ${list} (${due})`;
+    return `${rows.length === 1 ? 'Installment' : 'Installments'} ${list} (${due})`;
 }
 
 /** One sentence per line: where it now runs, which instalments fall before that, and the two ways out. */
@@ -123,6 +123,6 @@ export function ExplainInstalmentsBeforeMovedTerms(orderNumber: string | null, f
     const order = orderNumber ? `Order ${orderNumber}` : 'The order';
     return (
         `${order} was not confirmed. ${found.map(DescribeInstalmentsBeforeMovedTerm).join(' ')} ` +
-        `Move those instalments into the new term, or choose "Create new subscription" on the line to keep the dates entered.`
+        `Move those installments into the new term, or choose "Create new subscription" on the line to keep the dates entered.`
     );
 }

@@ -1,7 +1,15 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import {
+    MJIconComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJStatTileComponent,
+    MJSurfaceBodyDirective,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
 import { PersonIdentityComponent, OrganizationIdentityComponent } from '@mj-biz-apps/common-ng';
-import { MJOSummaryStripComponent } from '../panels/summary-strip.component';
 import { PartyOrdersOverviewComponent } from '../panels/party-orders-overview.component';
 import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { OrdersPersonHeaderPanel } from './person-header.panel';
@@ -26,9 +34,15 @@ const PANELS = [
         CommonModule,
         PersonIdentityComponent,
         OrganizationIdentityComponent,
-        MJOSummaryStripComponent,
         PartyOrdersOverviewComponent,
         BaseFormsModule,
+        MJSurfaceComponent,
+        MJSurfaceBodyDirective,
+        MJStatTileComponent,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJIconComponent,
     ],
     exports: [...PANELS, PartyOrdersOverviewComponent],
 })

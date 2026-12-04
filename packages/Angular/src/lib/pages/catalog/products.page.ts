@@ -5,9 +5,10 @@ import { EntityViewerModule } from '@memberjunction/ng-entity-viewer';
 import { Metadata, type EntityInfo } from '@memberjunction/core';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
 import { MJAlertComponent } from '@memberjunction/ng-ui-components';
-import { GetChargeTypes, GetProductCategories, GetProducts, GetProductTypes, GetTaxExemptions, GetTaxJurisdictions, GetTaxNexus, GetTaxRates } from '../../data/orders-queries';
+import { GetChargeTypes, GetProductCategories, GetProducts, GetProductTypes, GetTaxOverviewData } from '../../data/orders-queries';
 import { MJO_ENTITIES } from '../../data/entity-names';
 import { MJONewProductDialogComponent } from './new-product-dialog.component';
+import { ToRecordOpenRequest, type RecordOpenRequest, type WorkspaceOpenEvent } from '../workspace-requests';
 import {
     IsBefore,
     Today,
@@ -284,7 +285,9 @@ export class MJOProductsPageComponent implements OnInit {
             @if (ChargeTypeEntityInfo) {
                 <mj-view-workspace
                     [Entity]="ChargeTypeEntityInfo"
-                    [AutoSaveView]="true">
+                    [AutoSaveView]="true"
+                    (OpenRecordRequested)="OnRecordOpened($event)"
+                    (CreateNewRecordRequested)="RecordCreateRequested.emit($event.Name)">
                 </mj-view-workspace>
             } @else {
                 <div class="small muted" style="padding: 24px;">Loading charge types...</div>
@@ -489,6 +492,11 @@ export class MJOProductsPageComponent implements OnInit {
 export class MJOChargesTaxPageComponent implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);
 
+    /** The grid's New button: the section opens a blank form for this entity. */
+    @Output() RecordCreateRequested = new EventEmitter<string>();
+    /** A grid row double-click: the section opens that record's form. */
+    @Output() RecordOpenRequested = new EventEmitter<RecordOpenRequest>();
+
     public ChargeTypeEntityInfo: EntityInfo | null = null;
     public Rows: mjBizAppsOrdersChargeTypeEntity[] = [];
 
@@ -500,19 +508,22 @@ export class MJOChargesTaxPageComponent implements OnInit {
     public async ngOnInit(): Promise<void> {
         const md = new Metadata();
         this.ChargeTypeEntityInfo = md.Entities.find((e) => e.Name === MJO_ENTITIES.ChargeType) || null;
-        const [rows, jurisdictions, rates, nexus, exemptions] = await Promise.all([
+        const [rows, taxData] = await Promise.all([
             GetChargeTypes(),
-            GetTaxJurisdictions(),
-            GetTaxRates(),
-            GetTaxNexus(),
-            GetTaxExemptions(),
+            GetTaxOverviewData(),
         ]);
         this.Rows = rows;
-        this.Jurisdictions = jurisdictions;
-        this.Rates = rates;
-        this.Nexus = nexus;
-        this.Exemptions = exemptions;
+        this.Jurisdictions = taxData.Jurisdictions;
+        this.Rates = taxData.Rates;
+        this.Nexus = taxData.Nexus;
+        this.Exemptions = taxData.Exemptions;
         this.cdr.detectChanges();
+    }
+
+    /** Relay a row double-click to the section, which owns navigation. */
+    public OnRecordOpened(event: WorkspaceOpenEvent): void {
+        const request = ToRecordOpenRequest(event);
+        if (request) this.RecordOpenRequested.emit(request);
     }
 
     /**

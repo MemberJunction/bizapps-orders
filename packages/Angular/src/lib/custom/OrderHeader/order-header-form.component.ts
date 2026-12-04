@@ -21,6 +21,7 @@ import {
     type mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
     type mjBizAppsOrdersPaymentTypeEntity,
     type PartyOrganizationClear,
+    IsRevenueBandMessage,
 } from '@mj-biz-apps/orders-entities';
 import { MJO_ACCOUNTING_ENTITIES, MJO_COMMON_ENTITIES, MJO_ENTITIES } from '../../data/entity-names';
 import {
@@ -44,7 +45,8 @@ import { mjBizAppsOrdersOrderHeaderFormComponent } from '../../generated/Entitie
 import type { MJOPricingState } from '../../services/pricing-scheduler.service';
 import type { mjBizAppsAccountingJournalEntryEntity } from '@mj-biz-apps/accounting-entities';
 import { DispatchFormNavigation } from '../form-navigation-helper';
-import { InstalmentARLabel, NoScheduleARNote } from './order-payment-schedule';
+import { InstalmentARLabel, NoScheduleARNote, ScheduleMismatchMessage, SortJournalEntryRows, type JournalSortKey } from './order-payment-schedule';
+import { OrderLoadFailureMessage } from './order-load';
 import {
     ExpandedPartyFromPref,
     FormatPartyAddress,
@@ -72,6 +74,9 @@ export type { OrderFormParty };
 export function ConfirmBlockerList(browserReason: string | null, concessionProblems: readonly string[]): string[] {
     return [...(browserReason ? [browserReason] : []), ...concessionProblems];
 }
+
+/** Where on the order form a revenue band is picked, added to a message that says a line needs one. */
+export const PICK_BAND_HINT = 'Click the pencil beside the price and pick one.';
 
 /** Accounting tab shows one view at a time — a mode switch, not a second tab strip. */
 export type OrderAccountingView = 'summary' | 'detail' | 'waterfall';
@@ -154,6 +159,9 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public CheckingExternalPayments = false;
     public ExternalPaymentNotice: string | null = null;
     public StatusError: string | null = null;
+    /** Set when the order's lines or the catalog could not be read. Shown on the form; holds Confirm. */
+    public LoadError: string | null = null;
+    public LoadRetrying = false;
     /**
      * One sentence per subscription line whose stated start the confirm replaced (golive #299).
      * Read from the confirm's own record, so it shows right after Confirm and on every later visit.
@@ -167,6 +175,8 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
      */
     public Instalments: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity[] | null = null;
     public InstalmentsError: string | null = null;
+    /** True while the payment schedule editor is open, which shows the installments itself. */
+    public ScheduleEditing = false;
 
     /**
      * What the server's confirm gate would refuse this saved, unbooked order for, one sentence each
@@ -219,12 +229,10 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.ExpandedParty = 'ship';
             this.HeaderExpanded = true;
         }
-        if (this.record?.IsSaved && !this.record.Lines.IsLoaded) {
-            await this.record.Lines.Load();
-        }
-        this.updateLineBadge();
-        // `ConfirmEligibility` reads the catalog to tell which lines need a service period.
-        await LoadOrdersEngine(Metadata.Provider, new Metadata().CurrentUser);
+        // Registered before anything is read: a read that fails must not take Confirm, Void and
+        // Reopen off the toolbar with it (golive #505 follow-up).
+        this.registerStatusToolbarItems();
+        await this.loadOrderData();
         await this.loadPaymentTypes();
         await this.refreshAccountingIfNeeded();
         await this.loadDisplacedStartNotices();
@@ -232,6 +240,48 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         this.watchRecordForReadiness();
         void this.RefreshConfirmReadiness();
 
+        this.cdr.detectChanges();
+    }
+
+    /**
+     * The order's lines and the catalog `ConfirmEligibility` reads. Either read failing is shown on
+     * the form (`LoadError`) and holds Confirm; nothing here throws, so the rest of the form loads.
+     */
+    private async loadOrderData(): Promise<void> {
+        const order = this.record;
+        this.LoadError = null;
+        try {
+            if (order?.IsSaved && !order.Lines.IsLoaded) {
+                await order.Lines.Load();
+                if (!order.Lines.IsLoaded) throw new Error('The lines were not returned.');
+            }
+            // `ConfirmEligibility` reads the catalog to tell which lines need a service period.
+            await LoadOrdersEngine(Metadata.Provider, new Metadata().CurrentUser);
+        } catch (error) {
+            if (this.record === order) this.LoadError = OrderLoadFailureMessage(error);
+        }
+        this.updateLineBadge();
+    }
+
+    /** "Try again" on the load error: re-reads what failed, then what depends on it. */
+    public async RetryLoad(): Promise<void> {
+        if (this.LoadRetrying) return;
+        this.LoadRetrying = true;
+        this.cdr.detectChanges();
+        try {
+            await this.loadOrderData();
+            if (!this.LoadError) {
+                await this.loadInstalments();
+                await this.refreshAccountingIfNeeded();
+                void this.RefreshConfirmReadiness();
+            }
+        } finally {
+            this.LoadRetrying = false;
+            this.cdr.detectChanges();
+        }
+    }
+
+    private registerStatusToolbarItems(): void {
         this.RegisterToolbarItem({
             Key: 'confirm-order',
             Text: 'Confirm order',
@@ -246,11 +296,13 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             Disabled: (record) => {
                 if (this.Confirming) return 'Booking order…';
                 const ord = record as OrderHeaderEntity;
-                if (this.NeedsPaymentReference) return 'Need a check / ACH reference before confirming.';
+                if (this.LoadError) return this.LoadError;
+                if (this.NeedsPaymentReference) return 'A check or ACH reference is required before confirming.';
                 const verdict = ord?.ConfirmEligibility?.();
                 if (verdict && !verdict.Allowed) return verdict.Reason ?? 'Cannot confirm this order.';
                 const concessions = this.ConcessionBlockers;
                 if (concessions.length > 0) return concessions.join(' ');
+                if (this.ScheduleMismatch) return `${this.ScheduleMismatch} Edit the schedule on the Payment tab.`;
                 return false;
             },
             IsLoading: () => this.Confirming,
@@ -288,8 +340,6 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                 await this.RunStatusChange('Draft', 'The order could not be reopened as a draft.');
             },
         });
-
-        this.cdr.detectChanges();
     }
 
     public SelectTab(key: string): void {
@@ -342,9 +392,11 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public get ShowConfirm(): boolean {
         return (
             !!this.record &&
+            !this.LoadError &&
             this.record.ConfirmEligibility().Allowed &&
             !this.NeedsPaymentReference &&
-            this.ConcessionBlockers.length === 0
+            this.ConcessionBlockers.length === 0 &&
+            !this.ScheduleMismatch
         );
     }
 
@@ -354,7 +406,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
 
     public get ConfirmBlockedReason(): string | null {
         if (!this.record || this.record.IsBookedOrder) return null;
-        if (this.NeedsPaymentReference) return 'Need a check / ACH reference.';
+        if (this.NeedsPaymentReference) return 'A check or ACH reference is required.';
         const verdict = this.record.ConfirmEligibility();
         return verdict.Allowed ? null : (verdict.Reason ?? 'Cannot confirm this order.');
     }
@@ -373,9 +425,15 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         return this.ConcessionProblems;
     }
 
-    /** Whether the "Before this can be confirmed" banner shows: anything in {@link ConfirmBlockerList}. */
+    /** Whether the "Before this can be confirmed" banner shows: anything in {@link ConfirmBlockerList}, or a schedule that does not tie. */
     public get ConfirmBlocked(): boolean {
-        return ConfirmBlockerList(this.ConfirmBlockedReason, this.ConcessionBlockers).length > 0;
+        return ConfirmBlockerList(this.ConfirmBlockedReason, this.ConcessionBlockers).length > 0 || !!this.ScheduleMismatch;
+    }
+
+    /** Why the payment schedule holds the confirm, or null. Only an order that can still be confirmed is judged. */
+    public get ScheduleMismatch(): string | null {
+        if (!this.record?.IsSaved || !CanOfferConfirm(this.record.Status).Allowed) return null;
+        return ScheduleMismatchMessage(this.record.TotalGross, this.Instalments);
     }
 
     /**
@@ -401,9 +459,15 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             error = e instanceof Error ? e.message : String(e);
         }
         if (seq !== this.readinessSeq || this.record !== order) return;
+        // A line with no revenue band is something to fix before confirming, not a check that failed:
+        // it goes in the same list as the other blockers, which also holds the Confirm button.
+        if (error && IsRevenueBandMessage(error)) {
+            problems = [`${error} ${PICK_BAND_HINT}`];
+            error = null;
+        }
         this.ConcessionProblems = problems;
         this.ConcessionCheckError = error
-            ? `Whether concessions still need approval could not be checked (${error}). Confirm still checks.`
+            ? `${/[.!?]$/.test(error) ? error : `${error}.`} Until this is resolved, the order cannot be checked for discounts that need approval.`
             : null;
         this.cdr?.detectChanges();
     }
@@ -544,7 +608,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public get HeaderDateLabel(): string {
         const date = this.record?.OrderDate;
         if (!date) return '';
-        const label = FormatDate(date);
+        const label = FormatDate(date, { Numeric: true });
         return label === '—' ? '' : label;
     }
 
@@ -687,8 +751,76 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         return this.record?.IsSaved ? 'Total' : 'Subtotal';
     }
 
+    /** An amount in the accounting tables. Zero prints as $0.00, quieter, so a column is never read as missing. */
     public RollupAmount(value: number): string {
-        return value ? FormatMoney(value) : '';
+        return FormatMoney(value || 0);
+    }
+
+    /**
+     * An entry's description for the one-line column, without the order number every entry on this
+     * tab starts with: "Order ORD-1 line 3 — recognize X" reads "Line 3 — recognize X".
+     */
+    public JournalDescription(description: string | null | undefined): string {
+        const text = (description ?? '').trim();
+        const number = this.record?.OrderNumber;
+        const prefix = number ? `Order ${number} ` : '';
+        if (!prefix || !text.startsWith(prefix)) return text;
+        const rest = text.slice(prefix.length).trim();
+        return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : text;
+    }
+
+    /** An entry's batch in one cell: its number and status, or that it has none yet. */
+    public JournalBatch(row: { BatchNumber: string; BatchStatus: string }): string {
+        if (!row.BatchNumber) return row.BatchStatus || 'Not batched';
+        return row.BatchStatus ? `${row.BatchNumber} · ${row.BatchStatus}` : row.BatchNumber;
+    }
+
+    public RollupNetIsZero(debit: number, credit: number): boolean {
+        return Math.round(Number(debit ?? 0) * 100) === Math.round(Number(credit ?? 0) * 100);
+    }
+
+    /** The Entries view's sort: which column, and which way. Null leaves the entries as loaded, by effective date. */
+    public JournalSort: { Key: JournalSortKey; Descending: boolean } | null = null;
+
+    /** A heading was clicked: sort by it ascending, then descending on a second click, then back to the loaded order. */
+    public SortJournalRows(key: JournalSortKey): void {
+        if (this.JournalSort?.Key !== key) this.JournalSort = { Key: key, Descending: false };
+        else if (!this.JournalSort.Descending) this.JournalSort = { Key: key, Descending: true };
+        else this.JournalSort = null;
+    }
+
+    public JournalSortedBy(key: JournalSortKey): boolean {
+        return this.JournalSort?.Key === key;
+    }
+
+    /** `aria-sort` for a heading, which also picks its arrow. */
+    public JournalSortState(key: JournalSortKey): 'ascending' | 'descending' | 'none' {
+        if (this.JournalSort?.Key !== key) return 'none';
+        return this.JournalSort.Descending ? 'descending' : 'ascending';
+    }
+
+    /** The entries in the chosen order. Ties keep the loaded order, so a sort is stable and repeatable. */
+    public get SortedJournalRows(): OrderJournalEntryRow[] {
+        const sort = this.JournalSort;
+        if (!sort) return this.JournalRows;
+        return SortJournalEntryRows(this.JournalRows, sort.Key, sort.Descending, (row) => this.JournalBatch(row), (row) => this.JournalDescription(row.Description));
+    }
+
+    /** The entries whose lines are showing in the Entries view, by journal entry ID. */
+    private readonly openJournalRows = new Set<string>();
+
+    public IsJournalRowOpen(id: string): boolean {
+        return this.openJournalRows.has(id);
+    }
+
+    public ToggleJournalRow(id: string): void {
+        if (this.openJournalRows.has(id)) this.openJournalRows.delete(id);
+        else this.openJournalRows.add(id);
+    }
+
+    /** Debit less credit, to the cent: a net credit reads in parentheses, as a ledger writes it, and an even account reads $0.00. */
+    public RollupNet(debit: number, credit: number): string {
+        return FormatMoney((Math.round(Number(debit ?? 0) * 100) - Math.round(Number(credit ?? 0) * 100)) / 100, { Sign: 'parentheses' });
     }
 
     /**
@@ -865,6 +997,21 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     private journalData: OrderJournalData | null = null;
 
     /**
+     * After the whole order has saved, lines included, read the schedule again. The record's own
+     * `save` event fires when the header is written, which can be before its lines are, so a read
+     * made then showed the schedule editor the old line totals until the page was reloaded.
+     */
+    override async SaveRecord(StopEditModeAfterSave: boolean): Promise<boolean> {
+        const saved = await super.SaveRecord(StopEditModeAfterSave);
+        if (saved) {
+            await this.loadInstalments();
+            void this.RefreshConfirmReadiness();
+            this.cdr?.detectChanges();
+        }
+        return saved;
+    }
+
+    /**
      * The schedule is read once at open, so the form's Refresh reads it again too: rows added or
      * changed elsewhere (another screen, Data Explorer, Sales) appear without reopening the order.
      */
@@ -877,15 +1024,30 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         return refreshed;
     }
 
+    /** The schedule editor saved: show the new installments, and let the confirm checks see them. */
+    public async OnScheduleSaved(): Promise<void> {
+        await this.loadInstalments();
+        void this.RefreshConfirmReadiness();
+        this.cdr.detectChanges();
+    }
+
+    private instalmentsSeq = 0;
+
+    /** Read the order's schedule. A later call's answer replaces an earlier one's, whichever returns first. */
     private async loadInstalments(): Promise<void> {
-        if (!this.record?.IsSaved) return;
+        const order = this.record;
+        if (!order?.IsSaved) return;
+        const seq = ++this.instalmentsSeq;
+        let rows: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity[] | null = null;
+        let failure: string | null = null;
         try {
-            this.Instalments = await this.record.LoadPaymentSchedule();
-            this.InstalmentsError = null;
+            rows = await order.LoadPaymentSchedule();
         } catch (error) {
-            this.Instalments = null;
-            this.InstalmentsError = error instanceof Error ? error.message : 'Could not read this order’s payment schedule.';
+            failure = error instanceof Error ? error.message : 'Could not read this order’s payment schedule.';
         }
+        if (seq !== this.instalmentsSeq || this.record !== order) return;
+        this.Instalments = rows;
+        this.InstalmentsError = failure;
     }
 
     public get NoScheduleNote(): string {
@@ -897,7 +1059,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     }
 
     public InstalmentDue(row: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity): string {
-        return FormatDate(row.DueDate);
+        return FormatDate(row.DueDate, { Numeric: true });
     }
 
     public InstalmentAmount(row: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity): string {
@@ -1035,7 +1197,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     }
 
     public JournalDate(value: DateCell): string {
-        return FormatDate(value);
+        return FormatDate(value, { Numeric: true });
     }
 
     public OnJournalRowSelected(id: string): void {

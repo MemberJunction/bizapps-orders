@@ -210,6 +210,36 @@ function currentUser(): UserInfo | undefined {
     return new Metadata().CurrentUser;
 }
 
+/** One read of a {@link runRowsBatch}; null where the caller has nothing to ask. */
+interface BatchRead {
+    Entity: string;
+    Filter: string;
+    Fields: string[];
+}
+
+/**
+ * Several independent reads in one request, each ordered by ID. A read that is null, or that fails,
+ * answers with no rows, as {@link runRows} does for a failure; the failure is logged.
+ */
+async function runRowsBatch(reads: Array<BatchRead | null>, maxRows: number, user: UserInfo | undefined): Promise<unknown[][]> {
+    const asked = reads.filter((read): read is BatchRead => read !== null);
+    if (!asked.length) return reads.map(() => []);
+    const results = await new RunView().RunViews(
+        asked.map((read) => ({ EntityName: read.Entity, ExtraFilter: read.Filter, OrderBy: 'ID', MaxRows: maxRows, Fields: read.Fields, ResultType: 'simple' as const })),
+        user ?? currentUser(),
+    );
+    let next = 0;
+    return reads.map((read) => {
+        if (!read) return [];
+        const result = results[next++];
+        if (!result?.Success) {
+            console.error(`[orders-queries] Read failed for "${read.Entity}": ${result?.ErrorMessage ?? 'no result'}`);
+            return [];
+        }
+        return (result.Results ?? []) as unknown[];
+    });
+}
+
 /**
  * The four columns {@link GetOrderSummary} reduces, as they arrive ON THE WIRE.
  *
@@ -564,39 +594,84 @@ async function requireEntities<T>(entityName: string, filters: string[], orderBy
 }
 
 /**
+ * Batch dashboard orders + unpaid instalments in a single `rv.RunViews([...])` GraphQL request.
+ */
+export async function GetDashboardOrdersAndInstalments(
+    user?: UserInfo,
+): Promise<{ Orders: MJODashboardOrderRow[]; Instalments: MJOOpenInstalmentRow[] }> {
+    const rv = new RunView();
+    const effectiveUser = user ?? currentUser();
+    const [ordersRes, instalmentsRes] = await rv.RunViews(
+        [
+            {
+                EntityName: MJO_ENTITIES.OrderHeader,
+                ExtraFilter: `Status <> 'Voided'`,
+                OrderBy: 'OrderDate DESC',
+                IgnoreMaxRows: true,
+                Fields: DASHBOARD_ORDER_FIELDS,
+                ResultType: 'simple',
+            },
+            {
+                EntityName: MJO_ENTITIES.OrderHeaderPaymentSchedule,
+                ExtraFilter: UnpaidInstalmentClauses().filter(Boolean).join(' AND '),
+                OrderBy: 'DueDate',
+                IgnoreMaxRows: true,
+                Fields: ['OrderHeaderID', 'DueDate', 'Balance'],
+                ResultType: 'simple',
+            },
+        ],
+        effectiveUser,
+    );
+    if (!ordersRes?.Success) {
+        console.error(
+            `[orders-queries] Aggregate read failed for "${MJO_ENTITIES.OrderHeader}" — ${ordersRes?.ErrorMessage ?? 'no error message supplied'}`,
+        );
+    }
+    if (!instalmentsRes?.Success) {
+        console.error(
+            `[orders-queries] Aggregate read failed for "${MJO_ENTITIES.OrderHeaderPaymentSchedule}" — ${instalmentsRes?.ErrorMessage ?? 'no error message supplied'}`,
+        );
+    }
+    return {
+        Orders: ordersRes?.Success ? ((ordersRes.Results as MJODashboardOrderRow[] | undefined) ?? []) : [],
+        Instalments: instalmentsRes?.Success ? ((instalmentsRes.Results as MJOOpenInstalmentRow[] | undefined) ?? []) : [],
+    };
+}
+
+/**
  * The invoicing service each company sends its invoices through, by company id (lower case): the
  * provider type's name, for example "Bill.com". A company with no active one is absent.
  *
- * For wording only ("this sends the invoice through …"). A failure returns an empty map: the order
- * bills the same way whether or not the screen can name the service.
+ * Read synchronously from `OrdersEngine` (0 extra HTTP round trips). For wording only ("this sends
+ * the invoice through …"). A failure returns an empty map: the order bills the same way whether or
+ * not the screen can name the service.
  */
 export async function GetInvoiceServiceByCompany(user?: UserInfo): Promise<Map<string, string>> {
     const services = new Map<string, string>();
     try {
-        const codes = INVOICE_SERVICE_TYPE_CODES.map((code) => `'${code}'`).join(',');
-        const types = await runRows<{ ID: string; Name: string }>(PAYMENT_PROVIDER_TYPE_ENTITY, [`Code IN (${codes})`], 'Name', 0, user, ['ID', 'Name']);
-        const typeIDs = uuidList(types.map((t) => t.ID));
-        if (!typeIDs) return services;
-        const nameOf = new Map(types.map((t) => [String(t.ID).toLowerCase(), t.Name]));
-        const providers = await runRows<{ CompanyID: string; PaymentProviderTypeID: string }>(
-            MJO_ENTITIES.PaymentProvider,
-            ['IsActive = 1', `PaymentProviderTypeID IN (${typeIDs})`],
-            'Name',
-            0,
-            user,
-            ['CompanyID', 'PaymentProviderTypeID'],
-        );
-        for (const p of providers) {
+        const md = new Metadata();
+        await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+        const engine = OrdersEngine.Instance;
+        const nameOf = new Map<string, string>();
+        for (const code of INVOICE_SERVICE_TYPE_CODES) {
+            const typeRow = engine.PaymentProviderTypeByCode(code);
+            if (typeRow?.ID && typeRow.Name) {
+                nameOf.set(typeRow.ID.toLowerCase(), typeRow.Name);
+            }
+        }
+        if (!nameOf.size) return services;
+        const activeProviders = engine.PaymentProviders
+            .filter((p) => p.IsActive && p.PaymentProviderTypeID && nameOf.has(p.PaymentProviderTypeID.toLowerCase()))
+            .sort((a, b) => (a.Name ?? '').localeCompare(b.Name ?? ''));
+        for (const p of activeProviders) {
             const name = nameOf.get(String(p.PaymentProviderTypeID).toLowerCase());
-            if (name) services.set(String(p.CompanyID ?? '').toLowerCase(), name);
+            if (name && p.CompanyID) services.set(p.CompanyID.toLowerCase(), name);
         }
     } catch {
         /* wording only */
     }
     return services;
 }
-
-const PAYMENT_PROVIDER_TYPE_ENTITY = 'MJ_BizApps_Orders: Payment Provider Types';
 
 /** Provider type codes that send invoices to the customer. The Billing worklist keeps the same list. */
 const INVOICE_SERVICE_TYPE_CODES = ['BillCom'];
@@ -662,6 +737,48 @@ export async function GetOpenInstalmentDetails(user?: UserInfo): Promise<MJOOpen
         user,
         ['ID', 'OrderHeaderID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Balance', 'Status', 'DocumentNumber', 'InvoicedAt'],
     );
+}
+
+/**
+ * Batch Customer A/R receivable orders + unpaid instalment details in a single `rv.RunViews([...])`
+ * request. Throws on failure of either read so the page preserves its last known totals.
+ */
+export async function GetReceivableOrdersAndInstalments(
+    user?: UserInfo,
+): Promise<{ Orders: MJOReceivableOrderRow[]; Instalments: MJOOpenInstalmentDetailRow[] }> {
+    const rv = new RunView();
+    const effectiveUser = user ?? currentUser();
+    const [ordersRes, instalmentsRes] = await rv.RunViews(
+        [
+            {
+                EntityName: MJO_ENTITIES.OrderHeader,
+                ExtraFilter: `Status NOT IN ('Draft','Quoted','Voided') AND Balance <> 0`,
+                OrderBy: 'OrderDate DESC',
+                IgnoreMaxRows: true,
+                Fields: ['ID', 'OrderNumber', 'Status', 'OrderDate', 'DueDate', 'TotalGross', 'AmountPaid', 'Balance', 'CompanyID', 'Company', 'BillToOrganizationID', 'BillToOrganization', 'BillToPersonID', 'BillToPerson'],
+                ResultType: 'simple',
+            },
+            {
+                EntityName: MJO_ENTITIES.OrderHeaderPaymentSchedule,
+                ExtraFilter: UnpaidInstalmentClauses().filter(Boolean).join(' AND '),
+                OrderBy: 'DueDate, InstallmentNumber',
+                IgnoreMaxRows: true,
+                Fields: ['ID', 'OrderHeaderID', 'InstallmentNumber', 'DueDate', 'Amount', 'AmountPaid', 'Balance', 'Status', 'DocumentNumber', 'InvoicedAt'],
+                ResultType: 'simple',
+            },
+        ],
+        effectiveUser,
+    );
+    if (!ordersRes?.Success) {
+        throw new Error(ordersRes?.ErrorMessage || `"${MJO_ENTITIES.OrderHeader}" could not be read.`);
+    }
+    if (!instalmentsRes?.Success) {
+        throw new Error(instalmentsRes?.ErrorMessage || `"${MJO_ENTITIES.OrderHeaderPaymentSchedule}" could not be read.`);
+    }
+    return {
+        Orders: (ordersRes.Results as MJOReceivableOrderRow[] | undefined) ?? [],
+        Instalments: (instalmentsRes.Results as MJOOpenInstalmentDetailRow[] | undefined) ?? [],
+    };
 }
 
 /** Lines belonging to one order. */
@@ -829,8 +946,8 @@ export function CountSharedPaymentOrders(
 /**
  * Resolve every origin whose journals belong to this order.
  *
- * Three reads, because there is no single column that names the order: terms hang off the lines,
- * allocations name the order header, and the payment headers come from the allocations.
+ * Several reads, because there is no single column that names the order: terms hang off the lines,
+ * installments and allocations name the order header, and the payment headers come from the allocations.
  *
  * @returns Empty ids when the order has no lines AND no payments — callers must treat that as
  *          "nothing to show", never as an unfiltered query.
@@ -844,27 +961,18 @@ export async function GetOrderJournalOrigins(
     const isOrder = UUID_PATTERN.test(orderHeaderID);
     if (!lineList && !isOrder) return NO_ORIGINS;
 
-    const terms = lineList
-        ? await runRows<{ ID: string }>(
-              MJO_ENTITIES.SubscriptionTerm,
-              [`OrderLineID IN (${lineList})`],
-              'ID',
-              500,
-              user,
-              ['ID'],
-          )
-        : [];
-
-    const allocations = isOrder
-        ? await runRows<PaymentAllocationRow>(
-              MJO_ENTITIES.PaymentLine,
-              [`OrderHeaderID = '${orderHeaderID}'`],
-              'ID',
-              500,
-              user,
-              ['ID', 'PaymentHeaderID', 'OrderHeaderID'],
-          )
-        : [];
+    // One request for the three reads that do not depend on each other. An installment's invoice posts
+    // its billing entry (AR against deferred revenue) on the schedule row, not on a line, so an order
+    // billed by installment showed no AR at all without the third.
+    const [terms, allocations, instalments] = await runRowsBatch(
+        [
+            lineList ? { Entity: MJO_ENTITIES.SubscriptionTerm, Filter: `OrderLineID IN (${lineList})`, Fields: ['ID'] } : null,
+            isOrder ? { Entity: MJO_ENTITIES.PaymentLine, Filter: `OrderHeaderID = '${orderHeaderID}'`, Fields: ['ID', 'PaymentHeaderID', 'OrderHeaderID'] } : null,
+            isOrder ? { Entity: MJO_ENTITIES.OrderHeaderPaymentSchedule, Filter: `OrderHeaderID = '${orderHeaderID}'`, Fields: ['ID'] } : null,
+        ],
+        500,
+        user,
+    ) as [Array<{ ID: string }>, PaymentAllocationRow[], Array<{ ID: string }>];
 
     const paymentIDs = [
         ...new Set(allocations.map((row) => row.PaymentHeaderID ?? '').filter((id) => UUID_PATTERN.test(id))),
@@ -887,6 +995,7 @@ export async function GetOrderJournalOrigins(
     const LineAndTermIDs = [...orderLineIDs, ...terms.map((term) => term.ID)].filter(isUUID);
     const IDs = [
         ...LineAndTermIDs,
+        ...instalments.map((instalment) => instalment.ID),
         ...allocations.map((allocation) => allocation.ID),
         ...paymentIDs,
     ].filter(isUUID);
@@ -962,6 +1071,18 @@ export interface OrderJournalEntryRow {
     Credit: number;
     /** >0 when this entry is a payment fee shown in full on this many other orders as well. */
     SharedWithOtherOrders: number;
+    /** The entry's own lines, for the row's expansion: account, dimensions and amounts. */
+    Lines: OrderJournalEntryLine[];
+}
+
+/** One line of a journal entry as the Entries view lists it under its entry. */
+export interface OrderJournalEntryLine {
+    ID: string;
+    AccountCode: string;
+    AccountName: string;
+    Dimensions: OrderJournalDimension[];
+    Debit: number;
+    Credit: number;
 }
 
 export interface JournalHeaderRow {
@@ -1290,6 +1411,15 @@ export function BuildOrderJournalEntryRows(
     options: OrderJournalViewOptions = {},
 ): OrderJournalEntryRow[] {
     const filtered = FilterOrderJournals(data, options);
+    const labels = rollupLabels(filtered.Journals, data.Lines, data.Dims, data.Accounts);
+    const dimsByLine = new Map<string, OrderJournalDimension[]>();
+    for (const dim of data.Dims) {
+        const key = dim.JournalEntryLineID.toLowerCase();
+        const list = dimsByLine.get(key) ?? [];
+        list.push(...presentDimensions([{ DimensionID: dim.DimensionID, DimensionValueID: dim.DimensionValueID }], labels));
+        dimsByLine.set(key, list);
+    }
+    const linesByJournal = new Map<string, OrderJournalEntryLine[]>();
     const totals = new Map<string, { Debit: number; Credit: number }>();
     for (const line of data.Lines) {
         const key = line.JournalEntryID.toLowerCase();
@@ -1297,6 +1427,17 @@ export function BuildOrderJournalEntryRows(
         total.Debit += line.DebitAmount ?? 0;
         total.Credit += line.CreditAmount ?? 0;
         totals.set(key, total);
+        const account = labels.Account[line.GLAccountID.toLowerCase()];
+        const list = linesByJournal.get(key) ?? [];
+        list.push({
+            ID: line.ID,
+            AccountCode: account?.Code ?? '',
+            AccountName: account?.Name || line.GLAccount,
+            Dimensions: dimsByLine.get(line.ID.toLowerCase()) ?? [],
+            Debit: line.DebitAmount ?? 0,
+            Credit: line.CreditAmount ?? 0,
+        });
+        linesByJournal.set(key, list);
     }
 
     return filtered.Journals.map((journal) => {
@@ -1314,6 +1455,8 @@ export function BuildOrderJournalEntryRows(
             Debit: total?.Debit ?? 0,
             Credit: total?.Credit ?? 0,
             SharedWithOtherOrders: sharedCount(data, journal),
+            // Debits first, then credits, as an entry is read; each side in the order it was written.
+            Lines: [...(linesByJournal.get(journal.ID.toLowerCase()) ?? [])].sort((x, y) => Number(y.Debit > 0) - Number(x.Debit > 0)),
         };
     });
 }
@@ -1454,6 +1597,7 @@ export function BuildOrderJournalRollupExport(rollup: OrderJournalRollup): Order
             textColumn('AccountName', 'Account'),
             amountColumn('Debit', 'Debit'),
             amountColumn('Credit', 'Credit'),
+            amountColumn('Net', 'Net'),
             { name: 'SourceLineCount', displayName: 'Source lines', dataType: 'number' },
             ...dimensions.Columns,
         ],
@@ -1463,6 +1607,8 @@ export function BuildOrderJournalRollupExport(rollup: OrderJournalRollup): Order
             AccountName: row.AccountName,
             Debit: row.Debit,
             Credit: row.Credit,
+            // Debit less credit, to the cent, as the Summary's Net column shows it.
+            Net: (Math.round(row.Debit * 100) - Math.round(row.Credit * 100)) / 100,
             SourceLineCount: row.SourceLineCount,
             ...dimensions.Cells(row.Dimensions),
         })),
@@ -1474,12 +1620,12 @@ export function BuildOrderJournalRollupExport(rollup: OrderJournalRollup): Order
  *
  * The As-of date is written the way the rest of the order form writes dates (#791).
  *
- * @example ExcludedEntriesLabel(rollup, '2026-09-10') // '3 entries scheduled after Sep 10, 2026'
+ * @example ExcludedEntriesLabel(rollup, '2026-09-10') // '3 entries scheduled after 09/10/2026'
  */
 export function ExcludedEntriesLabel(rollup: OrderJournalRollup, asOf?: DateCell): string | null {
     const parts: string[] = [];
     if (rollup.ExcludedAfterAsOf > 0) {
-        parts.push(`${plural(rollup.ExcludedAfterAsOf)} scheduled after ${ToISODate(asOf) ? FormatDate(asOf) : 'the As-of date'}`);
+        parts.push(`${plural(rollup.ExcludedAfterAsOf)} scheduled after ${ToISODate(asOf) ? FormatDate(asOf, { Numeric: true }) : 'the As-of date'}`);
     }
     if (rollup.ExcludedNotPosted > 0) {
         parts.push(`${plural(rollup.ExcludedNotPosted)} not yet posted`);
@@ -1511,7 +1657,7 @@ function sharedPaymentNotes(data: OrderJournalData, journals: JournalHeaderRow[]
         if (others > 0) {
             notes.push(
                 `${journal.EntryNumber || 'A payment fee entry'} is shared with ${others} other ` +
-                    `${others === 1 ? 'order' : 'orders'} and is shown here in full, not pro-rated.`,
+                    `${others === 1 ? 'order' : 'orders'} and is shown in full, not prorated.`,
             );
         }
     }
@@ -1808,22 +1954,29 @@ export async function GetDimensionOptions(
     asOf: Date,
     user?: UserInfo,
 ): Promise<MJODimensionOption[]> {
-    const [dimensions, values] = await Promise.all([
-        run<mjBizAppsAccountingDimensionEntity>(
-            MJO_ACCOUNTING_ENTITIES.Dimension,
-            ['IsActive = 1'],
-            'DisplayOrder ASC, Name ASC',
-            undefined,
-            user,
-        ),
-        run<mjBizAppsAccountingDimensionValueEntity>(
-            MJO_ACCOUNTING_ENTITIES.DimensionValue,
-            ['IsActive = 1'],
-            'Code ASC',
-            2000,
-            user,
-        ),
-    ]);
+    const rv = new RunView();
+    const effectiveUser = user ?? currentUser();
+    const [dimensionsRes, valuesRes] = await rv.RunViews(
+        [
+            {
+                EntityName: MJO_ACCOUNTING_ENTITIES.Dimension,
+                ExtraFilter: 'IsActive = 1',
+                OrderBy: 'DisplayOrder ASC, Name ASC',
+                MaxRows: 500,
+                ResultType: 'entity_object',
+            },
+            {
+                EntityName: MJO_ACCOUNTING_ENTITIES.DimensionValue,
+                ExtraFilter: 'IsActive = 1',
+                OrderBy: 'Code ASC',
+                MaxRows: 2000,
+                ResultType: 'entity_object',
+            },
+        ],
+        effectiveUser,
+    );
+    const dimensions = dimensionsRes?.Success ? ((dimensionsRes.Results as mjBizAppsAccountingDimensionEntity[] | undefined) ?? []) : [];
+    const values = valuesRes?.Success ? ((valuesRes.Results as mjBizAppsAccountingDimensionValueEntity[] | undefined) ?? []) : [];
 
     const byDimension = new Map<string, Array<{ ID: string; Code: string; Name: string }>>();
     for (const value of values) {
@@ -1895,25 +2048,25 @@ export async function GetCompanyDimensionValueIDs(companyID: string, user?: User
     const company = uuidList([companyID]);
     if (!company) return new Set();
 
-    const [defaults, products, categories] = await Promise.all([
-        runRows<MJODimensionDefaultScopeRow>(
-            MJO_ENTITIES.DimensionDefault,
-            [`Status = 'Active'`],
-            'Entity',
-            5000,
-            user,
-            ['Entity', 'RecordID', 'DimensionValueID'],
-        ),
-        runRows<{ ID: string }>(MJO_ENTITIES.Product, [`CompanyID = ${company}`], 'ID', 5000, user, ['ID']),
-        runRows<{ ID: string }>(MJO_ENTITIES.ProductCategory, [`CompanyID = ${company}`], 'ID', 5000, user, ['ID']),
-    ]);
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+    const engine = OrdersEngine.Instance;
+    const companyKey = companyID.toLowerCase();
+    const defaults: MJODimensionDefaultScopeRow[] = engine.DimensionDefaults
+        .filter((d) => d.Status === 'Active')
+        .map((d) => ({
+            Entity: d.Entity ?? '',
+            RecordID: d.RecordID,
+            DimensionValueID: d.DimensionValueID,
+        }));
+    const productIDs = engine.Products
+        .filter((p) => (p.CompanyID ?? '').toLowerCase() === companyKey)
+        .map((p) => p.ID);
+    const categoryIDs = engine.ProductCategories
+        .filter((c) => (c.CompanyID ?? '').toLowerCase() === companyKey)
+        .map((c) => c.ID);
 
-    return CompanyDimensionValueIDs(
-        defaults,
-        companyID,
-        products.map((p) => p.ID),
-        categories.map((c) => c.ID),
-    );
+    return CompanyDimensionValueIDs(defaults, companyID, productIDs, categoryIDs);
 }
 
 /** Dimension tags on an order's lines — the analysis axes a line was filed under. */
@@ -2058,13 +2211,70 @@ export interface MJOTenderOption {
  * one, and offering it here would let someone record a reversal with nothing to reverse.
  */
 export async function GetPaymentTypes(user?: UserInfo): Promise<mjBizAppsOrdersPaymentTypeEntity[]> {
-    return run<mjBizAppsOrdersPaymentTypeEntity>(
-        MJO_ENTITIES.PaymentType,
-        [`IsActive = 1`, `IsReversal = 0`],
-        'Sequence',
-        undefined,
-        user,
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+    return OrdersEngine.Instance.PaymentTypes
+        .filter((t) => t.IsActive && !t.IsReversal)
+        .sort((a, b) => Number(a.Sequence ?? 0) - Number(b.Sequence ?? 0));
+}
+
+/**
+ * Batch a customer's recent payments and subscriptions in a single `rv.RunViews([...])` request.
+ * Throws on failure of either read (same contract as `GetPaymentsForCustomer` / `GetSubscriptionsForCustomer`).
+ */
+export async function GetCustomerPaymentsAndSubscriptions(
+    customer: { OrganizationID?: string | null; PersonID?: string | null },
+    user?: UserInfo,
+): Promise<{
+    Payments: mjBizAppsOrdersPaymentHeaderEntity[];
+    Subscriptions: mjBizAppsOrdersSubscriptionEntity[];
+}> {
+    const paymentFilters: string[] = [];
+    const subClauses: string[] = [];
+    if (customer.OrganizationID && UUID_PATTERN.test(customer.OrganizationID)) {
+        paymentFilters.push(`BillToOrganizationID = '${customer.OrganizationID}'`);
+        subClauses.push(`HolderOrganizationID = '${customer.OrganizationID}'`);
+    }
+    if (customer.PersonID && UUID_PATTERN.test(customer.PersonID)) {
+        if (!paymentFilters.length) {
+            paymentFilters.push(`BillToPersonID = '${customer.PersonID}'`);
+        }
+        subClauses.push(`BeneficiaryPersonID = '${customer.PersonID}'`);
+    }
+    if (!paymentFilters.length || !subClauses.length) {
+        return { Payments: [], Subscriptions: [] };
+    }
+    const rv = new RunView();
+    const effectiveUser = user ?? currentUser();
+    const [paymentsRes, subsRes] = await rv.RunViews(
+        [
+            {
+                EntityName: MJO_ENTITIES.PaymentHeader,
+                ExtraFilter: paymentFilters.join(' AND '),
+                OrderBy: 'PaymentDate DESC',
+                MaxRows: 50,
+                ResultType: 'entity_object',
+            },
+            {
+                EntityName: MJO_ENTITIES.Subscription,
+                ExtraFilter: `(${subClauses.join(' OR ')})`,
+                OrderBy: 'EndDate DESC',
+                MaxRows: 50,
+                ResultType: 'entity_object',
+            },
+        ],
+        effectiveUser,
     );
+    if (!paymentsRes?.Success) {
+        throw new Error(paymentsRes?.ErrorMessage || `"${MJO_ENTITIES.PaymentHeader}" could not be read.`);
+    }
+    if (!subsRes?.Success) {
+        throw new Error(subsRes?.ErrorMessage || `"${MJO_ENTITIES.Subscription}" could not be read.`);
+    }
+    return {
+        Payments: (paymentsRes.Results as mjBizAppsOrdersPaymentHeaderEntity[] | undefined) ?? [],
+        Subscriptions: (subsRes.Results as mjBizAppsOrdersSubscriptionEntity[] | undefined) ?? [],
+    };
 }
 
 /* ── Subscriptions ───────────────────────────────────────────────────────────── */
@@ -2331,17 +2541,9 @@ export async function GetSubscriptionTypeRenewalLeadDays(
     user?: UserInfo,
 ): Promise<number | null> {
     if (!UUID_PATTERN.test(subscriptionTypeID)) return null;
-    const result = await new RunView().RunView<{ RenewalLeadDays: number | null }>(
-        {
-            EntityName: MJO_ENTITIES.SubscriptionType,
-            ExtraFilter: `ID = '${subscriptionTypeID}'`,
-            Fields: ['ID', 'RenewalLeadDays'],
-            ResultType: 'simple',
-            MaxRows: 1,
-        },
-        user ?? currentUser(),
-    );
-    return result.Success ? (result.Results?.[0]?.RenewalLeadDays ?? null) : null;
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+    return OrdersEngine.Instance.SubscriptionTypeByID(subscriptionTypeID)?.RenewalLeadDays ?? null;
 }
 
 function FilterRecognitionEntries(
@@ -2656,25 +2858,20 @@ export async function GetCatalogOptions(user?: UserInfo, includeNotSellableNew =
 }
 
 /**
- * Which bundles contain a subscription product. One read of the bundle items for the whole catalog.
- * A failed read leaves every bundle without the term-start field, which is what the editor showed
- * before; confirm still dates the components from their own types.
+ * Which bundles contain a subscription product, derived synchronously from `OrdersEngine`
+ * (`ProductBundleItems` + `ResolveSubscriptionTypeID`).
  */
 async function getBundlesWithSubscription(user?: UserInfo): Promise<Set<string>> {
-    const result = await new RunView().RunView<MJOBundleItemRow>(
-        {
-            EntityName: MJO_ENTITIES.ProductBundleItem,
-            Fields: ['BundleProductID', 'ComponentProductID'],
-            ResultType: 'simple',
-        },
-        user ?? currentUser(),
-    );
-    if (!result.Success) {
-        console.warn(`Could not read bundle items: ${result.ErrorMessage ?? 'unknown error'}`);
-        return new Set();
-    }
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
     const engine = OrdersEngine.Instance;
-    return BundlesWithSubscription(result.Results ?? [], (id) => !!engine.ResolveSubscriptionTypeID(id));
+    return BundlesWithSubscription(
+        (engine.ProductBundleItems ?? []).map((item) => ({
+            BundleProductID: item.BundleProductID,
+            ComponentProductID: item.ComponentProductID,
+        })),
+        (id) => !!engine.ResolveSubscriptionTypeID(id),
+    );
 }
 
 /** Promotions, newest window first. */
@@ -2693,7 +2890,11 @@ export async function GetPromotions(user?: UserInfo): Promise<mjBizAppsOrdersPro
 
 /** Categories, which supply a product's defaults when it states none. */
 export async function GetProductCategories(user?: UserInfo): Promise<mjBizAppsOrdersProductCategoryEntity[]> {
-    return run<mjBizAppsOrdersProductCategoryEntity>(MJO_ENTITIES.ProductCategory, [`IsActive = 1`], 'Name', undefined, user);
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+    return OrdersEngine.Instance.ProductCategories
+        .filter((c) => c.IsActive)
+        .sort((a, b) => (a.Name ?? '').localeCompare(b.Name ?? ''));
 }
 
 /**
@@ -2712,7 +2913,11 @@ export async function GetProductTypes(user?: UserInfo): Promise<mjBizAppsOrdersP
 
 /** Price lists — the named sets a customer can be assigned to. */
 export async function GetPriceLists(user?: UserInfo): Promise<mjBizAppsOrdersPriceListEntity[]> {
-    return run<mjBizAppsOrdersPriceListEntity>(MJO_ENTITIES.PriceList, [], 'Name', undefined, user);
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+    return [...OrdersEngine.Instance.PriceLists].sort((a, b) =>
+        (a.Name ?? '').localeCompare(b.Name ?? ''),
+    );
 }
 
 /**
@@ -2722,19 +2927,19 @@ export async function GetPriceLists(user?: UserInfo): Promise<mjBizAppsOrdersPri
  * lists, which is the point of having price lists.
  */
 export async function GetPriceTiers(user?: UserInfo): Promise<mjBizAppsOrdersPriceTierEntity[]> {
-    return run<mjBizAppsOrdersPriceTierEntity>(MJO_ENTITIES.PriceTier, [], 'SortOrder', undefined, user);
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+    return [...OrdersEngine.Instance.PriceTiers].sort((a, b) =>
+        Number(a.SortOrder ?? 0) - Number(b.SortOrder ?? 0),
+    );
 }
 
 /** Charge types, in the sequence they compute. */
 export async function GetChargeTypes(user?: UserInfo): Promise<mjBizAppsOrdersChargeTypeEntity[]> {
-    return run<mjBizAppsOrdersChargeTypeEntity>(
-        MJO_ENTITIES.ChargeType,
-        [],
-        // Sequence, not name: the ORDER is the behaviour — non-tax charges run first and enlarge the
-        // taxable base, tax charges run after.
-        'Sequence',
-        undefined,
-        user,
+    const md = new Metadata();
+    await LoadOrdersEngine(Metadata.Provider, user ?? md.CurrentUser);
+    return [...OrdersEngine.Instance.ChargeTypes].sort((a, b) =>
+        Number(a.Sequence ?? 0) - Number(b.Sequence ?? 0),
     );
 }
 
@@ -2787,34 +2992,101 @@ export async function GetTaxNexus(user?: UserInfo): Promise<Array<Record<string,
  * generated types are not a dependency of this package. The shape that leaves here is
  * `MJOCustomerOption`, which is what the picker actually renders.
  */
+/**
+ * Batch tax jurisdictions, rates, nexus, and exemptions into a single `rv.RunViews([...])` call.
+ */
+export async function GetTaxOverviewData(user?: UserInfo): Promise<{
+    Jurisdictions: Array<Record<string, unknown>>;
+    Rates: Array<Record<string, unknown>>;
+    Nexus: Array<Record<string, unknown>>;
+    Exemptions: mjBizAppsOrdersCustomerTaxExemptionEntity[];
+}> {
+    const rv = new RunView();
+    const effectiveUser = user ?? currentUser();
+    const [jurisdictionsRes, ratesRes, nexusRes, exemptionsRes] = await rv.RunViews(
+        [
+            {
+                EntityName: MJO_ACCOUNTING_ENTITIES.TaxJurisdiction,
+                ExtraFilter: 'IsActive = 1',
+                OrderBy: 'Name',
+                MaxRows: 500,
+                ResultType: 'simple',
+            },
+            {
+                EntityName: MJO_ACCOUNTING_ENTITIES.TaxRate,
+                ExtraFilter: '',
+                OrderBy: 'EffectiveFrom DESC',
+                MaxRows: 500,
+                ResultType: 'simple',
+            },
+            {
+                EntityName: MJO_ACCOUNTING_ENTITIES.CompanyTaxNexus,
+                ExtraFilter: '',
+                OrderBy: 'RegisteredFrom DESC',
+                MaxRows: 500,
+                ResultType: 'simple',
+            },
+            {
+                EntityName: MJO_ENTITIES.TaxExemption,
+                ExtraFilter: '',
+                OrderBy: 'StartedAt DESC',
+                MaxRows: 500,
+                ResultType: 'entity_object',
+            },
+        ],
+        effectiveUser,
+    );
+    return {
+        Jurisdictions: jurisdictionsRes?.Success ? ((jurisdictionsRes.Results as Array<Record<string, unknown>> | undefined) ?? []) : [],
+        Rates: ratesRes?.Success ? ((ratesRes.Results as Array<Record<string, unknown>> | undefined) ?? []) : [],
+        Nexus: nexusRes?.Success ? ((nexusRes.Results as Array<Record<string, unknown>> | undefined) ?? []) : [],
+        Exemptions: exemptionsRes?.Success ? ((exemptionsRes.Results as mjBizAppsOrdersCustomerTaxExemptionEntity[] | undefined) ?? []) : [],
+    };
+}
+
 export async function SearchCustomers(query: string, user?: UserInfo): Promise<MJOCustomerOption[]> {
     const text = query.trim();
     if (text.length < 2) return [];
     const escaped = likeText(text);
 
-    const [orgs, people] = await Promise.all([
-        run<Record<string, unknown>>(MJO_COMMON_ENTITIES.Organization, [`Name LIKE '%${escaped}%'`], 'Name', 20, user),
-        run<Record<string, unknown>>(
-            MJO_COMMON_ENTITIES.Person,
-            [`(FirstName LIKE '%${escaped}%' OR LastName LIKE '%${escaped}%' OR Email LIKE '%${escaped}%')`],
-            'LastName',
-            20,
-            user,
-        ),
-    ]);
+    const rv = new RunView();
+    const effectiveUser = user ?? currentUser();
+    const [orgsRes, peopleRes] = await rv.RunViews(
+        [
+            {
+                EntityName: MJO_COMMON_ENTITIES.Organization,
+                ExtraFilter: `Name LIKE '%${escaped}%'`,
+                OrderBy: 'Name',
+                MaxRows: 20,
+                Fields: ['ID', 'Name', 'Email'],
+                ResultType: 'simple',
+            },
+            {
+                EntityName: MJO_COMMON_ENTITIES.Person,
+                ExtraFilter: `(FirstName LIKE '%${escaped}%' OR LastName LIKE '%${escaped}%' OR Email LIKE '%${escaped}%')`,
+                OrderBy: 'LastName',
+                MaxRows: 20,
+                Fields: ['ID', 'FirstName', 'LastName', 'Email'],
+                ResultType: 'simple',
+            },
+        ],
+        effectiveUser,
+    );
+    const orgs = orgsRes?.Success ? ((orgsRes.Results as Array<{ ID: string; Name?: string | null; Email?: string | null }> | undefined) ?? []) : [];
+    const people = peopleRes?.Success ? ((peopleRes.Results as Array<{ ID: string; FirstName?: string | null; LastName?: string | null; Email?: string | null }> | undefined) ?? []) : [];
 
     return [
         ...orgs.map((o) => ({
-            ID: String(o['ID']),
-            Name: String(o['Name'] ?? ''),
+            ID: String(o.ID),
+            Name: String(o.Name ?? ''),
             IsOrganization: true,
-            Email: (o['Email'] as string) ?? null,
+            Email: o.Email ?? null,
         })),
         ...people.map((p) => ({
-            ID: String(p['ID']),
-            Name: [p['FirstName'], p['LastName']].filter(Boolean).join(' ').trim() || String(p['Email'] ?? ''),
+            ID: String(p.ID),
+            Name: [p.FirstName, p.LastName].filter(Boolean).join(' ').trim() || String(p.Email ?? ''),
             IsOrganization: false,
-            Email: (p['Email'] as string) ?? null,
+            Email: p.Email ?? null,
         })),
     ];
 }

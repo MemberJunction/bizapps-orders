@@ -9,8 +9,16 @@
  * @module @mj-biz-apps/orders-ng
  */
 
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import type { PrimitiveTone } from '@memberjunction/ui-primitives-core';
+import {
+    MJBadgeComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJRowTrailingDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Consequence chip
@@ -46,6 +54,17 @@ const CONSEQUENCE_ICONS: Record<MJOConsequenceKind, string> = {
     note: 'fa-solid fa-circle-info',
 };
 
+const CONSEQUENCE_TONES: Record<MJOConsequenceKind, PrimitiveTone> = {
+    subscription: 'info',
+    event: 'info',
+    deferred: 'warning',
+    fulfillment: 'warning',
+    untaxable: 'neutral',
+    company: 'neutral',
+    promotion: 'success',
+    note: 'neutral',
+};
+
 /**
  * `mjo-consequence-chip` — a fact the engine derived about a line.
  *
@@ -66,9 +85,13 @@ const CONSEQUENCE_ICONS: Record<MJOConsequenceKind, string> = {
 @Component({
     selector: 'mjo-consequence-chip',
     standalone: true,
-    imports: [CommonModule],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [CommonModule, MJBadgeComponent],
     template: `
-        <span
+        <mj-badge
+            [Tone]="tone"
+            Variant="subtle"
+            Size="sm"
             class="mj-consequence"
             [class.is-sub]="Kind === 'subscription'"
             [class.is-event]="Kind === 'event'"
@@ -76,7 +99,7 @@ const CONSEQUENCE_ICONS: Record<MJOConsequenceKind, string> = {
             [title]="Tooltip ?? ''">
             <i [class]="icon" aria-hidden="true"></i>
             <ng-content></ng-content>
-        </span>
+        </mj-badge>
     `,
     styles: [`
         :host { display: inline-flex; }
@@ -85,11 +108,6 @@ const CONSEQUENCE_ICONS: Record<MJOConsequenceKind, string> = {
             align-items: center;
             gap: 6px;
             font-size: var(--mj-text-xs);
-            color: var(--mj-text-secondary);
-            background: var(--mj-bg-surface-sunken);
-            border: 1px solid var(--mj-border-subtle);
-            border-radius: var(--mj-radius-sm);
-            padding: 3px 8px;
             line-height: 1.2;
         }
         .mj-consequence i {
@@ -110,6 +128,10 @@ export class MJOConsequenceChipComponent {
 
     protected get icon(): string {
         return CONSEQUENCE_ICONS[this.Kind] ?? CONSEQUENCE_ICONS.note;
+    }
+
+    protected get tone(): PrimitiveTone {
+        return CONSEQUENCE_TONES[this.Kind] ?? 'neutral';
     }
 }
 
@@ -135,16 +157,27 @@ export class MJOConsequenceChipComponent {
 @Component({
     selector: 'mjo-price-source-badge',
     standalone: true,
-    imports: [CommonModule],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [CommonModule, MJBadgeComponent],
     template: `
         @if (Overridden) {
-            <span class="mjo-price-badge mjo-price-badge--override" title="Manually entered price.">
+            <mj-badge
+                Tone="warning"
+                Variant="subtle"
+                Size="xs"
+                class="mjo-price-badge mjo-price-badge--override"
+                title="Manually entered price.">
                 <i class="fa-solid fa-pen" aria-hidden="true"></i> overridden
-            </span>
+            </mj-badge>
         } @else if (Source) {
-            <span class="mjo-price-badge" [title]="'Resolved from ' + Source">
+            <mj-badge
+                Tone="neutral"
+                Variant="subtle"
+                Size="xs"
+                class="mjo-price-badge"
+                [title]="'Resolved from ' + Source">
                 <i class="fa-solid fa-tag" aria-hidden="true"></i> {{ Source }}
-            </span>
+            </mj-badge>
         } @else if (Settled) {
             <!--
               PRICING FINISHED AND FOUND NOTHING. This is a different fact from "still working",
@@ -153,23 +186,27 @@ export class MJOConsequenceChipComponent {
               nothing on screen saying why. A spinner that never stops reads as a slow system, not
               as a thing the user has to go and fix.
             -->
-            <span
+            <mj-badge
+                Tone="warning"
+                Variant="outline"
+                Size="xs"
                 class="mjo-price-badge mjo-price-badge--missing"
                 role="status"
                 title="No active price rule covers this product on this order's date, and no unit price was typed. Type a unit price on the line, or add a price rule for the product in the catalog.">
                 <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> no price rule
-            </span>
+            </mj-badge>
         } @else {
-            <span class="mjo-price-badge mjo-price-badge--muted">
+            <mj-badge Tone="neutral" Variant="subtle" Size="xs" class="mjo-price-badge mjo-price-badge--muted">
                 <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> resolving…
-            </span>
+            </mj-badge>
         }
     `,
     styles: [
         `
             .mjo-price-badge {
-                display: block;
-                font-size: 10.5px;
+                display: inline-flex;
+                max-width: 100%;
+                font-size: var(--mj-text-xs);
                 color: var(--mj-text-muted);
                 white-space: nowrap;
                 overflow: hidden;
@@ -185,7 +222,7 @@ export class MJOConsequenceChipComponent {
                than as another muted hint. */
             .mjo-price-badge--missing {
                 color: var(--mj-status-warning-text);
-                font-weight: 600;
+                font-weight: var(--mj-font-semibold);
             }
         `,
     ],
@@ -231,17 +268,27 @@ export class MJOPriceSourceBadgeComponent {
 @Component({
     selector: 'mjo-stated-value',
     standalone: true,
-    imports: [CommonModule],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [
+        CommonModule,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+        MJBadgeComponent,
+    ],
     template: `
-        <div class="mj-stated">
+        <mj-row Density="sm" class="mj-stated">
             @if (Label) {
-                <span class="muted small mjo-stated__label">{{ Label }}</span>
+                <span mjRowLeading class="muted small mjo-stated__label">{{ Label }}</span>
             }
-            <span class="value mjo-stated__value"><ng-content></ng-content></span>
+            <span mjRowContent class="value mjo-stated__value"><ng-content></ng-content></span>
             @if (From) {
-                <span class="from">{{ From }}</span>
+                <span mjRowTrailing>
+                    <mj-badge Tone="neutral" Variant="subtle" Size="xs" class="from">{{ From }}</mj-badge>
+                </span>
             }
-        </div>
+        </mj-row>
     `,
     styles: [
         `
