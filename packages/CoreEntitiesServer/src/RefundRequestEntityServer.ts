@@ -51,6 +51,7 @@ export class RefundRequestEntityServer extends mjBizAppsOrdersRefundRequestEntit
         switch (this.Status) {
             case 'Approved':
             case 'Rejected': {
+                if (from !== 'Requested') return `A refund request can only be ${this.Status} from Requested, not ${from ?? 'unknown'}.`;
                 if (!UUIDsEqual(this.DecidedByUserID, user.ID)) return 'A refund request decision is recorded in the name of the user making it.';
                 const expected = this.Status === 'Approved' ? 'Completed' : 'Cancelled';
                 const taskStatus = await this.approvalTaskStatus();
@@ -61,18 +62,22 @@ export class RefundRequestEntityServer extends mjBizAppsOrdersRefundRequestEntit
                 if (from === 'Approved') {
                     return UUIDsEqual(this.RequestedByUserID, user.ID) ? null : 'Only the person who requested a refund may withdraw it once approved.';
                 }
+                if (from !== 'Requested') {
+                    return `A refund request can only be Withdrawn from Requested or Approved, not ${from ?? 'unknown'}.`;
+                }
                 if (!this.ApprovalTaskID) return null;
                 const taskStatus = await this.approvalTaskStatus();
                 return taskStatus === 'Completed' || taskStatus === 'Cancelled' ? null : 'A refund request is Withdrawn only once its approval task has closed.';
             }
             case 'Issued':
-                return this.issuedRefusal();
+                return this.issuedRefusal(from);
             default:
                 return null;
         }
     }
 
-    private async issuedRefusal(): Promise<string | null> {
+    private async issuedRefusal(from?: string): Promise<string | null> {
+        if (from !== 'Approved') return `A refund request can only be Issued from Approved, not ${from ?? 'unknown'}.`;
         if (!UUIDsEqual(this.RequestedByUserID, this.ContextCurrentUser?.ID)) return 'An approved refund is issued by the person who requested it.';
         if (!this.RefundPaymentHeaderID) return 'An issued refund request names the refund payment it became.';
         const refund = await this.metadata.GetEntityObject<mjBizAppsOrdersPaymentHeaderEntity>('MJ_BizApps_Orders: Payment Headers', this.ContextCurrentUser);
