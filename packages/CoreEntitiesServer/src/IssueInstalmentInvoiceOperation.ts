@@ -50,7 +50,17 @@ import { ReduceLineAmounts } from './AmountChangePlan.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { BuildGLAccountResolver, EntityIDFor } from './AccountingBridge.js';
 import { EmitInstalmentInvoiceEntry, type InstalmentBilledPart, type InstalmentLineFacts, type InstalmentSibling } from './InstalmentInvoiceEntry.js';
-import { BilledSoFar, ReadInstalmentLineBillings, RecordInstalmentLineBillings } from './InstalmentBilledSoFar.js';
+import { BilledSoFar, RecordInstalmentLineBillings, type RecordedBilledPart } from './InstalmentBilledSoFar.js';
+import {
+    AllocationLinesOf,
+    AllocationProblems,
+    CommittedParts,
+    FixedPiecesWhenAllocated,
+    OpenAllocations,
+    PiecesOfRow,
+    ReadInstalmentBillingFacts,
+    type LineAllocation,
+} from './InstalmentAllocation.js';
 import { BeginInstalmentIssue, EndInstalmentIssue } from './instalmentIssueGuard.js';
 import { LoadInstalmentCashFacts } from './PaymentAllocationInputs.js';
 import { CompanySlices, DepositReleasedByCompany } from './PaymentScheduleBehavior.js';
@@ -129,14 +139,14 @@ export async function IssueInstalment(
             user,
         );
         const row = rowResult.Results?.[0];
-        if (!row) return refuse(`No instalment with ID ${scheduleID}.`);
+        if (!row) return refuse(`No installment with ID ${scheduleID}.`);
 
         const orderResult = await rv.RunView<{ ID: string; OrderNumber: string; Status: string; CompanyID: string }>(
             { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID = '${RequireUUID(row.OrderHeaderID, 'OrderHeaderID')}'`, Fields: ['ID', 'OrderNumber', 'Status', 'CompanyID'], ResultType: 'simple' },
             user,
         );
         const order = orderResult.Results?.[0];
-        if (!order) return refuse(`Instalment ${scheduleID} belongs to an order that could not be read.`);
+        if (!order) return refuse(`Installment ${scheduleID} belongs to an order that could not be read.`);
 
         const echo = {
             OrderHeaderPaymentScheduleID: row.ID,
@@ -152,7 +162,7 @@ export async function IssueInstalment(
             return {
                 Success: true,
                 AlreadyInvoiced: true,
-                Message: `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} was already invoiced as ${row.DocumentNumber}.`,
+                Message: `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} was already invoiced as ${row.DocumentNumber}.`,
                 DocumentNumber: row.DocumentNumber,
                 InvoicedAt: row.InvoicedAt ? new Date(row.InvoicedAt).toISOString() : null,
                 JournalEntryID: row.JournalEntryID ?? null,
@@ -160,7 +170,7 @@ export async function IssueInstalment(
             };
         }
         if (row.Status !== 'Scheduled') {
-            return refuse(`Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} is ${row.Status} and cannot be invoiced.`, echo);
+            return refuse(`Installment ${row.InstallmentNumber} of order ${order.OrderNumber} is ${row.Status} and cannot be invoiced.`, echo);
         }
         if (!BOOKED_STATUSES.has(order.Status)) {
             return refuse(`Order ${order.OrderNumber} is ${order.Status}; only a Confirmed order has a receivable to invoice.`, echo);
@@ -171,7 +181,7 @@ export async function IssueInstalment(
         const [lines, siblings] = await RunViewsBatch(
             provider as unknown as IRunViewProvider,
             [
-                { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID = '${order.ID}'`, Fields: ['CompanyID', 'LineTotalGross'], ResultType: 'simple' },
+                { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID = '${order.ID}'`, Fields: ['ID', 'LineNumber', 'CompanyID', 'LineTotalGross'], ResultType: 'simple' },
                 { EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ExtraFilter: `OrderHeaderID = '${order.ID}'`, ResultType: 'simple' },
             ],
             user,
@@ -183,7 +193,7 @@ export async function IssueInstalment(
         // read less what each took off them, so the lowered schedule still ties and each instalment bills the
         // lowered line.
         const reductions = await AppliedScheduleReductions(order.ID, { Provider: provider, User: user });
-        const lineRows = (lines.Results as Array<{ CompanyID: string; LineTotalGross: number }> | undefined) ?? [];
+        const lineRows = (lines.Results as Array<{ ID: string; LineNumber: number | null; CompanyID: string; LineTotalGross: number }> | undefined) ?? [];
         const siblingRows = (siblings.Results as ScheduleRow[] | undefined) ?? [];
         const billedLines = [
             ...lineRows,
@@ -193,6 +203,26 @@ export async function IssueInstalment(
         if (shortfalls.length) {
             const names = new Map(siblingRows.map((s) => [String(s.CompanyID).toLowerCase(), s.Company ?? s.CompanyID]));
             return refuse(ExplainShortfalls(order.OrderNumber, shortfalls, (id) => String(names.get(id) ?? id)), echo);
+        }
+
+        // What the invoiced rows billed (#681), and which lines the rows not yet invoiced are allocated
+        // to (golive #505). Both decide how every row divides between companies and lines.
+        let recorded: RecordedBilledPart[];
+        let allocations: LineAllocation[];
+        try {
+            ({ Recorded: recorded, Allocations: allocations } = await ReadInstalmentBillingFacts(order.ID, provider, user));
+        } catch (err) {
+            return refuse(err instanceof Error ? err.message : String(err), echo);
+        }
+        const allocationProblems = AllocationProblems({
+            Rows: siblingRows,
+            Lines: AllocationLinesOf(lineRows, reductions),
+            Allocations: allocations,
+            Recorded: recorded,
+            OrderCompanyID: order.CompanyID,
+        });
+        if (allocationProblems.length) {
+            return refuse(`Order ${order.OrderNumber}'s installments cannot be invoiced until their line allocations are corrected. ${allocationProblems.join(' ')}`, echo);
         }
 
         // The number: the order number, plus the instalment number when the order has more than one
@@ -231,10 +261,10 @@ export async function IssueInstalment(
         );
         if (clash) {
             return refuse(
-                `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} would be numbered ` +
-                    `${documentNumber}, which instalment ${clash.InstallmentNumber} of the same order already ` +
+                `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} would be numbered ` +
+                    `${documentNumber}, which installment ${clash.InstallmentNumber} of the same order already ` +
                     `holds. Two documents cannot share a number — the customer's AP system and Bill.com both ` +
-                    `match on it. Renumber the instalments so each is distinct, then issue again.`,
+                    `match on it. Renumber the installments so each is distinct, then issue again.`,
                 echo,
             );
         }
@@ -253,7 +283,7 @@ export async function IssueInstalment(
             user,
         );
         if (!lineEntities.Success) {
-            return refuse(`Could not read order ${order.OrderNumber}'s lines to bill this instalment: ${lineEntities.ErrorMessage ?? 'unknown error'}`, echo);
+            return refuse(`Could not read order ${order.OrderNumber}'s lines to bill this installment: ${lineEntities.ErrorMessage ?? 'unknown error'}`, echo);
         }
         const factory = new OrderJournalEntryFactory(
             await BuildGLAccountResolver(provider, user),
@@ -268,7 +298,14 @@ export async function IssueInstalment(
         // order, so every instalment's pieces of a line sum to that line's full amount. A cancelled
         // instalment bills nothing and takes no share of any line.
         const liveRows = (siblings.Results ?? []).filter((s) => s.Status !== 'Canceled');
-        const slices = CompanySlices(liveRows, billedLines, order.CompanyID);
+        const slices = CompanySlices(
+            liveRows,
+            billedLines,
+            order.CompanyID,
+            FixedPiecesWhenAllocated(liveRows, lineRows, { Recorded: recorded, Allocations: allocations }),
+        );
+        const orderedRows = [...liveRows].sort((a, b) => Number(a.InstallmentNumber) - Number(b.InstallmentNumber));
+        const rowIsAllocated = OpenAllocations(liveRows, allocations).some((a) => String(a.OrderHeaderPaymentScheduleID).toLowerCase() === String(row.ID).toLowerCase());
         const pieces = slices
             .filter((s) => String(s.ID).toLowerCase() === String(row.ID).toLowerCase() && Number(s.Amount) !== 0)
             .sort((a, b) => companyOrder(a.CompanyID, orderCompany) - companyOrder(b.CompanyID, orderCompany) || a.CompanyID.localeCompare(b.CompanyID));
@@ -278,38 +315,45 @@ export async function IssueInstalment(
             Siblings: InstalmentSibling[];
             Lines: InstalmentLineFacts[];
             BilledSoFar: number[];
+            Pieces?: number[];
         }> = [];
         try {
-            // What the invoiced rows already billed (#681): this instalment slices what each line has left.
-            const recorded = await ReadInstalmentLineBillings(order.ID, provider, user);
             for (const piece of pieces) {
                 const company = String(piece.CompanyID);
                 const booked = await factory.BuildInstalmentLineFacts(lineEntities.Results ?? [], company, invoiceDay);
                 const companyLines = booked.map((l) => ReduceLineAmounts(l, reductions));
                 if (!companyLines.length) continue;
-                const siblings = slices
+                // What the invoiced rows already billed (#681), then what the allocated rows not yet invoiced
+                // are committed to (golive #505): this instalment bills its own allocation, or slices what
+                // each line has left once the other allocated rows are set aside.
+                const companyRows = slices
                     .filter((s) => String(s.CompanyID).toLowerCase() === company.toLowerCase())
-                    .sort((a, b) => Number(a.InstallmentNumber) - Number(b.InstallmentNumber))
-                    .map((r) => ({
-                        ID: r.ID,
-                        InstallmentNumber: Number(r.InstallmentNumber),
-                        Amount: Number(r.Amount),
-                        Status: r.Status,
-                        DocumentNumber: r.DocumentNumber,
-                    }));
+                    .sort((a, b) => Number(a.InstallmentNumber) - Number(b.InstallmentNumber));
+                const committed = CommittedParts(companyLines, orderedRows, BilledSoFar(companyLines, booked, companyRows, recorded), allocations);
+                const others = committed.filter((p) => String(p.OrderHeaderPaymentScheduleID).toLowerCase() !== String(row.ID).toLowerCase());
+                const committedRows = new Set(others.map((p) => String(p.OrderHeaderPaymentScheduleID).toLowerCase()));
+                const siblings = companyRows.map((r) => ({
+                    ID: r.ID,
+                    InstallmentNumber: Number(r.InstallmentNumber),
+                    Amount: Number(r.Amount),
+                    Status: r.Status,
+                    DocumentNumber: r.DocumentNumber,
+                    Committed: !r.DocumentNumber && committedRows.has(String(r.ID).toLowerCase()),
+                }));
                 billings.push({
                     CompanyID: company,
                     Amount: Number(piece.Amount),
                     Siblings: siblings,
                     Lines: companyLines,
-                    BilledSoFar: BilledSoFar(companyLines, booked, siblings, recorded),
+                    BilledSoFar: BilledSoFar(companyLines, booked, siblings, [...recorded, ...others]),
+                    ...(rowIsAllocated ? { Pieces: PiecesOfRow(companyLines, row.ID, committed) } : {}),
                 });
             }
         } catch (err) {
             return refuse(err instanceof Error ? err.message : String(err), echo);
         }
         if (!billings.length) {
-            return refuse(`Order ${order.OrderNumber} has no lines for this instalment to bill, so there is nothing to invoice.`, echo);
+            return refuse(`Order ${order.OrderNumber} has no lines for this installment to bill, so there is nothing to invoice.`, echo);
         }
 
         // The entity refuses an issue it did not send (D91). Held across EVERY save below, since the
@@ -318,7 +362,7 @@ export async function IssueInstalment(
         BeginInstalmentIssue(row.ID);
         try {
             const entity = await provider.GetEntityObject<OrderHeaderPaymentScheduleEntityServer>(ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, user);
-            if (!(await entity.Load(row.ID))) throw new Error(`Instalment ${row.ID} could not be loaded for update.`);
+            if (!(await entity.Load(row.ID))) throw new Error(`Installment ${row.ID} could not be loaded for update.`);
             entity.DocumentNumber = documentNumber;
             entity.InvoicedAt = invoicedAt;
             entity.InvoicedByUserID = user.ID;
@@ -333,7 +377,7 @@ export async function IssueInstalment(
             const runView = provider as unknown as IRunViewProvider;
             const depositsBefore = await LoadInstalmentCashFacts(runView, user, order.ID);
             if (!(await entity.Save())) {
-                throw new Error(entity.LatestResult?.CompleteMessage ?? 'The instalment could not be updated.');
+                throw new Error(entity.LatestResult?.CompleteMessage ?? 'The installment could not be updated.');
             }
             const released = DepositReleasedByCompany(depositsBefore, await LoadInstalmentCashFacts(runView, user, order.ID));
 
@@ -358,6 +402,7 @@ export async function IssueInstalment(
                         Siblings: billing.Siblings,
                         Lines: billing.Lines,
                         BilledSoFar: billing.BilledSoFar,
+                        Pieces: billing.Pieces,
                     },
                     provider,
                     user,
@@ -372,10 +417,10 @@ export async function IssueInstalment(
                 // Reloaded first: the rollup rewrote AmountPaid and Status when the row became
                 // billed (a fully prepaid row is Paid by now), and saving the stale copy would write
                 // them back.
-                if (!(await entity.Load(row.ID))) throw new Error(`Instalment ${row.ID} could not be reloaded to record its billing entry.`);
+                if (!(await entity.Load(row.ID))) throw new Error(`Installment ${row.ID} could not be reloaded to record its billing entry.`);
                 entity.JournalEntryID = journalEntryID;
                 if (!(await entity.Save())) {
-                    throw new Error(entity.LatestResult?.CompleteMessage ?? 'The billing entry could not be recorded on the instalment.');
+                    throw new Error(entity.LatestResult?.CompleteMessage ?? 'The billing entry could not be recorded on the installment.');
                 }
             }
 
@@ -407,7 +452,7 @@ export async function IssueInstalment(
             return {
                 Success: true,
                 AlreadyInvoiced: false,
-                Message: `Instalment ${row.InstallmentNumber} of order ${order.OrderNumber} issued as ${documentNumber}.`,
+                Message: `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} issued as ${documentNumber}.`,
                 DocumentNumber: documentNumber,
                 InvoicedAt: invoicedAt.toISOString(),
                 JournalEntryID: journalEntryID,

@@ -24,7 +24,8 @@
 export * from './money-format';
 export * from './order-stages';
 
-/* Components. */
+/* Components and directives. */
+export * from './money-input.directive';
 export * from './money-strip.component';
 export * from './decomposition-ladder.component';
 export * from './status-stepper.component';

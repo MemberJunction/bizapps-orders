@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { mjBizAppsOrdersOrderLineEntity } from '../generated/entities/__mj_BizAppsOrders';
-import { NormalizeLineDescription, ORDER_LINE_DESCRIPTION_MAX_LENGTH, SetLineDescription } from '../line-description';
+import {
+    NormalizeLineDescription,
+    ORDER_LINE_DESCRIPTION_MAX_LENGTH,
+    ORDER_LINE_INVOICE_TEXT_MAX_LENGTH,
+    SetLineDescription,
+    SetLineInvoiceText,
+} from '../line-description';
 
 /** A line that counts how often Description is assigned, so a no-op is visible. */
 function lineWith(description: string | null): { line: mjBizAppsOrdersOrderLineEntity; writes: () => number } {
@@ -49,5 +55,44 @@ describe('order line description', () => {
     it('does not truncate: the input enforces the column length', () => {
         const long = 'x'.repeat(ORDER_LINE_DESCRIPTION_MAX_LENGTH + 10);
         expect(NormalizeLineDescription(long)).toBe(long);
+    });
+});
+
+describe('order line invoice text', () => {
+    /** A line that counts how often InvoiceText is assigned, so a no-op is visible. */
+    function lineWithText(text: string | null): { line: mjBizAppsOrdersOrderLineEntity; writes: () => number } {
+        let value = text;
+        let writes = 0;
+        const stub = {
+            get InvoiceText(): string | null {
+                return value;
+            },
+            set InvoiceText(next: string | null) {
+                value = next;
+                writes += 1;
+            },
+        };
+        return { line: stub as unknown as mjBizAppsOrdersOrderLineEntity, writes: () => writes };
+    }
+
+    it('stores one trimmed line of text, and blank as none', () => {
+        const { line } = lineWithText(null);
+        SetLineInvoiceText(line, '  Annual support\n plan ');
+        expect(line.InvoiceText).toBe('Annual support plan');
+        SetLineInvoiceText(line, '   ');
+        expect(line.InvoiceText).toBeNull();
+    });
+
+    it('does not write when nothing changed', () => {
+        const held = lineWithText('Annual support plan');
+        SetLineInvoiceText(held.line, 'Annual support plan ');
+        expect(held.writes()).toBe(0);
+        const empty = lineWithText(null);
+        SetLineInvoiceText(empty.line, '');
+        expect(empty.writes()).toBe(0);
+    });
+
+    it('allows what the column holds', () => {
+        expect(ORDER_LINE_INVOICE_TEXT_MAX_LENGTH).toBe(500);
     });
 });

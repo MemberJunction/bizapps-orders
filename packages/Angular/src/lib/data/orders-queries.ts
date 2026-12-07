@@ -210,6 +210,36 @@ function currentUser(): UserInfo | undefined {
     return new Metadata().CurrentUser;
 }
 
+/** One read of a {@link runRowsBatch}; null where the caller has nothing to ask. */
+interface BatchRead {
+    Entity: string;
+    Filter: string;
+    Fields: string[];
+}
+
+/**
+ * Several independent reads in one request, each ordered by ID. A read that is null, or that fails,
+ * answers with no rows, as {@link runRows} does for a failure; the failure is logged.
+ */
+async function runRowsBatch(reads: Array<BatchRead | null>, maxRows: number, user: UserInfo | undefined): Promise<unknown[][]> {
+    const asked = reads.filter((read): read is BatchRead => read !== null);
+    if (!asked.length) return reads.map(() => []);
+    const results = await new RunView().RunViews(
+        asked.map((read) => ({ EntityName: read.Entity, ExtraFilter: read.Filter, OrderBy: 'ID', MaxRows: maxRows, Fields: read.Fields, ResultType: 'simple' as const })),
+        user ?? currentUser(),
+    );
+    let next = 0;
+    return reads.map((read) => {
+        if (!read) return [];
+        const result = results[next++];
+        if (!result?.Success) {
+            console.error(`[orders-queries] Read failed for "${read.Entity}": ${result?.ErrorMessage ?? 'no result'}`);
+            return [];
+        }
+        return (result.Results ?? []) as unknown[];
+    });
+}
+
 /**
  * The four columns {@link GetOrderSummary} reduces, as they arrive ON THE WIRE.
  *
@@ -916,8 +946,8 @@ export function CountSharedPaymentOrders(
 /**
  * Resolve every origin whose journals belong to this order.
  *
- * Three reads, because there is no single column that names the order: terms hang off the lines,
- * allocations name the order header, and the payment headers come from the allocations.
+ * Several reads, because there is no single column that names the order: terms hang off the lines,
+ * installments and allocations name the order header, and the payment headers come from the allocations.
  *
  * @returns Empty ids when the order has no lines AND no payments — callers must treat that as
  *          "nothing to show", never as an unfiltered query.
@@ -931,27 +961,18 @@ export async function GetOrderJournalOrigins(
     const isOrder = UUID_PATTERN.test(orderHeaderID);
     if (!lineList && !isOrder) return NO_ORIGINS;
 
-    const terms = lineList
-        ? await runRows<{ ID: string }>(
-              MJO_ENTITIES.SubscriptionTerm,
-              [`OrderLineID IN (${lineList})`],
-              'ID',
-              500,
-              user,
-              ['ID'],
-          )
-        : [];
-
-    const allocations = isOrder
-        ? await runRows<PaymentAllocationRow>(
-              MJO_ENTITIES.PaymentLine,
-              [`OrderHeaderID = '${orderHeaderID}'`],
-              'ID',
-              500,
-              user,
-              ['ID', 'PaymentHeaderID', 'OrderHeaderID'],
-          )
-        : [];
+    // One request for the three reads that do not depend on each other. An installment's invoice posts
+    // its billing entry (AR against deferred revenue) on the schedule row, not on a line, so an order
+    // billed by installment showed no AR at all without the third.
+    const [terms, allocations, instalments] = await runRowsBatch(
+        [
+            lineList ? { Entity: MJO_ENTITIES.SubscriptionTerm, Filter: `OrderLineID IN (${lineList})`, Fields: ['ID'] } : null,
+            isOrder ? { Entity: MJO_ENTITIES.PaymentLine, Filter: `OrderHeaderID = '${orderHeaderID}'`, Fields: ['ID', 'PaymentHeaderID', 'OrderHeaderID'] } : null,
+            isOrder ? { Entity: MJO_ENTITIES.OrderHeaderPaymentSchedule, Filter: `OrderHeaderID = '${orderHeaderID}'`, Fields: ['ID'] } : null,
+        ],
+        500,
+        user,
+    ) as [Array<{ ID: string }>, PaymentAllocationRow[], Array<{ ID: string }>];
 
     const paymentIDs = [
         ...new Set(allocations.map((row) => row.PaymentHeaderID ?? '').filter((id) => UUID_PATTERN.test(id))),
@@ -974,6 +995,7 @@ export async function GetOrderJournalOrigins(
     const LineAndTermIDs = [...orderLineIDs, ...terms.map((term) => term.ID)].filter(isUUID);
     const IDs = [
         ...LineAndTermIDs,
+        ...instalments.map((instalment) => instalment.ID),
         ...allocations.map((allocation) => allocation.ID),
         ...paymentIDs,
     ].filter(isUUID);
@@ -1049,6 +1071,18 @@ export interface OrderJournalEntryRow {
     Credit: number;
     /** >0 when this entry is a payment fee shown in full on this many other orders as well. */
     SharedWithOtherOrders: number;
+    /** The entry's own lines, for the row's expansion: account, dimensions and amounts. */
+    Lines: OrderJournalEntryLine[];
+}
+
+/** One line of a journal entry as the Entries view lists it under its entry. */
+export interface OrderJournalEntryLine {
+    ID: string;
+    AccountCode: string;
+    AccountName: string;
+    Dimensions: OrderJournalDimension[];
+    Debit: number;
+    Credit: number;
 }
 
 export interface JournalHeaderRow {
@@ -1377,6 +1411,15 @@ export function BuildOrderJournalEntryRows(
     options: OrderJournalViewOptions = {},
 ): OrderJournalEntryRow[] {
     const filtered = FilterOrderJournals(data, options);
+    const labels = rollupLabels(filtered.Journals, data.Lines, data.Dims, data.Accounts);
+    const dimsByLine = new Map<string, OrderJournalDimension[]>();
+    for (const dim of data.Dims) {
+        const key = dim.JournalEntryLineID.toLowerCase();
+        const list = dimsByLine.get(key) ?? [];
+        list.push(...presentDimensions([{ DimensionID: dim.DimensionID, DimensionValueID: dim.DimensionValueID }], labels));
+        dimsByLine.set(key, list);
+    }
+    const linesByJournal = new Map<string, OrderJournalEntryLine[]>();
     const totals = new Map<string, { Debit: number; Credit: number }>();
     for (const line of data.Lines) {
         const key = line.JournalEntryID.toLowerCase();
@@ -1384,6 +1427,17 @@ export function BuildOrderJournalEntryRows(
         total.Debit += line.DebitAmount ?? 0;
         total.Credit += line.CreditAmount ?? 0;
         totals.set(key, total);
+        const account = labels.Account[line.GLAccountID.toLowerCase()];
+        const list = linesByJournal.get(key) ?? [];
+        list.push({
+            ID: line.ID,
+            AccountCode: account?.Code ?? '',
+            AccountName: account?.Name || line.GLAccount,
+            Dimensions: dimsByLine.get(line.ID.toLowerCase()) ?? [],
+            Debit: line.DebitAmount ?? 0,
+            Credit: line.CreditAmount ?? 0,
+        });
+        linesByJournal.set(key, list);
     }
 
     return filtered.Journals.map((journal) => {
@@ -1401,6 +1455,8 @@ export function BuildOrderJournalEntryRows(
             Debit: total?.Debit ?? 0,
             Credit: total?.Credit ?? 0,
             SharedWithOtherOrders: sharedCount(data, journal),
+            // Debits first, then credits, as an entry is read; each side in the order it was written.
+            Lines: [...(linesByJournal.get(journal.ID.toLowerCase()) ?? [])].sort((x, y) => Number(y.Debit > 0) - Number(x.Debit > 0)),
         };
     });
 }
@@ -1541,6 +1597,7 @@ export function BuildOrderJournalRollupExport(rollup: OrderJournalRollup): Order
             textColumn('AccountName', 'Account'),
             amountColumn('Debit', 'Debit'),
             amountColumn('Credit', 'Credit'),
+            amountColumn('Net', 'Net'),
             { name: 'SourceLineCount', displayName: 'Source lines', dataType: 'number' },
             ...dimensions.Columns,
         ],
@@ -1550,6 +1607,8 @@ export function BuildOrderJournalRollupExport(rollup: OrderJournalRollup): Order
             AccountName: row.AccountName,
             Debit: row.Debit,
             Credit: row.Credit,
+            // Debit less credit, to the cent, as the Summary's Net column shows it.
+            Net: (Math.round(row.Debit * 100) - Math.round(row.Credit * 100)) / 100,
             SourceLineCount: row.SourceLineCount,
             ...dimensions.Cells(row.Dimensions),
         })),
@@ -1561,12 +1620,12 @@ export function BuildOrderJournalRollupExport(rollup: OrderJournalRollup): Order
  *
  * The As-of date is written the way the rest of the order form writes dates (#791).
  *
- * @example ExcludedEntriesLabel(rollup, '2026-09-10') // '3 entries scheduled after Sep 10, 2026'
+ * @example ExcludedEntriesLabel(rollup, '2026-09-10') // '3 entries scheduled after 09/10/2026'
  */
 export function ExcludedEntriesLabel(rollup: OrderJournalRollup, asOf?: DateCell): string | null {
     const parts: string[] = [];
     if (rollup.ExcludedAfterAsOf > 0) {
-        parts.push(`${plural(rollup.ExcludedAfterAsOf)} scheduled after ${ToISODate(asOf) ? FormatDate(asOf) : 'the As-of date'}`);
+        parts.push(`${plural(rollup.ExcludedAfterAsOf)} scheduled after ${ToISODate(asOf) ? FormatDate(asOf, { Numeric: true }) : 'the As-of date'}`);
     }
     if (rollup.ExcludedNotPosted > 0) {
         parts.push(`${plural(rollup.ExcludedNotPosted)} not yet posted`);
@@ -1598,7 +1657,7 @@ function sharedPaymentNotes(data: OrderJournalData, journals: JournalHeaderRow[]
         if (others > 0) {
             notes.push(
                 `${journal.EntryNumber || 'A payment fee entry'} is shared with ${others} other ` +
-                    `${others === 1 ? 'order' : 'orders'} and is shown here in full, not pro-rated.`,
+                    `${others === 1 ? 'order' : 'orders'} and is shown in full, not prorated.`,
             );
         }
     }

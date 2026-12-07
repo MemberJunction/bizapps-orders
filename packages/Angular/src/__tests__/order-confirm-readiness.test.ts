@@ -141,7 +141,7 @@ describe('RefreshConfirmReadiness', () => {
         const instance = form(record());
         await instance.RefreshConfirmReadiness();
         expect(instance.ConcessionProblems).toEqual([]);
-        expect(instance.ConcessionCheckError).toMatch(/could not be checked \(network down\)/);
+        expect(instance.ConcessionCheckError).toBe('network down. Until this is resolved, the order cannot be checked for discounts that need approval.');
         expect(instance.ShowConfirm).toBe(true);
     });
 });
