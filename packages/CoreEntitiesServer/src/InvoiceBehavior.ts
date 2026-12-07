@@ -306,11 +306,82 @@ export interface InvoiceDocument {
     Payments: Array<{ PaymentNumber: string; PaymentDate: string; TypeName: string | null; Amount: number }>;
 
     /**
+     * Changes approved after the order was booked that moved its dates or terms and not what is owed,
+     * oldest first (golive #221). The document keeps its number; these say it is a revision and what
+     * changed. Empty on a document never revised.
+     */
+    Revisions?: InvoiceRevision[];
+
+    /**
      * Anything the reader had to decide rather than read. Money that could not be attributed to a
      * line, a discount breakdown that did not reconcile — surfaced so it can be asserted against,
      * because each of these produces a document that looks perfectly ordinary.
      */
     Notes: string[];
+}
+
+// ── Revisions (golive #221) ──────────────────────────────────────────────────────────────────────
+
+/**
+ * An approved concession that changed a booked order's dates or payment terms and not the amount due:
+ * a free extension (`Duration`), a moved term (`Shift`), a shortened one (`Shorten`) or new payment
+ * terms (`Terms`). Dates are `YYYY-MM-DD`.
+ */
+export interface InvoiceRevisionFacts {
+    DeliveryForm: string;
+    /** When it was approved: the revision's date. */
+    DecidedAt: string;
+    PriorStartDate: string | null;
+    PriorEndDate: string | null;
+    NewStartDate: string | null;
+    NewEndDate: string | null;
+    PriorPaymentTerms: string | null;
+    NewPaymentTerms: string | null;
+}
+
+/** One line of a document's "Revised" section. */
+export interface InvoiceRevision {
+    /** `YYYY-MM-DD`, the day it was approved. */
+    Date: string;
+    Text: string;
+}
+
+/** Said of every revision: none of them changes what the customer owes. */
+export const NO_CHANGE_TO_AMOUNT_DUE = 'No change to amount due.';
+
+/** A calendar day for a sentence, read from its own parts so the host's timezone cannot move it. */
+function revisionDay(iso: string | null): string {
+    if (!iso) return 'an unrecorded date';
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * The "Revised" section of a document (golive #221, finance's rule: a free extension or a due-date fix
+ * is a same-number revision, marked as changing no amount). Oldest first. An instalment's document
+ * leaves out payment terms changes, which do not move an instalment's due date.
+ */
+export function DescribeRevisions(facts: readonly InvoiceRevisionFacts[], forInstalment: boolean): InvoiceRevision[] {
+    const out: InvoiceRevision[] = [];
+    for (const f of [...facts].sort((a, b) => a.DecidedAt.localeCompare(b.DecidedAt))) {
+        let text: string | null = null;
+        switch (f.DeliveryForm) {
+            case 'Duration':
+                text = `Service period extended to ${revisionDay(f.NewEndDate)} at no charge.`;
+                break;
+            case 'Shift':
+                text = `Service period moved to ${revisionDay(f.NewStartDate)} – ${revisionDay(f.NewEndDate)}.`;
+                break;
+            case 'Shorten':
+                text = `Service period shortened to ${revisionDay(f.NewStartDate ?? f.PriorStartDate)} – ${revisionDay(f.NewEndDate ?? f.PriorEndDate)}.`;
+                break;
+            case 'Terms':
+                if (!forInstalment) text = `Payment terms changed from ${f.PriorPaymentTerms ?? 'the previous terms'} to ${f.NewPaymentTerms ?? 'new terms'}.`;
+                break;
+        }
+        if (text) out.push({ Date: f.DecidedAt.slice(0, 10), Text: `${text} ${NO_CHANGE_TO_AMOUNT_DUE}` });
+    }
+    return out;
 }
 
 // ── Decisions ────────────────────────────────────────────────────────────────────────────────────
@@ -727,6 +798,8 @@ export function BuildDocuments(input: {
      * an instalment's own credits come with the instalment instead.
      */
     Credits?: InvoiceCreditFacts[];
+    /** Approved changes to the order's dates or terms that left the amount due alone (golive #221). */
+    Revisions?: InvoiceRevisionFacts[];
 }): InvoiceDocument[] {
     const { Order: order, Charges: charges, Adjustments: adjustments, Payments: payments } = input;
 
@@ -741,6 +814,7 @@ export function BuildDocuments(input: {
 
     const kind = DeriveDocumentKind(order);
     const dueDate = DueDateFor(order);
+    const revisions = DescribeRevisions(input.Revisions ?? [], !!input.Instalment);
     const terms = TermsLabel(order);
 
     const lineCompany = new Map(lines.map((l) => [l.ID, l.CompanyID]));
@@ -970,6 +1044,7 @@ export function BuildDocuments(input: {
             ReversesOrderNumber: order.ReversesOrderNumber,
             ReversalReason: order.ReversalReason,
             Description: order.Description,
+            Revisions: revisions,
 
             // On an order billed in more than one installment each installment carries its own invoice
             // text, and the order form locks the lines' text for that reason, so a line's text is not
@@ -1097,6 +1172,8 @@ export function BuildAmountChangeCreditMemo(orderDocument: InvoiceDocument, memo
         ReversesOrderNumber: null,
         ReversalReason: null,
         Description: description,
+        // The memo is its own document; the order's revisions are the order's.
+        Revisions: [],
         Rows: [
             {
                 LineID: `${memo.DocumentNumber}-1`,

@@ -48,7 +48,11 @@ export interface DisplayLadderRow extends LadderRow {
 }
 
 /** The whole document, ready for a template that does no arithmetic of its own. */
-export interface DisplayInvoice extends Omit<InvoiceDocument, 'Rows' | 'Ladder' | 'Payments'> {
+export interface DisplayInvoice extends Omit<InvoiceDocument, 'Rows' | 'Ladder' | 'Payments' | 'Revisions'> {
+    /** The document's revisions with their dates formatted (golive #221). */
+    Revisions: Array<NonNullable<InvoiceDocument['Revisions']>[number] & { DateText: string }>;
+    /** The latest revision's date, formatted, or null when the document was never revised. */
+    RevisedOnText: string | null;
     Rows: DisplayRow[];
     Ladder: DisplayLadderRow[];
     Payments: Array<InvoiceDocument['Payments'][number] & { AmountText: string; PaymentDateText: string }>;
@@ -154,8 +158,11 @@ export function DecorateInvoice(doc: InvoiceDocument, options?: DisplayOptions &
     const generatedOn = options?.GeneratedOn ?? Today();
     const dueLabel = doc.Kind === 'Credit Memo' ? 'Credit due you' : doc.Kind === 'Quote' ? 'Quote total' : 'Amount due';
 
+    const revisions = (doc.Revisions ?? []).map((r) => ({ ...r, DateText: FormatDate(r.Date, opts) ?? r.Date }));
     return {
         ...doc,
+        Revisions: revisions,
+        RevisedOnText: revisions.at(-1)?.DateText ?? null,
         Rows: doc.Rows.map((r) => decorateRow(r, opts)),
         Ladder: doc.Ladder.map((r) => ({ ...r, AmountText: FormatMoney(r.Amount, opts) })),
         Payments: doc.Payments.map((p) => ({
