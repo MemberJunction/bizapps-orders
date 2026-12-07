@@ -220,10 +220,21 @@ export function MatchesAttestationFilter(row: { LastMeasurementDate?: string | n
                             </label>
                         </div>
                         @if (CanSupersede && row.LastMeasurementID) {
-                            <label class="mjo-pg__toggle small mjo-pg__supersede">
-                                <input type="checkbox" [checked]="Supersede" [disabled]="Busy" (change)="ToggleSupersede()" />
-                                Replace the last observation
-                            </label>
+                            @if (row.SupersedeBlockedReason; as supersedeBlocked) {
+                                <div class="mjo-pg__closed" role="status">
+                                    <i class="fa-solid fa-user-lock" aria-hidden="true"></i> {{ supersedeBlocked }}
+                                </div>
+                            } @else {
+                                <label class="mjo-pg__toggle small mjo-pg__supersede">
+                                    <input type="checkbox" [checked]="Supersede" [disabled]="Busy" (change)="ToggleSupersede()" />
+                                    Replace the last observation
+                                </label>
+                            }
+                        }
+                        @if (!Supersede && row.RecordBlockedReason; as recordBlocked) {
+                            <div class="mjo-pg__closed" role="status">
+                                <i class="fa-solid fa-user-lock" aria-hidden="true"></i> {{ recordBlocked }}
+                            </div>
                         }
 
                         @if (Supersede && row.LastMeasurementDate) {
@@ -444,7 +455,10 @@ export class MJOProgressPageComponent implements OnInit {
 
     public get CanSubmit(): boolean {
         const p = Number(this.PercentInput);
-        return !!this.Selected && !!this.MeasurementDate && this.PercentInput !== null && Number.isFinite(p) && p >= 0 && p <= 100;
+        // The same person does not record and replace on one order (golive #397); the operation
+        // refuses it too, so this only saves a round trip.
+        const blocked = this.Supersede ? this.Selected?.SupersedeBlockedReason : this.Selected?.RecordBlockedReason;
+        return !!this.Selected && !blocked && !!this.MeasurementDate && this.PercentInput !== null && Number.isFinite(p) && p >= 0 && p <= 100;
     }
 
     /* ── Filters ────────────────────────────────────────────────────────── */
@@ -536,7 +550,7 @@ export class MJOProgressPageComponent implements OnInit {
             // moment before the entry is written, which is exactly where this dialog sits.
             detail:
                 `Signed by you, dated ${this.date(this.MeasurementDate)}. A posted observation cannot be changed; a correction is a new observation in a later period` +
-                (this.CanSupersede ? ', or a replacement of this one.' : '.') +
+                (this.CanSupersede && !row.SupersedeBlockedReason ? ', or a replacement of this one.' : '.') +
                 warnings.map((w) => `\n\n${w}`).join(''),
             type: 'warning',
             confirmText: 'Attest and post',

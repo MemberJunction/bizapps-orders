@@ -1,5 +1,5 @@
 -- =============================================================================================
--- PostgreSQL counterpart of V202612041400__v5.55.x__EngagementLead_And_Metadata_Cleanup.sql
+-- PostgreSQL counterpart of V202612071700__v5.55.x__EngagementLead_And_Metadata_Cleanup.sql
 -- =============================================================================================
 -- Schema names are written unquoted, as the converter emits them, so they fold to the lowercase
 -- schema a PostgreSQL install uses. View rebuild blocks compare lower(n.nspname) against
