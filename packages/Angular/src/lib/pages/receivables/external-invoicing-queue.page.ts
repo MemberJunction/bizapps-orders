@@ -1193,16 +1193,16 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     private async loadExceptions(seq: number): Promise<void> {
         const rv = new RunView();
         const list = EXCEPTION_DISPOSITIONS.map((d) => `'${d}'`).join(',');
-        const md = new Metadata();
-        const [result, , referenceLinker] = await Promise.all([
+        const [result, providers, referenceLinker] = await Promise.all([
             rv.RunView<PaymentExceptionRow>({
                 EntityName: EXTERNAL_PAYMENT_ENTITY,
                 ExtraFilter: `Disposition IN (${list})`,
                 OrderBy: 'LastSeenAt DESC',
                 ResultType: 'simple',
             }),
-            LoadOrdersEngine(Metadata.Provider, md.CurrentUser).catch(() => undefined),
-            LoadExternalReferenceLinker(Metadata.Provider),
+            // Which company each provider belongs to. Context for a column: a failure leaves it blank.
+            rv.RunView<{ ID: string; CompanyID?: string | null; Company?: string | null }>({ EntityName: PAYMENT_PROVIDER_ENTITY, Fields: ['ID', 'CompanyID', 'Company'], ResultType: 'simple' }).catch(() => null),
+            LoadExternalReferenceLinker(),
         ]);
         if (seq !== this.loadSeq) return;
         const customerNames = await this.loadCustomers(rv, result.Success ? (result.Results ?? []) : []);
