@@ -21,6 +21,7 @@
  *
  * @module @mj-biz-apps/orders-core-entities-server
  */
+import { LocalDay, Today } from '@mj-biz-apps/orders-entities';
 import type { InvoiceDocument, InvoiceRow } from './InvoiceBehavior.js';
 import { BILLCOM_TRANSIENT } from './BillComInvoiceRail.js';
 import { FormatServicePeriod } from './InvoiceDisplay.js';
@@ -51,6 +52,19 @@ export interface ExternalInvoiceUnitFacts {
     DocumentNumber: string | null;
     /** The schedule's invoice text for this instalment. When present it is the whole text of the line the rail sends. */
     InvoiceText?: string | null;
+}
+
+/**
+ * The invoice date a rail is sent, as `YYYY-MM-DD`: the BUSINESS calendar day the unit was issued on.
+ *
+ * `issuedAt` is an instant (an instalment's `InvoicedAt`, or the order's `ConfirmedAt` for a whole-order
+ * invoice), not a `date` column, so its UTC day is the wrong one for the whole business evening: a unit
+ * issued at 9 PM Eastern would be sent dated tomorrow, a day after the billing entry the ledger books
+ * for it. With no instant, or one that cannot be read, the date is today's business day.
+ */
+export function ExternalInvoiceDate(issuedAt: string | Date | null | undefined): string {
+    if (issuedAt == null || issuedAt === '') return Today();
+    return LocalDay(new Date(issuedAt)) || Today();
 }
 
 export interface ExternalInvoiceLine {

@@ -24,6 +24,7 @@
  */
 import { BaseEntity, BaseRemotableOperation, CompositeKey, LogError, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
 import {
     OrdersIssueExternalInvoiceOperation as OrdersIssueExternalInvoiceOperationBase,
     type OrdersIssueExternalInvoiceInput,
@@ -31,7 +32,6 @@ import {
     type OrdersIssueExternalInvoiceResultCode,
     BuildExternalReferenceUrl,
     ParseAddressSnapshot,
-    Today,
     type OrderAddressSnapshot,
 } from '@mj-biz-apps/orders-entities';
 
@@ -61,6 +61,7 @@ import type { mjBizAppsTasksTaskEntity, mjBizAppsTasksTaskTypeEntity } from '@mj
 import {
     BuildExternalInvoicePayload,
     DecideInvoiceable,
+    ExternalInvoiceDate,
     money,
     type BillingUnitKey,
     type ExternalInvoiceStatus,
@@ -352,7 +353,10 @@ export async function IssueOneUnit(
               Amount: doc.Gross,
               DocumentNumber: wholeOrderNumber!,
           };
-    const invoiceDate = isoDate(row?.InvoicedAt ?? order.ConfirmedAt) ?? Today();
+    // The business zone has to be loaded before an instant is read as a business day: unloaded, the
+    // engine answers in UTC and the evening's invoices go out dated tomorrow (bc-aidp-next-golive#517).
+    await BusinessTimeZoneEngine.Instance.Config(false, user, provider);
+    const invoiceDate = ExternalInvoiceDate(row?.InvoicedAt ?? order.ConfirmedAt);
     const payload = BuildExternalInvoicePayload(
         doc,
         unitFacts,
