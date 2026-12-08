@@ -108,7 +108,16 @@ import { BuildGLAccountResolver, EntityIDFor, ResolveAccountingOperation } from 
 import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY, ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from './entity-names.js';
 import { RegisterOperationPost, ReleaseOperationPost } from './OrderLineProgressMeasurementEntityServer.js';
 import { OrderJournalEntryFactory, type JEDraft } from './OrderJournalEntryFactory.js';
-import { BackDatedWarning, ClosedBooksRefusal, EffectiveObservations, FutureDateWarning, PlanSupersede, ReversalDate, SupersedeRefusal } from './ProgressSupersede.js';
+import {
+    BackDatedWarning,
+    ClosedBooksRefusal,
+    EffectiveObservations,
+    EngagementLeadAttestRefusal,
+    FutureDateWarning,
+    PlanSupersede,
+    ReversalDate,
+    SupersedeRefusal,
+} from './ProgressSupersede.js';
 import { RaiseProgressJudgmentCall } from './ProgressJudgmentCall.js';
 import { RoleSeparationRefusal, type SignedObservation } from './ProgressRoleSeparation.js';
 import { ComputeCatchUp, ProgressRecognitionDriver } from './RevenueRecognition.js';
@@ -203,7 +212,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
         const effective = EffectiveObservations(observations.filter((o) => o.Status === 'Posted'));
         let replaced: LineObservation | null = null;
         if (supersedesID) {
-            const refusal = SupersedeRefusal(user, provider.Authorizations ?? []);
+            const refusal = SupersedeRefusal(user, provider.Authorizations ?? [], order.EngagementLeadUserID);
             if (refusal) return this.refuse(preview, refusal, echo);
             const latest = effective.at(-1);
             if (!latest || latest.ID.toLowerCase() !== supersedesID.toLowerCase()) {
@@ -219,6 +228,14 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
                 );
             }
             replaced = latest;
+        } else {
+            const leadRefusal = EngagementLeadAttestRefusal(
+                user,
+                order.EngagementLeadUserID,
+                provider.Authorizations ?? [],
+                order.OrderNumber,
+            );
+            if (leadRefusal) return this.refuse(preview, leadRefusal, echo);
         }
         // ONE PERSON DOES NOT BOTH RECORD AND REPLACE ON AN ORDER (golive #397). Checked after the
         // supersede grant, so a user without it hears that first.

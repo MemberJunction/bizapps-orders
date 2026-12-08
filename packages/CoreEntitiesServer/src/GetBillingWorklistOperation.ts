@@ -23,6 +23,7 @@ import {
 
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
+import { CompanyScopeService } from './CompanyScopeService.js';
 import { RunViewsBatch } from './run-views-batch.js';
 import { RequireDate, RequireUUID } from './sql-guards.js';
 
@@ -82,6 +83,11 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
         const windowEnd = addDays(asOf, windowDays);
         const maxCount = input?.MaxCount ?? 500;
 
+        const scopedCompanyIDs = await CompanyScopeService.ResolveReceivablesCompanyIDs(input?.CompanyIDs, provider, user);
+        if (scopedCompanyIDs !== null && scopedCompanyIDs.length === 0) {
+            return { ...this.empty('', asOf, windowEnd), Success: true, Message: undefined };
+        }
+
         // ONLY CONFIRMED ORDERS ARE BILLED (golive #469). A Draft order carries schedule rows too, and
         // `Orders.IssueInstalmentInvoice` refuses them, so listing one offered an invoice that could
         // not be issued. Filtered in the query rather than after it, so the row cap and the
@@ -91,8 +97,8 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
             `DueDate <= '${windowEnd}'`,
             `OrderHeaderID IN (SELECT ID FROM __mj_BizAppsOrders.OrderHeader WHERE Status = 'Confirmed')`,
         ];
-        if (input?.CompanyIDs?.length) {
-            filters.push(`CompanyID IN (${input.CompanyIDs.map((id) => `'${RequireUUID(id, 'CompanyIDs')}'`).join(',')})`);
+        if (scopedCompanyIDs?.length) {
+            filters.push(`CompanyID IN (${scopedCompanyIDs.map((id) => `'${RequireUUID(id, 'CompanyIDs')}'`).join(',')})`);
         }
 
         const rv = RunView.FromMetadataProvider(provider);

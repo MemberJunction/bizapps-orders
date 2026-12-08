@@ -68,6 +68,9 @@ type OpenRecordRequest = { entity: EntityInfo; record: Record<string, unknown> }
         MJIconComponent,
     ],
     template: `
+        @if (LoadError) {
+            <mj-alert Variant="error" Icon="fa-solid fa-triangle-exclamation" role="alert">{{ LoadError }}</mj-alert>
+        }
         <mj-surface Level="base" [Frameless]="true" Padding="none" aria-label="Payments overview metrics">
             <div mjSurfaceBody class="mj-stat-grid">
                 <mj-stat-tile
@@ -278,6 +281,7 @@ export class MJOPaymentsDashboardPageComponent implements OnInit {
     @Output() RecordCreateRequested = new EventEmitter<string>();
     @Output() PaymentOpened = new EventEmitter<mjBizAppsOrdersPaymentHeaderEntity>();
 
+    public LoadError: string | null = null;
     public PaymentEntityInfo: EntityInfo | null = null;
     private payments: mjBizAppsOrdersPaymentHeaderEntity[] = [];
 
@@ -285,7 +289,13 @@ export class MJOPaymentsDashboardPageComponent implements OnInit {
         const md = new Metadata();
         this.PaymentEntityInfo = md.Entities.find((e) => e.Name === MJO_ENTITIES.PaymentHeader) || null;
         this.cdr.detectChanges();
-        this.payments = await GetPayments({ Preset: 'all' });
+        try {
+            this.payments = await GetPayments({ Preset: 'all' });
+            this.LoadError = null;
+        } catch (err) {
+            this.LoadError = err instanceof Error ? err.message : String(err);
+            this.payments = [];
+        }
         this.cdr.detectChanges();
     }
 

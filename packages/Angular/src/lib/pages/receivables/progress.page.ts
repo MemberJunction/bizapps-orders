@@ -371,7 +371,7 @@ export class MJOProgressPageComponent implements OnInit {
 
     public readonly Columns: MJOColumn<ProgressWorklistRow>[] = [
         { Key: 'OrderNumber', Label: 'Order', Kind: 'link', LinkHint: 'Open the order', Width: '130px', Sortable: true, Secondary: (r) => `line ${r.LineNumber}` },
-        { Key: 'ProductName', Label: 'Project', Sortable: true },
+        { Key: 'ProductName', Label: 'Project', Sortable: true, Secondary: (r) => { const lead = this.engagementLeadName(r); return lead ? `lead ${lead}` : null; } },
         { Key: 'CustomerName', Label: 'Customer', HideBelow: 760, Sortable: true },
         { Key: 'CompanyName', Label: 'Sold by', HideBelow: 1000, Sortable: true },
         { Key: 'LineAmount', Label: 'Contract', Kind: 'money', Width: '120px', Sortable: true, Format: (r) => FormatMoney(r.LineAmount) },
@@ -379,6 +379,11 @@ export class MJOProgressPageComponent implements OnInit {
         { Key: 'LastPercentComplete', Label: 'Complete', Kind: 'chip', Width: '110px', Sortable: true, Format: (r) => this.percent(r.LastPercentComplete), ChipClass: (r) => (r.LastPercentComplete > 0 ? 'mjo-chip--success' : 'mjo-chip--outline') },
         { Key: 'RecognizedToDate', Label: 'Recognized', Kind: 'money', Width: '130px', HideBelow: 560, Sortable: true, Format: (r) => FormatMoney(r.RecognizedToDate) },
     ];
+
+    public engagementLeadName(row: ProgressWorklistRow): string | null {
+        const name = (row as ProgressWorklistRow & { EngagementLeadName?: string | null }).EngagementLeadName;
+        return name?.trim() || null;
+    }
 
     private readonly exportFields: WorklistExportField<ProgressWorklistRow>[] = [
         { Name: 'OrderNumber', Label: 'Order', Value: (r) => r.OrderNumber },
