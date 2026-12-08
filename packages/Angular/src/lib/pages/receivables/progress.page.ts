@@ -22,6 +22,7 @@ import {
     CompaniesToAddress,
     ExportFileName,
     FilterByCompanies,
+    GetUserSettingStorage,
     MatchesText,
     NextSort,
     ReadWorklistState,
@@ -136,7 +137,7 @@ export function MatchesAttestationFilter(row: { LastMeasurementDate?: string | n
                 [Pressed]="DueOnly"
                 Hint="Show lines with no observation this month"
                 Label="Not attested this month"
-                Icon="fa-regular fa-calendar-xmark"
+                Icon="fa-solid fa-calendar-xmark"
                 [Tone]="DueCount ? 'alert' : 'default'"
                 [Value]="String(DueCount)"
                 [Detail]="DueCount ? NeverCount + ' never attested' : 'Every open line is attested'"
@@ -219,10 +220,21 @@ export function MatchesAttestationFilter(row: { LastMeasurementDate?: string | n
                             </label>
                         </div>
                         @if (CanSupersede && row.LastMeasurementID) {
-                            <label class="mjo-pg__toggle small mjo-pg__supersede">
-                                <input type="checkbox" [checked]="Supersede" [disabled]="Busy" (change)="ToggleSupersede()" />
-                                Replace the last observation
-                            </label>
+                            @if (row.SupersedeBlockedReason; as supersedeBlocked) {
+                                <div class="mjo-pg__closed" role="status">
+                                    <i class="fa-solid fa-user-lock" aria-hidden="true"></i> {{ supersedeBlocked }}
+                                </div>
+                            } @else {
+                                <label class="mjo-pg__toggle small mjo-pg__supersede">
+                                    <input type="checkbox" [checked]="Supersede" [disabled]="Busy" (change)="ToggleSupersede()" />
+                                    Replace the last observation
+                                </label>
+                            }
+                        }
+                        @if (!Supersede && row.RecordBlockedReason; as recordBlocked) {
+                            <div class="mjo-pg__closed" role="status">
+                                <i class="fa-solid fa-user-lock" aria-hidden="true"></i> {{ recordBlocked }}
+                            </div>
                         }
 
                         @if (Supersede && row.LastMeasurementDate) {
@@ -391,7 +403,7 @@ export class MJOProgressPageComponent implements OnInit {
     });
 
     public async ngOnInit(): Promise<void> {
-        const saved = ReadWorklistState(globalThis.localStorage, PROGRESS_STATE_KEY);
+        const saved = ReadWorklistState(GetUserSettingStorage(), PROGRESS_STATE_KEY);
         if (saved) this.Sort = RestoreSort(saved.Sort, this.Columns);
         this.adoptAddress();
         await this.load();
@@ -438,14 +450,17 @@ export class MJOProgressPageComponent implements OnInit {
 
     public get CanSubmit(): boolean {
         const p = Number(this.PercentInput);
-        return !!this.Selected && !!this.MeasurementDate && this.PercentInput !== null && Number.isFinite(p) && p >= 0 && p <= 100;
+        // The same person does not record and replace on one order (golive #397); the operation
+        // refuses it too, so this only saves a round trip.
+        const blocked = this.Supersede ? this.Selected?.SupersedeBlockedReason : this.Selected?.RecordBlockedReason;
+        return !!this.Selected && !blocked && !!this.MeasurementDate && this.PercentInput !== null && Number.isFinite(p) && p >= 0 && p <= 100;
     }
 
     /* ── Filters ────────────────────────────────────────────────────────── */
 
     public OnCompanies(picks: string[]): void {
         this.companyChoice = picks;
-        WriteSharedCompanies(globalThis.localStorage, picks);
+        WriteSharedCompanies(GetUserSettingStorage(), picks);
         this.AddressChanged.emit(this.companyKey.Write(CompaniesToAddress(picks)));
         this.applyView();
     }
@@ -462,7 +477,7 @@ export class MJOProgressPageComponent implements OnInit {
 
     public OnSort(key: string): void {
         this.Sort = NextSort(this.Sort, key, this.Columns);
-        WriteWorklistState(globalThis.localStorage, PROGRESS_STATE_KEY, { Window: null, Sort: this.Sort });
+        WriteWorklistState(GetUserSettingStorage(), PROGRESS_STATE_KEY, { Window: null, Sort: this.Sort });
         this.applyView();
     }
 
@@ -530,7 +545,7 @@ export class MJOProgressPageComponent implements OnInit {
             // moment before the entry is written, which is exactly where this dialog sits.
             detail:
                 `Signed by you, dated ${this.date(this.MeasurementDate)}. A posted observation cannot be changed; a correction is a new observation in a later period` +
-                (this.CanSupersede ? ', or a replacement of this one.' : '.') +
+                (this.CanSupersede && !row.SupersedeBlockedReason ? ', or a replacement of this one.' : '.') +
                 warnings.map((w) => `\n\n${w}`).join(''),
             type: 'warning',
             confirmText: 'Attest and post',
@@ -622,7 +637,7 @@ export class MJOProgressPageComponent implements OnInit {
 
     /** Take the company choice from the tab's address; see the Billing worklist for the rule. */
     private adoptAddress(): void {
-        const picks = AdoptCompanyChoice(this.companyKey, this.address, globalThis.localStorage);
+        const picks = AdoptCompanyChoice(this.companyKey, this.address, GetUserSettingStorage());
         if (!SameChoice(picks, this.companyChoice)) this.companyChoice = picks;
     }
 

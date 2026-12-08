@@ -358,10 +358,16 @@
   <td class="col-n">{{ '' if isChild else row.LineNumber }}</td>
   <td>
     <div class="{{ 'child-indent' if isChild }}">
+      {# Invoice text on the line is printed alone, exactly as written, in place of the name, SKU,
+         description and service period. #}
+      {% if row.InvoiceText %}
+      <div class="item-name">{{ row.InvoiceText }}</div>
+      {% else %}
       <div class="item-name">{{ row.ProductName }}</div>
       {% if row.ProductSKU %}<div class="item-note">{{ row.ProductSKU }}</div>{% endif %}
       {% if row.Description %}<div class="item-desc">{{ row.Description }}</div>{% endif %}
       {% if row.ServicePeriodText %}<div class="item-note">Service period {{ row.ServicePeriodText }}</div>{% endif %}
+      {% endif %}
       {% if row.ReversesOrderLineID %}<div class="item-note">Returned against the original sale</div>{% endif %}
     </div>
   </td>
@@ -402,6 +408,7 @@
         {% if doc.ExternalDocumentNumber %}<dt>Your ref</dt><dd>{{ doc.ExternalDocumentNumber }}</dd>{% endif %}
         {% if doc.ReversesOrderNumber %}<dt>Against</dt><dd>{{ doc.ReversesOrderNumber }}</dd>{% endif %}
         {% if doc.DocumentNumber != doc.OrderNumber %}<dt>Order</dt><dd>{{ doc.OrderNumber }}</dd>{% endif %}
+        {% if doc.RevisedOnText %}<dt>Revised</dt><dd>{{ doc.RevisedOnText }}</dd>{% endif %}
       </dl>
 
       <div class="chips">
@@ -434,6 +441,13 @@
     </div>
     {% endif %}
   </div>
+
+  {% if doc.Revisions and doc.Revisions.length %}
+  <div class="banner">
+    <strong>Revised {{ doc.Kind | lower }}. The amount due has not changed.</strong>
+    {% for r in doc.Revisions %}<div>{{ r.DateText }}: {{ r.Text }}</div>{% endfor %}
+  </div>
+  {% endif %}
 
   {% if doc.ReversesOrderNumber %}
   <div class="banner">

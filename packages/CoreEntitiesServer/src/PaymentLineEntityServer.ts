@@ -41,6 +41,7 @@
  *   TRIGGERS: trg_PaymentLine_RollupTotals → spRecalcOrderHeaderTotals (D41)
  *   TABLE:    __mj_BizAppsOrders.PaymentLine
  */
+import { WeightOrderLinesForCash } from './InstalmentCashWeights.js';
 import {
     BaseEntity,
     BaseEntityResult,
@@ -191,15 +192,27 @@ export class PaymentLineEntityServer extends mjBizAppsOrdersPaymentLineEntity {
         // what the rollup just took out of the rows' deposits — this row is saved by now — so the
         // entry says what the schedule says.
         const isReversal = payment.Status === 'Refunded' || (this.Amount ?? 0) < 0;
-        const working = isReversal && scheduleFacts.length
-            ? ReversalDepositWorking(
-                  scheduleFacts,
-                  await LoadInstalmentCashFacts(provider as unknown as IRunViewProvider, user, this.OrderHeaderID),
-                  [this.OrderHeaderPaymentScheduleID],
-              )
+        const afterFacts = isReversal && scheduleFacts.length
+            ? await LoadInstalmentCashFacts(provider as unknown as IRunViewProvider, user, this.OrderHeaderID)
+            : null;
+        const working = afterFacts
+            ? ReversalDepositWorking(scheduleFacts, afterFacts, [this.OrderHeaderPaymentScheduleID])
             : { Facts: scheduleFacts, Released: new Map<string, number>() };
+        // Cash on an instalment settles the lines that instalment bills, not every line by gross (golive #505).
+        const weightedLines = await WeightOrderLinesForCash({
+            OrderHeaderID: this.OrderHeaderID,
+            OrderLines: orderLines,
+            Amount: this.Amount ?? 0,
+            NamedRowID: this.OrderHeaderPaymentScheduleID ?? null,
+            TargetOrderLineID: this.OrderLineID ?? null,
+            IsReversal: isReversal,
+            Before: scheduleFacts,
+            After: afterFacts,
+            Provider: provider,
+            User: user,
+        });
         const plan = PlanLineDeposits(
-            AllocateByCompany(Math.abs(this.Amount ?? 0), orderLines, this.OrderLineID ?? null),
+            AllocateByCompany(Math.abs(this.Amount ?? 0), weightedLines, this.OrderLineID ?? null),
             isReversal,
             this.OrderHeaderPaymentScheduleID ?? null,
             working,
@@ -222,7 +235,7 @@ export class PaymentLineEntityServer extends mjBizAppsOrdersPaymentLineEntity {
             CustomerName: order.CustomerName,
             Amount: this.Amount ?? 0,
             ReceivingCompanyID: payment.ReceivingCompanyID,
-            OrderLines: orderLines,
+            OrderLines: weightedLines,
             TargetOrderLineID: this.OrderLineID ?? null,
             Deposits: plan.Deposits,
             PaymentDate: payment.PaymentDate,
@@ -371,7 +384,7 @@ export class PaymentLineEntityServer extends mjBizAppsOrdersPaymentLineEntity {
         // An instalment we cannot read is the FK's problem to report.
         if (!row) return null;
         if (String(row.OrderHeaderID).toLowerCase() !== String(this.OrderHeaderID ?? '').toLowerCase()) {
-            return `Instalment ${row.InstallmentNumber} belongs to a different order than this payment line settles.`;
+            return `Installment ${row.InstallmentNumber} belongs to a different order than this payment line settles.`;
         }
         return null;
     }

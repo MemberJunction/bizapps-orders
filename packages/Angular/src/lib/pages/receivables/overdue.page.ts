@@ -30,6 +30,7 @@ import {
     CompaniesToAddress,
     ExportFileName,
     FilterByCompanies,
+    GetUserSettingStorage,
     InDayRange,
     ReadWorklistState,
     ReconcileCompanies,
@@ -382,7 +383,7 @@ export class MJOOverduePageComponent implements OnInit {
     }
 
     public async ngOnInit(): Promise<void> {
-        const saved = ReadWorklistState(globalThis.localStorage, OVERDUE_STATE_KEY);
+        const saved = ReadWorklistState(GetUserSettingStorage(), OVERDUE_STATE_KEY);
         if (saved) this.Window = RestoreWindow(saved.Window, OVERDUE_WINDOWS, DEFAULT_WINDOW);
         this.adoptAddress();
         const md = new Metadata();
@@ -423,7 +424,7 @@ export class MJOOverduePageComponent implements OnInit {
 
     public OnCompanies(picks: string[]): void {
         this.companyChoice = picks;
-        WriteSharedCompanies(globalThis.localStorage, picks);
+        WriteSharedCompanies(GetUserSettingStorage(), picks);
         this.AddressChanged.emit(this.companyKey.Write(CompaniesToAddress(picks)));
         this.applyView();
     }
@@ -565,9 +566,9 @@ export class MJOOverduePageComponent implements OnInit {
             return { Icon: 'fa-solid fa-phone', Text: 'Phone call', Tone: 'error' };
         }
         if (row.DaysOverdue > 30) {
-            return { Icon: 'fa-regular fa-envelope', Text: 'Second reminder', Tone: 'info' };
+            return { Icon: 'fa-solid fa-envelope', Text: 'Second reminder', Tone: 'info' };
         }
-        return { Icon: 'fa-regular fa-envelope', Text: 'First reminder', Tone: 'info' };
+        return { Icon: 'fa-solid fa-envelope', Text: 'First reminder', Tone: 'info' };
     }
 
     /* ── Loading ────────────────────────────────────────────────────────── */
@@ -621,13 +622,13 @@ export class MJOOverduePageComponent implements OnInit {
 
     /** Take the company choice and the age filter from the tab's address; see the Billing worklist for the rule. */
     private adoptAddress(): void {
-        const picks = AdoptCompanyChoice(this.companyKey, this.address, globalThis.localStorage);
+        const picks = AdoptCompanyChoice(this.companyKey, this.address, GetUserSettingStorage());
         if (!SameChoice(picks, this.companyChoice)) this.companyChoice = picks;
         const window = AdoptWindow(this.ageKey, this.address, OVERDUE_WINDOWS, this.Window, DEFAULT_WINDOW);
         if (!SameWindow(window, this.Window)) {
             this.Window = window;
             // Saved as well, so the next visit opens on what the address last said, as it does for the company.
-            WriteWorklistState(globalThis.localStorage, OVERDUE_STATE_KEY, { Window: this.Window, Sort: { Key: null, Descending: false } });
+            WriteWorklistState(GetUserSettingStorage(), OVERDUE_STATE_KEY, { Window: this.Window, Sort: { Key: null, Descending: false } });
         }
     }
 
@@ -655,7 +656,7 @@ export class MJOOverduePageComponent implements OnInit {
     }
 
     private saveView(): void {
-        WriteWorklistState(globalThis.localStorage, OVERDUE_STATE_KEY, { Window: this.Window, Sort: { Key: null, Descending: false } });
+        WriteWorklistState(GetUserSettingStorage(), OVERDUE_STATE_KEY, { Window: this.Window, Sort: { Key: null, Descending: false } });
         this.AddressChanged.emit(this.ageKey.Write(SameWindow(this.Window, DEFAULT_WINDOW) ? null : WindowToAddress(this.Window)));
     }
 }

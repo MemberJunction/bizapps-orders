@@ -146,9 +146,9 @@
                 <span>Before this can be confirmed</span>
                 @if (ConfirmBlockedReason) {
                     @if (NeedsBillTo) {
-                        <button type="button" (click)="JumpToBill()">Need a bill-to party</button>
+                        <button type="button" (click)="JumpToBill()">Bill-to party required</button>
                     } @else if (NeedsPaymentReference) {
-                        <button type="button" (click)="JumpToPayment()">Need a check / ACH reference</button>
+                        <button type="button" (click)="JumpToPayment()">Check or ACH reference required</button>
                     } @else {
                         <span class="mjo-oh-todo__hint">{{ ConfirmBlockedReason }}</span>
                     }
@@ -156,6 +156,11 @@
                 <!-- What the server's confirm gate would refuse on (golive #340), one item each. -->
                 @for (problem of ConcessionBlockers; track $index) {
                     <span class="mjo-oh-todo__hint">{{ problem }}</span>
+                }
+                <!-- A schedule that does not add up to the order: the server's confirm refuses it, so say so here. -->
+                @if (ScheduleMismatch; as mismatch) {
+                    <span class="mjo-oh-todo__hint">{{ mismatch }}</span>
+                    <button type="button" (click)="JumpToPayment()">Edit the payment schedule</button>
                 }
             </div>
         }
@@ -177,6 +182,16 @@
                         <li>{{ note }}</li>
                     }
                 </ul>
+            </div>
+        }
+
+        @if (LoadError) {
+            <div class="mjo-oh-todo mjo-oh-todo--err" role="alert">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>{{ LoadError }}</span>
+                <button type="button" mjButton variant="secondary" size="sm" [disabled]="LoadRetrying" (click)="RetryLoad()">
+                    {{ LoadRetrying ? 'Loading…' : 'Try again' }}
+                </button>
             </div>
         }
 
@@ -272,14 +287,22 @@
                     </mj-explorer-entity-data-grid>
                     <mjo-order-payment-dates [OrderHeaderID]="record.ID" (Changed)="paymentGrid.Refresh()"></mjo-order-payment-dates>
                 } @else {
-                    <div class="mjo-oh-hint">Intent only — the payment is created when the order is confirmed.</div>
+                    <div class="mjo-oh-hint">Planned payment. It is recorded when the order is confirmed.</div>
                 }
                 @if (record.IsSaved) {
                     <h3 class="mjo-oh-subhead">Payment schedule</h3>
+                    @if (ScheduleMismatch && !ScheduleEditing) {
+                        <div class="mjo-oh-todo mjo-oh-todo--err" role="alert">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                            <span>{{ ScheduleMismatch }} The order cannot be confirmed until they match.</span>
+                        </div>
+                    }
                     @if (InstalmentsError) {
                         <div class="mjo-oh-hint">{{ InstalmentsError }}</div>
                     } @else if (Instalments === null) {
                         <div class="mjo-oh-hint">Loading payment schedule…</div>
+                    } @else if (ScheduleEditing) {
+                        <!-- The editor below shows every installment while it is open; two tables of the same rows read as clutter. -->
                     } @else if (Instalments.length === 0) {
                         <div class="mjo-oh-hint">{{ NoScheduleNote }}</div>
                     } @else {
@@ -314,6 +337,7 @@
                             </tbody>
                         </table>
                     }
+                    <mjo-payment-schedule-editor [OrderHeaderID]="record.ID" [RefreshKey]="Instalments" (Saved)="OnScheduleSaved()" (EditingChange)="ScheduleEditing = $event"></mjo-payment-schedule-editor>
                 }
             </div>
         }
@@ -347,7 +371,7 @@
                         (Navigate)="OnFormNavigate($event)">
                     </mj-explorer-entity-data-grid>
                     @if (record.MoneyLocked) {
-                        <div class="mjo-oh-hint">Charges were booked with the order and cannot be edited.</div>
+                        <div class="mjo-oh-hint">Charges are booked with the order and can no longer be edited.</div>
                     }
                 }
             </div>
@@ -357,12 +381,14 @@
             <div class="mjo-oh-tabpane">
                 <div class="mjo-oh-acct__bar">
                     <div>
-                        <h2>{{ AccountingView === 'summary' ? 'Order journal' : 'Journal entries' }}</h2>
+                        <h2>{{ AccountingView === 'summary' ? 'Journal summary' : AccountingView === 'detail' ? 'Journal entries' : 'Revenue waterfall' }}</h2>
                         <p>
                             @if (AccountingView === 'summary') {
-                                Gross debits and credits per account over this order's whole life — not a stored row
+                                Total debits and credits by account for this order.
+                            } @else if (AccountingView === 'detail') {
+                                Every journal entry for this order. Select a row to show its lines.
                             } @else {
-                                Every stored journal this order caused, unnetted — open a row to drill in
+                                Revenue recognized and still deferred, by period.
                             }
                         </p>
                     </div>
@@ -373,15 +399,15 @@
                             </button>
                         }
                         <div class="mjo-oh-switch" role="group" aria-label="Accounting view">
-                            <button type="button" [class.is-on]="AccountingView === 'summary'" (click)="SetAccountingView('summary')">Rolled up</button>
+                            <button type="button" [class.is-on]="AccountingView === 'summary'" (click)="SetAccountingView('summary')">Summary</button>
                             <button type="button" [class.is-on]="AccountingView === 'detail'" (click)="SetAccountingView('detail')">
-                                By line
+                                Entries
                                 @if (RollupJournalCount) {
                                     <span class="mjo-oh-switch__n">{{ RollupJournalCount }}</span>
                                 }
                             </button>
                             <button type="button" [class.is-on]="AccountingView === 'waterfall'" (click)="SetAccountingView('waterfall')">
-                                <i class="fa-solid fa-chart-line"></i> Rev-Rec Waterfall
+                                <i class="fa-solid fa-chart-line"></i> Revenue waterfall
                             </button>
                         </div>
                     </div>
@@ -400,7 +426,7 @@
                         </label>
                         @if (AccountingAsOf) {
                             <button type="button" class="mjo-oh-asof__clear" (click)="OnAccountingAsOfChanged('')">
-                                Lifetime
+                                All dates
                             </button>
                         }
                         <div class="mjo-oh-switch mjo-oh-switch--sm" role="group" aria-label="Date basis">
@@ -413,9 +439,9 @@
                         </div>
                         <span class="mjo-oh-acct__basis">
                             @if (AccountingBasis === 'posting') {
-                                GL date of the batch — Posted batches only
+                                Uses the batch's GL date. Posted batches only.
                             } @else {
-                                Subledger date on the entry itself
+                                Uses each entry's own date.
                             }
                         </span>
                     </div>
@@ -425,21 +451,21 @@
                     <div style="padding: 12px 0;">
                         <mj-deferred-revenue-waterfall
                             [JournalEntries]="RevRecJournalEntries"
-                            [Title]="'Order Rev-Rec &amp; Deferred Revenue Schedule'"
+                            [Title]="'Revenue recognition and deferred revenue'"
                             (JournalEntrySelected)="OnJournalEntrySelected($event)">
                         </mj-deferred-revenue-waterfall>
                     </div>
                 } @else if (AccountingView === 'summary') {
                     @if (RollupLoading) {
-                        <div class="mjo-oh-hint">Rolling up journals…</div>
+                        <div class="mjo-oh-hint">Loading summary…</div>
                     } @else if (RollupError) {
                         <div class="mjo-oh-hint">{{ RollupError }}</div>
                     } @else if (RollupCards.length === 0) {
                         <div class="mjo-oh-hint">
                             @if (RollupExcludedLabel) {
-                                Nothing in view — {{ RollupExcludedLabel }}.
+                                No entries to show. {{ RollupExcludedLabel }}.
                             } @else {
-                                No journals yet — they appear when the order is confirmed.
+                                No journal entries yet. They are created when the order is confirmed.
                             }
                         </div>
                     } @else {
@@ -460,6 +486,7 @@
                                             <th>Account</th>
                                             <th class="is-num">Debit</th>
                                             <th class="is-num">Credit</th>
+                                            <th class="is-num">Net</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -481,6 +508,7 @@
                                                 </td>
                                                 <td class="is-num" [class.is-quiet]="!row.Debit">{{ RollupAmount(row.Debit) }}</td>
                                                 <td class="is-num" [class.is-quiet]="!row.Credit">{{ RollupAmount(row.Credit) }}</td>
+                                                <td class="is-num">{{ RollupNet(row.Debit, row.Credit) }}</td>
                                             </tr>
                                         }
                                     </tbody>
@@ -489,6 +517,7 @@
                                             <th>Total</th>
                                             <td class="is-num">{{ RollupAmount(card.TotalDebit) }}</td>
                                             <td class="is-num">{{ RollupAmount(card.TotalCredit) }}</td>
+                                            <td class="is-num">{{ RollupNet(card.TotalDebit, card.TotalCredit) }}</td>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -500,58 +529,164 @@
                     }
                     @if (RollupExcludedLabel) {
                         <p class="mjo-oh-acct__excluded">
-                            {{ RollupExcludedLabel }} —
-                            <button type="button" class="mjo-oh-linkbtn" (click)="SetAccountingView('detail')">see By line</button>
+                            {{ RollupExcludedLabel }}.
+                            <button type="button" class="mjo-oh-linkbtn" (click)="SetAccountingView('detail')">View entries</button>
                         </p>
                     }
                 } @else {
                     @if (RollupLoading) {
-                        <div class="mjo-oh-hint">Loading journals…</div>
+                        <div class="mjo-oh-hint">Loading journal entries…</div>
                     } @else if (RollupError) {
                         <div class="mjo-oh-hint">{{ RollupError }}</div>
                     } @else if (JournalRows.length === 0) {
                         <div class="mjo-oh-hint">
                             @if (RollupExcludedLabel) {
-                                Nothing in view — {{ RollupExcludedLabel }}.
+                                No entries to show. {{ RollupExcludedLabel }}.
                             } @else {
-                                No journals yet — they appear when the order is confirmed.
+                                No journal entries yet. They are created when the order is confirmed.
                             }
                         </div>
                     } @else {
-                        <table class="mjo-oh-je__table mjo-oh-je__table--detail">
+                        <!-- Fixed column widths: the description takes what the others leave and is cut short, so the
+                             grid never grows past its frame; a frame too narrow for the fixed columns scrolls sideways. -->
+                        <div class="mjo-oh-je__scroll">
+                        <table class="mjo-oh-je__table mjo-oh-je__table--detail mjo-oh-je__table--entries">
+                            <colgroup>
+                                <col class="mjo-oh-je__col-first" />
+                                <col class="mjo-oh-je__col-date" />
+                                <col class="mjo-oh-je__col-amount" />
+                                <col class="mjo-oh-je__col-amount" />
+                                <col class="mjo-oh-je__col-amount" />
+                                <col class="mjo-oh-je__col-batch" />
+                                <col class="mjo-oh-je__col-entry" />
+                                <col />
+                                <col class="mjo-oh-je__col-open" />
+                            </colgroup>
                             <thead>
                                 <tr>
-                                    <th>Entry</th>
-                                    <th>Effective</th>
-                                    <th>Batch</th>
-                                    <th>Batch status</th>
-                                    <th>Posting date</th>
-                                    <th class="is-num">Debit</th>
-                                    <th class="is-num">Credit</th>
+                                    <th class="mjo-oh-je__th-first" [attr.aria-sort]="JournalSortState('effective')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('effective')">
+                                            Effective date
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('effective')" [class.fa-sort-up]="JournalSortState('effective') === 'ascending'" [class.fa-sort-down]="JournalSortState('effective') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th [attr.aria-sort]="JournalSortState('posting')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('posting')">
+                                            Posting date
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('posting')" [class.fa-sort-up]="JournalSortState('posting') === 'ascending'" [class.fa-sort-down]="JournalSortState('posting') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th class="is-num" [attr.aria-sort]="JournalSortState('debit')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('debit')">
+                                            Debit
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('debit')" [class.fa-sort-up]="JournalSortState('debit') === 'ascending'" [class.fa-sort-down]="JournalSortState('debit') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th class="is-num" [attr.aria-sort]="JournalSortState('credit')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('credit')">
+                                            Credit
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('credit')" [class.fa-sort-up]="JournalSortState('credit') === 'ascending'" [class.fa-sort-down]="JournalSortState('credit') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th class="is-num" [attr.aria-sort]="JournalSortState('net')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('net')">
+                                            Net
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('net')" [class.fa-sort-up]="JournalSortState('net') === 'ascending'" [class.fa-sort-down]="JournalSortState('net') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th [attr.aria-sort]="JournalSortState('batch')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('batch')">
+                                            Batch
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('batch')" [class.fa-sort-up]="JournalSortState('batch') === 'ascending'" [class.fa-sort-down]="JournalSortState('batch') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th [attr.aria-sort]="JournalSortState('entry')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('entry')">
+                                            Entry
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('entry')" [class.fa-sort-up]="JournalSortState('entry') === 'ascending'" [class.fa-sort-down]="JournalSortState('entry') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th [attr.aria-sort]="JournalSortState('description')">
+                                        <button type="button" class="mjo-oh-je__sort" (click)="SortJournalRows('description')">
+                                            Description
+                                            <i class="fa-solid" [class.fa-sort]="!JournalSortedBy('description')" [class.fa-sort-up]="JournalSortState('description') === 'ascending'" [class.fa-sort-down]="JournalSortState('description') === 'descending'" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
+                                    <th aria-label="Open entry"></th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @for (row of JournalRows; track row.ID) {
-                                    <tr class="is-clickable" mjRecordLink [EntityName]="JournalEntryEntity" [RecordID]="row.ID" [DisplayName]="row.EntryNumber" [HandleClick]="false" (click)="OnJournalRowSelected(row.ID)">
+                                @for (row of SortedJournalRows; track row.ID) {
+                                    <!-- A click opens the entry's lines in place; the arrow at the end of the row opens its form. -->
+                                    <tr class="is-clickable" [class.is-open]="IsJournalRowOpen(row.ID)" (click)="ToggleJournalRow(row.ID)">
                                         <td>
-                                            <div class="mjo-oh-acctline__name">{{ row.EntryNumber }}</div>
-                                            <div class="mjo-oh-acctline__meta">
-                                                <span>{{ row.Description }}</span>
+                                            <button type="button" class="mjo-oh-je__toggle" [attr.aria-expanded]="IsJournalRowOpen(row.ID)"
+                                                [attr.aria-label]="(IsJournalRowOpen(row.ID) ? 'Hide' : 'Show') + ' the lines of ' + row.EntryNumber"
+                                                (click)="$event.stopPropagation(); ToggleJournalRow(row.ID)">
+                                                <i class="fa-solid" [class.fa-chevron-right]="!IsJournalRowOpen(row.ID)" [class.fa-chevron-down]="IsJournalRowOpen(row.ID)" aria-hidden="true"></i>
+                                            </button>
+                                            {{ JournalDate(row.EffectiveDate) }}
+                                        </td>
+                                        <td>{{ JournalDate(row.BatchPostingDate) }}</td>
+                                        <td class="is-num" [class.is-quiet]="!row.Debit">{{ RollupAmount(row.Debit) }}</td>
+                                        <td class="is-num" [class.is-quiet]="!row.Credit">{{ RollupAmount(row.Credit) }}</td>
+                                        <td class="is-num" [class.is-quiet]="RollupNetIsZero(row.Debit, row.Credit)">{{ RollupNet(row.Debit, row.Credit) }}</td>
+                                        <td [attr.title]="JournalBatch(row)">{{ JournalBatch(row) }}</td>
+                                        <td [attr.title]="row.EntryNumber">{{ row.EntryNumber }}</td>
+                                        <!-- One line, cut short with an ellipsis: the full text shows when the entry is open. -->
+                                        <td class="mjo-oh-je__desc" [attr.title]="row.Description">
+                                            <div>
+                                                {{ JournalDescription(row.Description) }}
                                                 @if (row.SharedWithOtherOrders) {
                                                     <span class="mjo-oh-dim">{{ SharedOrdersLabel(row.SharedWithOtherOrders) }}</span>
                                                 }
                                             </div>
                                         </td>
-                                        <td>{{ JournalDate(row.EffectiveDate) }}</td>
-                                        <td>{{ row.BatchNumber || '—' }}</td>
-                                        <td>{{ row.BatchStatus || 'Not batched' }}</td>
-                                        <td>{{ JournalDate(row.BatchPostingDate) }}</td>
-                                        <td class="is-num" [class.is-quiet]="!row.Debit">{{ RollupAmount(row.Debit) }}</td>
-                                        <td class="is-num" [class.is-quiet]="!row.Credit">{{ RollupAmount(row.Credit) }}</td>
+                                        <td class="mjo-oh-je__open">
+                                            <button type="button" class="mjo-oh-je__toggle" mjRecordLink [EntityName]="JournalEntryEntity" [RecordID]="row.ID" [DisplayName]="row.EntryNumber" [HandleClick]="false"
+                                                [attr.aria-label]="'Open ' + row.EntryNumber" title="Open journal entry"
+                                                (click)="$event.stopPropagation(); OnJournalRowSelected(row.ID)">
+                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                            </button>
+                                        </td>
                                     </tr>
+                                    @if (IsJournalRowOpen(row.ID)) {
+                                        @if (row.Description) {
+                                            <tr class="mjo-oh-je__line mjo-oh-je__line--head">
+                                                <td colspan="9"><div class="mjo-oh-je__indent">{{ row.EntryNumber }} · {{ row.Description }}</div></td>
+                                            </tr>
+                                        }
+                                        <!-- A line sits in the entry's own columns: its account under the dates, its amounts under the amounts, its dimensions beside them. -->
+                                        @for (line of row.Lines; track line.ID) {
+                                            <tr class="mjo-oh-je__line">
+                                                <td colspan="2">
+                                                    <div class="mjo-oh-je__indent mjo-oh-acctline">
+                                                        @if (line.AccountCode) {
+                                                            <span class="mjo-oh-acctline__code">{{ line.AccountCode }}</span>
+                                                        }
+                                                        <span class="mjo-oh-acctline__name">{{ line.AccountName }}</span>
+                                                    </div>
+                                                </td>
+                                                <td class="is-num" [class.is-quiet]="!line.Debit">{{ RollupAmount(line.Debit) }}</td>
+                                                <td class="is-num" [class.is-quiet]="!line.Credit">{{ RollupAmount(line.Credit) }}</td>
+                                                <td class="is-num">{{ RollupNet(line.Debit, line.Credit) }}</td>
+                                                <td colspan="4">
+                                                    <div class="mjo-oh-acctline__meta mjo-oh-je__dims">
+                                                        @for (dim of line.Dimensions; track $index) {
+                                                            <span class="mjo-oh-dim">{{ dim.Name }} · {{ dim.Value }}</span>
+                                                        }
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                        @if (row.Lines.length === 0) {
+                                            <tr class="mjo-oh-je__line"><td colspan="9"><div class="mjo-oh-je__indent mjo-oh-hint">This entry has no lines.</div></td></tr>
+                                        }
+                                    }
                                 }
                             </tbody>
                         </table>
+                        </div>
                         @if (RollupExcludedLabel) {
                             <p class="mjo-oh-acct__excluded">{{ RollupExcludedLabel }}, not listed above.</p>
                         }

@@ -4,7 +4,8 @@
  * no frozen number, a cancel on money already applied — because each of those, let through, reaches
  * a customer or the ledger looking perfectly ordinary.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BusinessTimeZoneEngine, type InstanceConfigurationRow } from '@mj-biz-apps/common-entities';
 import type { InvoiceDocument, InvoiceRow } from '../InvoiceBehavior.js';
 import { MAX_DOCUMENT_NUMBER_LENGTH, ReissueDocumentNumber } from '../InvoiceBehavior.js';
 import {
@@ -13,6 +14,7 @@ import {
     DecideAdoption,
     DecideCancel,
     DecideInvoiceable,
+    ExternalInvoiceDate,
     type ExternalInvoiceUnitFacts,
 } from '../ExternalInvoiceBehavior.js';
 
@@ -77,7 +79,7 @@ describe('DecideInvoiceable — a cancelled unit', () => {
             ...over,
         });
 
-    it('never re-issues a cancelled instalment, even when asked', () => {
+    it('never re-issues a cancelled installment, even when asked', () => {
         const d = decide({ ScheduleRowNamed: true, HasSchedule: true, AllowReissue: true });
         expect(d.Verdict).toBe('Refuse');
         expect(d.Code).toBe('HAS_HISTORY');
@@ -197,7 +199,37 @@ describe('BuildExternalInvoicePayload', () => {
         expect(r.OK && r.Payload.Lines).toEqual([{ Description: 'P1 (×3)', Quantity: 1, UnitPrice: 10 }]);
     });
 
-    it('instalment: a single line naming N of M, for the instalment amount, under the frozen number', () => {
+    it("a row with invoice text sends that text alone: no product, description or service period", () => {
+        const rows = [
+            row(1, 200, 2, { Description: 'Support', InvoiceText: 'Annual support plan, year one', ServicePeriodStart: '2026-10-01', ServicePeriodEnd: '2027-09-30' }),
+            row(2, 50.25, 1, { Description: 'Setup', ServicePeriodStart: '2026-10-01', ServicePeriodEnd: '2027-09-30' }),
+        ];
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows, ChargeTotal: 0, TaxTotal: 0, Gross: 250.25 }), whole({ Amount: 250.25 }), '2026-09-22');
+        expect(r.OK && r.Payload.Lines).toEqual([
+            { Description: 'Annual support plan, year one', Quantity: 2, UnitPrice: 100 },
+            { Description: 'P2 — Setup (Oct 1, 2026 – Sep 30, 2027)', Quantity: 1, UnitPrice: 50.25 },
+        ]);
+    });
+
+    it('a row with invoice text whose unit price does not multiply back sends the text without the quantity', () => {
+        const r = BuildExternalInvoicePayload(
+            doc({ Rows: [row(1, 10, 3, { InvoiceText: 'Three seats' })], ChargeTotal: 0, TaxTotal: 0, Gross: 10 }),
+            whole({ Amount: 10 }),
+            '2026-09-22',
+        );
+        expect(r.OK && r.Payload.Lines).toEqual([{ Description: 'Three seats', Quantity: 1, UnitPrice: 10 }]);
+    });
+
+    it('blank invoice text on a row leaves the standard wording', () => {
+        const r = BuildExternalInvoicePayload(
+            doc({ Rows: [row(1, 100, 1, { Description: 'Support', InvoiceText: '   ' })], ChargeTotal: 0, TaxTotal: 0, Gross: 100 }),
+            whole({ Amount: 100 }),
+            '2026-09-22',
+        );
+        expect(r.OK && r.Payload.Lines[0].Description).toBe('P1 — Support');
+    });
+
+    it('installment: a single line naming N of M, for the installment amount, under the frozen number', () => {
         const r = BuildExternalInvoicePayload(doc(), whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', DueDate: '2027-03-18' }), '2026-09-22');
         expect(r.OK && r.Payload).toMatchObject({
             DocumentNumber: 'ORD-1-2', DueDate: '2027-03-18', Amount: 66.31,
@@ -205,7 +237,28 @@ describe('BuildExternalInvoicePayload', () => {
         });
     });
 
-    it('an instalment with no frozen number is refused — issue it first', () => {
+    it("installment: the schedule's invoice text is the whole line", () => {
+        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', InvoiceText: '  Second half of the license fees ' });
+        const r = BuildExternalInvoicePayload(doc(), unit, '2026-09-22');
+        expect(r.OK && r.Payload.Lines).toEqual([
+            { Description: 'Second half of the license fees', Quantity: 1, UnitPrice: 66.31 },
+        ]);
+    });
+
+    it('installment: blank invoice text leaves the line as it was', () => {
+        const unit = whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31, DocumentNumber: 'ORD-1-2', InvoiceText: '   ' });
+        const r = BuildExternalInvoicePayload(doc(), unit, '2026-09-22');
+        expect(r.OK && r.Payload.Lines[0].Description).toBe('Installment 2 of 4 — order ORD-1');
+    });
+
+    it('installment: invoice text does not get the service period added', () => {
+        const rows = [row(1, 100, 1, { ServicePeriodStart: '2026-11-01', ServicePeriodEnd: '2027-10-31' })];
+        const unit = whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 50, DocumentNumber: 'ORD-1-1', InvoiceText: 'First quarter' });
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows }), unit, '2026-09-22');
+        expect(r.OK && r.Payload.Lines[0].Description).toBe('First quarter');
+    });
+
+    it('an installment with no frozen number is refused — issue it first', () => {
         const r = BuildExternalInvoicePayload(doc(), whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31 }), '2026-09-22');
         expect(r.OK).toBe(false);
         expect(!r.OK && r.Reason).toMatch(/frozen/i);
@@ -234,10 +287,10 @@ describe('DecideInvoiceable', () => {
     it('a confirmed schedule-less order with no history issues', () => expect(DecideInvoiceable(base).Code).toBe('OK'));
     it('a draft refuses', () => expect(DecideInvoiceable({ ...base, OrderStatus: 'Draft' }).Code).toBe('NOT_CONFIRMED'));
     it('a voided order refuses', () => expect(DecideInvoiceable({ ...base, OrderStatus: 'Voided' }).Code).toBe('NOT_CONFIRMED'));
-    it('an order with a schedule must name the instalment', () => expect(DecideInvoiceable({ ...base, HasSchedule: true }).Code).toBe('NAME_THE_INSTALMENT'));
-    it('a Scheduled instalment is not yet invoiceable', () =>
+    it('an order with a schedule must name the installment', () => expect(DecideInvoiceable({ ...base, HasSchedule: true }).Code).toBe('NAME_THE_INSTALMENT'));
+    it('a Scheduled installment is not yet invoiceable', () =>
         expect(DecideInvoiceable({ ...base, HasSchedule: true, ScheduleRowNamed: true, ScheduleRowStatus: 'Scheduled' }).Code).toBe('INSTALMENT_NOT_INVOICED'));
-    it('an Invoiced instalment issues', () =>
+    it('an Invoiced installment issues', () =>
         expect(DecideInvoiceable({ ...base, HasSchedule: true, ScheduleRowNamed: true, ScheduleRowStatus: 'Invoiced' }).Code).toBe('OK'));
     it('Sent → AlreadySent; Sending → IN_FLIGHT; Canceled/Failed → HAS_HISTORY unless AllowReissue', () => {
         expect(DecideInvoiceable({ ...base, ExistingStatus: 'Sent' }).Verdict).toBe('AlreadySent');
@@ -405,12 +458,63 @@ describe('BuildExternalInvoicePayload — service period in the line text', () =
         expect(r.OK && r.Payload.Lines[0].Description).toBe('P1 (Oct 1, 2026 – —)');
     });
 
-    it('an instalment line carries the span of the order\'s rows, children included', () => {
+    it('an installment line carries the span of the order\'s rows, children included', () => {
         const rows = [
             row(1, 100, 1, { ServicePeriodStart: '2026-11-01', ServicePeriodEnd: '2027-10-31' }),
             row(2, 50, 1, { Children: [row(3, 0, 1, { IncludedInParent: true, ServicePeriodStart: '2026-10-15', ServicePeriodEnd: '2027-01-14' })] }),
         ];
         const r = BuildExternalInvoicePayload(doc({ Rows: rows }), whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 75, DocumentNumber: 'ORD-1-1' }), '2026-09-22');
         expect(r.OK && r.Payload.Lines).toEqual([{ Description: 'Installment 1 of 2 — order ORD-1 (Oct 15, 2026 – Oct 31, 2027)', Quantity: 1, UnitPrice: 75 }]);
+    });
+});
+
+/**
+ * The invoice date a rail is sent is the BUSINESS day the unit was issued on (bc-aidp-next-golive#517).
+ *
+ * `EVENING` is 02:32 UTC on the 8th, which is 21:32 EST on the 7th: UTC has turned over and the business
+ * zone has not. The engine is pinned by reflection, as `PaymentDateBusinessDay.test.ts` does, and the
+ * machine zone is pinned east of UTC so a reader of local machine parts would also answer the 8th.
+ */
+describe('ExternalInvoiceDate', () => {
+    const EVENING = '2026-12-08T02:32:47.088Z';
+    const engine = BusinessTimeZoneEngine.Instance as unknown as { _configurations: InstanceConfigurationRow[]; _loaded: boolean };
+    const saved = { rows: engine._configurations, loaded: engine._loaded, tz: process.env.TZ };
+
+    beforeEach(() => {
+        engine._configurations = [
+            {
+                FeatureKey: 'BizApps.BusinessTimeZone',
+                Value: '{"iana":"America/New_York","sql":"Eastern Standard Time"}',
+                DefaultValue: '{"iana":"UTC","sql":"UTC"}',
+            } as InstanceConfigurationRow,
+        ];
+        engine._loaded = true;
+        process.env.TZ = 'Asia/Kolkata';
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-10T03:00:00.000Z')); // 22:00 EST on the 9th
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        engine._configurations = saved.rows;
+        engine._loaded = saved.loaded;
+        if (saved.tz === undefined) delete process.env.TZ;
+        else process.env.TZ = saved.tz;
+    });
+
+    it('dates a unit issued in the business evening on that business day, not the UTC day', () => {
+        expect(ExternalInvoiceDate(EVENING)).toBe('2026-12-07');
+        expect(ExternalInvoiceDate(new Date(EVENING))).toBe('2026-12-07');
+    });
+
+    it('leaves a daytime instant on its day', () => {
+        expect(ExternalInvoiceDate('2026-12-07T15:00:00.000Z')).toBe('2026-12-07');
+    });
+
+    it("falls back to today's business day when there is no readable instant", () => {
+        expect(ExternalInvoiceDate(null)).toBe('2026-12-09');
+        expect(ExternalInvoiceDate(undefined)).toBe('2026-12-09');
+        expect(ExternalInvoiceDate('')).toBe('2026-12-09');
+        expect(ExternalInvoiceDate('not a date')).toBe('2026-12-09');
     });
 });
