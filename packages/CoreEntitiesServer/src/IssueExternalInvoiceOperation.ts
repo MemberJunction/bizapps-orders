@@ -30,6 +30,7 @@ import {
     type OrdersIssueExternalInvoiceInput,
     type OrdersIssueExternalInvoiceOutput,
     type OrdersIssueExternalInvoiceResultCode,
+    BuildExternalReferenceUrl,
     ParseAddressSnapshot,
     type OrderAddressSnapshot,
 } from '@mj-biz-apps/orders-entities';
@@ -530,6 +531,7 @@ export async function IssueOneUnit(
                 CustomerName: String(order.BillToOrganization ?? order.BillToPerson ?? ''),
                 ExternalInvoiceID: externalInvoiceID,
                 ExternalInvoiceRef: ref,
+                ExternalInvoiceUrl: BuildExternalReferenceUrl(OrdersSettings.ExternalReferenceUrlPattern(rail.Config.TypeCode, 'Invoice'), ref, rail.Config.IsLiveMode),
                 DocumentNumber: payload.Payload.DocumentNumber,
                 Amount: payload.Payload.Amount,
                 DueDate: payload.Payload.DueDate,
@@ -983,12 +985,14 @@ async function loadPartyFacts(orgID: string | null, personID: string | null, pro
     };
 }
 
-interface InvoiceReadyNoticeFacts {
+export interface InvoiceReadyNoticeFacts {
     OrderHeaderID: string;
     OrderNumber: string;
     CustomerName: string;
     ExternalInvoiceID: string;
     ExternalInvoiceRef: string;
+    /** The invoice's page in the provider's site, or `null` when the provider type has no address pattern. */
+    ExternalInvoiceUrl: string | null;
     DocumentNumber: string;
     Amount: number;
     DueDate: string | null;
@@ -1001,6 +1005,35 @@ const BILLCOM_RAIL_TYPE_CODE = 'BillCom';
 
 /** How long the invoice-ready webhook may take before it is abandoned and logged. */
 const INVOICE_READY_WEBHOOK_TIMEOUT_MS = 10_000;
+
+/** What the invoice-ready task says. Ends with the invoice's address in the provider's site when there is one. */
+export function InvoiceReadyTaskDescription(facts: InvoiceReadyNoticeFacts): string {
+    return (
+        `Invoice ${facts.DocumentNumber} for order ${facts.OrderNumber}` +
+        (facts.CustomerName ? ` (${facts.CustomerName})` : '') +
+        ` was created in ${facts.RailName} as ${facts.ExternalInvoiceRef} for ${facts.Amount.toFixed(2)}. ` +
+        `Review and send the invoice to the customer in ${facts.RailName}.` +
+        (facts.ExternalInvoiceUrl ? ` ${facts.ExternalInvoiceUrl}` : '')
+    );
+}
+
+/** The JSON the invoice-ready webhook receives. `ExternalInvoiceUrl` is `null` when the invoice has no address. */
+export function InvoiceReadyWebhookBody(facts: InvoiceReadyNoticeFacts): Record<string, string | number | null> {
+    return {
+        Event: 'ExternalInvoiceReady',
+        OrderHeaderID: facts.OrderHeaderID,
+        OrderNumber: facts.OrderNumber,
+        CustomerName: facts.CustomerName,
+        ExternalInvoiceID: facts.ExternalInvoiceID,
+        ExternalInvoiceRef: facts.ExternalInvoiceRef,
+        ExternalInvoiceUrl: facts.ExternalInvoiceUrl,
+        DocumentNumber: facts.DocumentNumber,
+        Amount: facts.Amount,
+        DueDate: facts.DueDate,
+        Rail: facts.RailName,
+        SentAt: facts.SentAt,
+    };
+}
 
 /**
  * Notify finance when an invoice has been created on the external rail so they know it is ready to
@@ -1036,11 +1069,7 @@ async function notifyInvoiceReadyOnRail(
                 requireSubclass(task, TASK_ENTITY);
                 task.NewRecord();
                 task.Name = `${facts.DocumentNumber}: created in ${facts.RailName} (${facts.Amount.toFixed(2)}) — review and send`;
-                task.Description =
-                    `Invoice ${facts.DocumentNumber} for order ${facts.OrderNumber}` +
-                    (facts.CustomerName ? ` (${facts.CustomerName})` : '') +
-                    ` was created in ${facts.RailName} as ${facts.ExternalInvoiceRef} for ${facts.Amount.toFixed(2)}. ` +
-                    `Review and send the invoice to the customer in ${facts.RailName}.`;
+                task.Description = InvoiceReadyTaskDescription(facts);
                 task.TypeID = taskTypeID;
                 task.Priority = 'Medium';
                 task.Status = 'Open';
@@ -1074,19 +1103,7 @@ async function notifyInvoiceReadyOnRail(
                 // Awaited inline after the invoice is stamped, so a slow endpoint must not hold the send.
                 signal: AbortSignal.timeout(INVOICE_READY_WEBHOOK_TIMEOUT_MS),
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                    Event: 'ExternalInvoiceReady',
-                    OrderHeaderID: facts.OrderHeaderID,
-                    OrderNumber: facts.OrderNumber,
-                    CustomerName: facts.CustomerName,
-                    ExternalInvoiceID: facts.ExternalInvoiceID,
-                    ExternalInvoiceRef: facts.ExternalInvoiceRef,
-                    DocumentNumber: facts.DocumentNumber,
-                    Amount: facts.Amount,
-                    DueDate: facts.DueDate,
-                    Rail: facts.RailName,
-                    SentAt: facts.SentAt,
-                }),
+                body: JSON.stringify(InvoiceReadyWebhookBody(facts)),
             });
             if (!resp.ok) {
                 LogError(`Order ${facts.OrderNumber}: BillComInvoiceReadyWebhookURL returned HTTP ${resp.status}.`);
