@@ -4,7 +4,8 @@
  * no frozen number, a cancel on money already applied — because each of those, let through, reaches
  * a customer or the ledger looking perfectly ordinary.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BusinessTimeZoneEngine, type InstanceConfigurationRow } from '@mj-biz-apps/common-entities';
 import type { InvoiceDocument, InvoiceRow } from '../InvoiceBehavior.js';
 import { MAX_DOCUMENT_NUMBER_LENGTH, ReissueDocumentNumber } from '../InvoiceBehavior.js';
 import {
@@ -13,6 +14,7 @@ import {
     DecideAdoption,
     DecideCancel,
     DecideInvoiceable,
+    ExternalInvoiceDate,
     type ExternalInvoiceUnitFacts,
 } from '../ExternalInvoiceBehavior.js';
 
@@ -463,5 +465,56 @@ describe('BuildExternalInvoicePayload — service period in the line text', () =
         ];
         const r = BuildExternalInvoicePayload(doc({ Rows: rows }), whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 75, DocumentNumber: 'ORD-1-1' }), '2026-09-22');
         expect(r.OK && r.Payload.Lines).toEqual([{ Description: 'Installment 1 of 2 — order ORD-1 (Oct 15, 2026 – Oct 31, 2027)', Quantity: 1, UnitPrice: 75 }]);
+    });
+});
+
+/**
+ * The invoice date a rail is sent is the BUSINESS day the unit was issued on (bc-aidp-next-golive#517).
+ *
+ * `EVENING` is 02:32 UTC on the 8th, which is 21:32 EST on the 7th: UTC has turned over and the business
+ * zone has not. The engine is pinned by reflection, as `PaymentDateBusinessDay.test.ts` does, and the
+ * machine zone is pinned east of UTC so a reader of local machine parts would also answer the 8th.
+ */
+describe('ExternalInvoiceDate', () => {
+    const EVENING = '2026-12-08T02:32:47.088Z';
+    const engine = BusinessTimeZoneEngine.Instance as unknown as { _configurations: InstanceConfigurationRow[]; _loaded: boolean };
+    const saved = { rows: engine._configurations, loaded: engine._loaded, tz: process.env.TZ };
+
+    beforeEach(() => {
+        engine._configurations = [
+            {
+                FeatureKey: 'BizApps.BusinessTimeZone',
+                Value: '{"iana":"America/New_York","sql":"Eastern Standard Time"}',
+                DefaultValue: '{"iana":"UTC","sql":"UTC"}',
+            } as InstanceConfigurationRow,
+        ];
+        engine._loaded = true;
+        process.env.TZ = 'Asia/Kolkata';
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-10T03:00:00.000Z')); // 22:00 EST on the 9th
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        engine._configurations = saved.rows;
+        engine._loaded = saved.loaded;
+        if (saved.tz === undefined) delete process.env.TZ;
+        else process.env.TZ = saved.tz;
+    });
+
+    it('dates a unit issued in the business evening on that business day, not the UTC day', () => {
+        expect(ExternalInvoiceDate(EVENING)).toBe('2026-12-07');
+        expect(ExternalInvoiceDate(new Date(EVENING))).toBe('2026-12-07');
+    });
+
+    it('leaves a daytime instant on its day', () => {
+        expect(ExternalInvoiceDate('2026-12-07T15:00:00.000Z')).toBe('2026-12-07');
+    });
+
+    it("falls back to today's business day when there is no readable instant", () => {
+        expect(ExternalInvoiceDate(null)).toBe('2026-12-09');
+        expect(ExternalInvoiceDate(undefined)).toBe('2026-12-09');
+        expect(ExternalInvoiceDate('')).toBe('2026-12-09');
+        expect(ExternalInvoiceDate('not a date')).toBe('2026-12-09');
     });
 });
