@@ -24,7 +24,8 @@
       "Name": "Orders",
       "Description": "Order entry, payments, receivables, subscriptions and the product catalog. The confirmed order is the receivable — there is no separate invoice — so billing, collections and revenue recognition all read the same record the order taker created.",
       "Icon": "fa-solid fa-cart-shopping",
-      "DefaultForNewUser": true,
+      "DefaultForNewUser": false,
+      "DefaultSequence": 520,
       "DefaultNavItems": [
         {
           "Label": "Orders",
@@ -142,10 +143,6 @@
     },
     "primaryKey": {
       "ID": "D3E6A4C2-8F5B-4C31-9A74-2E3F7C03D501"
-    },
-    "sync": {
-      "lastModified": "2026-09-02T03:26:26.545Z",
-      "checksum": "3cf725102a33a8afb3a5a62bd1c0d8f09819894034324e417042d59c07136118"
     }
   }
 ]
