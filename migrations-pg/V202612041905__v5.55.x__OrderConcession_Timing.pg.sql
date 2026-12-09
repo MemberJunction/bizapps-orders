@@ -1,6 +1,10 @@
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
--- Converted from SQL Server using TypeScript conversion pipeline
+-- Converted from SQL Server using TypeScript conversion pipeline.
+-- Trailing PostgreSQL-parity sections (vwOrderHeaders outer view refresh,
+-- native typed CRUD functions for Orders entities lacking them, and BEFORE
+-- UPDATE __mj_UpdatedAt triggers for all Orders tables) were generated from
+-- the live PostgreSQL 17 schema following MJ PostgreSQL CodeGen conventions.
 -- ============================================================================
 
 -- Extensions
@@ -498,6 +502,35 @@ COMMENT ON COLUMN __mj_BizAppsOrders."SalesRule"."RuleType" IS 'DiscountLimit | 
 /* spUpdate Permissions for MJ_BizApps_Orders: Order Concessions */
 
 -- ============================================================================
+-- Refresh outer vwOrderHeaders view over the latest vwOrderHeadersGenerated
+-- ============================================================================
+-- PostgreSQL freezes SELECT g.* column lists at CREATE VIEW time. Later
+-- migrations rebuilt vwOrderHeadersGenerated with ConfirmedByUserID,
+-- InitialPaymentReceivedDate, IPCountry, CardIssuingCountry,
+-- BillToAddressSnapshot, and ShipToAddressSnapshot, so rebuild vwOrderHeaders
+-- here before spCreateOrderHeader / spUpdateOrderHeader are created below.
+DROP VIEW IF EXISTS __mj_bizappsorders."vwOrderHeaders" CASCADE;
+CREATE OR REPLACE VIEW __mj_bizappsorders."vwOrderHeaders"
+AS
+SELECT
+    g.*,
+    nd."NextDueDate",
+    CASE WHEN g."Balance" > 0 AND nd."NextDueDate" IS NOT NULL AND nd."NextDueDate" < bt."Today" AND g."Status" NOT IN ('Draft','Quoted','Voided')
+         THEN 1 ELSE 0 END AS "IsOverdue"
+FROM __mj_bizappsorders."vwOrderHeadersGenerated" g
+CROSS JOIN LATERAL (
+    SELECT COALESCE(
+        (SELECT MIN(s."DueDate")
+           FROM __mj_bizappsorders."OrderHeaderPaymentSchedule" s
+          WHERE s."OrderHeaderID" = g."ID"
+            AND s."Status" IN ('Scheduled','Invoiced')
+            AND s."Balance" > 0),
+        g."DueDate") AS "NextDueDate"
+) nd
+CROSS JOIN __mj_BizAppsCommon."fnBusinessToday"() AS bt;
+DO $$ BEGIN GRANT SELECT ON __mj_bizappsorders."vwOrderHeaders" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- ============================================================================
 -- Native PostgreSQL CRUD Functions (spCreate* / spUpdate* / spDelete*)
 -- Baked for all Orders entities lacking PG CRUD functions after the v5.55.x
 -- schema chain, matching MJ CodeGen PostgreSQL conventions so every entity
@@ -544,7 +577,8 @@ BEGIN
         "Basis" = COALESCE(p_basis, "Basis"),
         "Sequence" = COALESCE(p_sequence, "Sequence"),
         "AllowsOverride" = COALESCE(p_allowsoverride, "AllowsOverride"),
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -731,7 +765,8 @@ BEGIN
         "ExpiresAt" = COALESCE(p_expiresat, "ExpiresAt"),
         "MetadataJSON" = CASE WHEN p_metadatajson_clear = true THEN NULL ELSE COALESCE(p_metadatajson, "MetadataJSON") END,
         "AutoRenewConsentAt" = CASE WHEN p_autorenewconsentat_clear = true THEN NULL ELSE COALESCE(p_autorenewconsentat, "AutoRenewConsentAt") END,
-        "AutoRenewConsentText" = CASE WHEN p_autorenewconsenttext_clear = true THEN NULL ELSE COALESCE(p_autorenewconsenttext, "AutoRenewConsentText") END
+        "AutoRenewConsentText" = CASE WHEN p_autorenewconsenttext_clear = true THEN NULL ELSE COALESCE(p_autorenewconsenttext, "AutoRenewConsentText") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -905,7 +940,8 @@ BEGIN
         "LastReplayedByUserID" = CASE WHEN p_lastreplayedbyuserid_clear = true THEN NULL ELSE COALESCE(p_lastreplayedbyuserid, "LastReplayedByUserID") END,
         "FirstAttemptAt" = COALESCE(p_firstattemptat, "FirstAttemptAt"),
         "LastAttemptAt" = COALESCE(p_lastattemptat, "LastAttemptAt"),
-        "SucceededAt" = CASE WHEN p_succeededat_clear = true THEN NULL ELSE COALESCE(p_succeededat, "SucceededAt") END
+        "SucceededAt" = CASE WHEN p_succeededat_clear = true THEN NULL ELSE COALESCE(p_succeededat, "SucceededAt") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -1059,7 +1095,8 @@ BEGIN
         "Status" = COALESCE(p_status, "Status"),
         "Configuration" = CASE WHEN p_configuration_clear = true THEN NULL ELSE COALESCE(p_configuration, "Configuration") END,
         "CustomCSS" = CASE WHEN p_customcss_clear = true THEN NULL ELSE COALESCE(p_customcss, "CustomCSS") END,
-        "CustomJS" = CASE WHEN p_customjs_clear = true THEN NULL ELSE COALESCE(p_customjs, "CustomJS") END
+        "CustomJS" = CASE WHEN p_customjs_clear = true THEN NULL ELSE COALESCE(p_customjs, "CustomJS") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -1213,7 +1250,8 @@ BEGIN
         "Status" = COALESCE(p_status, "Status"),
         "RevokedAt" = CASE WHEN p_revokedat_clear = true THEN NULL ELSE COALESCE(p_revokedat, "RevokedAt") END,
         "RevocationReason" = CASE WHEN p_revocationreason_clear = true THEN NULL ELSE COALESCE(p_revocationreason, "RevocationReason") END,
-        "EmbedSnippet" = CASE WHEN p_embedsnippet_clear = true THEN NULL ELSE COALESCE(p_embedsnippet, "EmbedSnippet") END
+        "EmbedSnippet" = CASE WHEN p_embedsnippet_clear = true THEN NULL ELSE COALESCE(p_embedsnippet, "EmbedSnippet") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -1360,7 +1398,8 @@ BEGIN
         "PaymentDetailID" = COALESCE(p_paymentdetailid, "PaymentDetailID"),
         "Nickname" = CASE WHEN p_nickname_clear = true THEN NULL ELSE COALESCE(p_nickname, "Nickname") END,
         "IsDefault" = COALESCE(p_isdefault, "IsDefault"),
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -1523,7 +1562,8 @@ BEGIN
         "StartedAt" = CASE WHEN p_startedat_clear = true THEN NULL ELSE COALESCE(p_startedat, "StartedAt") END,
         "EndedAt" = CASE WHEN p_endedat_clear = true THEN NULL ELSE COALESCE(p_endedat, "EndedAt") END,
         "Status" = COALESCE(p_status, "Status"),
-        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END
+        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -1714,7 +1754,8 @@ BEGIN
         "StartedAt" = CASE WHEN p_startedat_clear = true THEN NULL ELSE COALESCE(p_startedat, "StartedAt") END,
         "EndedAt" = CASE WHEN p_endedat_clear = true THEN NULL ELSE COALESCE(p_endedat, "EndedAt") END,
         "Status" = COALESCE(p_status, "Status"),
-        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END
+        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -1871,7 +1912,8 @@ BEGIN
         "Status" = COALESCE(p_status, "Status"),
         "StartedAt" = CASE WHEN p_startedat_clear = true THEN NULL ELSE COALESCE(p_startedat, "StartedAt") END,
         "EndedAt" = CASE WHEN p_endedat_clear = true THEN NULL ELSE COALESCE(p_endedat, "EndedAt") END,
-        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END
+        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -2052,7 +2094,8 @@ BEGIN
         "ApprovalTaskRaisedAt" = CASE WHEN p_approvaltaskraisedat_clear = true THEN NULL ELSE COALESCE(p_approvaltaskraisedat, "ApprovalTaskRaisedAt") END,
         "DecidedByUserID" = CASE WHEN p_decidedbyuserid_clear = true THEN NULL ELSE COALESCE(p_decidedbyuserid, "DecidedByUserID") END,
         "DecidedAt" = CASE WHEN p_decidedat_clear = true THEN NULL ELSE COALESCE(p_decidedat, "DecidedAt") END,
-        "DecisionNotes" = CASE WHEN p_decisionnotes_clear = true THEN NULL ELSE COALESCE(p_decisionnotes, "DecisionNotes") END
+        "DecisionNotes" = CASE WHEN p_decisionnotes_clear = true THEN NULL ELSE COALESCE(p_decisionnotes, "DecisionNotes") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -2278,7 +2321,8 @@ BEGIN
         "RevocationReason" = CASE WHEN p_revocationreason_clear = true THEN NULL ELSE COALESCE(p_revocationreason, "RevocationReason") END,
         "GrantTimingApplied" = CASE WHEN p_granttimingapplied_clear = true THEN NULL ELSE COALESCE(p_granttimingapplied, "GrantTimingApplied") END,
         "SuspendedAt" = CASE WHEN p_suspendedat_clear = true THEN NULL ELSE COALESCE(p_suspendedat, "SuspendedAt") END,
-        "SuspensionReason" = CASE WHEN p_suspensionreason_clear = true THEN NULL ELSE COALESCE(p_suspensionreason, "SuspensionReason") END
+        "SuspensionReason" = CASE WHEN p_suspensionreason_clear = true THEN NULL ELSE COALESCE(p_suspensionreason, "SuspensionReason") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -2477,7 +2521,8 @@ BEGIN
         "Capacity" = CASE WHEN p_capacity_clear = true THEN NULL ELSE COALESCE(p_capacity, "Capacity") END,
         "RequiresAttendeeInfo" = COALESCE(p_requiresattendeeinfo, "RequiresAttendeeInfo"),
         "EventFormat" = COALESCE(p_eventformat, "EventFormat"),
-        "VirtualMeetingUrl" = CASE WHEN p_virtualmeetingurl_clear = true THEN NULL ELSE COALESCE(p_virtualmeetingurl, "VirtualMeetingUrl") END
+        "VirtualMeetingUrl" = CASE WHEN p_virtualmeetingurl_clear = true THEN NULL ELSE COALESCE(p_virtualmeetingurl, "VirtualMeetingUrl") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -2619,7 +2664,8 @@ BEGIN
         "BillToOrganizationID" = CASE WHEN p_billtoorganizationid_clear = true THEN NULL ELSE COALESCE(p_billtoorganizationid, "BillToOrganizationID") END,
         "BillToPersonID" = CASE WHEN p_billtopersonid_clear = true THEN NULL ELSE COALESCE(p_billtopersonid, "BillToPersonID") END,
         "ExternalCustomerRef" = COALESCE(p_externalcustomerref, "ExternalCustomerRef"),
-        "LastSyncedAt" = CASE WHEN p_lastsyncedat_clear = true THEN NULL ELSE COALESCE(p_lastsyncedat, "LastSyncedAt") END
+        "LastSyncedAt" = CASE WHEN p_lastsyncedat_clear = true THEN NULL ELSE COALESCE(p_lastsyncedat, "LastSyncedAt") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -2851,7 +2897,8 @@ BEGIN
         "CancelReason" = CASE WHEN p_cancelreason_clear = true THEN NULL ELSE COALESCE(p_cancelreason, "CancelReason") END,
         "LastSyncedAt" = CASE WHEN p_lastsyncedat_clear = true THEN NULL ELSE COALESCE(p_lastsyncedat, "LastSyncedAt") END,
         "LastError" = CASE WHEN p_lasterror_clear = true THEN NULL ELSE COALESCE(p_lasterror, "LastError") END,
-        "IssuedByUserID" = CASE WHEN p_issuedbyuserid_clear = true THEN NULL ELSE COALESCE(p_issuedbyuserid, "IssuedByUserID") END
+        "IssuedByUserID" = CASE WHEN p_issuedbyuserid_clear = true THEN NULL ELSE COALESCE(p_issuedbyuserid, "IssuedByUserID") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -3046,7 +3093,8 @@ BEGIN
         "PaymentHeaderID" = CASE WHEN p_paymentheaderid_clear = true THEN NULL ELSE COALESCE(p_paymentheaderid, "PaymentHeaderID") END,
         "Payload" = CASE WHEN p_payload_clear = true THEN NULL ELSE COALESCE(p_payload, "Payload") END,
         "FirstSeenAt" = COALESCE(p_firstseenat, "FirstSeenAt"),
-        "LastSeenAt" = COALESCE(p_lastseenat, "LastSeenAt")
+        "LastSeenAt" = COALESCE(p_lastseenat, "LastSeenAt"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -3184,7 +3232,8 @@ BEGIN
         "OrderLineID" = COALESCE(p_orderlineid, "OrderLineID"),
         "Part" = COALESCE(p_part, "Part"),
         "ChargeTypeID" = CASE WHEN p_chargetypeid_clear = true THEN NULL ELSE COALESCE(p_chargetypeid, "ChargeTypeID") END,
-        "Amount" = COALESCE(p_amount, "Amount")
+        "Amount" = COALESCE(p_amount, "Amount"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -3371,7 +3420,8 @@ BEGIN
         "AppliedAt" = COALESCE(p_appliedat, "AppliedAt"),
         "AuthorizedBySalesAuthorityID" = CASE WHEN p_authorizedbysalesauthorityid_clear = true THEN NULL ELSE COALESCE(p_authorizedbysalesauthorityid, "AuthorizedBySalesAuthorityID") END,
         "ApprovedByUserID" = CASE WHEN p_approvedbyuserid_clear = true THEN NULL ELSE COALESCE(p_approvedbyuserid, "ApprovedByUserID") END,
-        "ApprovedAt" = CASE WHEN p_approvedat_clear = true THEN NULL ELSE COALESCE(p_approvedat, "ApprovedAt") END
+        "ApprovedAt" = CASE WHEN p_approvedat_clear = true THEN NULL ELSE COALESCE(p_approvedat, "ApprovedAt") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -3497,7 +3547,8 @@ BEGIN
     SET
         "OrderAdjustmentID" = COALESCE(p_orderadjustmentid, "OrderAdjustmentID"),
         "OrderLineID" = COALESCE(p_orderlineid, "OrderLineID"),
-        "Amount" = COALESCE(p_amount, "Amount")
+        "Amount" = COALESCE(p_amount, "Amount"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -3694,7 +3745,8 @@ BEGIN
         "ComputedAmount" = CASE WHEN p_computedamount_clear = true THEN NULL ELSE COALESCE(p_computedamount, "ComputedAmount") END,
         "OverrideReason" = CASE WHEN p_overridereason_clear = true THEN NULL ELSE COALESCE(p_overridereason, "OverrideReason") END,
         "OverriddenByUserID" = CASE WHEN p_overriddenbyuserid_clear = true THEN NULL ELSE COALESCE(p_overriddenbyuserid, "OverriddenByUserID") END,
-        "OverriddenAt" = CASE WHEN p_overriddenat_clear = true THEN NULL ELSE COALESCE(p_overriddenat, "OverriddenAt") END
+        "OverriddenAt" = CASE WHEN p_overriddenat_clear = true THEN NULL ELSE COALESCE(p_overriddenat, "OverriddenAt") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -3820,7 +3872,8 @@ BEGIN
     SET
         "OrderChargeID" = COALESCE(p_orderchargeid, "OrderChargeID"),
         "OrderLineID" = COALESCE(p_orderlineid, "OrderLineID"),
-        "Amount" = COALESCE(p_amount, "Amount")
+        "Amount" = COALESCE(p_amount, "Amount"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -3958,7 +4011,8 @@ BEGIN
         "QuestionKey" = COALESCE(p_questionkey, "QuestionKey"),
         "QuestionLabel" = COALESCE(p_questionlabel, "QuestionLabel"),
         "Answer" = COALESCE(p_answer, "Answer"),
-        "OtherText" = CASE WHEN p_othertext_clear = true THEN NULL ELSE COALESCE(p_othertext, "OtherText") END
+        "OtherText" = CASE WHEN p_othertext_clear = true THEN NULL ELSE COALESCE(p_othertext, "OtherText") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -4112,7 +4166,8 @@ BEGIN
         "DefaultPriceListID" = CASE WHEN p_defaultpricelistid_clear = true THEN NULL ELSE COALESCE(p_defaultpricelistid, "DefaultPriceListID") END,
         "DefaultPaymentTermsTypeID" = CASE WHEN p_defaultpaymenttermstypeid_clear = true THEN NULL ELSE COALESCE(p_defaultpaymenttermstypeid, "DefaultPaymentTermsTypeID") END,
         "PricingDriverClass" = CASE WHEN p_pricingdriverclass_clear = true THEN NULL ELSE COALESCE(p_pricingdriverclass, "PricingDriverClass") END,
-        "RenewalIncreasePercent" = CASE WHEN p_renewalincreasepercent_clear = true THEN NULL ELSE COALESCE(p_renewalincreasepercent, "RenewalIncreasePercent") END
+        "RenewalIncreasePercent" = CASE WHEN p_renewalincreasepercent_clear = true THEN NULL ELSE COALESCE(p_renewalincreasepercent, "RenewalIncreasePercent") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -4452,7 +4507,8 @@ BEGIN
         "RefundRequested" = COALESCE(p_refundrequested, "RefundRequested"),
         "WithdrawnByUserID" = CASE WHEN p_withdrawnbyuserid_clear = true THEN NULL ELSE COALESCE(p_withdrawnbyuserid, "WithdrawnByUserID") END,
         "WithdrawnAt" = CASE WHEN p_withdrawnat_clear = true THEN NULL ELSE COALESCE(p_withdrawnat, "WithdrawnAt") END,
-        "TimingFacts" = CASE WHEN p_timingfacts_clear = true THEN NULL ELSE COALESCE(p_timingfacts, "TimingFacts") END
+        "TimingFacts" = CASE WHEN p_timingfacts_clear = true THEN NULL ELSE COALESCE(p_timingfacts, "TimingFacts") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -4823,7 +4879,8 @@ BEGIN
         "ConfirmedByUserID" = CASE WHEN p_confirmedbyuserid_clear = true THEN NULL ELSE COALESCE(p_confirmedbyuserid, "ConfirmedByUserID") END,
         "IPCountry" = CASE WHEN p_ipcountry_clear = true THEN NULL ELSE COALESCE(p_ipcountry, "IPCountry") END,
         "CardIssuingCountry" = CASE WHEN p_cardissuingcountry_clear = true THEN NULL ELSE COALESCE(p_cardissuingcountry, "CardIssuingCountry") END,
-        "InitialPaymentReceivedDate" = CASE WHEN p_initialpaymentreceiveddate_clear = true THEN NULL ELSE COALESCE(p_initialpaymentreceiveddate, "InitialPaymentReceivedDate") END
+        "InitialPaymentReceivedDate" = CASE WHEN p_initialpaymentreceiveddate_clear = true THEN NULL ELSE COALESCE(p_initialpaymentreceiveddate, "InitialPaymentReceivedDate") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -5035,7 +5092,8 @@ BEGIN
         "GroupKey" = COALESCE(p_groupkey, "GroupKey"),
         "GroupLabel" = COALESCE(p_grouplabel, "GroupLabel"),
         "OptionValue" = COALESCE(p_optionvalue, "OptionValue"),
-        "OptionLabel" = COALESCE(p_optionlabel, "OptionLabel")
+        "OptionLabel" = COALESCE(p_optionlabel, "OptionLabel"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -5161,7 +5219,8 @@ BEGIN
     SET
         "OrderLineID" = COALESCE(p_orderlineid, "OrderLineID"),
         "DimensionID" = COALESCE(p_dimensionid, "DimensionID"),
-        "DimensionValueID" = COALESCE(p_dimensionvalueid, "DimensionValueID")
+        "DimensionValueID" = COALESCE(p_dimensionvalueid, "DimensionValueID"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -5316,7 +5375,8 @@ BEGIN
         "Amount" = COALESCE(p_amount, "Amount"),
         "RunningTotal" = COALESCE(p_runningtotal, "RunningTotal"),
         "SourceEntityID" = CASE WHEN p_sourceentityid_clear = true THEN NULL ELSE COALESCE(p_sourceentityid, "SourceEntityID") END,
-        "SourceRecordID" = CASE WHEN p_sourcerecordid_clear = true THEN NULL ELSE COALESCE(p_sourcerecordid, "SourceRecordID") END
+        "SourceRecordID" = CASE WHEN p_sourcerecordid_clear = true THEN NULL ELSE COALESCE(p_sourcerecordid, "SourceRecordID") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -5536,7 +5596,8 @@ BEGIN
         "JournalEntryID" = CASE WHEN p_journalentryid_clear = true THEN NULL ELSE COALESCE(p_journalentryid, "JournalEntryID") END,
         "Status" = COALESCE(p_status, "Status"),
         "SupersedesMeasurementID" = CASE WHEN p_supersedesmeasurementid_clear = true THEN NULL ELSE COALESCE(p_supersedesmeasurementid, "SupersedesMeasurementID") END,
-        "ReversalJournalEntryID" = CASE WHEN p_reversaljournalentryid_clear = true THEN NULL ELSE COALESCE(p_reversaljournalentryid, "ReversalJournalEntryID") END
+        "ReversalJournalEntryID" = CASE WHEN p_reversaljournalentryid_clear = true THEN NULL ELSE COALESCE(p_reversaljournalentryid, "ReversalJournalEntryID") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -5649,7 +5710,8 @@ DECLARE
 BEGIN
     UPDATE __mj_bizappsorders."OrderSequence"
     SET
-        "NextSequenceNumber" = COALESCE(p_nextsequencenumber, "NextSequenceNumber")
+        "NextSequenceNumber" = COALESCE(p_nextsequencenumber, "NextSequenceNumber"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -5972,7 +6034,8 @@ BEGIN
         "InstrumentDate" = CASE WHEN p_instrumentdate_clear = true THEN NULL ELSE COALESCE(p_instrumentdate, "InstrumentDate") END,
         "StoredValueAccountID" = CASE WHEN p_storedvalueaccountid_clear = true THEN NULL ELSE COALESCE(p_storedvalueaccountid, "StoredValueAccountID") END,
         "SourceOrderHeaderID" = CASE WHEN p_sourceorderheaderid_clear = true THEN NULL ELSE COALESCE(p_sourceorderheaderid, "SourceOrderHeaderID") END,
-        "Notes" = CASE WHEN p_notes_clear = true THEN NULL ELSE COALESCE(p_notes, "Notes") END
+        "Notes" = CASE WHEN p_notes_clear = true THEN NULL ELSE COALESCE(p_notes, "Notes") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -6223,7 +6286,8 @@ BEGIN
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
         "Notes" = CASE WHEN p_notes_clear = true THEN NULL ELSE COALESCE(p_notes, "Notes") END,
         "IdempotencyKey" = CASE WHEN p_idempotencykey_clear = true THEN NULL ELSE COALESCE(p_idempotencykey, "IdempotencyKey") END,
-        "ReversalSource" = CASE WHEN p_reversalsource_clear = true THEN NULL ELSE COALESCE(p_reversalsource, "ReversalSource") END
+        "ReversalSource" = CASE WHEN p_reversalsource_clear = true THEN NULL ELSE COALESCE(p_reversalsource, "ReversalSource") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -6389,7 +6453,8 @@ BEGIN
         "BillToPersonID" = CASE WHEN p_billtopersonid_clear = true THEN NULL ELSE COALESCE(p_billtopersonid, "BillToPersonID") END,
         "BillToOrganizationID" = CASE WHEN p_billtoorganizationid_clear = true THEN NULL ELSE COALESCE(p_billtoorganizationid, "BillToOrganizationID") END,
         "ProviderEventID" = CASE WHEN p_providereventid_clear = true THEN NULL ELSE COALESCE(p_providereventid, "ProviderEventID") END,
-        "LastEventAt" = CASE WHEN p_lasteventat_clear = true THEN NULL ELSE COALESCE(p_lasteventat, "LastEventAt") END
+        "LastEventAt" = CASE WHEN p_lasteventat_clear = true THEN NULL ELSE COALESCE(p_lasteventat, "LastEventAt") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -6548,7 +6613,8 @@ BEGIN
         "AllocatedAt" = COALESCE(p_allocatedat, "AllocatedAt"),
         "AllocatedByUserID" = CASE WHEN p_allocatedbyuserid_clear = true THEN NULL ELSE COALESCE(p_allocatedbyuserid, "AllocatedByUserID") END,
         "BookedAt" = CASE WHEN p_bookedat_clear = true THEN NULL ELSE COALESCE(p_bookedat, "BookedAt") END,
-        "OrderHeaderPaymentScheduleID" = CASE WHEN p_orderheaderpaymentscheduleid_clear = true THEN NULL ELSE COALESCE(p_orderheaderpaymentscheduleid, "OrderHeaderPaymentScheduleID") END
+        "OrderHeaderPaymentScheduleID" = CASE WHEN p_orderheaderpaymentscheduleid_clear = true THEN NULL ELSE COALESCE(p_orderheaderpaymentscheduleid, "OrderHeaderPaymentScheduleID") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -6703,7 +6769,8 @@ BEGIN
         "IsLiveMode" = COALESCE(p_islivemode, "IsLiveMode"),
         "IsActive" = COALESCE(p_isactive, "IsActive"),
         "CompanyIntegrationID" = CASE WHEN p_companyintegrationid_clear = true THEN NULL ELSE COALESCE(p_companyintegrationid, "CompanyIntegrationID") END,
-        "BillsSubscriptions" = COALESCE(p_billssubscriptions, "BillsSubscriptions")
+        "BillsSubscriptions" = COALESCE(p_billssubscriptions, "BillsSubscriptions"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -6846,7 +6913,8 @@ BEGIN
         "ProductID" = COALESCE(p_productid, "ProductID"),
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
         "IsActive" = COALESCE(p_isactive, "IsActive"),
-        "UseForNewSubscriptions" = COALESCE(p_usefornewsubscriptions, "UseForNewSubscriptions")
+        "UseForNewSubscriptions" = COALESCE(p_usefornewsubscriptions, "UseForNewSubscriptions"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -6995,7 +7063,8 @@ BEGIN
         "Watermark" = CASE WHEN p_watermark_clear = true THEN NULL ELSE COALESCE(p_watermark, "Watermark") END,
         "LastPolledAt" = CASE WHEN p_lastpolledat_clear = true THEN NULL ELSE COALESCE(p_lastpolledat, "LastPolledAt") END,
         "LastSucceededAt" = CASE WHEN p_lastsucceededat_clear = true THEN NULL ELSE COALESCE(p_lastsucceededat, "LastSucceededAt") END,
-        "LastError" = CASE WHEN p_lasterror_clear = true THEN NULL ELSE COALESCE(p_lasterror, "LastError") END
+        "LastError" = CASE WHEN p_lasterror_clear = true THEN NULL ELSE COALESCE(p_lasterror, "LastError") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -7092,7 +7161,8 @@ BEGIN
         "SupportsWebhooks" = COALESCE(p_supportswebhooks, "SupportsWebhooks"),
         "Sequence" = COALESCE(p_sequence, "Sequence"),
         "IsActive" = COALESCE(p_isactive, "IsActive"),
-        "SupportsSubscriptionBilling" = COALESCE(p_supportssubscriptionbilling, "SupportsSubscriptionBilling")
+        "SupportsSubscriptionBilling" = COALESCE(p_supportssubscriptionbilling, "SupportsSubscriptionBilling"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -7205,7 +7275,8 @@ DECLARE
 BEGIN
     UPDATE __mj_bizappsorders."PaymentSequence"
     SET
-        "NextSequenceNumber" = COALESCE(p_nextsequencenumber, "NextSequenceNumber")
+        "NextSequenceNumber" = COALESCE(p_nextsequencenumber, "NextSequenceNumber"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -7291,7 +7362,8 @@ BEGIN
         "Name" = COALESCE(p_name, "Name"),
         "NetDays" = COALESCE(p_netdays, "NetDays"),
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -7390,7 +7462,8 @@ BEGIN
         "DetailExtensionEntity" = CASE WHEN p_detailextensionentity_clear = true THEN NULL ELSE COALESCE(p_detailextensionentity, "DetailExtensionEntity") END,
         "BookProcessingFeeInline" = COALESCE(p_bookprocessingfeeinline, "BookProcessingFeeInline"),
         "Sequence" = COALESCE(p_sequence, "Sequence"),
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -7575,7 +7648,8 @@ BEGIN
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
         "EffectiveFrom" = CASE WHEN p_effectivefrom_clear = true THEN NULL ELSE COALESCE(p_effectivefrom, "EffectiveFrom") END,
         "EffectiveTo" = CASE WHEN p_effectiveto_clear = true THEN NULL ELSE COALESCE(p_effectiveto, "EffectiveTo") END,
-        "Status" = COALESCE(p_status, "Status")
+        "Status" = COALESCE(p_status, "Status"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -7736,7 +7810,8 @@ BEGIN
         "StartedAt" = CASE WHEN p_startedat_clear = true THEN NULL ELSE COALESCE(p_startedat, "StartedAt") END,
         "EndedAt" = CASE WHEN p_endedat_clear = true THEN NULL ELSE COALESCE(p_endedat, "EndedAt") END,
         "Status" = COALESCE(p_status, "Status"),
-        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END
+        "Comments" = CASE WHEN p_comments_clear = true THEN NULL ELSE COALESCE(p_comments, "Comments") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -7874,7 +7949,8 @@ BEGIN
         "MinQuantity" = COALESCE(p_minquantity, "MinQuantity"),
         "MaxQuantity" = CASE WHEN p_maxquantity_clear = true THEN NULL ELSE COALESCE(p_maxquantity, "MaxQuantity") END,
         "Amount" = COALESCE(p_amount, "Amount"),
-        "SortOrder" = COALESCE(p_sortorder, "SortOrder")
+        "SortOrder" = COALESCE(p_sortorder, "SortOrder"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -8139,7 +8215,8 @@ BEGIN
         "SubscriptionFamilyID" = CASE WHEN p_subscriptionfamilyid_clear = true THEN NULL ELSE COALESCE(p_subscriptionfamilyid, "SubscriptionFamilyID") END,
         "RenewalIncreasePercent" = CASE WHEN p_renewalincreasepercent_clear = true THEN NULL ELSE COALESCE(p_renewalincreasepercent, "RenewalIncreasePercent") END,
         "RequiresSaleApproval" = CASE WHEN p_requiressaleapproval_clear = true THEN NULL ELSE COALESCE(p_requiressaleapproval, "RequiresSaleApproval") END,
-        "IsSellableNew" = COALESCE(p_issellablenew, "IsSellableNew")
+        "IsSellableNew" = COALESCE(p_issellablenew, "IsSellableNew"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -8275,7 +8352,8 @@ BEGIN
         "ComponentProductID" = COALESCE(p_componentproductid, "ComponentProductID"),
         "Quantity" = COALESCE(p_quantity, "Quantity"),
         "PricingMode" = COALESCE(p_pricingmode, "PricingMode"),
-        "SortOrder" = COALESCE(p_sortorder, "SortOrder")
+        "SortOrder" = COALESCE(p_sortorder, "SortOrder"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -8478,7 +8556,8 @@ BEGIN
         "DefaultEntitlementValidityMode" = CASE WHEN p_defaultentitlementvaliditymode_clear = true THEN NULL ELSE COALESCE(p_defaultentitlementvaliditymode, "DefaultEntitlementValidityMode") END,
         "PricingDriverClass" = CASE WHEN p_pricingdriverclass_clear = true THEN NULL ELSE COALESCE(p_pricingdriverclass, "PricingDriverClass") END,
         "RenewalIncreasePercent" = CASE WHEN p_renewalincreasepercent_clear = true THEN NULL ELSE COALESCE(p_renewalincreasepercent, "RenewalIncreasePercent") END,
-        "RequiresSaleApproval" = CASE WHEN p_requiressaleapproval_clear = true THEN NULL ELSE COALESCE(p_requiressaleapproval, "RequiresSaleApproval") END
+        "RequiresSaleApproval" = CASE WHEN p_requiressaleapproval_clear = true THEN NULL ELSE COALESCE(p_requiressaleapproval, "RequiresSaleApproval") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -8672,7 +8751,8 @@ BEGIN
         "AccessLeadHours" = CASE WHEN p_accessleadhours_clear = true THEN NULL ELSE COALESCE(p_accessleadhours, "AccessLeadHours") END,
         "AccessLagHours" = CASE WHEN p_accesslaghours_clear = true THEN NULL ELSE COALESCE(p_accesslaghours, "AccessLagHours") END,
         "ChoiceGroupKey" = CASE WHEN p_choicegroupkey_clear = true THEN NULL ELSE COALESCE(p_choicegroupkey, "ChoiceGroupKey") END,
-        "ChoiceOptionValue" = CASE WHEN p_choiceoptionvalue_clear = true THEN NULL ELSE COALESCE(p_choiceoptionvalue, "ChoiceOptionValue") END
+        "ChoiceOptionValue" = CASE WHEN p_choiceoptionvalue_clear = true THEN NULL ELSE COALESCE(p_choiceoptionvalue, "ChoiceOptionValue") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -8930,7 +9010,8 @@ BEGIN
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
         "Name" = COALESCE(p_name, "Name"),
         "ProductCategoryID" = CASE WHEN p_productcategoryid_clear = true THEN NULL ELSE COALESCE(p_productcategoryid, "ProductCategoryID") END,
-        "Applicability" = CASE WHEN p_applicability_clear = true THEN NULL ELSE COALESCE(p_applicability, "Applicability") END
+        "Applicability" = CASE WHEN p_applicability_clear = true THEN NULL ELSE COALESCE(p_applicability, "Applicability") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -9215,7 +9296,8 @@ BEGIN
         "TimeOfDayEnd" = CASE WHEN p_timeofdayend_clear = true THEN NULL ELSE COALESCE(p_timeofdayend, "TimeOfDayEnd") END,
         "QualifierKey" = CASE WHEN p_qualifierkey_clear = true THEN NULL ELSE COALESCE(p_qualifierkey, "QualifierKey") END,
         "Status" = COALESCE(p_status, "Status"),
-        "AppliesToRenewals" = COALESCE(p_appliestorenewals, "AppliesToRenewals")
+        "AppliesToRenewals" = COALESCE(p_appliestorenewals, "AppliesToRenewals"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -9376,7 +9458,8 @@ BEGIN
         "AssignedPersonID" = CASE WHEN p_assignedpersonid_clear = true THEN NULL ELSE COALESCE(p_assignedpersonid, "AssignedPersonID") END,
         "EffectiveFrom" = CASE WHEN p_effectivefrom_clear = true THEN NULL ELSE COALESCE(p_effectivefrom, "EffectiveFrom") END,
         "EffectiveTo" = CASE WHEN p_effectiveto_clear = true THEN NULL ELSE COALESCE(p_effectiveto, "EffectiveTo") END,
-        "Status" = COALESCE(p_status, "Status")
+        "Status" = COALESCE(p_status, "Status"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -9511,7 +9594,8 @@ BEGIN
         "PromotionID" = COALESCE(p_promotionid, "PromotionID"),
         "ProductID" = CASE WHEN p_productid_clear = true THEN NULL ELSE COALESCE(p_productid, "ProductID") END,
         "ProductCategoryID" = CASE WHEN p_productcategoryid_clear = true THEN NULL ELSE COALESCE(p_productcategoryid, "ProductCategoryID") END,
-        "IncludeDescendants" = COALESCE(p_includedescendants, "IncludeDescendants")
+        "IncludeDescendants" = COALESCE(p_includedescendants, "IncludeDescendants"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -9597,7 +9681,8 @@ BEGIN
         "Name" = COALESCE(p_name, "Name"),
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
         "Sequence" = COALESCE(p_sequence, "Sequence"),
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -9735,7 +9820,8 @@ BEGIN
         "Name" = COALESCE(p_name, "Name"),
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
         "DaysPerReferral" = COALESCE(p_daysperreferral, "DaysPerReferral"),
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -9925,7 +10011,8 @@ BEGIN
         "DecidedAt" = CASE WHEN p_decidedat_clear = true THEN NULL ELSE COALESCE(p_decidedat, "DecidedAt") END,
         "DecisionNotes" = CASE WHEN p_decisionnotes_clear = true THEN NULL ELSE COALESCE(p_decisionnotes, "DecisionNotes") END,
         "RefundPaymentHeaderID" = CASE WHEN p_refundpaymentheaderid_clear = true THEN NULL ELSE COALESCE(p_refundpaymentheaderid, "RefundPaymentHeaderID") END,
-        "IssuedAt" = CASE WHEN p_issuedat_clear = true THEN NULL ELSE COALESCE(p_issuedat, "IssuedAt") END
+        "IssuedAt" = CASE WHEN p_issuedat_clear = true THEN NULL ELSE COALESCE(p_issuedat, "IssuedAt") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -10133,7 +10220,8 @@ BEGIN
         "IsActive" = COALESCE(p_isactive, "IsActive"),
         "MaxConcessionValue" = CASE WHEN p_maxconcessionvalue_clear = true THEN NULL ELSE COALESCE(p_maxconcessionvalue, "MaxConcessionValue") END,
         "MaxTermExtensionDays" = CASE WHEN p_maxtermextensiondays_clear = true THEN NULL ELSE COALESCE(p_maxtermextensiondays, "MaxTermExtensionDays") END,
-        "MaxConcessionPctOfContract" = CASE WHEN p_maxconcessionpctofcontract_clear = true THEN NULL ELSE COALESCE(p_maxconcessionpctofcontract, "MaxConcessionPctOfContract") END
+        "MaxConcessionPctOfContract" = CASE WHEN p_maxconcessionpctofcontract_clear = true THEN NULL ELSE COALESCE(p_maxconcessionpctofcontract, "MaxConcessionPctOfContract") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -10259,7 +10347,8 @@ BEGIN
     SET
         "SalesAuthorityID" = COALESCE(p_salesauthorityid, "SalesAuthorityID"),
         "MinProductTypes" = COALESCE(p_minproducttypes, "MinProductTypes"),
-        "MaxConcessionPctOfContract" = COALESCE(p_maxconcessionpctofcontract, "MaxConcessionPctOfContract")
+        "MaxConcessionPctOfContract" = COALESCE(p_maxconcessionpctofcontract, "MaxConcessionPctOfContract"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -10444,7 +10533,8 @@ BEGIN
         "MinConcessionValue" = CASE WHEN p_minconcessionvalue_clear = true THEN NULL ELSE COALESCE(p_minconcessionvalue, "MinConcessionValue") END,
         "MinConcessionPctOfContract" = CASE WHEN p_minconcessionpctofcontract_clear = true THEN NULL ELSE COALESCE(p_minconcessionpctofcontract, "MinConcessionPctOfContract") END,
         "MinTermExtensionDays" = CASE WHEN p_mintermextensiondays_clear = true THEN NULL ELSE COALESCE(p_mintermextensiondays, "MinTermExtensionDays") END,
-        "RequiresDecisionWithinAuthority" = COALESCE(p_requiresdecisionwithinauthority, "RequiresDecisionWithinAuthority")
+        "RequiresDecisionWithinAuthority" = COALESCE(p_requiresdecisionwithinauthority, "RequiresDecisionWithinAuthority"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -10608,7 +10698,8 @@ BEGIN
         "IssuedFromOrderLineID" = CASE WHEN p_issuedfromorderlineid_clear = true THEN NULL ELSE COALESCE(p_issuedfromorderlineid, "IssuedFromOrderLineID") END,
         "BeneficiaryPersonID" = CASE WHEN p_beneficiarypersonid_clear = true THEN NULL ELSE COALESCE(p_beneficiarypersonid, "BeneficiaryPersonID") END,
         "BeneficiaryOrganizationID" = CASE WHEN p_beneficiaryorganizationid_clear = true THEN NULL ELSE COALESCE(p_beneficiaryorganizationid, "BeneficiaryOrganizationID") END,
-        "ExpiresAt" = CASE WHEN p_expiresat_clear = true THEN NULL ELSE COALESCE(p_expiresat, "ExpiresAt") END
+        "ExpiresAt" = CASE WHEN p_expiresat_clear = true THEN NULL ELSE COALESCE(p_expiresat, "ExpiresAt") END,
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -10758,7 +10849,8 @@ BEGIN
         "BalanceAfter" = COALESCE(p_balanceafter, "BalanceAfter"),
         "RelatedPaymentID" = CASE WHEN p_relatedpaymentid_clear = true THEN NULL ELSE COALESCE(p_relatedpaymentid, "RelatedPaymentID") END,
         "RelatedOrderHeaderID" = CASE WHEN p_relatedorderheaderid_clear = true THEN NULL ELSE COALESCE(p_relatedorderheaderid, "RelatedOrderHeaderID") END,
-        "OccurredAt" = COALESCE(p_occurredat, "OccurredAt")
+        "OccurredAt" = COALESCE(p_occurredat, "OccurredAt"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -10998,7 +11090,8 @@ BEGIN
         "MigratesToSubscriptionID" = CASE WHEN p_migratestosubscriptionid_clear = true THEN NULL ELSE COALESCE(p_migratestosubscriptionid, "MigratesToSubscriptionID") END,
         "DefaultCustomerPaymentMethodID" = CASE WHEN p_defaultcustomerpaymentmethodid_clear = true THEN NULL ELSE COALESCE(p_defaultcustomerpaymentmethodid, "DefaultCustomerPaymentMethodID") END,
         "RenewalIncreasePercent" = CASE WHEN p_renewalincreasepercent_clear = true THEN NULL ELSE COALESCE(p_renewalincreasepercent, "RenewalIncreasePercent") END,
-        "CarryDiscountOnRenewal" = COALESCE(p_carrydiscountonrenewal, "CarryDiscountOnRenewal")
+        "CarryDiscountOnRenewal" = COALESCE(p_carrydiscountonrenewal, "CarryDiscountOnRenewal"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -11174,7 +11267,8 @@ BEGIN
         "Code" = COALESCE(p_code, "Code"),
         "Name" = COALESCE(p_name, "Name"),
         "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -11287,7 +11381,8 @@ DECLARE
 BEGIN
     UPDATE __mj_bizappsorders."SubscriptionSequence"
     SET
-        "NextSequenceNumber" = COALESCE(p_nextsequencenumber, "NextSequenceNumber")
+        "NextSequenceNumber" = COALESCE(p_nextsequencenumber, "NextSequenceNumber"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -11469,7 +11564,8 @@ BEGIN
         "Status" = COALESCE(p_status, "Status"),
         "CanceledAt" = CASE WHEN p_canceledat_clear = true THEN NULL ELSE COALESCE(p_canceledat, "CanceledAt") END,
         "CancellationEffectiveDate" = CASE WHEN p_cancellationeffectivedate_clear = true THEN NULL ELSE COALESCE(p_cancellationeffectivedate, "CancellationEffectiveDate") END,
-        "Quantity" = COALESCE(p_quantity, "Quantity")
+        "Quantity" = COALESCE(p_quantity, "Quantity"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -11609,7 +11705,8 @@ BEGIN
         "CancellationWindowDays" = CASE WHEN p_cancellationwindowdays_clear = true THEN NULL ELSE COALESCE(p_cancellationwindowdays, "CancellationWindowDays") END,
         "GracePeriodDays" = COALESCE(p_graceperioddays, "GracePeriodDays"),
         "Sequence" = COALESCE(p_sequence, "Sequence"),
-        "IsActive" = COALESCE(p_isactive, "IsActive")
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
     WHERE
         "ID" = p_id;
 
@@ -11661,3 +11758,816 @@ $$ LANGUAGE plpgsql;
 GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spDeleteSubscriptionType" TO "cdp_Developer";
 GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spDeleteSubscriptionType" TO "cdp_Integration";
 
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Charge Types (ChargeType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateChargeType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreateChargeType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_category text DEFAULT NULL,
+    p_basis text DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_allowsoverride boolean DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwChargeTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."ChargeType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "Category",
+            "Basis",
+            "Sequence",
+            "AllowsOverride",
+            "IsActive"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            p_category,
+            COALESCE(p_basis, 'LineNet'::character varying),
+            COALESCE(p_sequence, 0),
+            COALESCE(p_allowsoverride, true),
+            COALESCE(p_isactive, true)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwChargeTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateChargeType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateChargeType" TO "cdp_Integration";
+
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Payment Provider Types (PaymentProviderType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreatePaymentProviderType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreatePaymentProviderType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_driverclass_clear boolean DEFAULT false,
+    p_driverclass text DEFAULT NULL,
+    p_supportstokenization boolean DEFAULT NULL,
+    p_supportsrefund boolean DEFAULT NULL,
+    p_supportswebhooks boolean DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_supportssubscriptionbilling boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwPaymentProviderTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."PaymentProviderType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "DriverClass",
+            "SupportsTokenization",
+            "SupportsRefund",
+            "SupportsWebhooks",
+            "Sequence",
+            "IsActive",
+            "SupportsSubscriptionBilling"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            CASE WHEN p_driverclass_clear = true THEN NULL ELSE p_driverclass END,
+            COALESCE(p_supportstokenization, false),
+            COALESCE(p_supportsrefund, false),
+            COALESCE(p_supportswebhooks, false),
+            COALESCE(p_sequence, 0),
+            COALESCE(p_isactive, true),
+            COALESCE(p_supportssubscriptionbilling, false)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwPaymentProviderTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePaymentProviderType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePaymentProviderType" TO "cdp_Integration";
+
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Payment Terms Types (PaymentTermsType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreatePaymentTermsType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreatePaymentTermsType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_netdays integer DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwPaymentTermsTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."PaymentTermsType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "NetDays",
+            "Description",
+            "IsActive"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            COALESCE(p_netdays, 0),
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            COALESCE(p_isactive, true)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwPaymentTermsTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePaymentTermsType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePaymentTermsType" TO "cdp_Integration";
+
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Payment Types (PaymentType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreatePaymentType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreatePaymentType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_isreversal boolean DEFAULT NULL,
+    p_requiresprovider boolean DEFAULT NULL,
+    p_requiresinstrument boolean DEFAULT NULL,
+    p_requiresreference boolean DEFAULT NULL,
+    p_detailextensionentity_clear boolean DEFAULT false,
+    p_detailextensionentity text DEFAULT NULL,
+    p_bookprocessingfeeinline boolean DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwPaymentTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."PaymentType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "IsReversal",
+            "RequiresProvider",
+            "RequiresInstrument",
+            "RequiresReference",
+            "DetailExtensionEntity",
+            "BookProcessingFeeInline",
+            "Sequence",
+            "IsActive"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            COALESCE(p_isreversal, false),
+            COALESCE(p_requiresprovider, false),
+            COALESCE(p_requiresinstrument, false),
+            COALESCE(p_requiresreference, false),
+            CASE WHEN p_detailextensionentity_clear = true THEN NULL ELSE p_detailextensionentity END,
+            COALESCE(p_bookprocessingfeeinline, false),
+            COALESCE(p_sequence, 0),
+            COALESCE(p_isactive, true)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwPaymentTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePaymentType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePaymentType" TO "cdp_Integration";
+
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Product Types (ProductType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateProductType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreateProductType"(
+    p_id uuid DEFAULT NULL,
+    p_code_clear boolean DEFAULT false,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_requiresfulfillment boolean DEFAULT NULL,
+    p_defaultrevenuerecognitiontypeid_clear boolean DEFAULT false,
+    p_defaultrevenuerecognitiontypeid uuid DEFAULT NULL,
+    p_defaultistaxable boolean DEFAULT NULL,
+    p_defaulttaxcategory_clear boolean DEFAULT false,
+    p_defaulttaxcategory text DEFAULT NULL,
+    p_defaultsubscriptiontypeid_clear boolean DEFAULT false,
+    p_defaultsubscriptiontypeid uuid DEFAULT NULL,
+    p_productextensionentity_clear boolean DEFAULT false,
+    p_productextensionentity text DEFAULT NULL,
+    p_orderlineextensionentity_clear boolean DEFAULT false,
+    p_orderlineextensionentity text DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_defaultentitlementgranttiming text DEFAULT NULL,
+    p_defaultentitlementquantitymode text DEFAULT NULL,
+    p_defaultentitlementvaliditymode text DEFAULT NULL,
+    p_pricingdriverclass_clear boolean DEFAULT false,
+    p_pricingdriverclass text DEFAULT NULL,
+    p_configuration_clear boolean DEFAULT false,
+    p_configuration text DEFAULT NULL,
+    p_requiressaleapproval_clear boolean DEFAULT false,
+    p_requiressaleapproval boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwProductTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."ProductType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "RequiresFulfillment",
+            "DefaultRevenueRecognitionTypeID",
+            "DefaultIsTaxable",
+            "DefaultTaxCategory",
+            "DefaultSubscriptionTypeID",
+            "ProductExtensionEntity",
+            "OrderLineExtensionEntity",
+            "IsActive",
+            "DefaultEntitlementGrantTiming",
+            "DefaultEntitlementQuantityMode",
+            "DefaultEntitlementValidityMode",
+            "PricingDriverClass",
+            "Configuration",
+            "RequiresSaleApproval"
+        )
+    VALUES
+        (
+            v_new_id,
+            CASE WHEN p_code_clear = true THEN NULL ELSE p_code END,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            COALESCE(p_requiresfulfillment, false),
+            CASE WHEN p_defaultrevenuerecognitiontypeid_clear = true THEN NULL ELSE p_defaultrevenuerecognitiontypeid END,
+            COALESCE(p_defaultistaxable, true),
+            CASE WHEN p_defaulttaxcategory_clear = true THEN NULL ELSE p_defaulttaxcategory END,
+            CASE WHEN p_defaultsubscriptiontypeid_clear = true THEN NULL ELSE p_defaultsubscriptiontypeid END,
+            CASE WHEN p_productextensionentity_clear = true THEN NULL ELSE p_productextensionentity END,
+            CASE WHEN p_orderlineextensionentity_clear = true THEN NULL ELSE p_orderlineextensionentity END,
+            COALESCE(p_isactive, true),
+            COALESCE(p_defaultentitlementgranttiming, 'OnConfirm'::character varying),
+            COALESCE(p_defaultentitlementquantitymode, 'PerUnit'::character varying),
+            COALESCE(p_defaultentitlementvaliditymode, 'Perpetual'::character varying),
+            CASE WHEN p_pricingdriverclass_clear = true THEN NULL ELSE p_pricingdriverclass END,
+            CASE WHEN p_configuration_clear = true THEN NULL ELSE p_configuration END,
+            CASE WHEN p_requiressaleapproval_clear = true THEN NULL ELSE p_requiressaleapproval END
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwProductTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateProductType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateProductType" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateProductType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spUpdateProductType"(
+    p_id uuid,
+    p_code_clear boolean DEFAULT false,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_requiresfulfillment boolean DEFAULT NULL,
+    p_defaultrevenuerecognitiontypeid_clear boolean DEFAULT false,
+    p_defaultrevenuerecognitiontypeid uuid DEFAULT NULL,
+    p_defaultistaxable boolean DEFAULT NULL,
+    p_defaulttaxcategory_clear boolean DEFAULT false,
+    p_defaulttaxcategory text DEFAULT NULL,
+    p_defaultsubscriptiontypeid_clear boolean DEFAULT false,
+    p_defaultsubscriptiontypeid uuid DEFAULT NULL,
+    p_productextensionentity_clear boolean DEFAULT false,
+    p_productextensionentity text DEFAULT NULL,
+    p_orderlineextensionentity_clear boolean DEFAULT false,
+    p_orderlineextensionentity text DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_defaultentitlementgranttiming text DEFAULT NULL,
+    p_defaultentitlementquantitymode text DEFAULT NULL,
+    p_defaultentitlementvaliditymode text DEFAULT NULL,
+    p_pricingdriverclass_clear boolean DEFAULT false,
+    p_pricingdriverclass text DEFAULT NULL,
+    p_configuration_clear boolean DEFAULT false,
+    p_configuration text DEFAULT NULL,
+    p_requiressaleapproval_clear boolean DEFAULT false,
+    p_requiressaleapproval boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwProductTypes" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappsorders."ProductType"
+    SET
+        "Code" = CASE WHEN p_code_clear = true THEN NULL ELSE COALESCE(p_code, "Code") END,
+        "Name" = COALESCE(p_name, "Name"),
+        "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
+        "RequiresFulfillment" = COALESCE(p_requiresfulfillment, "RequiresFulfillment"),
+        "DefaultRevenueRecognitionTypeID" = CASE WHEN p_defaultrevenuerecognitiontypeid_clear = true THEN NULL ELSE COALESCE(p_defaultrevenuerecognitiontypeid, "DefaultRevenueRecognitionTypeID") END,
+        "DefaultIsTaxable" = COALESCE(p_defaultistaxable, "DefaultIsTaxable"),
+        "DefaultTaxCategory" = CASE WHEN p_defaulttaxcategory_clear = true THEN NULL ELSE COALESCE(p_defaulttaxcategory, "DefaultTaxCategory") END,
+        "DefaultSubscriptionTypeID" = CASE WHEN p_defaultsubscriptiontypeid_clear = true THEN NULL ELSE COALESCE(p_defaultsubscriptiontypeid, "DefaultSubscriptionTypeID") END,
+        "ProductExtensionEntity" = CASE WHEN p_productextensionentity_clear = true THEN NULL ELSE COALESCE(p_productextensionentity, "ProductExtensionEntity") END,
+        "OrderLineExtensionEntity" = CASE WHEN p_orderlineextensionentity_clear = true THEN NULL ELSE COALESCE(p_orderlineextensionentity, "OrderLineExtensionEntity") END,
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "DefaultEntitlementGrantTiming" = COALESCE(p_defaultentitlementgranttiming, "DefaultEntitlementGrantTiming"),
+        "DefaultEntitlementQuantityMode" = COALESCE(p_defaultentitlementquantitymode, "DefaultEntitlementQuantityMode"),
+        "DefaultEntitlementValidityMode" = COALESCE(p_defaultentitlementvaliditymode, "DefaultEntitlementValidityMode"),
+        "PricingDriverClass" = CASE WHEN p_pricingdriverclass_clear = true THEN NULL ELSE COALESCE(p_pricingdriverclass, "PricingDriverClass") END,
+        "Configuration" = CASE WHEN p_configuration_clear = true THEN NULL ELSE COALESCE(p_configuration, "Configuration") END,
+        "RequiresSaleApproval" = CASE WHEN p_requiressaleapproval_clear = true THEN NULL ELSE COALESCE(p_requiressaleapproval, "RequiresSaleApproval") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwProductTypes"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spUpdateProductType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spUpdateProductType" TO "cdp_Integration";
+
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Promotion Types (PromotionType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreatePromotionType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreatePromotionType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwPromotionTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."PromotionType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "Sequence",
+            "IsActive"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            COALESCE(p_sequence, 0),
+            COALESCE(p_isactive, true)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwPromotionTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePromotionType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreatePromotionType" TO "cdp_Integration";
+
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Revenue Recognition Types (RevenueRecognitionType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateRevenueRecognitionType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreateRevenueRecognitionType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_driverclass text DEFAULT NULL,
+    p_isdeferred boolean DEFAULT NULL,
+    p_requiresserviceperiod boolean DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_schedulebasis text DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwRevenueRecognitionTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."RevenueRecognitionType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "DriverClass",
+            "IsDeferred",
+            "RequiresServicePeriod",
+            "Sequence",
+            "IsActive",
+            "ScheduleBasis"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            p_driverclass,
+            COALESCE(p_isdeferred, false),
+            COALESCE(p_requiresserviceperiod, false),
+            COALESCE(p_sequence, 0),
+            COALESCE(p_isactive, true),
+            COALESCE(p_schedulebasis, 'AtBooking'::character varying)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwRevenueRecognitionTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateRevenueRecognitionType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateRevenueRecognitionType" TO "cdp_Integration";
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateRevenueRecognitionType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spUpdateRevenueRecognitionType"(
+    p_id uuid,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_driverclass text DEFAULT NULL,
+    p_isdeferred boolean DEFAULT NULL,
+    p_requiresserviceperiod boolean DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL,
+    p_schedulebasis text DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwRevenueRecognitionTypes" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappsorders."RevenueRecognitionType"
+    SET
+        "Code" = COALESCE(p_code, "Code"),
+        "Name" = COALESCE(p_name, "Name"),
+        "Description" = CASE WHEN p_description_clear = true THEN NULL ELSE COALESCE(p_description, "Description") END,
+        "DriverClass" = COALESCE(p_driverclass, "DriverClass"),
+        "IsDeferred" = COALESCE(p_isdeferred, "IsDeferred"),
+        "RequiresServicePeriod" = COALESCE(p_requiresserviceperiod, "RequiresServicePeriod"),
+        "Sequence" = COALESCE(p_sequence, "Sequence"),
+        "IsActive" = COALESCE(p_isactive, "IsActive"),
+        "ScheduleBasis" = COALESCE(p_schedulebasis, "ScheduleBasis"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwRevenueRecognitionTypes"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spUpdateRevenueRecognitionType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spUpdateRevenueRecognitionType" TO "cdp_Integration";
+
+-- ============================================================
+-- Typed PostgreSQL CRUD Functions for MJ_BizApps_Orders: Subscription Types (SubscriptionType)
+-- Replaces p_data jsonb/void seed stubs from V202607061432
+-- ============================================================
+
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateSubscriptionType'
+               AND pronamespace = '__mj_bizappsorders'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."spCreateSubscriptionType"(
+    p_id uuid DEFAULT NULL,
+    p_code text DEFAULT NULL,
+    p_name text DEFAULT NULL,
+    p_description_clear boolean DEFAULT false,
+    p_description text DEFAULT NULL,
+    p_driverclass_clear boolean DEFAULT false,
+    p_driverclass text DEFAULT NULL,
+    p_subscriberscope text DEFAULT NULL,
+    p_benefitmodel text DEFAULT NULL,
+    p_startmode text DEFAULT NULL,
+    p_deferredstartdays_clear boolean DEFAULT false,
+    p_deferredstartdays integer DEFAULT NULL,
+    p_anchormonth_clear boolean DEFAULT false,
+    p_anchormonth smallint DEFAULT NULL,
+    p_anchorday_clear boolean DEFAULT false,
+    p_anchorday smallint DEFAULT NULL,
+    p_partialperiodmode_clear boolean DEFAULT false,
+    p_partialperiodmode text DEFAULT NULL,
+    p_defaulttermmonths_clear boolean DEFAULT false,
+    p_defaulttermmonths integer DEFAULT NULL,
+    p_billingcadence text DEFAULT NULL,
+    p_recognitioncadence text DEFAULT NULL,
+    p_customcycledays_clear boolean DEFAULT false,
+    p_customcycledays integer DEFAULT NULL,
+    p_trialdays integer DEFAULT NULL,
+    p_concurrencymode text DEFAULT NULL,
+    p_reactivationmode text DEFAULT NULL,
+    p_reactivationwindowdays_clear boolean DEFAULT false,
+    p_reactivationwindowdays integer DEFAULT NULL,
+    p_autorenewdefault boolean DEFAULT NULL,
+    p_renewalleaddays_clear boolean DEFAULT false,
+    p_renewalleaddays integer DEFAULT NULL,
+    p_cancellationmode text DEFAULT NULL,
+    p_cancellationrefundmode text DEFAULT NULL,
+    p_cancellationwindowdays_clear boolean DEFAULT false,
+    p_cancellationwindowdays integer DEFAULT NULL,
+    p_graceperioddays integer DEFAULT NULL,
+    p_sequence integer DEFAULT NULL,
+    p_isactive boolean DEFAULT NULL
+) RETURNS SETOF __mj_bizappsorders."vwSubscriptionTypes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO __mj_bizappsorders."SubscriptionType"
+        (
+            "ID",
+            "Code",
+            "Name",
+            "Description",
+            "DriverClass",
+            "SubscriberScope",
+            "BenefitModel",
+            "StartMode",
+            "DeferredStartDays",
+            "AnchorMonth",
+            "AnchorDay",
+            "PartialPeriodMode",
+            "DefaultTermMonths",
+            "BillingCadence",
+            "RecognitionCadence",
+            "CustomCycleDays",
+            "TrialDays",
+            "ConcurrencyMode",
+            "ReactivationMode",
+            "ReactivationWindowDays",
+            "AutoRenewDefault",
+            "RenewalLeadDays",
+            "CancellationMode",
+            "CancellationRefundMode",
+            "CancellationWindowDays",
+            "GracePeriodDays",
+            "Sequence",
+            "IsActive"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_code,
+            p_name,
+            CASE WHEN p_description_clear = true THEN NULL ELSE p_description END,
+            CASE WHEN p_driverclass_clear = true THEN NULL ELSE p_driverclass END,
+            COALESCE(p_subscriberscope, 'Either'::character varying),
+            COALESCE(p_benefitmodel, 'Holder'::character varying),
+            COALESCE(p_startmode, 'Immediate'::character varying),
+            CASE WHEN p_deferredstartdays_clear = true THEN NULL ELSE p_deferredstartdays END,
+            CASE WHEN p_anchormonth_clear = true THEN NULL ELSE p_anchormonth END,
+            CASE WHEN p_anchorday_clear = true THEN NULL ELSE p_anchorday END,
+            CASE WHEN p_partialperiodmode_clear = true THEN NULL ELSE p_partialperiodmode END,
+            CASE WHEN p_defaulttermmonths_clear = true THEN NULL ELSE p_defaulttermmonths END,
+            COALESCE(p_billingcadence, 'Annual'::character varying),
+            COALESCE(p_recognitioncadence, 'MatchBilling'::character varying),
+            CASE WHEN p_customcycledays_clear = true THEN NULL ELSE p_customcycledays END,
+            COALESCE(p_trialdays, 0),
+            COALESCE(p_concurrencymode, 'ExtendExisting'::character varying),
+            COALESCE(p_reactivationmode, 'AlwaysCreateNew'::character varying),
+            CASE WHEN p_reactivationwindowdays_clear = true THEN NULL ELSE p_reactivationwindowdays END,
+            COALESCE(p_autorenewdefault, true),
+            CASE WHEN p_renewalleaddays_clear = true THEN NULL ELSE p_renewalleaddays END,
+            COALESCE(p_cancellationmode, 'EndOfTerm'::character varying),
+            COALESCE(p_cancellationrefundmode, 'NoRefund'::character varying),
+            CASE WHEN p_cancellationwindowdays_clear = true THEN NULL ELSE p_cancellationwindowdays END,
+            COALESCE(p_graceperioddays, 0),
+            COALESCE(p_sequence, 0),
+            COALESCE(p_isactive, true)
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappsorders."vwSubscriptionTypes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateSubscriptionType" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION __mj_bizappsorders."spCreateSubscriptionType" TO "cdp_Integration";
+
+-- ============================================================================
+-- BEFORE UPDATE Triggers for __mj_UpdatedAt across all Orders tables
+-- ============================================================================
+-- Ensures __mj_UpdatedAt advances on every UPDATE (via spUpdate* or direct
+-- SQL), matching MJ PostgreSQL CodeGen conventions for cache invalidation.
+CREATE OR REPLACE FUNCTION __mj_bizappsorders."fn_trg_update_mj_updated_at"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" := NOW();
+    RETURN NEW;
+END;
+$$;
+
+DO $trg$
+DECLARE
+    v_tbl TEXT;
+BEGIN
+    FOR v_tbl IN
+        SELECT c.table_name
+        FROM information_schema.columns c
+        JOIN information_schema.tables t
+          ON t.table_schema = c.table_schema
+         AND t.table_name = c.table_name
+        WHERE c.table_schema = '__mj_bizappsorders'
+          AND t.table_type = 'BASE TABLE'
+          AND c.column_name = '__mj_UpdatedAt'
+        ORDER BY c.table_name
+    LOOP
+        EXECUTE format(
+            'DROP TRIGGER IF EXISTS "trg_update_mj_updated_at" ON __mj_bizappsorders.%I',
+            v_tbl
+        );
+        EXECUTE format(
+            'CREATE TRIGGER "trg_update_mj_updated_at" BEFORE UPDATE ON __mj_bizappsorders.%I FOR EACH ROW EXECUTE FUNCTION __mj_bizappsorders."fn_trg_update_mj_updated_at"()',
+            v_tbl
+        );
+    END LOOP;
+END
+$trg$;
