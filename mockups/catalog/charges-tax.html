@@ -124,7 +124,7 @@
     </div>
 
     <!-- ══ TAX SETUP ══ -->
-    <div id="cx-pane-tax" class="mjo-hidden">
+    <div id="cx-pane-tax" class="hidden">
       <div class="mock-note">
         Orders never calculates tax. A third-party engine does, and these tables record what it returned — which is
         why rates resolve from a jurisdiction rather than from a rate typed into a product.
@@ -202,7 +202,7 @@
     </div>
 
     <!-- ══ NEXUS & EXEMPTIONS ══ -->
-    <div id="cx-pane-exempt" class="mjo-hidden">
+    <div id="cx-pane-exempt" class="hidden">
       <div class="mock-note">
         <b>Nexus is about the seller; exemption is about the buyer</b> — and they live in different apps. Nexus says
         where <i>our</i> legal entity must collect and belongs with the ledger. Exemption says whether <i>this</i>
@@ -399,7 +399,7 @@ function cxOpen(id) {
 
 function cxTab(v) {
   ['charges', 'tax', 'exempt'].forEach(k =>
-    document.getElementById('cx-pane-' + k).classList.toggle('mjo-hidden', k !== v));
+    document.getElementById('cx-pane-' + k).classList.toggle('hidden', k !== v));
 }
 
 function taxWhy() {

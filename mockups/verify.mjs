@@ -211,8 +211,8 @@ const check = (name, cond, extra='') => {
   check('charge rows present', doc.querySelectorAll('#cx-rows tr').length === 6);
   const seg = doc.querySelector('.mj-segmented button[data-value="exempt"]');
   click(win, seg);
-  check('exempt pane visible', !doc.getElementById('cx-pane-exempt').classList.contains('mjo-hidden'));
-  check('charges pane hidden', doc.getElementById('cx-pane-charges').classList.contains('mjo-hidden'));
+  check('exempt pane visible', !doc.getElementById('cx-pane-exempt').classList.contains('hidden'));
+  check('charges pane hidden', doc.getElementById('cx-pane-charges').classList.contains('hidden'));
   check('nexus rows', doc.querySelectorAll('#cx-nexus tr').length === 3);
 
   const sel = doc.getElementById('cw-line');

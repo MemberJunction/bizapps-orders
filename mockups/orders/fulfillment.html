@@ -51,7 +51,7 @@
       Posted straight to Fulfilled, and one with a physical line waits here instead.
     </div>
 
-    <div class="fq-bulk mjo-hidden" id="fq-bulk">
+    <div class="fq-bulk hidden" id="fq-bulk">
       <i class="fa-solid fa-check-double"></i>
       <span><b id="fq-n">0</b> selected</span>
       <span class="spacer">
@@ -153,7 +153,7 @@ function render() {
 
   const n = sel.size;
   document.getElementById('fq-n').textContent = n;
-  document.getElementById('fq-bulk').classList.toggle('mjo-hidden', n === 0);
+  document.getElementById('fq-bulk').classList.toggle('hidden', n === 0);
   document.getElementById('fq-mark').disabled = n === 0;
 }
 

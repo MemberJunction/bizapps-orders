@@ -274,7 +274,7 @@ const MJ = (() => {
       if (why) {
         e.preventDefault();
         const t = document.querySelector(why.getAttribute('data-why'));
-        if (t) t.classList.toggle('mjo-hidden');
+        if (t) t.classList.toggle('hidden');
         return;
       }
 
@@ -376,7 +376,7 @@ const MJ = (() => {
     /** The "why" disclosure pair: a button plus its hidden body. */
     why(id, body) {
       return `<button class="mj-why" data-why="#${id}" title="Why this number?"><i class="fa-solid fa-circle-question"></i></button>
-              <div class="mj-why-body mjo-hidden" id="${id}">${body}</div>`;
+              <div class="mj-why-body hidden" id="${id}">${body}</div>`;
     },
     /** Inline sparkline. Values are plotted as a filled area; no chart library. */
     spark(values, opts = {}) {
