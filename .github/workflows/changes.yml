@@ -122,9 +122,9 @@ jobs:
         run: ./.github/scripts/check-pg-counterpart.sh ${{ steps.mb.outputs.sha }} HEAD
 
       # `next` only. On a line, a backported migration is the same file with the same timestamp as on
-      # `next`, so it is often older than the line's newest one, and backports can merge out of
-      # order. `lines: migrations` (release-lines-gates.yml) checks order on a line instead: no
-      # shared migration may be skipped past.
+      # `next`, so it is often older than `next`'s newest. `lines: migrations`
+      # (release-lines-gates.yml) keeps a per-folder watermark on the line instead: a backport may
+      # not delete an existing migration or add one older than the line's newest in that folder.
       - name: Validate migration timestamps are newer than existing
         if: steps.migration_check.outputs.has_migrations == 'true' && github.base_ref == 'next'
         run: |
