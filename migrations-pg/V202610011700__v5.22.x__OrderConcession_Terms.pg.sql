@@ -336,7 +336,7 @@ END $$;
 INSERT INTO __mj."EntityFieldValue"
                                        ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('c892eb79-8175-40e7-aa5d-28ac06c13214', '8662A268-9580-42FD-9D59-A91BE9237AE9', 5, 'Terms', 'Terms', NOW(), NOW());
+                                       ('c892eb79-8175-40e7-aa5d-28ac06c13214', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Concessions' AND ef."Name" = 'DeliveryForm'), 5, 'Terms', 'Terms', NOW(), NOW());
 
 
 /* Create Entity Relationship: MJ_BizApps_Orders: Payment Terms Types -> MJ_BizApps_Orders: Order Concessions (One To Many via PriorPaymentTermsTypeID) */

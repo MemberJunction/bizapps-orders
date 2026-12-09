@@ -503,7 +503,7 @@ END $$;
 INSERT INTO __mj."EntityFieldValue"
                                        ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('1bcbbcdc-a30d-45f0-808f-7f140a46d177', '7463B605-D458-49D6-8D62-93DA1059275A', 3, 'OnFirstPayment', 'OnFirstPayment', NOW(), NOW());
+                                       ('1bcbbcdc-a30d-45f0-808f-7f140a46d177', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Product Types' AND ef."Name" = 'DefaultEntitlementGrantTiming'), 3, 'OnFirstPayment', 'OnFirstPayment', NOW(), NOW());
 
 /* SQL text to update entity field value sequence */
 
@@ -514,7 +514,7 @@ UPDATE __mj."EntityFieldValue" SET "Sequence"=4 WHERE "ID"='79BF8603-ADFA-428E-B
 INSERT INTO __mj."EntityFieldValue"
                                        ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('af507517-6e99-415a-8f80-283b3348374e', '50759908-3245-4A3C-92F9-3ADC9185135F', 3, 'OnFirstPayment', 'OnFirstPayment', NOW(), NOW());
+                                       ('af507517-6e99-415a-8f80-283b3348374e', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Product Categories' AND ef."Name" = 'DefaultEntitlementGrantTiming'), 3, 'OnFirstPayment', 'OnFirstPayment', NOW(), NOW());
 
 /* SQL text to update entity field value sequence */
 
@@ -525,7 +525,7 @@ UPDATE __mj."EntityFieldValue" SET "Sequence"=4 WHERE "ID"='7401AF38-56A0-4126-B
 INSERT INTO __mj."EntityFieldValue"
                                        ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('27f70916-1308-4fe9-9405-7c3627579197', '8C84CEBF-0851-4EA5-9C3F-83B663CB303F', 3, 'OnFirstPayment', 'OnFirstPayment', NOW(), NOW());
+                                       ('27f70916-1308-4fe9-9405-7c3627579197', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Products' AND ef."Name" = 'EntitlementGrantTiming'), 3, 'OnFirstPayment', 'OnFirstPayment', NOW(), NOW());
 
 /* SQL text to update entity field value sequence */
 

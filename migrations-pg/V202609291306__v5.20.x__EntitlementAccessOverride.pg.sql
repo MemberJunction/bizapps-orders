@@ -1328,17 +1328,17 @@ END $$;
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM __mj."EntityField" WHERE "ID" = 'F04330BA-4A37-4674-A2FE-237CE04E2C52') THEN
+    IF EXISTS (SELECT 1 FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Lines' AND ef."Name" = 'FulfillmentStatus') THEN
         INSERT INTO __mj."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
         VALUES
-            ('5d4c455f-8d8d-4dcc-8fdd-439738baad16', 'F04330BA-4A37-4674-A2FE-237CE04E2C52', 1, 'Fulfilled', 'Fulfilled', NOW(), NOW()),
-            ('3875ad27-8bac-47fe-90f2-f3d4fefff227', 'F04330BA-4A37-4674-A2FE-237CE04E2C52', 2, 'NotApplicable', 'NotApplicable', NOW(), NOW()),
-            ('a24d12a8-2732-4895-8550-83ad3789f8c5', 'F04330BA-4A37-4674-A2FE-237CE04E2C52', 3, 'PartiallyFulfilled', 'PartiallyFulfilled', NOW(), NOW()),
-            ('37332b77-ab7d-4410-bee9-ad3d7611c6a4', 'F04330BA-4A37-4674-A2FE-237CE04E2C52', 4, 'Pending', 'Pending', NOW(), NOW()),
-            ('d657350e-e67d-4e8a-9aeb-a67eebc1bdeb', 'F04330BA-4A37-4674-A2FE-237CE04E2C52', 5, 'Returned', 'Returned', NOW(), NOW())
+            ('5d4c455f-8d8d-4dcc-8fdd-439738baad16', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Lines' AND ef."Name" = 'FulfillmentStatus'), 1, 'Fulfilled', 'Fulfilled', NOW(), NOW()),
+            ('3875ad27-8bac-47fe-90f2-f3d4fefff227', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Lines' AND ef."Name" = 'FulfillmentStatus'), 2, 'NotApplicable', 'NotApplicable', NOW(), NOW()),
+            ('a24d12a8-2732-4895-8550-83ad3789f8c5', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Lines' AND ef."Name" = 'FulfillmentStatus'), 3, 'PartiallyFulfilled', 'PartiallyFulfilled', NOW(), NOW()),
+            ('37332b77-ab7d-4410-bee9-ad3d7611c6a4', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Lines' AND ef."Name" = 'FulfillmentStatus'), 4, 'Pending', 'Pending', NOW(), NOW()),
+            ('d657350e-e67d-4e8a-9aeb-a67eebc1bdeb', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Lines' AND ef."Name" = 'FulfillmentStatus'), 5, 'Returned', 'Returned', NOW(), NOW())
         ON CONFLICT ("ID") DO NOTHING;
 
-        UPDATE __mj."EntityField" SET "ValueListType"='List' WHERE "ID"='F04330BA-4A37-4674-A2FE-237CE04E2C52';
+        UPDATE __mj."EntityField" SET "ValueListType"='List' WHERE "ID"=(SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Order Lines' AND ef."Name" = 'FulfillmentStatus');
     END IF;
 END $$;
 

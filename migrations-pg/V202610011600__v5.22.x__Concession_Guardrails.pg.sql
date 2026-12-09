@@ -2083,7 +2083,7 @@ END $$;
 INSERT INTO __mj."EntityFieldValue"
                                        ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('1292e72d-7fde-4fcd-9554-beb7bcba5817', '0A5E5AD8-EE0A-461B-A63D-987D7A3D8334', 1, 'ConcessionLimit', 'ConcessionLimit', NOW(), NOW());
+                                       ('1292e72d-7fde-4fcd-9554-beb7bcba5817', (SELECT ef."ID" FROM __mj."EntityField" ef JOIN __mj."Entity" e ON e."ID" = ef."EntityID" WHERE e."Name" = 'MJ_BizApps_Orders: Sales Rules' AND ef."Name" = 'RuleType'), 1, 'ConcessionLimit', 'ConcessionLimit', NOW(), NOW());
 
 /* SQL text to update entity field value sequence */
 
