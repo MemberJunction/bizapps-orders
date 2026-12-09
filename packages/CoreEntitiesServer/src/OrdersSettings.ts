@@ -24,10 +24,7 @@
 import { ApplicationSettingEngine } from '@memberjunction/core-entities';
 import { IMetadataProvider, Metadata, UserInfo } from '@memberjunction/core';
 import { GetGlobalObjectStore } from '@memberjunction/global';
-import { ParseOrderReviewTriggers, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
-
-/** The `MJ: Applications` row this app's settings hang off. */
-const ORDERS_APPLICATION_NAME = '__mj_BizAppsOrders';
+import { ExternalReferenceUrlSettingName, FindOrdersApplicationID, ORDERS_APPLICATION_NAMES, ParseOrderReviewTriggers, type ExternalReferenceKind, type OrderReviewConfig, type ParsedOrderReviewTriggers } from '@mj-biz-apps/orders-entities';
 
 /** Setting keys, in one place so a typo is a compile error rather than a silent default. */
 export const ORDERS_SETTING = {
@@ -312,8 +309,7 @@ export class OrdersSettings {
     /** The `__mj_BizAppsOrders` Application ID, or undefined when the app row is absent. */
     private static applicationID(): string | undefined {
         try {
-            const apps = new Metadata().Applications;
-            return apps?.find((a) => a.Name === ORDERS_APPLICATION_NAME || a.Name === 'MJ_BizApps_Orders' || a.Name === 'Orders')?.ID;
+            return FindOrdersApplicationID(new Metadata().Applications);
         } catch {
             return undefined;
         }
@@ -351,7 +347,7 @@ export class OrdersSettings {
         const appID = this.applicationID();
         if (!appID) {
             throw new Error(
-                `The Orders application (${ORDERS_APPLICATION_NAME}) is not in metadata, so the Orders setting ${key} cannot be read.`,
+                `The Orders application (${ORDERS_APPLICATION_NAMES[0]}) is not in metadata, so the Orders setting ${key} cannot be read.`,
             );
         }
         return ApplicationSettingEngine.Instance.GetSetting(key, appID);
@@ -490,6 +486,20 @@ export class OrdersSettings {
     public static get BillComInvoiceReadyWebhookURL(): string | null {
         const value = this.raw(ORDERS_SETTING.BillComInvoiceReadyWebhookURL)?.trim();
         return value && /^https?:\/\/\S+$/i.test(value) ? value : null;
+    }
+
+    /**
+     * The address pattern that opens one of a provider type's references in the provider's own site,
+     * or `null` when that type has none (bc-aidp-next-golive#514).
+     *
+     * One setting per provider type, named from its code (`BillComInvoiceUrlPattern`), so the key is
+     * built here and is not in `ORDERS_SETTING`: a second provider is a setting row, not a code change.
+     * `BuildExternalReferenceUrl` turns the pattern and a reference into the address.
+     */
+    public static ExternalReferenceUrlPattern(typeCode: string | null | undefined, kind: ExternalReferenceKind): string | null {
+        const name = ExternalReferenceUrlSettingName(typeCode, kind);
+        const value = name ? this.raw(name)?.trim() : '';
+        return value ? value : null;
     }
 
 }

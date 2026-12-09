@@ -1,0 +1,10 @@
+{
+  "fields": {
+    "Name": "__mj_BizAppsOrders",
+    "Status": "Disabled",
+    "DefaultForNewUser": false
+  },
+  "primaryKey": {
+    "ID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders"
+  }
+}
