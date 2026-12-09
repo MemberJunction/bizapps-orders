@@ -71,7 +71,12 @@
 .mono   { font-family: var(--mj-font-family-mono); font-size: .92em; }
 .center { text-align: center; }
 .nowrap { white-space: nowrap; }
-.hidden { display: none !important; }
+/* `mjo-` prefixed, unlike its neighbours, because `!important` makes a collision unrecoverable.
+   As a bare `.hidden` it won over MJ Explorer's own `.shell-container.hidden` (which hides by
+   visibility and keeps the layout box) and collapsed the whole tab area to 0x0 while the shell
+   loaded, and it removed the "available field" rows (`column-item hidden`) from MJ's view-config
+   panel (MemberJunction/MJ#7515). Guarded by __tests__/kit-host-collision.test.ts. */
+.mjo-hidden { display: none !important; }
 
 /* Numeric input modifier — pairs with `mj-input` on the five money fields
    (payment, refund, credit, return qty, allocation). Undefined until now, so

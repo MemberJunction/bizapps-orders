@@ -74,7 +74,7 @@
     </div>
 
     <!-- ══ RENEWALS ══ -->
-    <div id="sb-pane-renewals" class="hidden">
+    <div id="sb-pane-renewals" class="mjo-hidden">
       <div class="mock-note">
         A renewal is a <b>scheduled continuation</b>, and auto-renew is the consent switch. When it is on, the
         system places a confirmed order at lead time — invoicing ahead of the period, which is how subscription
@@ -435,8 +435,8 @@ function renderRenewals() {
 const SB = { sel(n) { SEL = n; render(); } };
 
 function sbTab(v) {
-  document.getElementById('sb-pane-subs').classList.toggle('hidden', v !== 'subs');
-  document.getElementById('sb-pane-renewals').classList.toggle('hidden', v !== 'renewals');
+  document.getElementById('sb-pane-subs').classList.toggle('mjo-hidden', v !== 'subs');
+  document.getElementById('sb-pane-renewals').classList.toggle('mjo-hidden', v !== 'renewals');
   document.querySelectorAll('.mj-segmented button').forEach(b =>
     b.classList.toggle('is-active', b.getAttribute('data-value') === v));
 }

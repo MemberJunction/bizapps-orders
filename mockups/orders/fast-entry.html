@@ -109,7 +109,7 @@
                     <button class="mj-why" data-why="#why-org"><i class="fa-solid fa-circle-question"></i></button>
                   </span>
                 </div>
-                <div class="mj-why-body hidden" id="why-org">
+                <div class="mj-why-body mjo-hidden" id="why-org">
                   A person has no organization column. Affiliation is a dated relationship, so
                   &ldquo;which org did they belong to&rdquo; is point-in-time and is <b>stamped at order time</b>,
                   never derived on read — otherwise a booked order's history would silently rewrite itself
@@ -494,7 +494,7 @@ const FE = (() => {
           <button class="mj-iconbtn" onclick="FE.remove(${l.i})" title="Remove line"><i class="fa-regular fa-trash-can"></i></button>
         </div>
 
-        <div class="mj-why-body hidden" id="why-price-${l.i}">
+        <div class="mj-why-body mjo-hidden" id="why-price-${l.i}">
           <b>${F.money(l.unitPrice)}</b> resolved by walking the same hierarchy GL accounts use:
           <ol>
             <li><b>Product</b> — ${l.product.name} → price list <code>Standard</code>, rule
