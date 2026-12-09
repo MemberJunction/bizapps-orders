@@ -119,7 +119,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_InstalmentLineBilling_ChargeTypeID"
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwInstalmentLineBillings';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwInstalmentLineBillings"
 AS SELECT
@@ -287,7 +287,7 @@ INSERT INTO __mj."ApplicationEntity"
 
 INSERT INTO __mj."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 0, 0, 0, NOW(), NOW()
+              SELECT CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, FALSE, FALSE, FALSE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM __mj."EntityPermission"
                 WHERE "EntityID" = CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -297,7 +297,7 @@ INSERT INTO __mj."EntityPermission"
 
 INSERT INTO __mj."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM __mj."EntityPermission"
                 WHERE "EntityID" = CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -307,7 +307,7 @@ INSERT INTO __mj."EntityPermission"
 
 INSERT INTO __mj."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM __mj."EntityPermission"
                 WHERE "EntityID" = CAST('3ce400ff-48be-43cd-87cb-610e180e24e3' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -316,7 +316,7 @@ INSERT INTO __mj."EntityPermission"
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders.InstalmentLineBilling */
 
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders.InstalmentLineBilling */
-UPDATE "__mj_BizAppsOrders"."InstalmentLineBilling" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
+UPDATE __mj_BizAppsOrders."InstalmentLineBilling" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
 
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders.InstalmentLineBilling */
 ALTER TABLE __mj_BizAppsOrders."InstalmentLineBilling" ALTER COLUMN "__mj_CreatedAt" SET NOT NULL;
@@ -325,7 +325,7 @@ ALTER TABLE __mj_BizAppsOrders."InstalmentLineBilling"
   ALTER COLUMN "__mj_CreatedAt" SET DEFAULT NOW();
 
 /* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsOrders.InstalmentLineBilling */
-UPDATE "__mj_BizAppsOrders"."InstalmentLineBilling" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
+UPDATE __mj_BizAppsOrders."InstalmentLineBilling" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
 
 /* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsOrders.InstalmentLineBilling */
 ALTER TABLE __mj_BizAppsOrders."InstalmentLineBilling" ALTER COLUMN "__mj_UpdatedAt" SET NOT NULL;

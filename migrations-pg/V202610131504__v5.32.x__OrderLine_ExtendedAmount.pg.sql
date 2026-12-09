@@ -314,7 +314,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderLine_DimensionValueID" ON __mj
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwEventOrderLines';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwEventOrderLines"
 AS SELECT
@@ -425,7 +425,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderLines';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderLines"
 AS SELECT
@@ -481,15 +481,15 @@ LEFT OUTER JOIN
   ON
     o."SubscriptionID" = "mjBizAppsOrdersSubscription_SubscriptionID"."ID"
 LEFT OUTER JOIN
-    __mj_BizAppsAccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     o."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT OUTER JOIN
-    __mj_BizAppsAccounting."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
+    "__mj_BizAppsAccounting"."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
   ON
     o."DimensionID" = "mjBizAppsAccountingDimension_DimensionID"."ID"
 LEFT OUTER JOIN
-    __mj_BizAppsAccounting."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
+    "__mj_BizAppsAccounting"."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
   ON
     o."DimensionValueID" = "mjBizAppsAccountingDimensionValue_DimensionValueID"."ID"
 LEFT JOIN LATERAL (SELECT * FROM __mj_BizAppsOrders."fnOrderLineParentOrderLineID_GetHierarchyMeta"(o."ID", o."ParentOrderLineID")) AS "hier_ParentOrderLineID"
@@ -638,11 +638,11 @@ $do$;
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
 
-UPDATE "__mj_BizAppsOrders"."OrderLine"
+UPDATE __mj_BizAppsOrders."OrderLine"
 SET "ExtendedAmount" = "LineTotalNet"
 WHERE "JournalEntryID" IS NULL
   AND "ProductPriceID" IS NOT NULL
-  AND "IsRollupParent" = 0
+  AND "IsRollupParent" = FALSE
   AND "DiscountPct" = 0
   AND "DiscountAmount" = 0
   AND ABS("Quantity" * "UnitPrice" - "LineTotalNet") <= 0.005 * ABS("Quantity");

@@ -111,7 +111,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderConcession_WithdrawnByUserID" 
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderConcessions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderConcessions"
 AS SELECT
@@ -247,13 +247,13 @@ $do$;
 
 -- SKIPPED: trigger (auto-conversion not supported)
 -- CREATE TRIGGER [__mj_BizAppsOrders].trgUpdateOrderConcession
-ON "__mj_BizAppsOrders"."OrderConcession"
-AFTER UPDATE
-AS
-BEGIN
-    SET NOCOUNT ON;
-    UPDATE
-        "__mj_BizAppsOrders".[OrderConcessio
+-- ON "__mj_BizAppsOrders"."OrderConcession"
+-- AFTER UPDATE
+-- AS
+-- BEGIN
+--     SET NOCOUNT ON;
+--     UPDATE
+--         "__mj_BizAppsOrders".[OrderConcessio
 
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
@@ -305,20 +305,20 @@ BEGIN
         4000,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()

@@ -109,7 +109,7 @@ ALTER TABLE __mj_BizAppsOrders."OrderConcession"
         )
     ) NOT VALID,
  ADD CONSTRAINT "CK_OrderConcession_RefundRequested" CHECK (
-        "RefundRequested" = 0 OR "NewAmount" IS NOT NULL
+        "RefundRequested" = FALSE OR "NewAmount" IS NOT NULL
     ) NOT VALID;
 
 -- A document number is given to one credit memo only: the customer and their AP system match on it.
@@ -162,7 +162,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderHeaderPaymentSchedule_Invoiced
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderConcessions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderConcessions"
 AS SELECT
@@ -261,7 +261,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderHeaderPaymentSchedules';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderHeaderPaymentSchedules"
 AS SELECT
@@ -416,19 +416,6 @@ $do$;
 
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
-
-UPDATE s
-    SET "AmountPaid" = f."Paid",
-        "Balance"    = f."Balance",
-        "Status"     = f."NewStatus"
-    FROM "__mj_BizAppsOrders"."OrderHeaderPaymentSchedule" s
-    JOIN final f ON f."ID" = s."ID"
-    -- Only rows whose figures actually move, so an unchanged row is not rewritten (and its
-    -- immutability trigger not re-run) every time a sibling changes.
-    WHERE s."AmountPaid" <> f."Paid"
-       OR COALESCE(s."Balance", -1) <> f."Balance"
-       OR s."Status" <> f."NewStatus";
-END;
 
 DO $$
 BEGIN

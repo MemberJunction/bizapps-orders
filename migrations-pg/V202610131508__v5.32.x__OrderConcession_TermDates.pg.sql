@@ -146,7 +146,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderHeader_ConfirmedByUserID" ON _
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderConcessions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderConcessions"
 AS SELECT
@@ -245,7 +245,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderHeadersGenerated';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderHeadersGenerated"
 AS SELECT
@@ -1566,7 +1566,7 @@ ALTER TABLE __mj_BizAppsOrders."OrderConcession"
             AND "PriorPaymentTermsTypeID" IS NULL AND "NewPaymentTermsTypeID" IS NULL
             AND (
                 ("DeliveryForm" = 'Shift'
-                    AND "DATEDIFF"(day, "PriorStartDate", "NewStartDate") = "DATEDIFF"(day, "PriorEndDate", "NewEndDate")
+                    AND ("NewStartDate" - "PriorStartDate") = ("NewEndDate" - "PriorEndDate")
                     AND "NewStartDate" <> "PriorStartDate")
                 OR ("DeliveryForm" = 'Shorten'
                     AND "NewStartDate" >= "PriorStartDate"
