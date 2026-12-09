@@ -71,7 +71,11 @@
 .mono   { font-family: var(--mj-font-family-mono); font-size: .92em; }
 .center { text-align: center; }
 .nowrap { white-space: nowrap; }
-.hidden { display: none !important; }
+/* No `.hidden` utility here: with `!important` it overrode MJ Explorer's own `.shell-container.hidden`
+   (visibility only, layout box kept) and collapsed the whole tab area to 0x0 while the shell loaded,
+   and it removed the "available field" rows (`column-item hidden`) from MJ's view-config panel
+   (MemberJunction/MJ#7515). No Orders template used it; the mockups' copy is in mockups/assets/app.css.
+   Guarded by __tests__/kit-host-collision.test.ts. */
 
 /* Numeric input modifier — pairs with `mj-input` on the five money fields
    (payment, refund, credit, return qty, allocation). Undefined until now, so
