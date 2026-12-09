@@ -94,7 +94,7 @@ CREATE TABLE __mj_BizAppsOrders."InstalmentLineBilling" (
  CONSTRAINT "FK_InstalmentLineBilling_ChargeType" FOREIGN KEY ("ChargeTypeID")
  REFERENCES __mj_BizAppsOrders."ChargeType"("ID"),
  CONSTRAINT "UQ_InstalmentLineBilling_Schedule_Line_Part_ChargeType"
- UNIQUE ("OrderHeaderPaymentScheduleID", "OrderLineID", "Part", "ChargeTypeID"),
+ UNIQUE NULLS NOT DISTINCT ("OrderHeaderPaymentScheduleID", "OrderLineID", "Part", "ChargeTypeID"),
  CONSTRAINT "CK_InstalmentLineBilling_Part" CHECK ("Part" IN ('Net', 'Unallocated', 'Charge')),
  CONSTRAINT "CK_InstalmentLineBilling_ChargeType" CHECK (
  ("Part" = 'Charge' AND "ChargeTypeID" IS NOT NULL) OR ("Part" <> 'Charge' AND "ChargeTypeID" IS NULL)
