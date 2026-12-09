@@ -185,7 +185,8 @@ describe('global CSS host collisions', () => {
         const sheets = globalSheets();
         expect(parseRules(sheets[0].Css).length).toBeGreaterThan(100);
         expect(sheets.map((s) => s.Source)).toEqual(
-            expect.arrayContaining([expect.stringContaining('section-shell.component.ts'), expect.stringContaining('side-panel.component.ts')]),
+            // lts/6.2: section-shell has no inline styles here (its only global CSS is the kit itself).
+            expect.arrayContaining([expect.stringContaining('side-panel.component.ts')]),
         );
     });
 
