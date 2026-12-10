@@ -72,8 +72,8 @@ const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const POLICIES_PATH = path.join(REPO_ROOT, 'metadata/entity-access-policies/.record-access-policies.json');
 const FILTERS_PATH = path.join(REPO_ROOT, 'metadata/row-level-security-filters/.record-access-rls-filters.json');
 const PERMS_PATH = path.join(REPO_ROOT, 'metadata/entity-permissions/.record-access-entity-permissions.json');
-const SS_MIGRATION_PATH = path.join(REPO_ROOT, 'migrations/V202612081400__v6.3.x__RecordAccess_Slice7_Orders.sql');
-const PG_MIGRATION_PATH = path.join(REPO_ROOT, 'migrations-pg/V202612081400__v6.3.x__RecordAccess_Slice7_Orders.pg.sql');
+const SS_MIGRATION_PATH = path.join(REPO_ROOT, 'migrations/V202612170000__v7.0.x__MJ_6_3_Consolidated_Edge.sql');
+const PG_MIGRATION_PATH = path.join(REPO_ROOT, 'migrations-pg/V202612170000__v7.0.x__MJ_6_3_Consolidated_Edge.pg.sql');
 
 const EXPECTED_RECORD_GRANT_ENTITIES: readonly string[] = [
   "MJ_BizApps_Orders: Product Categories",
