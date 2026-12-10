@@ -85,7 +85,7 @@ ALTER TABLE __mj_bizappsorders."OrderLinePriceComponent"
 
 CREATE INDEX IF NOT EXISTS "IDX_OrderLinePriceComponent_SourceEntity_RecordUUID"
     ON __mj_bizappsorders."OrderLinePriceComponent" ("SourceEntityID", "SourceRecordUUID")
-    WHERE "SourceRecordUUID" IS NOT NULL;
+    WHERE "SourceEntityID" IS NOT NULL;
 
 -- Generated stored UUID column for polymorphic (SourceEntityID, SourceRecordID) seek parity
 ALTER TABLE __mj_bizappsorders."OrderLineProgressMeasurement"
@@ -101,7 +101,7 @@ ALTER TABLE __mj_bizappsorders."OrderLineProgressMeasurement"
 
 CREATE INDEX IF NOT EXISTS "IDX_OrderLineProgressMeasurement_SourceEntity_RecordUUID"
     ON __mj_bizappsorders."OrderLineProgressMeasurement" ("SourceEntityID", "SourceRecordUUID")
-    WHERE "SourceRecordUUID" IS NOT NULL;
+    WHERE "SourceEntityID" IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- Tier-1 EntityAccessPolicy Projection Triggers
