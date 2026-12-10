@@ -1,5 +1,14 @@
 # @mj-biz-apps/orders-entities
 
+## 5.57.0
+
+### Minor Changes
+
+- 3b3dd56: A payment provider's invoice reference on an order now links to the invoice in the provider's own site, in a new tab. The address comes from an Orders application setting per provider type, named from the type's code: `BillComInvoiceUrlPattern` ships as `https://app02.us.bill.com/neo/invoice/{ref}`. A provider type with no setting, or an empty one, shows the reference as plain text, and so does a provider row that is not in live mode. The invoice-ready task and webhook carry the same address (`ExternalInvoiceUrl`). `BillComPaymentUrlPattern` (`https://app02.us.bill.com/neo/advanced-payments-in/{ref}`) does the same for a payment's reference in the external invoicing queue. The order form's External invoicing section also shows the bill-to party's customer in the provider, and a payment's side panel its customer reference, both linked through `BillComCustomerUrlPattern` (`https://app02.us.bill.com/neo/frame/customers/{ref}`).
+- 832d8e3: The Credit Card tender now books its processor fee as its own journal entry at capture (Dr Processing Fee / Cr Cash), so cash reads net of the gateway's fee and the fee reaches the Processing Fee account (bc-aidp-next-golive#460). The seed row in `metadata/payment-types` carries `BookProcessingFeeInline = 1` to match the value set directly in AIDP Next production on 2026-11-11; it reaches a host through the next release's Metadata_Sync migration.
+- ffdb489: Add shared PostgreSQL-only migration `V202612092325__v5.57.x__PG_CRUD_And_UpdatedAt_Triggers.pg-only.sql` carrying typed PostgreSQL CRUD functions and `__mj_UpdatedAt` triggers for all 73 `lts/6.2` Orders tables (with `spCreateOrderConcession`/`spUpdateOrderConcession` guarded on the absence of `TimingFacts` so `next`'s timing-aware signatures are preserved), and mark the v5.55.x `RefundRequest` and `OrderConcession_Timing` migrations edge-only in `release-lines.json`.
+- dda9b23: Achieve 100% PostgreSQL migration parity for `lts/6.2` (all 71 missing `migrations-pg/*.pg.sql` counterparts added, 27 pre-existing repaired, and 126/126 verified on clean-room PostgreSQL 17).
+
 ## 5.56.0
 
 ### Minor Changes
@@ -1056,8 +1065,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                      The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                      "FK_EntityFieldValue_EntityField"
+                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                        "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
