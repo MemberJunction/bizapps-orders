@@ -1,6 +1,8 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202612041855__v5.55.x__RefundRequest.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Hand-authored / script-assisted PostgreSQL port (not emitted by `mj migrate convert`).
+-- Hand-finished sections: RefundRequest table DDL, 2 views, and 43 PL/pgSQL DO blocks
+-- for MJ entity, field, and permission metadata. Verified on PG 17.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================

@@ -1,6 +1,10 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202607061432__v0.1.x__Tables_and_Objects.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Hand-authored / script-assisted PostgreSQL port (not emitted by `mj migrate convert`).
+-- Hand-finished sections: 49 tables, 102 views, 1,380 MJ metadata/grant PL/pgSQL DO blocks,
+-- and 22 PL/pgSQL functions (8 fn*_GetRootID hierarchy functions, spRecalcOrderHeaderTotals,
+-- _spInsertFromJsonb/_spUpdateFromJsonb, and 10 lookup-table spCreate*/spUpdate* helpers).
+-- Verified on PG 17.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
@@ -8781,7 +8785,7 @@ BEGIN
         SELECT 1 FROM __mj."Application" WHERE "ID" = 'fb80feb4-5505-49d1-93ce-2e7bd030b478'
     ) THEN
         INSERT INTO __mj."Application" ("ID", "Name", "Description", "SchemaAutoAddNewEntities", "Path", "AutoUpdatePath", "DefaultForNewUser")
-        VALUES ('fb80feb4-5505-49d1-93ce-2e7bd030b478', '__mj_bizappsorders', 'Generated for schema', '__mj_bizappsorders', 'mjbizappsorders', TRUE, FALSE);
+        VALUES ('fb80feb4-5505-49d1-93ce-2e7bd030b478', '__mj_BizAppsOrders', 'Generated for schema', '__mj_bizappsorders', 'mjbizappsorders', TRUE, FALSE);
     END IF;
 END $$;
 

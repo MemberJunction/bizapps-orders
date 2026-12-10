@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202609211300__v5.13.0__PaymentSchedule_Metadata_Sync.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 3 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================

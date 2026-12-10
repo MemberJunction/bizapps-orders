@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202609252100__v5.19.0__Heal_DimensionDefault_VirtualFields.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 3 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================

@@ -1,6 +1,8 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202610032149__v5.25.x__Metadata_Sync.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Hand-authored / script-assisted PostgreSQL port (not emitted by `mj migrate convert`).
+-- Hand-finished sections: 75 PL/pgSQL DO blocks syncing MJ metadata and lookup rows via
+-- dual jsonb/named-arg pg_proc dispatch. Verified on PG 17.
 -- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
@@ -990,7 +992,7 @@ BEGIN
   p_Name_23ceb958d39d := 'AmendmentAcknowledgmentRole';
   p_Value_23ceb958d39d := '';
   p_Comments_23ceb958d39d := 'The NAME of the MJ role whose active holders acknowledge an amendment to a booked arrangement (bc-aidp-next-golive#221). When an amendment takes effect, every active holder except the user who requested it is assigned a task carrying the old and new recognition schedules; the re-cut counts as confirmed when that task is completed. Empty refuses every amendment, so no change to a booked arrangement takes effect without someone in accounting being told.';
-  p_ApplicationID_23ceb958d39d := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_23ceb958d39d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_23ceb958d39d);
+  p_ApplicationID_23ceb958d39d := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_23ceb958d39d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_23ceb958d39d);
   IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."ApplicationSetting"
                WHERE "ID" = p_ID_23ceb958d39d
                   OR ("ApplicationID" = p_ApplicationID_23ceb958d39d AND "Name" = p_Name_23ceb958d39d)) THEN

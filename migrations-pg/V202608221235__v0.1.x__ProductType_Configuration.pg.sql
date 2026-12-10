@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202608221235__v0.1.x__ProductType_Configuration.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 26 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================

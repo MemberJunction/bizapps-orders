@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202609221500__v5.13.0__DimensionDefault.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 28 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================

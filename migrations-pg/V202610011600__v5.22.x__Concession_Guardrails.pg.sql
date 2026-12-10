@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202610011600__v5.22.x__Concession_Guardrails.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 53 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================

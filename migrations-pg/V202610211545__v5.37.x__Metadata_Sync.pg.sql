@@ -22,7 +22,7 @@ BEGIN
   p_Name_5c169a560698 := 'ConcessionSelfApprovalEscalation';
   p_Value_5c169a560698 := '';
   p_Comments_5c169a560698 := 'Who decides a concession requested by a holder of its ConcessionLimit rule''s role, who would otherwise approve their own (bc-aidp-next-golive#320). Comma-separated targets, tried in order: CompanyCFO (the order company''s ApprovalCFOUserID in its Accounting Company Profile) or the NAME of an MJ role (its active holders). The first target that names an active user other than the requester is assigned the approval task, and only those users can decide it; the requester never is. When no target names anyone else, the concession is refused. Empty keeps the previous behavior: the requester''s own concession is approved on save.';
-  p_ApplicationID_5c169a560698 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_5c169a560698 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_5c169a560698);
+  p_ApplicationID_5c169a560698 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_5c169a560698 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_5c169a560698);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_5c169a560698
                   OR ("ApplicationID" = p_ApplicationID_5c169a560698 AND "Name" = p_Name_5c169a560698)) THEN

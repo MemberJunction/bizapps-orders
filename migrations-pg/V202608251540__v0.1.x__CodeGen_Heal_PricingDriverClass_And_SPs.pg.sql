@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202608251540__v0.1.x__CodeGen_Heal_PricingDriverClass_And_SPs.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 8 PL/pgSQL function(s)
+-- and 187 metadata/guard DO block(s) hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================

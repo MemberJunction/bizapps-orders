@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202610081700__v5.30.x__PaymentWebhookDelivery.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 29 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================

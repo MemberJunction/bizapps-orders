@@ -1,6 +1,8 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202609020400__v5.3.x__Metadata_Sync.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Hand-authored / script-assisted PostgreSQL port (not emitted by `mj migrate convert`).
+-- Hand-finished sections: 243 PL/pgSQL DO blocks syncing MJ metadata and Orders/Accounting
+-- lookup seed rows via dual jsonb/named-arg pg_proc dispatch. Verified on PG 17.
 -- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================

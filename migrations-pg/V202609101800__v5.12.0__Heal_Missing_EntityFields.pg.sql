@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202609101800__v5.12.0__Heal_Missing_EntityFields.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 6 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================

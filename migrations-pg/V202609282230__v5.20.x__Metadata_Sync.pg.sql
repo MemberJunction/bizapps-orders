@@ -1,6 +1,8 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202609282230__v5.20.x__Metadata_Sync.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Hand-authored / script-assisted PostgreSQL port (not emitted by `mj migrate convert`).
+-- Hand-finished sections: 84 PL/pgSQL DO blocks syncing MJ metadata and lookup rows via
+-- dual jsonb/named-arg pg_proc dispatch. Verified on PG 17.
 -- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
@@ -1203,7 +1205,7 @@ BEGIN
   p_Name_fdd869879af0 := 'RenewalAccessCutoffDaysPastDue';
   p_Value_fdd869879af0 := '14';
   p_Comments_fdd869879af0 := 'Days past due at which a renewal order''s OnFirstPayment entitlement grants are suspended, applied by the nightly payment-gated access job and whenever a payment on the order changes. Paying the order restores access. A whole number of 0 or more; ''off'' disables the cutoff. An unreadable value falls back to 14 rather than disabling it.';
-  p_ApplicationID_fdd869879af0 := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_fdd869879af0 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_fdd869879af0);
+  p_ApplicationID_fdd869879af0 := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_fdd869879af0 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_fdd869879af0);
   IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."ApplicationSetting"
                WHERE "ID" = p_ID_fdd869879af0
                   OR ("ApplicationID" = p_ApplicationID_fdd869879af0 AND "Name" = p_Name_fdd869879af0)) THEN

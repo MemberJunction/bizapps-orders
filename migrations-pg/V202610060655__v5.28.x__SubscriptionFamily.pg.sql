@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202610060655__v5.28.x__SubscriptionFamily.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 131 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================

@@ -1,6 +1,7 @@
 -- =============================================================================
 -- PostgreSQL counterpart of V202609301945__v5.21.x__Metadata_Sync.sql
--- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- Converted from T-SQL via MJ SQL conversion pipeline; 15 PL/pgSQL DO block(s)
+-- hand-finished for PG 17 parity.
 -- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================

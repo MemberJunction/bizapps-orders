@@ -330,7 +330,7 @@ BEGIN
   p_Value_38af025054ab := 'true';
   p_Comments_38af025054ab := 'Whether Orders may create a new customer in Bill.com when sending an invoice for a bill-to party that has no ExternalCustomer mapping row and no matching accountNumber in Bill.com. True by default; set to false when existing Bill.com customers must be matched or mapped before an invoice is sent.';
   -- Lookups resolve on this database by Name, the pinned ID first.
-  p_ApplicationID_38af025054ab := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_38af025054ab THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_38af025054ab);
+  p_ApplicationID_38af025054ab := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_38af025054ab THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_38af025054ab);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                  WHERE "ID" = p_ID_38af025054ab
                     OR ("ApplicationID" = p_ApplicationID_38af025054ab AND "Name" = p_Name_38af025054ab)) THEN
@@ -367,7 +367,7 @@ BEGIN
   p_Value_cb6d0c23d8f8 := '';
   p_Comments_cb6d0c23d8f8 := 'The NAME of the MJ role whose active holders receive an ACTION_ITEM task when an external invoice is created in Bill.com (ready to review/send in Bill.com), linked to both the OrderHeader and the ExternalInvoice. Empty raises no task.';
   -- Lookups resolve on this database by Name, the pinned ID first.
-  p_ApplicationID_cb6d0c23d8f8 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_cb6d0c23d8f8 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_cb6d0c23d8f8);
+  p_ApplicationID_cb6d0c23d8f8 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_cb6d0c23d8f8 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_cb6d0c23d8f8);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                  WHERE "ID" = p_ID_cb6d0c23d8f8
                     OR ("ApplicationID" = p_ApplicationID_cb6d0c23d8f8 AND "Name" = p_Name_cb6d0c23d8f8)) THEN
@@ -404,7 +404,7 @@ BEGIN
   p_Value_baca17066e7a := '';
   p_Comments_baca17066e7a := 'Optional HTTPS/HTTP webhook URL (such as an incoming Teams or Slack webhook) that receives a JSON POST notification whenever an external invoice is created in Bill.com. Empty sends no webhook.';
   -- Lookups resolve on this database by Name, the pinned ID first.
-  p_ApplicationID_baca17066e7a := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_baca17066e7a THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_baca17066e7a);
+  p_ApplicationID_baca17066e7a := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_baca17066e7a THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_baca17066e7a);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                  WHERE "ID" = p_ID_baca17066e7a
                     OR ("ApplicationID" = p_ApplicationID_baca17066e7a AND "Name" = p_Name_baca17066e7a)) THEN
