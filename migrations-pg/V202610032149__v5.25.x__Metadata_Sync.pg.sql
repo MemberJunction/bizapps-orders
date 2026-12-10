@@ -990,7 +990,7 @@ BEGIN
   p_Name_23ceb958d39d := 'AmendmentAcknowledgmentRole';
   p_Value_23ceb958d39d := '';
   p_Comments_23ceb958d39d := 'The NAME of the MJ role whose active holders acknowledge an amendment to a booked arrangement (bc-aidp-next-golive#221). When an amendment takes effect, every active holder except the user who requested it is assigned a task carrying the old and new recognition schedules; the re-cut counts as confirmed when that task is completed. Empty refuses every amendment, so no change to a booked arrangement takes effect without someone in accounting being told.';
-  p_ApplicationID_23ceb958d39d := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_23ceb958d39d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_23ceb958d39d);
+  p_ApplicationID_23ceb958d39d := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_23ceb958d39d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_23ceb958d39d);
   IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."ApplicationSetting"
                WHERE "ID" = p_ID_23ceb958d39d
                   OR ("ApplicationID" = p_ApplicationID_23ceb958d39d AND "Name" = p_Name_23ceb958d39d)) THEN

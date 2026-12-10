@@ -307,7 +307,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderLineChoice',
          'vwOrderLineChoices',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

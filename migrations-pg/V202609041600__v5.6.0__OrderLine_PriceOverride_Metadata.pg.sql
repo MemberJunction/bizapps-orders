@@ -58,7 +58,7 @@ LEFT OUTER JOIN
   ON
     o."SubscriptionID" = "mjBizAppsOrdersSubscription_SubscriptionID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     o."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT OUTER JOIN

@@ -26,10 +26,10 @@
 ALTER TABLE __mj_BizAppsOrders."OrderLine"
  ADD COLUMN IF NOT EXISTS "DimensionID" UUID NULL
             CONSTRAINT "FK_OrderLine_Dimension"
-            REFERENCES "__mj_BizAppsAccounting"."Dimension"("ID") DEFERRABLE INITIALLY DEFERRED,
+            REFERENCES __mj_bizappsaccounting."Dimension"("ID") DEFERRABLE INITIALLY DEFERRED,
  ADD COLUMN IF NOT EXISTS "DimensionValueID" UUID NULL
             CONSTRAINT "FK_OrderLine_DimensionValue"
-            REFERENCES "__mj_BizAppsAccounting"."DimensionValue"("ID") DEFERRABLE INITIALLY DEFERRED;
+            REFERENCES __mj_bizappsaccounting."DimensionValue"("ID") DEFERRABLE INITIALLY DEFERRED;
 
 CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderLine_DimensionID" ON __mj_BizAppsOrders."OrderLine" ("DimensionID");
 
@@ -96,15 +96,15 @@ LEFT OUTER JOIN
   ON
     o."SubscriptionID" = "mjBizAppsOrdersSubscription_SubscriptionID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     o."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
+    __mj_bizappsaccounting."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
   ON
     o."DimensionID" = "mjBizAppsAccountingDimension_DimensionID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
+    __mj_bizappsaccounting."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
   ON
     o."DimensionValueID" = "mjBizAppsAccountingDimensionValue_DimensionValueID"."ID"
 LEFT JOIN LATERAL (SELECT * FROM __mj_BizAppsOrders."fnOrderLineParentOrderLineID_GetHierarchyMeta"(o."ID", o."ParentOrderLineID")) AS "hier_ParentOrderLineID"

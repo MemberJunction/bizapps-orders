@@ -192,7 +192,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderCheckoutAnswer',
          'vwOrderCheckoutAnswers',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

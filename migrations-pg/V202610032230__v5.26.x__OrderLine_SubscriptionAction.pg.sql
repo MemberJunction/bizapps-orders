@@ -203,15 +203,15 @@ LEFT OUTER JOIN
   ON
     o."SubscriptionID" = "mjBizAppsOrdersSubscription_SubscriptionID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     o."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
+    __mj_bizappsaccounting."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
   ON
     o."DimensionID" = "mjBizAppsAccountingDimension_DimensionID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
+    __mj_bizappsaccounting."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
   ON
     o."DimensionValueID" = "mjBizAppsAccountingDimensionValue_DimensionValueID"."ID"
 LEFT JOIN LATERAL (SELECT * FROM __mj_BizAppsOrders."fnOrderLineParentOrderLineID_GetHierarchyMeta"(o."ID", o."ParentOrderLineID")) AS "hier_ParentOrderLineID"

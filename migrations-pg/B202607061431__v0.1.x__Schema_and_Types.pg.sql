@@ -12,11 +12,12 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
-CREATE SCHEMA IF NOT EXISTS __mj_BizAppsOrders;
+CREATE SCHEMA IF NOT EXISTS __mj_bizappsorders;
 
 INSERT INTO "__mj"."SchemaInfo" (
   "ID",
   "SchemaName",
+  "CanonicalSchemaName",
   "EntityIDMin",
   "EntityIDMax",
   "Comments",
@@ -26,6 +27,7 @@ INSERT INTO "__mj"."SchemaInfo" (
 )
 VALUES (
   'B6E2A4C1-7F03-4E52-9C8A-2D6F1B0E9A47',
+  '__mj_bizappsorders',
   '__mj_BizAppsOrders',
   1,
   1000000,

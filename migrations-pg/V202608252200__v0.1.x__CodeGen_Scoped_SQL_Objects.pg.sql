@@ -814,7 +814,7 @@ LEFT OUTER JOIN
   ON
     o."SubscriptionID" = "mjBizAppsOrdersSubscription_SubscriptionID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     o."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT JOIN LATERAL (SELECT * FROM __mj_BizAppsOrders."fnOrderLineParentOrderLineID_GetHierarchyMeta"(o."ID", o."ParentOrderLineID")) AS "hier_ParentOrderLineID"
@@ -1161,7 +1161,7 @@ LEFT OUTER JOIN
   ON
     p."ReversesPaymentHeaderID" = "mjBizAppsOrdersPaymentHeader_ReversesPaymentHeaderID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     p."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"$vsql$;
   v_target_oid OID;

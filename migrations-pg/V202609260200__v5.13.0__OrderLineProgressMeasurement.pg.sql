@@ -361,7 +361,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderLineProgressMeasurement',
          'vwOrderLineProgressMeasurements',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

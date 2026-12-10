@@ -220,7 +220,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentWebhookDelivery',
          'vwPaymentWebhookDeliveries',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

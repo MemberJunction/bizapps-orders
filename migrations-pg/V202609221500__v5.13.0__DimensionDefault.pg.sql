@@ -45,8 +45,8 @@ CREATE TABLE __mj_BizAppsOrders."DimensionDefault" (
  CONSTRAINT "CK_DimensionDefault_Status" CHECK ("Status" IN ('Pending', 'Active', 'Disabled')),
  CONSTRAINT "CK_DimensionDefault_Window" CHECK ("EndedAt" IS NULL OR "StartedAt" IS NULL OR "EndedAt" > "StartedAt"),
  CONSTRAINT "FK_DimensionDefault_Entity" FOREIGN KEY ("EntityID") REFERENCES __mj."Entity"("ID"),
- CONSTRAINT "FK_DimensionDefault_Dimension" FOREIGN KEY ("DimensionID") REFERENCES "__mj_BizAppsAccounting"."Dimension"("ID"),
- CONSTRAINT "FK_DimensionDefault_DimensionValue" FOREIGN KEY ("DimensionValueID") REFERENCES "__mj_BizAppsAccounting"."DimensionValue"("ID")
+ CONSTRAINT "FK_DimensionDefault_Dimension" FOREIGN KEY ("DimensionID") REFERENCES __mj_bizappsaccounting."Dimension"("ID"),
+ CONSTRAINT "FK_DimensionDefault_DimensionValue" FOREIGN KEY ("DimensionValueID") REFERENCES __mj_bizappsaccounting."DimensionValue"("ID")
 );
 
 ALTER TABLE __mj_BizAppsOrders."DimensionDefault"
@@ -82,11 +82,11 @@ INNER JOIN
   ON
     d."EntityID" = "MJEntity_EntityID"."ID"
 INNER JOIN
-    "__mj_BizAppsAccounting"."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
+    __mj_bizappsaccounting."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
   ON
     d."DimensionID" = "mjBizAppsAccountingDimension_DimensionID"."ID"
 INNER JOIN
-    "__mj_BizAppsAccounting"."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
+    __mj_bizappsaccounting."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
   ON
     d."DimensionValueID" = "mjBizAppsAccountingDimensionValue_DimensionValueID"."ID"$vsql$;
   v_target_oid OID;
@@ -221,7 +221,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'DimensionDefault',
          'vwDimensionDefaults',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

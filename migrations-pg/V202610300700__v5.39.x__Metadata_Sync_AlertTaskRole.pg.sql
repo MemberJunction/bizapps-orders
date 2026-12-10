@@ -21,7 +21,7 @@ BEGIN
   p_Name_9b5424d7102d := 'AlertTaskRole';
   p_Value_9b5424d7102d := '';
   p_Comments_9b5424d7102d := 'The NAME of the MJ role whose active holders are assigned every alert Task Orders raises (a checkout payment not booked, a settled payment with no order, a dead-lettered outbound delivery), so the tasks app notifies a person. Empty, alerts are raised unassigned. A name that is not a role, or a role with no active holder, leaves the alert unassigned and logs why.';
-  p_ApplicationID_9b5424d7102d := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_9b5424d7102d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_9b5424d7102d);
+  p_ApplicationID_9b5424d7102d := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_9b5424d7102d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_9b5424d7102d);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_9b5424d7102d
                   OR ("ApplicationID" = p_ApplicationID_9b5424d7102d AND "Name" = p_Name_9b5424d7102d)) THEN

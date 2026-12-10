@@ -125,7 +125,7 @@ BEGIN
   p_IsSystem_74eb49daad7d := FALSE;
   p_IsJournalEntryBatchSummary_74eb49daad7d := FALSE;
   p_IsActive_74eb49daad7d := TRUE;
-  IF NOT EXISTS (SELECT 1 FROM "__mj_BizAppsAccounting"."JournalEntryType"
+  IF NOT EXISTS (SELECT 1 FROM __mj_bizappsaccounting."JournalEntryType"
                WHERE "ID" = p_ID_74eb49daad7d
                   OR ("Code" = p_Code_74eb49daad7d)) THEN
   IF EXISTS (
@@ -133,7 +133,7 @@ BEGIN
      WHERE n.nspname = '__mj_bizappsaccounting' AND p.proname = 'spCreateJournalEntryType'
        AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype
   ) THEN
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_data := jsonb_build_object(
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_data := jsonb_build_object(
     'ID', p_ID_74eb49daad7d,
     'Code', p_Code_74eb49daad7d,
     'Name', p_Name_74eb49daad7d,
@@ -143,7 +143,7 @@ BEGIN
     'IsActive', p_IsActive_74eb49daad7d
   ));
   ELSE
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_ID := p_ID_74eb49daad7d, p_Code := p_Code_74eb49daad7d, p_Name := p_Name_74eb49daad7d, p_Description := p_Description_74eb49daad7d, p_IsSystem := p_IsSystem_74eb49daad7d, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_74eb49daad7d, p_IsActive := p_IsActive_74eb49daad7d);
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_ID := p_ID_74eb49daad7d, p_Code := p_Code_74eb49daad7d, p_Name := p_Name_74eb49daad7d, p_Description := p_Description_74eb49daad7d, p_IsSystem := p_IsSystem_74eb49daad7d, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_74eb49daad7d, p_IsActive := p_IsActive_74eb49daad7d);
   END IF;
   END IF;
 END $mj$;
@@ -1203,7 +1203,7 @@ BEGIN
   p_Name_fdd869879af0 := 'RenewalAccessCutoffDaysPastDue';
   p_Value_fdd869879af0 := '14';
   p_Comments_fdd869879af0 := 'Days past due at which a renewal order''s OnFirstPayment entitlement grants are suspended, applied by the nightly payment-gated access job and whenever a payment on the order changes. Paying the order restores access. A whole number of 0 or more; ''off'' disables the cutoff. An unreadable value falls back to 14 rather than disabling it.';
-  p_ApplicationID_fdd869879af0 := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_fdd869879af0 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_fdd869879af0);
+  p_ApplicationID_fdd869879af0 := COALESCE((SELECT "ID" FROM ${mjSchema}."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_fdd869879af0 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_fdd869879af0);
   IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."ApplicationSetting"
                WHERE "ID" = p_ID_fdd869879af0
                   OR ("ApplicationID" = p_ApplicationID_fdd869879af0 AND "Name" = p_Name_fdd869879af0)) THEN

@@ -221,7 +221,7 @@ INSERT INTO ${mjSchema}."Entity" (
          NULL,
          'SalesAuthorityMixTier',
          'vwSalesAuthorityMixTiers',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE,

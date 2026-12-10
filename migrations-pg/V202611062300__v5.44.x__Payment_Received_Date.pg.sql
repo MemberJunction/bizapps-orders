@@ -66,7 +66,7 @@ BEGIN
           AND i."PaymentDate" <> d."PaymentDate"
           AND EXISTS (
               SELECT 1
-              FROM "__mj_BizAppsAccounting"."JournalEntry" je
+              FROM __mj_bizappsaccounting."JournalEntry" je
               WHERE (je."Status" <> 'Pending' OR je."JournalEntryBatchID" IS NOT NULL)
                 AND (lower(je."LinkedRecordID") = d."ID"::text
                      OR lower(je."LinkedRecordID") IN (

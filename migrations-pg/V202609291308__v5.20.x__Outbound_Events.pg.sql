@@ -345,7 +345,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OutboundEvent',
          'vwOutboundEvents',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -418,7 +418,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OutboundDelivery',
          'vwOutboundDeliveries',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

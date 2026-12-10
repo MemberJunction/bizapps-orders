@@ -681,7 +681,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'CheckoutWidget',
          'vwCheckoutWidgets',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -754,7 +754,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'CheckoutWidgetDistribution',
          'vwCheckoutWidgetDistributions',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -827,7 +827,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'CheckoutSession',
          'vwCheckoutSessions',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

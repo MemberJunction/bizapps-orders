@@ -2051,7 +2051,7 @@ BEGIN
   p_IsSystem_0f56cffe := FALSE;
   p_IsJournalEntryBatchSummary_0f56cffe := FALSE;
   p_IsActive_0f56cffe := TRUE;
-  IF NOT EXISTS (SELECT 1 FROM "__mj_BizAppsAccounting"."JournalEntryType"
+  IF NOT EXISTS (SELECT 1 FROM __mj_bizappsaccounting."JournalEntryType"
                WHERE "ID" = p_ID_0f56cffe
                   OR ("Code" = p_Code_0f56cffe)
               ) THEN
@@ -2060,7 +2060,7 @@ BEGIN
      WHERE n.nspname = '__mj_bizappsaccounting' AND p.proname = 'spCreateJournalEntryType'
        AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype
   ) THEN
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_data := jsonb_build_object(
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_data := jsonb_build_object(
     'ID', p_ID_0f56cffe,
     'Code', p_Code_0f56cffe,
     'Name', p_Name_0f56cffe,
@@ -2070,7 +2070,7 @@ BEGIN
     'IsActive', p_IsActive_0f56cffe
   ));
   ELSE
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_ID := p_ID_0f56cffe, p_Code := p_Code_0f56cffe, p_Name := p_Name_0f56cffe, p_Description := p_Description_0f56cffe, p_IsSystem := p_IsSystem_0f56cffe, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_0f56cffe, p_IsActive := p_IsActive_0f56cffe);
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_ID := p_ID_0f56cffe, p_Code := p_Code_0f56cffe, p_Name := p_Name_0f56cffe, p_Description := p_Description_0f56cffe, p_IsSystem := p_IsSystem_0f56cffe, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_0f56cffe, p_IsActive := p_IsActive_0f56cffe);
   END IF;
   END IF;
 END $mj$;
@@ -2093,7 +2093,7 @@ BEGIN
   p_IsSystem_f6e3dbf4 := FALSE;
   p_IsJournalEntryBatchSummary_f6e3dbf4 := FALSE;
   p_IsActive_f6e3dbf4 := TRUE;
-  IF NOT EXISTS (SELECT 1 FROM "__mj_BizAppsAccounting"."JournalEntryType"
+  IF NOT EXISTS (SELECT 1 FROM __mj_bizappsaccounting."JournalEntryType"
                WHERE "ID" = p_ID_f6e3dbf4
                   OR ("Code" = p_Code_f6e3dbf4)
               ) THEN
@@ -2102,7 +2102,7 @@ BEGIN
      WHERE n.nspname = '__mj_bizappsaccounting' AND p.proname = 'spCreateJournalEntryType'
        AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype
   ) THEN
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_data := jsonb_build_object(
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_data := jsonb_build_object(
     'ID', p_ID_f6e3dbf4,
     'Code', p_Code_f6e3dbf4,
     'Name', p_Name_f6e3dbf4,
@@ -2112,7 +2112,7 @@ BEGIN
     'IsActive', p_IsActive_f6e3dbf4
   ));
   ELSE
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_ID := p_ID_f6e3dbf4, p_Code := p_Code_f6e3dbf4, p_Name := p_Name_f6e3dbf4, p_Description := p_Description_f6e3dbf4, p_IsSystem := p_IsSystem_f6e3dbf4, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_f6e3dbf4, p_IsActive := p_IsActive_f6e3dbf4);
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_ID := p_ID_f6e3dbf4, p_Code := p_Code_f6e3dbf4, p_Name := p_Name_f6e3dbf4, p_Description := p_Description_f6e3dbf4, p_IsSystem := p_IsSystem_f6e3dbf4, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_f6e3dbf4, p_IsActive := p_IsActive_f6e3dbf4);
   END IF;
   END IF;
 END $mj$;
@@ -2135,7 +2135,7 @@ BEGIN
   p_IsSystem_a71a9d75 := FALSE;
   p_IsJournalEntryBatchSummary_a71a9d75 := FALSE;
   p_IsActive_a71a9d75 := TRUE;
-  IF NOT EXISTS (SELECT 1 FROM "__mj_BizAppsAccounting"."JournalEntryType"
+  IF NOT EXISTS (SELECT 1 FROM __mj_bizappsaccounting."JournalEntryType"
                WHERE "ID" = p_ID_a71a9d75
                   OR ("Code" = p_Code_a71a9d75)
               ) THEN
@@ -2144,7 +2144,7 @@ BEGIN
      WHERE n.nspname = '__mj_bizappsaccounting' AND p.proname = 'spCreateJournalEntryType'
        AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype
   ) THEN
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_data := jsonb_build_object(
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_data := jsonb_build_object(
     'ID', p_ID_a71a9d75,
     'Code', p_Code_a71a9d75,
     'Name', p_Name_a71a9d75,
@@ -2154,7 +2154,7 @@ BEGIN
     'IsActive', p_IsActive_a71a9d75
   ));
   ELSE
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_ID := p_ID_a71a9d75, p_Code := p_Code_a71a9d75, p_Name := p_Name_a71a9d75, p_Description := p_Description_a71a9d75, p_IsSystem := p_IsSystem_a71a9d75, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_a71a9d75, p_IsActive := p_IsActive_a71a9d75);
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_ID := p_ID_a71a9d75, p_Code := p_Code_a71a9d75, p_Name := p_Name_a71a9d75, p_Description := p_Description_a71a9d75, p_IsSystem := p_IsSystem_a71a9d75, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_a71a9d75, p_IsActive := p_IsActive_a71a9d75);
   END IF;
   END IF;
 END $mj$;
@@ -2177,7 +2177,7 @@ BEGIN
   p_IsSystem_c7cbee94 := FALSE;
   p_IsJournalEntryBatchSummary_c7cbee94 := FALSE;
   p_IsActive_c7cbee94 := TRUE;
-  IF NOT EXISTS (SELECT 1 FROM "__mj_BizAppsAccounting"."JournalEntryType"
+  IF NOT EXISTS (SELECT 1 FROM __mj_bizappsaccounting."JournalEntryType"
                WHERE "ID" = p_ID_c7cbee94
                   OR ("Code" = p_Code_c7cbee94)
               ) THEN
@@ -2186,7 +2186,7 @@ BEGIN
      WHERE n.nspname = '__mj_bizappsaccounting' AND p.proname = 'spCreateJournalEntryType'
        AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype
   ) THEN
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_data := jsonb_build_object(
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_data := jsonb_build_object(
     'ID', p_ID_c7cbee94,
     'Code', p_Code_c7cbee94,
     'Name', p_Name_c7cbee94,
@@ -2196,7 +2196,7 @@ BEGIN
     'IsActive', p_IsActive_c7cbee94
   ));
   ELSE
-    PERFORM "__mj_BizAppsAccounting"."spCreateJournalEntryType"(p_ID := p_ID_c7cbee94, p_Code := p_Code_c7cbee94, p_Name := p_Name_c7cbee94, p_Description := p_Description_c7cbee94, p_IsSystem := p_IsSystem_c7cbee94, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_c7cbee94, p_IsActive := p_IsActive_c7cbee94);
+    PERFORM __mj_bizappsaccounting."spCreateJournalEntryType"(p_ID := p_ID_c7cbee94, p_Code := p_Code_c7cbee94, p_Name := p_Name_c7cbee94, p_Description := p_Description_c7cbee94, p_IsSystem := p_IsSystem_c7cbee94, p_IsJournalEntryBatchSummary := p_IsJournalEntryBatchSummary_c7cbee94, p_IsActive := p_IsActive_c7cbee94);
   END IF;
   END IF;
 END $mj$;

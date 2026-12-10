@@ -253,7 +253,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'RefundRequest',
          'vwRefundRequests',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE,

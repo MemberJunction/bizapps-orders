@@ -261,7 +261,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'InstalmentLineBilling',
          'vwInstalmentLineBillings',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

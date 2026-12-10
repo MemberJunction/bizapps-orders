@@ -955,7 +955,7 @@ BEGIN
   p_Name_51cbd41b8f54 := 'AccessOverrideFallbackApproverRole';
   p_Value_51cbd41b8f54 := '';
   p_Comments_51cbd41b8f54 := 'The NAME of the MJ role whose active holders approve an access override (WaivePaymentHold or DeferCutoff) when the requester is the order company''s ApprovalCFOUserID, who approves every other request (bizapps-orders#360). Every active holder except the requester is assigned the approval task. Empty refuses such a request, since nobody may approve their own override.';
-  p_ApplicationID_51cbd41b8f54 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_51cbd41b8f54 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_51cbd41b8f54);
+  p_ApplicationID_51cbd41b8f54 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_51cbd41b8f54 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_51cbd41b8f54);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_51cbd41b8f54
                   OR ("ApplicationID" = p_ApplicationID_51cbd41b8f54 AND "Name" = p_Name_51cbd41b8f54)) THEN

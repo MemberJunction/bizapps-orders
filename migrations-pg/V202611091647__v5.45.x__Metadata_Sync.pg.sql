@@ -33,7 +33,7 @@ BEGIN
   p_Name_4e8b777044e5 := 'NoDealConfirmRoles';
   p_Value_4e8b777044e5 := '';
   p_Comments_4e8b777044e5 := 'Comma-separated NAMES of the MJ roles whose holders may confirm an order that no deal created (bc-aidp-next-golive#390), for example Finance,Senior Finance (AR),CFO. A user holding any one of them may confirm. Checkout, provider-payment, reversal and renewal-only orders are exempt, and so is every order on a host where no order-to-deal link is registered. Empty switches the check off, so orders confirm as before.';
-  p_ApplicationID_4e8b777044e5 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_4e8b777044e5 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_4e8b777044e5);
+  p_ApplicationID_4e8b777044e5 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_4e8b777044e5 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_4e8b777044e5);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_4e8b777044e5
                   OR ("ApplicationID" = p_ApplicationID_4e8b777044e5 AND "Name" = p_Name_4e8b777044e5)) THEN

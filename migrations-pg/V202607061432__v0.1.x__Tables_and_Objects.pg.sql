@@ -3798,11 +3798,11 @@ AS SELECT
 FROM
     __mj_BizAppsOrders."OrderLineDimension" AS o
 INNER JOIN
-    "__mj_BizAppsAccounting"."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
+    __mj_bizappsaccounting."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
   ON
     o."DimensionID" = "mjBizAppsAccountingDimension_DimensionID"."ID"
 INNER JOIN
-    "__mj_BizAppsAccounting"."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
+    __mj_bizappsaccounting."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
   ON
     o."DimensionValueID" = "mjBizAppsAccountingDimensionValue_DimensionValueID"."ID"$vsql$;
   v_target_oid OID;
@@ -4242,7 +4242,7 @@ LEFT OUTER JOIN
   ON
     o."SourceBundleProductID" = "mjBizAppsOrdersProduct_SourceBundleProductID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     o."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT JOIN LATERAL (SELECT * FROM __mj_BizAppsOrders."fnOrderLineReversesOrderLineID_GetRootID"(o."ID", o."ReversesOrderLineID")) AS "root_ReversesOrderLineID"
@@ -4341,7 +4341,7 @@ LEFT OUTER JOIN
   ON
     p."PaymentProviderID" = "mjBizAppsOrdersPaymentProvider_PaymentProviderID"."ID"
 LEFT OUTER JOIN
-    "__mj_BizAppsAccounting"."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     p."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT JOIN LATERAL (SELECT * FROM __mj_BizAppsOrders."fnPaymentHeaderReversesPaymentHeaderID_GetRootID"(p."ID", p."ReversesPaymentHeaderID")) AS "root_ReversesPaymentHeaderID"
@@ -8757,7 +8757,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'SubscriptionTerm',
          'vwSubscriptionTerms',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -8781,7 +8781,7 @@ BEGIN
         SELECT 1 FROM __mj."Application" WHERE "ID" = 'fb80feb4-5505-49d1-93ce-2e7bd030b478'
     ) THEN
         INSERT INTO __mj."Application" ("ID", "Name", "Description", "SchemaAutoAddNewEntities", "Path", "AutoUpdatePath", "DefaultForNewUser")
-        VALUES ('fb80feb4-5505-49d1-93ce-2e7bd030b478', '__mj_BizAppsOrders', 'Generated for schema', '__mj_BizAppsOrders', 'mjbizappsorders', TRUE, FALSE);
+        VALUES ('fb80feb4-5505-49d1-93ce-2e7bd030b478', '__mj_bizappsorders', 'Generated for schema', '__mj_bizappsorders', 'mjbizappsorders', TRUE, FALSE);
     END IF;
 END $$;
 
@@ -8873,7 +8873,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PromotionTarget',
          'vwPromotionTargets',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -8946,7 +8946,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PromotionCode',
          'vwPromotionCodes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9019,7 +9019,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'Subscription',
          'vwSubscriptions',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9092,7 +9092,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ProductCategory',
          'vwProductCategories',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9165,7 +9165,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderAdjustment',
          'vwOrderAdjustments',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9238,7 +9238,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'Product',
          'vwProducts',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9311,7 +9311,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'SubscriptionEvent',
          'vwSubscriptionEvents',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9384,7 +9384,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderAdjustmentAllocation',
          'vwOrderAdjustmentAllocations',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9457,7 +9457,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ProductBundleItem',
          'vwProductBundleItems',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9530,7 +9530,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ChargeType',
          'vwChargeTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9603,7 +9603,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderHeader',
          'vwOrderHeaders',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9676,7 +9676,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ProductEntitlement',
          'vwProductEntitlements',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9749,7 +9749,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderCharge',
          'vwOrderCharges',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9822,7 +9822,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderLine',
          'vwOrderLines',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9895,7 +9895,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderChargeAllocation',
          'vwOrderChargeAllocations',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -9968,7 +9968,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'EntitlementGrant',
          'vwEntitlementGrants',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10041,7 +10041,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'CustomerTaxExemption',
          'vwCustomerTaxExemptions',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10114,7 +10114,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'EventProduct',
          'vwEventProducts',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10187,7 +10187,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'CustomerPaymentTerms',
          'vwCustomerPaymentTerms',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10260,7 +10260,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'EventOrderLine',
          'vwEventOrderLines',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10333,7 +10333,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentTermsType',
          'vwPaymentTermsTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10406,7 +10406,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'StoredValueAccount',
          'vwStoredValueAccounts',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10479,7 +10479,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'SalesRule',
          'vwSalesRules',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10552,7 +10552,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderSequence',
          'vwOrderSequences',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10625,7 +10625,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'StoredValueTransaction',
          'vwStoredValueTransactions',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10698,7 +10698,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'SalesAuthority',
          'vwSalesAuthorities',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10771,7 +10771,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderLineDimension',
          'vwOrderLineDimensions',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10844,7 +10844,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentType',
          'vwPaymentTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10917,7 +10917,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PriceList',
          'vwPriceLists',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -10990,7 +10990,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PriceListAssignment',
          'vwPriceListAssignments',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11063,7 +11063,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentProviderType',
          'vwPaymentProviderTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11136,7 +11136,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ProductPrice',
          'vwProductPrices',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11209,7 +11209,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'SubscriptionType',
          'vwSubscriptionTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11282,7 +11282,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentDetail',
          'vwPaymentDetails',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11355,7 +11355,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentProvider',
          'vwPaymentProviders',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11428,7 +11428,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'CustomerPaymentMethod',
          'vwCustomerPaymentMethods',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11501,7 +11501,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PriceTier',
          'vwPriceTiers',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11574,7 +11574,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentIntent',
          'vwPaymentIntents',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11647,7 +11647,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderCompanyPolicy',
          'vwOrderCompanyPolicies',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11720,7 +11720,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentHeader',
          'vwPaymentHeaders',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11793,7 +11793,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderLinePriceComponent',
          'vwOrderLinePriceComponents',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11866,7 +11866,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentLine',
          'vwPaymentLines',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -11939,7 +11939,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PromotionType',
          'vwPromotionTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -12012,7 +12012,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'PaymentSequence',
          'vwPaymentSequences',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -12085,7 +12085,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'RevenueRecognitionType',
          'vwRevenueRecognitionTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -12158,7 +12158,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'Promotion',
          'vwPromotions',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -12231,7 +12231,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'SubscriptionSequence',
          'vwSubscriptionSequences',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -12304,7 +12304,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ProductType',
          'vwProductTypes',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -82933,19 +82933,19 @@ ALTER TABLE __mj_BizAppsOrders."EventProduct"
 -- --- to __mj_BizAppsAccounting (ledger + analytic dimensions) ----------------
 ALTER TABLE __mj_BizAppsOrders."OrderLine"
  ADD CONSTRAINT "FK_OrderLine_JournalEntry"
-    FOREIGN KEY ("JournalEntryID") REFERENCES "__mj_BizAppsAccounting"."JournalEntry"("ID") DEFERRABLE INITIALLY DEFERRED;
+    FOREIGN KEY ("JournalEntryID") REFERENCES __mj_bizappsaccounting."JournalEntry"("ID") DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE __mj_BizAppsOrders."PaymentHeader"
  ADD CONSTRAINT "FK_PaymentHeader_JournalEntry"
-    FOREIGN KEY ("JournalEntryID") REFERENCES "__mj_BizAppsAccounting"."JournalEntry"("ID") DEFERRABLE INITIALLY DEFERRED;
+    FOREIGN KEY ("JournalEntryID") REFERENCES __mj_bizappsaccounting."JournalEntry"("ID") DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE __mj_BizAppsOrders."OrderLineDimension"
  ADD CONSTRAINT "FK_OrderLineDimension_Dimension"
-    FOREIGN KEY ("DimensionID") REFERENCES "__mj_BizAppsAccounting"."Dimension"("ID") DEFERRABLE INITIALLY DEFERRED;
+    FOREIGN KEY ("DimensionID") REFERENCES __mj_bizappsaccounting."Dimension"("ID") DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE __mj_BizAppsOrders."OrderLineDimension"
  ADD CONSTRAINT "FK_OrderLineDimension_DimensionValue"
-    FOREIGN KEY ("DimensionValueID") REFERENCES "__mj_BizAppsAccounting"."DimensionValue"("ID") DEFERRABLE INITIALLY DEFERRED;
+    FOREIGN KEY ("DimensionValueID") REFERENCES __mj_bizappsaccounting."DimensionValue"("ID") DEFERRABLE INITIALLY DEFERRED;
 
 
 -- ===================== Grants =====================

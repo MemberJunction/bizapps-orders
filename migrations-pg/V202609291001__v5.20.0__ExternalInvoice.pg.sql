@@ -405,7 +405,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ExternalInvoice',
          'vwExternalInvoices',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -478,7 +478,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ExternalCustomer',
          'vwExternalCustomers',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

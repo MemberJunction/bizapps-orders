@@ -216,7 +216,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'CheckoutSessionStep',
          'vwCheckoutSessionSteps',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

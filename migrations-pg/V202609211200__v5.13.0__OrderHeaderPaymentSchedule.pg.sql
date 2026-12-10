@@ -418,7 +418,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'OrderHeaderPaymentSchedule',
          'vwOrderHeaderPaymentSchedules',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE

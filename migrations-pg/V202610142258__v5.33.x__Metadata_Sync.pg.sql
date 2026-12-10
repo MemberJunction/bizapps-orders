@@ -1013,7 +1013,7 @@ BEGIN
   p_Name_b0d279a87495 := 'TermShiftReviewDays';
   p_Value_b0d279a87495 := '';
   p_Comments_b0d279a87495 := 'Days a booked term''s start and end may move together before the change goes to the finance acknowledgment role for review (bizapps-orders#507). A shift is a term change, not a sales concession, so it is one figure for the app rather than a SalesAuthority limit. At or above the value, the shift is reviewed; under it, it goes through. Empty, or anything other than a whole number, reviews every shift.';
-  p_ApplicationID_b0d279a87495 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_b0d279a87495 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_b0d279a87495);
+  p_ApplicationID_b0d279a87495 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_b0d279a87495 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_b0d279a87495);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_b0d279a87495
                   OR ("ApplicationID" = p_ApplicationID_b0d279a87495 AND "Name" = p_Name_b0d279a87495)) THEN
@@ -1049,7 +1049,7 @@ BEGIN
   p_Name_2b17c3cf63ea := 'RenewalChargeRetryDays';
   p_Value_2b17c3cf63ea := '3,7,11';
   p_Comments_2b17c3cf63ea := 'Comma-separated days after a renewal order''s due day on which the daily renewal-charge job tries a declined renewal card again (#289). The due day is always the first attempt; with the default the card is tried on the due day and 3, 7 and 11 days after it. Attempts stop at the access cutoff (RenewalAccessCutoffDaysPastDue) whatever this lists. Empty means no retries. A value with any entry that is not a whole number of 1 or more falls back to 3,7,11.';
-  p_ApplicationID_2b17c3cf63ea := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_2b17c3cf63ea THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_2b17c3cf63ea);
+  p_ApplicationID_2b17c3cf63ea := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_2b17c3cf63ea THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_2b17c3cf63ea);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_2b17c3cf63ea
                   OR ("ApplicationID" = p_ApplicationID_2b17c3cf63ea AND "Name" = p_Name_2b17c3cf63ea)) THEN
@@ -1085,7 +1085,7 @@ BEGIN
   p_Name_ea9bc36f29d6 := 'RenewalPaymentLinkBaseUrl';
   p_Value_ea9bc36f29d6 := '';
   p_Comments_ea9bc36f29d6 := 'The public address of this host''s checkout edge, for example https://shop.example.org/checkout (the OrdersCheckoutEdge RootPath on the public host name). When a renewal card is first declined, or the bank asks the absent buyer to authenticate, the buyer is e-mailed a link built on it, <address>/renew/<token>, that pays the renewal with a new card (#289). Empty sends no link. The link-signing secret is not a setting: the server reads it from the ORDERS_RENEWAL_LINK_SECRET environment variable.';
-  p_ApplicationID_ea9bc36f29d6 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_ea9bc36f29d6 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_ea9bc36f29d6);
+  p_ApplicationID_ea9bc36f29d6 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_ea9bc36f29d6 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_ea9bc36f29d6);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_ea9bc36f29d6
                   OR ("ApplicationID" = p_ApplicationID_ea9bc36f29d6 AND "Name" = p_Name_ea9bc36f29d6)) THEN

@@ -34,7 +34,7 @@ BEGIN
   p_Name_428c4346838f := 'OrderReviewTriggers';
   p_Value_428c4346838f := '';
   p_Comments_428c4346838f := 'Comma-separated order review triggers that are switched on (bc-aidp-next-golive#320 section 5): any of NoDeal, PriceVariance, ChangedAfterDealOrReview, OverThreshold, ServicePeriod. A Direct order that hits one cannot confirm until the reviewer role approves its review task. Empty switches review off, so orders confirm as before. An entry that names no trigger refuses every reviewed confirm until it is corrected.';
-  p_ApplicationID_428c4346838f := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_428c4346838f THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_428c4346838f);
+  p_ApplicationID_428c4346838f := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_428c4346838f THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_428c4346838f);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_428c4346838f
                   OR ("ApplicationID" = p_ApplicationID_428c4346838f AND "Name" = p_Name_428c4346838f)) THEN
@@ -70,7 +70,7 @@ BEGIN
   p_Name_cff38ce51438 := 'OrderReviewTotalThreshold';
   p_Value_cff38ce51438 := '';
   p_Comments_cff38ce51438 := 'The net order total (lines after discounts, before tax and charges) above which the OverThreshold trigger sends an order to review, for example 25000. Required when OverThreshold is listed in OrderReviewTriggers; empty or unreadable then refuses reviewed confirms.';
-  p_ApplicationID_cff38ce51438 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_cff38ce51438 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_cff38ce51438);
+  p_ApplicationID_cff38ce51438 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_cff38ce51438 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_cff38ce51438);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_cff38ce51438
                   OR ("ApplicationID" = p_ApplicationID_cff38ce51438 AND "Name" = p_Name_cff38ce51438)) THEN
@@ -106,7 +106,7 @@ BEGIN
   p_Name_c35a108d9f95 := 'OrderReviewServiceStartMonths';
   p_Value_c35a108d9f95 := '13';
   p_Comments_c35a108d9f95 := 'The ServicePeriod trigger sends an order to review when a line''s service starts more than this many months after today. A whole number of 1 or more; anything else falls back to 13.';
-  p_ApplicationID_c35a108d9f95 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_c35a108d9f95 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_c35a108d9f95);
+  p_ApplicationID_c35a108d9f95 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_c35a108d9f95 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_c35a108d9f95);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_c35a108d9f95
                   OR ("ApplicationID" = p_ApplicationID_c35a108d9f95 AND "Name" = p_Name_c35a108d9f95)) THEN
@@ -142,7 +142,7 @@ BEGIN
   p_Name_6fb51ab832ea := 'OrderReviewLineTermMonths';
   p_Value_6fb51ab832ea := '12';
   p_Comments_6fb51ab832ea := 'The ServicePeriod trigger sends an order to review when a line''s service period covers more than this many months (a twelve-month term runs Jan 1 to Dec 31). A whole number of 1 or more; anything else falls back to 12.';
-  p_ApplicationID_6fb51ab832ea := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_6fb51ab832ea THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_6fb51ab832ea);
+  p_ApplicationID_6fb51ab832ea := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_6fb51ab832ea THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_6fb51ab832ea);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_6fb51ab832ea
                   OR ("ApplicationID" = p_ApplicationID_6fb51ab832ea AND "Name" = p_Name_6fb51ab832ea)) THEN
@@ -178,7 +178,7 @@ BEGIN
   p_Name_47cdb87f2d5d := 'OrderReviewerRole';
   p_Value_47cdb87f2d5d := '';
   p_Comments_47cdb87f2d5d := 'The NAME of the MJ role whose active holders review an order that hit a review trigger. Each is assigned the ORDERS_ORDER_REVIEW task through the active Person linked to their user; the order''s creator never is. Required once any trigger is switched on.';
-  p_ApplicationID_47cdb87f2d5d := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_47cdb87f2d5d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_47cdb87f2d5d);
+  p_ApplicationID_47cdb87f2d5d := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_47cdb87f2d5d THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_47cdb87f2d5d);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_47cdb87f2d5d
                   OR ("ApplicationID" = p_ApplicationID_47cdb87f2d5d AND "Name" = p_Name_47cdb87f2d5d)) THEN
@@ -214,7 +214,7 @@ BEGIN
   p_Name_0d02c70b7e4c := 'OrderReviewEscalationRole';
   p_Value_0d02c70b7e4c := '';
   p_Comments_0d02c70b7e4c := 'The NAME of the MJ role whose active holders review an order that a holder of OrderReviewerRole created, since nobody reviews their own order. Empty refuses such an order''s confirm.';
-  p_ApplicationID_0d02c70b7e4c := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_0d02c70b7e4c THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_0d02c70b7e4c);
+  p_ApplicationID_0d02c70b7e4c := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_0d02c70b7e4c THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_0d02c70b7e4c);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_0d02c70b7e4c
                   OR ("ApplicationID" = p_ApplicationID_0d02c70b7e4c AND "Name" = p_Name_0d02c70b7e4c)) THEN
@@ -250,7 +250,7 @@ BEGIN
   p_Name_781d88cd4b40 := 'RefundApprovalThreshold';
   p_Value_781d88cd4b40 := '';
   p_Comments_781d88cd4b40 := 'The amount at or below which a refund may be issued by a holder of the RefundApproverRole role (bc-aidp-next-golive#320). Above it, only the receiving company''s approver (ApprovalCFOUserID on its Accounting Company Profile) may issue the refund. The amount compared is what the payment''s refunds come to with the new one, so a refund cannot be split to pass. It is counted per payment, not per order: an order settled by three 400 payments under a 500 threshold can be fully refunded, 1200, by a role holder taking one payment at a time. The company approver may always refund; a deactivated approver counts as none. A refund the payment gateway already made, booked by the system user, is exempt. Empty, the default, switches the check off. A value that is not a number of 0 or more is read as 0, so every refund needs the company approver.';
-  p_ApplicationID_781d88cd4b40 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_781d88cd4b40 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_781d88cd4b40);
+  p_ApplicationID_781d88cd4b40 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_781d88cd4b40 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_781d88cd4b40);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_781d88cd4b40
                   OR ("ApplicationID" = p_ApplicationID_781d88cd4b40 AND "Name" = p_Name_781d88cd4b40)) THEN
@@ -286,7 +286,7 @@ BEGIN
   p_Name_8317e35cda86 := 'RefundApproverRole';
   p_Value_8317e35cda86 := '';
   p_Comments_8317e35cda86 := 'The NAME of the MJ role whose holders may issue a refund at or below RefundApprovalThreshold (bc-aidp-next-golive#320). Empty, only the receiving company''s approver may refund while the threshold is set. A name that is not a role refuses every refund that needs it, with a message naming this setting.';
-  p_ApplicationID_8317e35cda86 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_BizAppsOrders' ORDER BY CASE WHEN "ID" = p_ApplicationID_8317e35cda86 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_8317e35cda86);
+  p_ApplicationID_8317e35cda86 := COALESCE((SELECT "ID" FROM "${mjSchema}"."Application" WHERE "Name" = '__mj_bizappsorders' ORDER BY CASE WHEN "ID" = p_ApplicationID_8317e35cda86 THEN 0 ELSE 1 END LIMIT 1), p_ApplicationID_8317e35cda86);
   IF NOT EXISTS (SELECT 1 FROM "${mjSchema}"."ApplicationSetting"
                WHERE "ID" = p_ID_8317e35cda86
                   OR ("ApplicationID" = p_ApplicationID_8317e35cda86 AND "Name" = p_Name_8317e35cda86)) THEN
