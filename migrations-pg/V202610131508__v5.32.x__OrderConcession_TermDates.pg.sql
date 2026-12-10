@@ -146,7 +146,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderHeader_ConfirmedByUserID" ON _
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderConcessions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderConcessions"
 AS SELECT
@@ -245,7 +245,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderHeadersGenerated';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderHeadersGenerated"
 AS SELECT
@@ -1024,16 +1024,22 @@ BEGIN
 END $$;
 
 INSERT INTO __mj."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
-                                    VALUES
-                                       ('6d3ef1ab-b80b-4f7b-bef3-c955612e723d', '8662A268-9580-42FD-9D59-A91BE9237AE9', 5, 'Shift', 'Shift', NOW(), NOW());
+    ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '6d3ef1ab-b80b-4f7b-bef3-c955612e723d', ef."ID", 5, 'Shift', 'Shift', NOW(), NOW()
+FROM __mj."EntityField" ef
+JOIN __mj."Entity" e ON e."ID" = ef."EntityID"
+WHERE e."Name" = 'MJ_BizApps_Orders: Order Concessions' AND ef."Name" = 'DeliveryForm'
+  AND NOT EXISTS (SELECT 1 FROM __mj."EntityFieldValue" v WHERE v."EntityFieldID" = ef."ID" AND v."Value" = 'Shift');
 
 /* SQL text to insert entity field value with ID 1a0943a9-7cd5-453b-a039-e8b49f7e7e36 */
 
 INSERT INTO __mj."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
-                                    VALUES
-                                       ('1a0943a9-7cd5-453b-a039-e8b49f7e7e36', '8662A268-9580-42FD-9D59-A91BE9237AE9', 6, 'Shorten', 'Shorten', NOW(), NOW());
+    ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '1a0943a9-7cd5-453b-a039-e8b49f7e7e36', ef."ID", 6, 'Shorten', 'Shorten', NOW(), NOW()
+FROM __mj."EntityField" ef
+JOIN __mj."Entity" e ON e."ID" = ef."EntityID"
+WHERE e."Name" = 'MJ_BizApps_Orders: Order Concessions' AND ef."Name" = 'DeliveryForm'
+  AND NOT EXISTS (SELECT 1 FROM __mj."EntityFieldValue" v WHERE v."EntityFieldID" = ef."ID" AND v."Value" = 'Shorten');
 
 /* SQL text to update entity field value sequence */
 
@@ -1042,16 +1048,22 @@ UPDATE __mj."EntityFieldValue" SET "Sequence"=7 WHERE "ID"='C892EB79-8175-40E7-A
 /* SQL text to insert entity field value with ID 673968ea-dbe8-47d4-bfc1-92c3bf7f5238 */
 
 INSERT INTO __mj."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
-                                    VALUES
-                                       ('673968ea-dbe8-47d4-bfc1-92c3bf7f5238', 'E2EDA043-B7D5-45C9-8606-AF585833EB10', 11, 'Rescheduled', 'Rescheduled', NOW(), NOW());
+    ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '673968ea-dbe8-47d4-bfc1-92c3bf7f5238', ef."ID", 11, 'Rescheduled', 'Rescheduled', NOW(), NOW()
+FROM __mj."EntityField" ef
+JOIN __mj."Entity" e ON e."ID" = ef."EntityID"
+WHERE e."Name" = 'MJ_BizApps_Orders: Subscription Events' AND ef."Name" = 'EventType'
+  AND NOT EXISTS (SELECT 1 FROM __mj."EntityFieldValue" v WHERE v."EntityFieldID" = ef."ID" AND v."Value" = 'Rescheduled');
 
 /* SQL text to insert entity field value with ID 706bba1b-51e8-4664-a471-7a99e3fc9808 */
 
 INSERT INTO __mj."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
-                                    VALUES
-                                       ('706bba1b-51e8-4664-a471-7a99e3fc9808', 'E2EDA043-B7D5-45C9-8606-AF585833EB10', 13, 'Shortened', 'Shortened', NOW(), NOW());
+    ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '706bba1b-51e8-4664-a471-7a99e3fc9808', ef."ID", 13, 'Shortened', 'Shortened', NOW(), NOW()
+FROM __mj."EntityField" ef
+JOIN __mj."Entity" e ON e."ID" = ef."EntityID"
+WHERE e."Name" = 'MJ_BizApps_Orders: Subscription Events' AND ef."Name" = 'EventType'
+  AND NOT EXISTS (SELECT 1 FROM __mj."EntityFieldValue" v WHERE v."EntityFieldID" = ef."ID" AND v."Value" = 'Shortened');
 
 /* SQL text to update entity field value sequence */
 
@@ -1566,7 +1578,7 @@ ALTER TABLE __mj_BizAppsOrders."OrderConcession"
             AND "PriorPaymentTermsTypeID" IS NULL AND "NewPaymentTermsTypeID" IS NULL
             AND (
                 ("DeliveryForm" = 'Shift'
-                    AND "DATEDIFF"(day, "PriorStartDate", "NewStartDate") = "DATEDIFF"(day, "PriorEndDate", "NewEndDate")
+                    AND ("NewStartDate" - "PriorStartDate") = ("NewEndDate" - "PriorEndDate")
                     AND "NewStartDate" <> "PriorStartDate")
                 OR ("DeliveryForm" = 'Shorten'
                     AND "NewStartDate" >= "PriorStartDate"

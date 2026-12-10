@@ -501,7 +501,9 @@ BEGIN
     'Status', p_Status_e3a519eb36d8
   ));
     ELSE
-      PERFORM "${mjSchema}"."spCreateEntityActionFilter"(p_ID := p_ID_e3a519eb36d8, p_EntityActionID := p_EntityActionID_e3a519eb36d8, p_ActionFilterID := p_ActionFilterID_e3a519eb36d8, p_Sequence := p_Sequence_e3a519eb36d8, p_Status := p_Status_e3a519eb36d8);
+      INSERT INTO "${mjSchema}"."EntityActionFilter" ("ID", "EntityActionID", "ActionFilterID", "Sequence", "Status")
+      VALUES (p_ID_e3a519eb36d8, p_EntityActionID_e3a519eb36d8, p_ActionFilterID_e3a519eb36d8, p_Sequence_e3a519eb36d8, p_Status_e3a519eb36d8)
+      ON CONFLICT ("ID") DO NOTHING;
     END IF;
   END IF;
 END $mj$;
