@@ -165,6 +165,7 @@ export * from './billing-location';
 export * from './ExternalPaymentBehavior.js';
 // Setting an external-payment exception aside, and the shared entity that enforces it (golive#449).
 export * from './external-payment-set-aside';
+export * from './external-reference-links';
 export * from './ExternalPaymentEntity';
 // Whether the scheduled poll job lets the payment poll record cash — read by the operation, the webhook and the queue page (#583).
 export * from './external-payment-poll-job.js';

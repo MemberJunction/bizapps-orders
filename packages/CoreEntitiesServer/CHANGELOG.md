@@ -1,5 +1,20 @@
 # @mj-biz-apps/orders-core-entities-server
 
+## 5.57.0
+
+### Minor Changes
+
+- 3b3dd56: A payment provider's invoice reference on an order now links to the invoice in the provider's own site, in a new tab. The address comes from an Orders application setting per provider type, named from the type's code: `BillComInvoiceUrlPattern` ships as `https://app02.us.bill.com/neo/invoice/{ref}`. A provider type with no setting, or an empty one, shows the reference as plain text, and so does a provider row that is not in live mode. The invoice-ready task and webhook carry the same address (`ExternalInvoiceUrl`). `BillComPaymentUrlPattern` (`https://app02.us.bill.com/neo/advanced-payments-in/{ref}`) does the same for a payment's reference in the external invoicing queue. The order form's External invoicing section also shows the bill-to party's customer in the provider, and a payment's side panel its customer reference, both linked through `BillComCustomerUrlPattern` (`https://app02.us.bill.com/neo/frame/customers/{ref}`).
+
+### Patch Changes
+
+- 4c78687: An invoice sent through a rail is dated the business day its unit was issued on. The date was read from the issue time's UTC day, so a unit issued in the business evening went out dated the next day, a day after its billing entry (bc-aidp-next-golive#517).
+- Updated dependencies [3b3dd56]
+- Updated dependencies [832d8e3]
+- Updated dependencies [ffdb489]
+- Updated dependencies [dda9b23]
+  - @mj-biz-apps/orders-entities@5.57.0
+
 ## 5.56.0
 
 ### Minor Changes
@@ -1477,8 +1492,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                      The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                      "FK_EntityFieldValue_EntityField"
+                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                        "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
