@@ -1,5 +1,5 @@
 -- =============================================================================
--- PostgreSQL counterpart of V202612071200__v5.57.x__Metadata_Sync.sql
+-- PostgreSQL counterpart of V202612092330__v5.57.x__Metadata_Sync.sql
 -- Hand-authored PostgreSQL migration syncing the v5.57.x metadata changes
 -- (3 Bill.com deep-link URL pattern ApplicationSetting rows + CreditCard
 -- PaymentType.BookProcessingFeeInline = TRUE). Verified on PG 17.
