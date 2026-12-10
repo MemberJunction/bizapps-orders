@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202609291003__v5.20.0__BillCom_Metadata_Sync.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
 

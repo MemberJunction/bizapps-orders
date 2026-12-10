@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202609230200__v5.15.0__OrderHeaders_remove_geocoding.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
 

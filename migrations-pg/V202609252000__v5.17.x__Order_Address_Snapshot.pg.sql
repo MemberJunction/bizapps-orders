@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202609252000__v5.17.x__Order_Address_Snapshot.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
 

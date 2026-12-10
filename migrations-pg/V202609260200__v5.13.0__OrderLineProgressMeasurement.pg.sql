@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202609260200__v5.13.0__OrderLineProgressMeasurement.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
 

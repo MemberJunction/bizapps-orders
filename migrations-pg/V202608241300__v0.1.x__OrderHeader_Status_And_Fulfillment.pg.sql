@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202608241300__v0.1.x__OrderHeader_Status_And_Fulfillment.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
 

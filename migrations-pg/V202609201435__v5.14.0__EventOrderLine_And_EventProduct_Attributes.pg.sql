@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202609201435__v5.14.0__EventOrderLine_And_EventProduct_Attributes.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
 

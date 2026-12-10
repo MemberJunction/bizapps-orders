@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202608131541__v0.1.x__OrderHeaders_layered_inner_view.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== Helper Functions (fn*) =====================
 

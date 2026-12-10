@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202610020800__v5.23.x__OrderLineProgressMeasurement_Supersede.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
 

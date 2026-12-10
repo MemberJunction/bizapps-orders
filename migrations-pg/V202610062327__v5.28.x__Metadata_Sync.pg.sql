@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202610062327__v5.28.x__Metadata_Sync.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
 

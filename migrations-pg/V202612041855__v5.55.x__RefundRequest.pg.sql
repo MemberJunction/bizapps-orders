@@ -1,3 +1,7 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202612041855__v5.55.x__RefundRequest.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
 
