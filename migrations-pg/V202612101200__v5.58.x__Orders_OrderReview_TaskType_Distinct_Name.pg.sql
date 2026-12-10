@@ -1,7 +1,7 @@
 -- =============================================================================
--- BizApps Orders v5.57.x — Give ORDERS_ORDER_REVIEW a Distinct Display Name (PG)
+-- BizApps Orders v5.58.x — Give ORDERS_ORDER_REVIEW a Distinct Display Name (PG)
 -- =============================================================================
--- PostgreSQL counterpart to V202612091200__v5.57.x__Orders_OrderReview_TaskType_Distinct_Name.sql.
+-- PostgreSQL counterpart to V202612101200__v5.58.x__Orders_OrderReview_TaskType_Distinct_Name.sql.
 -- Resolves MemberJunction/bizapps-orders#962.
 -- =============================================================================
 
