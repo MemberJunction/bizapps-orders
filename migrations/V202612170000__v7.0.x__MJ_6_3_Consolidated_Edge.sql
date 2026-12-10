@@ -3690,7 +3690,7 @@ IF NOT EXISTS (
 BEGIN
     CREATE NONCLUSTERED INDEX [IDX_OrderLinePriceComponent_SourceEntity_RecordUUID]
         ON [${flyway:defaultSchema}].[OrderLinePriceComponent] ([SourceEntityID], [SourceRecordUUID])
-        WHERE [SourceRecordUUID] IS NOT NULL;
+        WHERE [SourceEntityID] IS NOT NULL;
 END;
 GO
 
@@ -3719,7 +3719,7 @@ IF NOT EXISTS (
 BEGIN
     CREATE NONCLUSTERED INDEX [IDX_OrderLineProgressMeasurement_SourceEntity_RecordUUID]
         ON [${flyway:defaultSchema}].[OrderLineProgressMeasurement] ([SourceEntityID], [SourceRecordUUID])
-        WHERE [SourceRecordUUID] IS NOT NULL;
+        WHERE [SourceEntityID] IS NOT NULL;
 END;
 GO
 

@@ -60,7 +60,7 @@
       "confirm; nothing runs on completion, the confirm reads the decision."
     ],
     "fields": {
-      "Name": "Order Review",
+      "Name": "Order Confirm Review",
       "Code": "ORDERS_ORDER_REVIEW",
       "Description": "Review an order that hit a review trigger. Approve to let it confirm, or reject with a note saying what to correct. A change to the order after approval sends it back for review.",
       "IconClass": "fa-solid fa-magnifying-glass-dollar",
