@@ -2,9 +2,7 @@
   "$comment": "The line status record. Each release line, the MJ version it was cut for, and whether it is open or LTS. CI reads the copy on next; have one of its CODEOWNERS review changes. See guides/RELEASE_LINES.md.",
   "next": {
     "edgeOnlyMigrations": [
-      "V202612041855__v5.55.x__RefundRequest.sql",
-      "V202612041905__v5.55.x__OrderConcession_Timing.sql",
-      "V202612081400__v6.3.x__RecordAccess_Slice7_Orders.sql"
+      "V202612170000__v7.0.x__MJ_6_3_Consolidated_Edge.sql"
     ]
   },
   "lines": {
