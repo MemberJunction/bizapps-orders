@@ -110,7 +110,7 @@ ALTER TABLE __mj_BizAppsOrders."SalesRule"
             AND "MinConcessionValue" IS NULL
             AND "MinConcessionPctOfContract" IS NULL
             AND "MinTermExtensionDays" IS NULL
-            AND "RequiresDecisionWithinAuthority" = 0)
+            AND "RequiresDecisionWithinAuthority" = FALSE)
     ) NOT VALID;
 
 
@@ -118,7 +118,7 @@ ALTER TABLE __mj_BizAppsOrders."SalesRule"
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwSalesRules';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwSalesRules"
 AS SELECT

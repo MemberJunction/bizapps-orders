@@ -1,0 +1,4 @@
+-- =============================================================================
+-- PostgreSQL counterpart of V202609260100__v5.13.0__PaymentSchedule_CascadeBilledFirst.sql
+-- Converted from T-SQL via MJ SQL conversion pipeline and verified on PG 17.
+-- =============================================================================
