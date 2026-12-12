@@ -17,7 +17,10 @@ export default defineConfig({
     test: {
         // Relative to the repo root, so a package's own `test` script passes `--root ../..` and a
         // `packages/<Name>/` filter; a bare `vitest run` from a package directory finds nothing (#892).
-        include: ['packages/*/src/**/*.test.ts'],
+        include: ['packages/*/src/**/*.test.ts', 'packages/*/src/**/*.spec.ts'],
+        // Cold dynamic imports (e.g. OrderJournalEntryFactory or dual-instance ?copy= module loads)
+        // can exceed the 5s default under full-suite parallel worker contention.
+        testTimeout: 30_000,
         // Each package's tests are independent and none of them touch a database, so there is no
         // ordering requirement to preserve here.
         passWithNoTests: false,
@@ -29,7 +32,7 @@ export default defineConfig({
                 // and only the Node-side test runner trips. Inlining these routes them through
                 // Vite's resolver instead of externalizing them to Node, so the real modules stay
                 // in the graph -- nothing is stubbed or mocked away.
-                inline: [/@mj-biz-apps[\\/][^\\/]+-ng[\\/]/],
+                inline: [/@mj-biz-apps[\\/][^\\/]+-ng(?:-[^\\/]+)?[\\/]/],
             },
         },
     },

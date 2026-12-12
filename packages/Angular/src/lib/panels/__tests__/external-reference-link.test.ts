@@ -28,17 +28,18 @@ vi.mock('@memberjunction/core-entities', () => ({
     },
 }));
 
-vi.mock('@memberjunction/core', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@memberjunction/core')>();
-    class RunView {
-        async RunView(params: { EntityName: string }) {
-            const rows = params.EntityName.endsWith('Payment Provider Types')
-                ? Object.entries(mocks.types).map(([ID, t]) => ({ ID, ...t }))
-                : Object.entries(mocks.providers).map(([ID, p]) => ({ ID, ...p }));
-            return { Success: true, Results: rows };
-        }
-    }
-    return { ...actual, RunView };
+vi.mock('@mj-biz-apps/orders-entities', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@mj-biz-apps/orders-entities')>();
+    return {
+        ...actual,
+        LoadOrdersEngine: async () => undefined,
+        OrdersEngine: {
+            Instance: {
+                PaymentProviderByID: (id: string | null | undefined) => (id ? mocks.providers[id] : undefined),
+                PaymentProviderTypeByID: (id: string | null | undefined) => (id ? mocks.types[id] : undefined),
+            },
+        },
+    };
 });
 
 import type { IMetadataProvider } from '@memberjunction/core';

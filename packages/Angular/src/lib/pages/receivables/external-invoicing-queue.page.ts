@@ -1,8 +1,10 @@
 import { ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RunView } from '@memberjunction/core';
+import { Metadata, RunView } from '@memberjunction/core';
 import { MJAlertComponent, MJButtonDirective, MJConfirmService, MJDialogActionsComponent, MJDialogComponent } from '@memberjunction/ng-ui-components';
 import {
+    LoadOrdersEngine,
+    OrdersEngine,
     OrdersGetExternalInvoicingWorklistOperation,
     OrdersIssueExternalInvoiceOperation,
     OrdersPollExternalPaymentsOperation,
@@ -36,6 +38,7 @@ import {
     CompaniesToAddress,
     ExportFileName,
     FilterByCompanies,
+    GetUserSettingStorage,
     InDayRange,
     IsOpenRange,
     MatchesText,
@@ -104,7 +107,6 @@ interface PaymentExceptionRow {
 }
 
 const EXTERNAL_PAYMENT_ENTITY = 'MJ_BizApps_Orders: External Payments';
-const PAYMENT_PROVIDER_ENTITY = 'MJ_BizApps_Orders: Payment Providers';
 const EXTERNAL_CUSTOMER_ENTITY = 'MJ_BizApps_Orders: External Customers';
 
 /**
@@ -757,7 +759,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     });
 
     public async ngOnInit(): Promise<void> {
-        const saved = ReadWorklistState(globalThis.localStorage, QUEUE_STATE_KEY);
+        const saved = ReadWorklistState(GetUserSettingStorage(), QUEUE_STATE_KEY);
         if (saved) {
             this.Window = RestoreWindow(saved.Window, QUEUE_WINDOWS, DEFAULT_WINDOW);
             this.InvoiceSort = RestoreSort(saved.Sort, this.InvoiceColumns);
@@ -883,7 +885,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
 
     public OnCompanies(picks: string[]): void {
         this.companyChoice = picks;
-        WriteSharedCompanies(globalThis.localStorage, picks);
+        WriteSharedCompanies(GetUserSettingStorage(), picks);
         this.AddressChanged.emit(this.companyKey.Write(CompaniesToAddress(picks)));
         this.applyInvoiceView();
         this.applyExceptionFilter();
@@ -910,7 +912,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
 
     public OnInvoiceSort(key: string): void {
         this.InvoiceSort = NextSort(this.InvoiceSort, key, this.InvoiceColumns);
-        WriteWorklistState(globalThis.localStorage, QUEUE_STATE_KEY, { Window: this.Window, Sort: this.InvoiceSort });
+        WriteWorklistState(GetUserSettingStorage(), QUEUE_STATE_KEY, { Window: this.Window, Sort: this.InvoiceSort });
         this.applyInvoiceView();
     }
 
@@ -1193,23 +1195,24 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     private async loadExceptions(seq: number): Promise<void> {
         const rv = new RunView();
         const list = EXCEPTION_DISPOSITIONS.map((d) => `'${d}'`).join(',');
-        const [result, providers, referenceLinker] = await Promise.all([
+        const md = new Metadata();
+        const [result, , referenceLinker] = await Promise.all([
             rv.RunView<PaymentExceptionRow>({
                 EntityName: EXTERNAL_PAYMENT_ENTITY,
                 ExtraFilter: `Disposition IN (${list})`,
                 OrderBy: 'LastSeenAt DESC',
                 ResultType: 'simple',
             }),
-            // Which company each provider belongs to. Context for a column: a failure leaves it blank.
-            rv.RunView<{ ID: string; CompanyID?: string | null; Company?: string | null }>({ EntityName: PAYMENT_PROVIDER_ENTITY, Fields: ['ID', 'CompanyID', 'Company'], ResultType: 'simple' }).catch(() => null),
-            LoadExternalReferenceLinker(),
+            LoadOrdersEngine(Metadata.Provider, md.CurrentUser).catch(() => undefined),
+            LoadExternalReferenceLinker(Metadata.Provider),
         ]);
         if (seq !== this.loadSeq) return;
         const customerNames = await this.loadCustomers(rv, result.Success ? (result.Results ?? []) : []);
         if (seq !== this.loadSeq) return;
         this.customerNames = customerNames;
+        const cachedProviders = OrdersEngine.Instance.Loaded ? OrdersEngine.Instance.PaymentProviders : [];
         this.providerCompany = new Map(
-            (providers?.Results ?? []).filter((p) => p.CompanyID).map((p) => [String(p.ID).toLowerCase(), { ID: String(p.CompanyID).toLowerCase(), Name: String(p.Company ?? '') }]),
+            cachedProviders.filter((p) => p.CompanyID).map((p) => [String(p.ID).toLowerCase(), { ID: String(p.CompanyID).toLowerCase(), Name: String(p.Company ?? '') }]),
         );
         this.Exceptions = (result.Success ? (result.Results ?? []) : []).map((row) => ({
             ...row,
@@ -1263,13 +1266,13 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
 
     /** Take the company choice, the due-date filter and the open tab from the tab's address; see the Billing worklist for the rule. */
     private adoptAddress(): void {
-        const picks = AdoptCompanyChoice(this.companyKey, this.address, globalThis.localStorage);
+        const picks = AdoptCompanyChoice(this.companyKey, this.address, GetUserSettingStorage());
         if (!SameChoice(picks, this.companyChoice)) this.companyChoice = picks;
         const window = AdoptWindow(this.dueKey, this.address, QUEUE_WINDOWS, this.Window, DEFAULT_WINDOW);
         if (!SameWindow(window, this.Window)) {
             this.Window = window;
             // Saved as well, so the next visit opens on what the address last said, as it does for the company.
-            WriteWorklistState(globalThis.localStorage, QUEUE_STATE_KEY, { Window: this.Window, Sort: this.InvoiceSort });
+            WriteWorklistState(GetUserSettingStorage(), QUEUE_STATE_KEY, { Window: this.Window, Sort: this.InvoiceSort });
         }
         // The tab follows the address once the address has named one; before that it stays where it is.
         const tab = this.tabKey.Read(this.address);
@@ -1305,7 +1308,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     }
 
     private saveView(): void {
-        WriteWorklistState(globalThis.localStorage, QUEUE_STATE_KEY, { Window: this.Window, Sort: this.InvoiceSort });
+        WriteWorklistState(GetUserSettingStorage(), QUEUE_STATE_KEY, { Window: this.Window, Sort: this.InvoiceSort });
         this.AddressChanged.emit(this.dueKey.Write(SameWindow(this.Window, DEFAULT_WINDOW) ? null : WindowToAddress(this.Window)));
     }
 

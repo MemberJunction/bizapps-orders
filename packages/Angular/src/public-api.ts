@@ -38,6 +38,10 @@ import {
     ReceivablesSectionResource,
     SubscriptionsSectionResource,
 } from './lib/sections/orders-sections.component';
+import {
+    LoadOrdersFulfillmentExceptionsWidget,
+    LoadOrdersRevenuePipelineWidget,
+} from './lib/widgets';
 
 // Re-export for consumers
 export { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest';
@@ -142,6 +146,9 @@ export * from './lib/pages/catalog/products.page';
 export * from './lib/pages/catalog/pricing.page';
 export * from './lib/pages/orders/return.page';
 
+/** Pluggable compiled Angular dashboard widgets. */
+export * from './lib/widgets';
+
 /** The information architecture, as data — testable, and injectable for badges. */
 export {
     BuildLeftNavSections,
@@ -165,4 +172,6 @@ export function LoadBizAppsOrdersClient(): void {
     void [OrdersSectionResource, PaymentsSectionResource, ReceivablesSectionResource, SubscriptionsSectionResource, CatalogSectionResource];
     void CLASS_REGISTRATIONS;
     LoadCustomForms();
+    LoadOrdersRevenuePipelineWidget();
+    LoadOrdersFulfillmentExceptionsWidget();
 }
