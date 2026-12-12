@@ -1,5 +1,78 @@
 # @mj-biz-apps/orders-server
 
+## 5.57.0
+
+### Patch Changes
+
+- Updated dependencies [4c78687]
+- Updated dependencies [3b3dd56]
+- Updated dependencies [832d8e3]
+- Updated dependencies [ffdb489]
+- Updated dependencies [dda9b23]
+  - @mj-biz-apps/orders-core-entities-server@5.57.0
+  - @mj-biz-apps/orders-entities@5.57.0
+  - @mj-biz-apps/orders-actions@5.57.0
+
+## 5.56.0
+
+### Patch Changes
+
+- Updated dependencies [d01b471]
+  - @mj-biz-apps/orders-entities@5.56.0
+  - @mj-biz-apps/orders-core-entities-server@5.56.0
+  - @mj-biz-apps/orders-actions@5.56.0
+
+## 5.55.0
+
+### Minor Changes
+
+- d392585: An instalment can be tied to specific order lines. `Orders.ReplacePaymentSchedule` takes line allocations on each row (a dollar amount, or a percent of the line), and an allocated instalment bills exactly those lines; the others share what is left, as before. The split between product companies, the billing entry and how a payment on an instalment is applied all follow the allocation, where they used to assume every instalment bills every line pro rata. Adds the `InstalmentLineAllocation` table and a payment schedule editor on the order form. On a draft or quoted order a schedule that does not yet add up to the lines is saved with a warning and refused at confirm. A partial return or amount change is refused while an uninvoiced instalment is allocated; clear the allocations, record the change, and re-enter them. Adds `InvoiceText` to an instalment: when filled, the instalment's invoice prints it exactly, in place of "Installment 2 of 4", on our document and on the line sent to the external invoicing rail; when empty the standard wording prints. `Description` stays an internal note. Adds `InvoiceText` to an order line as well, for an order billed as a whole: when filled, the line's invoice row prints it exactly, in place of the product name, SKU, description and service period, on our document (`invoice-standard` template) and on the line sent to the rail.
+
+### Patch Changes
+
+- Updated dependencies [d392585]
+- Updated dependencies [49364e2]
+  - @mj-biz-apps/orders-entities@5.55.0
+  - @mj-biz-apps/orders-core-entities-server@5.55.0
+  - @mj-biz-apps/orders-actions@5.55.0
+
+## 5.54.0
+
+### Patch Changes
+
+- Updated dependencies [7e0be9a]
+- Updated dependencies [49f81db]
+- Updated dependencies [a02554a]
+- Updated dependencies [7bb746d]
+  - @mj-biz-apps/orders-entities@5.54.0
+  - @mj-biz-apps/orders-core-entities-server@5.54.0
+  - @mj-biz-apps/orders-actions@5.54.0
+
+## 5.53.0
+
+### Patch Changes
+
+- Updated dependencies [5935635]
+- Updated dependencies [301e0d3]
+- Updated dependencies [5fb6170]
+- Updated dependencies [71b84b9]
+- Updated dependencies [6e3da0f]
+  - @mj-biz-apps/orders-core-entities-server@5.53.0
+  - @mj-biz-apps/orders-entities@5.53.0
+  - @mj-biz-apps/orders-actions@5.53.0
+
+## 5.52.0
+
+### Patch Changes
+
+- f1ba3a8: Accounting ranges accept 1.x (`>=0.24.0 <2.0.0`), here and in `mj-app.json`. Accounting's first release from the `lts/6.2` line is 1.0.0, so a `<1.0.0` bound would keep a host on that line from installing it with orders.
+- 3791a27: Peer ranges on other BizApps packages now have an upper bound at the next major (accounting `<1.0.0`, tasks `<2.0.0`, common `<6.0.0`), matching `mj-app.json`. An open `>=` range would let a host pair this release with another app's next major, which belongs to a different release line.
+- Updated dependencies [f1ba3a8]
+- Updated dependencies [3791a27]
+  - @mj-biz-apps/orders-core-entities-server@5.52.0
+  - @mj-biz-apps/orders-actions@5.52.0
+  - @mj-biz-apps/orders-entities@5.52.0
+
 ## 5.51.0
 
 ### Patch Changes
@@ -1211,8 +1284,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                            The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                            "FK_EntityFieldValue_EntityField"
+                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                        "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
