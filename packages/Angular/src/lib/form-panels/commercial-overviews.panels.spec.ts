@@ -291,8 +291,8 @@ describe('commercial-overviews.panels (ui-primitives-core migration)', () => {
             devDependencies?: Record<string, string>;
         };
         expect(pkgJson.dependencies?.['@memberjunction/ui-primitives-core']).toBeUndefined();
-        expect(pkgJson.peerDependencies?.['@memberjunction/ui-primitives-core']).toBe('^6.3.0-edge.1');
-        expect(pkgJson.devDependencies?.['@memberjunction/ui-primitives-core']).toBe('^6.3.0-edge.1');
+        expect(pkgJson.peerDependencies?.['@memberjunction/ui-primitives-core']).toBe('>=6.3.0-edge.4 <6.4.0');
+        expect(pkgJson.devDependencies?.['@memberjunction/ui-primitives-core']).toBe('6.3.0-edge.4');
 
         // AC-8: PR CI workflows exist under .github/workflows
         expect(existsSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'))).toBe(true);

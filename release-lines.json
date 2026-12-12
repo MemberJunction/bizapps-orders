@@ -1,16 +1,21 @@
 {
   "$comment": "The line status record. Each release line, the MJ version it was cut for, and whether it is open or LTS. CI reads the copy on next; have one of its CODEOWNERS review changes. See guides/RELEASE_LINES.md.",
   "next": {
-    "edgeOnlyMigrations": [
-      "V202612170000__v7.0.x__MJ_6_3_Consolidated_Edge.sql"
-    ]
+    "edgeOnlyMigrations": []
   },
   "lines": {
     "6.2": {
       "branch": "lts/6.2",
-      "status": "open",
+      "status": "lts",
       "mjVersion": "6.2.1",
       "appMajor": 5,
+      "releasesThrough": "branch"
+    },
+    "6.3": {
+      "branch": "next",
+      "status": "open",
+      "mjVersion": "6.3.0-edge.4",
+      "appMajor": 7,
       "releasesThrough": "main"
     }
   }

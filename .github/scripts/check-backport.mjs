@@ -69,7 +69,7 @@ export function CheckLabels(record, labels, added) {
       problems.push(`label "backport ${t}": ${t} is LTS and takes no migrations. Remove the label; hosts that need this move to a newer line.`);
     }
   }
-  for (const line of lines.filter((l) => l.status === 'open')) {
+  for (const line of lines.filter((l) => l.status === 'open' && l.branch !== 'next')) {
     if (!targets.includes(line.branch)) {
       problems.push(`This PR adds migrations (${shared.join(', ')}), so it must reach every open line: add the "backport ${line.branch}" label. If it needs the upcoming MJ version instead, list it in release-lines.json next.edgeOnlyMigrations (needs a CODEOWNERS review).`);
     }
@@ -207,6 +207,13 @@ function selfTest() {
     ['an edge-only migration with a backport label fails', CheckLabels(record, ['backport lts/6.2'], edge), 1],
     ['edge-only and shared in one PR fails', CheckLabels(record, ['backport lts/6.2', 'backport lts/6.3'], [...mig, ...edge]), 1],
     ['a label for an unknown line fails', CheckLabels(record, ['backport lts/9.9'], []), 1],
+    ['open line on next does not require a backport label', CheckLabels({
+      next: { edgeOnlyMigrations: [] },
+      lines: {
+        '6.2': { branch: 'lts/6.2', status: 'lts', mjVersion: '6.2.1', appMajor: 5, releasesThrough: 'branch' },
+        '6.3': { branch: 'next', status: 'open', mjVersion: '6.3.0-edge.3', appMajor: 7, releasesThrough: 'main' },
+      },
+    }, [], mig), 0],
     ['cherry-picks of next commits pass', CheckProvenance([pick('b1', 'aaa1111'), pick('b2', 'aaa2222')], onNext, false), 0],
     ['a cherry-pick of a commit not on next fails', CheckProvenance([pick('b1', 'fff1111')], onNext, false), 1],
     ['a commit with no trailer fails', CheckProvenance([pick('b1', 'aaa1111'), { sha: 'b2', message: 'fix conflict' }], onNext, false), 1],

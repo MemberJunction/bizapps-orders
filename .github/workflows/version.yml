@@ -1,9 +1,11 @@
 # Maintains the "Version Packages" PR — the one that releases.
 #
-# This workflow NEVER publishes, and it never runs on `next`: `next` is built on MJ Edge and never
-# versions (guides/RELEASE_LINES.md). It runs on every push to a release line (`lts/<MJ major.minor>`)
-# and turns the changesets sitting there into a reviewable pull request with the version bumps,
-# the generated CHANGELOGs, the mj-app.json sync and a refreshed lockfile.
+# This workflow NEVER publishes. By default `next` is built on MJ Edge and never versions, EXCEPT
+# when `release-lines.json` on `next` explicitly lists `branch: "next"` for the `main` release line
+# (guides/RELEASE_LINES.md). It runs on every push to `next` or a release line (`lts/<MJ major.minor>`),
+# resolves the branch against `release-lines.json`, and turns the changesets sitting there into a
+# reviewable pull request with the version bumps, the generated CHANGELOGs, the mj-app.json sync and
+# a refreshed lockfile.
 #
 # Where that PR goes depends on the line, as recorded in release-lines.json on `next`:
 #   - the newest line releases through `main`: the PR is `changeset-release/main` -> `main`, built
@@ -24,7 +26,7 @@ name: Version Packages
 
 on:
   push:
-    branches: ['lts/**']
+    branches: ['next', 'lts/**']
   workflow_dispatch:
 
 permissions:
