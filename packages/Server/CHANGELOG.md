@@ -1,5 +1,34 @@
 # @mj-biz-apps/orders-server
 
+## 7.0.0
+
+### Major Changes
+
+- 27e892b: Release BizApps Orders `v7.0.0` on the MemberJunction `6.3` release line (`>=6.3.0-edge.4 <6.4.0`) with `@mj-biz-apps/common-*`, `@mj-biz-apps/tasks-*`, and `@mj-biz-apps/accounting-*` `>=7.0.0 <8.0.0`, full PostgreSQL 17 migration parity, Refund Requests, Record Access / RLS policies, pluggable dashboard widgets, and Chief of Staff skill metadata.
+
+### Minor Changes
+
+- 3547aba: Add the `Orders, Billing & Subscriptions` Chief of Staff skill under `metadata/chief-of-staff-skills/`, granted to `@lookup:MJ: AI Agents.Name=Chief of Staff` and bound to the read-only `Generate Invoice` action, along with metadata integrity and two-user RLS isolation tests.
+- 0ac8322: No one approves their own refund (bc-aidp-next-golive#355). While the RefundApprovalThreshold setting is set, a refund is requested on its payment with an amount and a reason, approved through a Tasks approval by someone other than the requester, then issued by the requester for exactly the approved amount. New RefundRequest table, the Orders.RequestRefund, Orders.RecordRefundRequestDecision and Orders.WithdrawRefundRequest operations, the ORDERS_REFUND_APPROVAL task type with its hook action, and a Refund Requests panel on the payment form. Orders.RefundPayment now refuses without an approved request instead of letting the person issuing a refund approve it.
+- 55f53d1: - **Chief of Staff Orders Skill (`metadata/chief-of-staff-skills/`)**: bind `Get Records` and `Get Record` actions (`MJ: AI Skill Actions`) alongside `Generate Invoice` and add fast-read-path guidance so Chief of Staff grounds live orders, receivables, payments, subscriptions, and stored-value briefings directly.
+
+### Patch Changes
+
+- Updated dependencies [9f1c1de]
+- Updated dependencies [89aabea]
+- Updated dependencies [3ea2a82]
+- Updated dependencies [0ac8322]
+- Updated dependencies [f5c3a07]
+- Updated dependencies [5399272]
+- Updated dependencies [27e892b]
+- Updated dependencies [588b413]
+- Updated dependencies [fbea264]
+- Updated dependencies [8d9092d]
+- Updated dependencies [0467baa]
+  - @mj-biz-apps/orders-entities@7.0.0
+  - @mj-biz-apps/orders-core-entities-server@7.0.0
+  - @mj-biz-apps/orders-actions@7.0.0
+
 ## 5.57.0
 
 ### Patch Changes
@@ -1284,8 +1313,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                        "FK_EntityFieldValue_EntityField"
+                                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                          "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.

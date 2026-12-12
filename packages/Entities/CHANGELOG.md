@@ -1,5 +1,26 @@
 # @mj-biz-apps/orders-entities
 
+## 7.0.0
+
+### Major Changes
+
+- 27e892b: Release BizApps Orders `v7.0.0` on the MemberJunction `6.3` release line (`>=6.3.0-edge.4 <6.4.0`) with `@mj-biz-apps/common-*`, `@mj-biz-apps/tasks-*`, and `@mj-biz-apps/accounting-*` `>=7.0.0 <8.0.0`, full PostgreSQL 17 migration parity, Refund Requests, Record Access / RLS policies, pluggable dashboard widgets, and Chief of Staff skill metadata.
+
+### Minor Changes
+
+- 9f1c1de: Distill the three MJ 6.3 edge-only migrations (`V202612041855__v5.55.x__RefundRequest`, `V202612041905__v5.55.x__OrderConcession_Timing`, and `V202612081400__v6.3.x__RecordAccess_Slice7_Orders`) into a single consolidated `v7.0.x` edge-only migration pair (`V202612170000__v7.0.x__MJ_6_3_Consolidated_Edge`) stamped +1 week after the latest `lts/6.2` migration, and harden `.github/workflows/changes.yml` with the band-aware migration timestamp watermark.
+- 3ea2a82: Fix SQL Server `Msg 10609` filtered-index creation failure in `V202612081400__v6.3.x__RecordAccess_Slice7_Orders` (and its PostgreSQL twin) by filtering on `SourceEntityID` instead of the persisted computed `SourceRecordUUID` column, and rename Orders' `ORDERS_ORDER_REVIEW` task type (`5BFCAA2B-F32E-4657-ABA4-D5C126211454`) to `Order Confirm Review` via forward migration `V202612091200` + metadata so fresh installs of `bizapps-sales` after `bizapps-orders` no longer collide on `UQ_TaskType_Name` (#962).
+- 0ac8322: No one approves their own refund (bc-aidp-next-golive#355). While the RefundApprovalThreshold setting is set, a refund is requested on its payment with an amount and a reason, approved through a Tasks approval by someone other than the requester, then issued by the requester for exactly the approved amount. New RefundRequest table, the Orders.RequestRefund, Orders.RecordRefundRequestDecision and Orders.WithdrawRefundRequest operations, the ORDERS_REFUND_APPROVAL task type with its hook action, and a Refund Requests panel on the payment form. Orders.RefundPayment now refuses without an approved request instead of letting the person issuing a refund approve it.
+- f5c3a07: The confirm gate judges an order as a whole on price (golive #499). A line priced below its engine price is no longer a concession when the order's lines priced above a positive engine price make up for it, as when an upgrade is split into the existing plan and an upsell line. A product sold at a negotiated price lists at 0 and makes up for nothing. `Orders.ConfirmReadiness` returns the new `ConcessionNotes`, and the order form lists them under "When this is confirmed". Discounts, held manual discounts and products given away are still counted, a line whose Price or Scope concession was rejected is not netted, a netted line counts at its stated price in the concession share's catalog total, and booking raises no price-below-engine exception for a netted line.
+- 588b413: A new sale's payment timing needs approval before confirm (golive #268): a delayed service start, an instalment due after the service starts, or payment terms other than due on receipt. The rep records a `Timing` concession, decided by the active `PaymentTiming` sales rule's role; with no such rule the check is off. New Orders setting `DelayedStartToleranceDays`; migration adds `OrderConcession.TimingFacts`, the `Timing` delivery form and the `PaymentTiming` rule type.
+- fbea264: One person may no longer both record and replace progress on the same order. `Orders.RecordProgress` refuses a supersede from a user who signed an ordinary posted observation on any line of the order, and an ordinary observation from a user who signed a replacement there. `Orders.GetProgressWorklist` returns the reason per row (`RecordBlockedReason`, `SupersedeBlockedReason`), and the progress page hides Replace and disables posting with that reason shown. The worklist output type is a metadata change, so this is a minor.
+- 8d9092d: Onboard Orders (59 scoped business entities) to the MJ Core Cross-Entity Record Access & Hierarchy RLS Framework (Slice 7A): declarative `MJ: Entity Access Policies`, dual-DB SQL Server & PostgreSQL projection triggers and atomic backfill-before-flip migrations, and `Native / Native` RLS filters leaving zero entities in `'LegacyRowFilter'`.
+
+### Patch Changes
+
+- 89aabea: Upgrade `OrdersEngine` with impersonation-safe `ProviderToUse` routing, client-side user-change cache eviction, explicit `CacheLocal: true` reference metadata flags, and O(1) indexed caches for `Payment Providers`, `Price Lists`, `Price Tiers`, `Promotion Types`, `Order Company Policies`, `Subscription Families`, `Product Bundle Items`, and `Dimension Defaults`. Collapse unbatched `RunView` waterfalls across Angular form panels, pages, data queries, pricing resolvers, and server worklist operations into `OrdersEngine` reads and single-request `rv.RunViews([...])` batches.
+- 5399272: `next` now builds against MJ 6.3: every `@memberjunction/*` range, the overrides and `mj-app.json`'s `mjVersionRange` start at `6.3.0-edge.1`, the newest 6.3 build, as every BizApps Open App now does. Release lines keep their own MJ caps.
+
 ## 5.57.0
 
 ### Minor Changes
@@ -1065,8 +1086,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                        "FK_EntityFieldValue_EntityField"
+                                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                          "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.

@@ -1,5 +1,39 @@
 # @mj-biz-apps/orders-ng
 
+## 7.0.0
+
+### Major Changes
+
+- 27e892b: Release BizApps Orders `v7.0.0` on the MemberJunction `6.3` release line (`>=6.3.0-edge.4 <6.4.0`) with `@mj-biz-apps/common-*`, `@mj-biz-apps/tasks-*`, and `@mj-biz-apps/accounting-*` `>=7.0.0 <8.0.0`, full PostgreSQL 17 migration parity, Refund Requests, Record Access / RLS policies, pluggable dashboard widgets, and Chief of Staff skill metadata.
+
+### Minor Changes
+
+- 91ae624: Set `Orders` application to `DefaultForNewUser: false` and `DefaultSequence: 520`, and declaratively disable the generated `__mj_BizAppsOrders` schema application via `metadata/applications/.schema-app-disabled.json`.
+- 0ac8322: No one approves their own refund (bc-aidp-next-golive#355). While the RefundApprovalThreshold setting is set, a refund is requested on its payment with an amount and a reason, approved through a Tasks approval by someone other than the requester, then issued by the requester for exactly the approved amount. New RefundRequest table, the Orders.RequestRefund, Orders.RecordRefundRequestDecision and Orders.WithdrawRefundRequest operations, the ORDERS_REFUND_APPROVAL task type with its hook action, and a Refund Requests panel on the payment form. Orders.RefundPayment now refuses without an approved request instead of letting the person issuing a refund approve it.
+- f5c3a07: The confirm gate judges an order as a whole on price (golive #499). A line priced below its engine price is no longer a concession when the order's lines priced above a positive engine price make up for it, as when an upgrade is split into the existing plan and an upsell line. A product sold at a negotiated price lists at 0 and makes up for nothing. `Orders.ConfirmReadiness` returns the new `ConcessionNotes`, and the order form lists them under "When this is confirmed". Discounts, held manual discounts and products given away are still counted, a line whose Price or Scope concession was rejected is not netted, a netted line counts at its stated price in the concession share's catalog total, and booking raises no price-below-engine exception for a netted line.
+- fbea264: One person may no longer both record and replace progress on the same order. `Orders.RecordProgress` refuses a supersede from a user who signed an ordinary posted observation on any line of the order, and an ordinary observation from a user who signed a replacement there. `Orders.GetProgressWorklist` returns the reason per row (`RecordBlockedReason`, `SupersedeBlockedReason`), and the progress page hides Replace and disables posting with that reason shown. The worklist output type is a metadata change, so this is a minor.
+- 95adf1e: Register compiled Orders dashboard part widgets (`OrdersRevenuePipelineWidget`, `OrdersFulfillmentExceptionsWidget`) as `MJ: Components` child records in `metadata/applications/.orders-application.json` for central Part Gallery discovery.
+- 1b6066a: Add two pluggable compiled Angular dashboard widgets (`OrdersRevenuePipelineWidget` for `home`, `dashboard`, and `desktop-widget` surfaces; `OrdersFulfillmentExceptionsWidget` for `home`, `dashboard`, `mobile`, and `tray` surfaces) registered under `BaseDashboardPart` with `WidgetDiscoveryMetadata` (`sourceApp: 'Orders'`), `WidgetHostProps` support, `@memberjunction/ui-primitives-core/angular` composition on bare frameless `<mj-surface>` shells, and batched `RunViews` (`ResultType: 'simple'`) reads.
+- 7717d15: Adopt `@memberjunction/ui-primitives-core/angular` primitives (`<mj-surface>`, `<mj-card>`, `<mj-stat-tile>`, `<mj-badge>`, `<mj-row>`, `<mj-icon>`) across Orders section shells, panels, and primary Orders/Payments dashboards, relax Angular 21 caret devDependency pins, migrate Explorer tab and worklist UI preferences from browser `localStorage` to `UserInfoEngine`, and standardize Font Awesome 6 Free Solid icons across `@mj-biz-apps/orders-ng`.
+
+### Patch Changes
+
+- 89aabea: Upgrade `OrdersEngine` with impersonation-safe `ProviderToUse` routing, client-side user-change cache eviction, explicit `CacheLocal: true` reference metadata flags, and O(1) indexed caches for `Payment Providers`, `Price Lists`, `Price Tiers`, `Promotion Types`, `Order Company Policies`, `Subscription Families`, `Product Bundle Items`, and `Dimension Defaults`. Collapse unbatched `RunView` waterfalls across Angular form panels, pages, data queries, pricing resolvers, and server worklist operations into `OrdersEngine` reads and single-request `rv.RunViews([...])` batches.
+- 4958773: The product pricing widget imports `CompositeFilterDescriptor` from `@memberjunction/core`, where MJ has always defined it. MJ `next` no longer re-exports it from `@memberjunction/ng-filter-builder`, so the old import did not compile against MJ `next`.
+- 072e3fd: Remove standalone Playwright visual harnesses and screenshot baselines from `@mj-biz-apps/orders-ng`, directing visual verification to live MJ Explorer review.
+- f1e232a: Migrate 8 read-only Orders form overview and header panels (`overview-cards.component.ts`, `document-hero.component.ts`, `organization-header.panel.ts`, `person-header.panel.ts`, `organization-orders-overview.panel.ts`, `person-orders-overview.panel.ts`, `document-overviews.panels.ts`, and `commercial-overviews.panels.ts`) to `@memberjunction/ui-primitives-core/angular` (`<mj-surface>`, `<mj-card>`, `<mj-stat-tile>`, `<mj-metric>`, `<mj-badge>`, `<mj-row>`, `<mj-icon>`) with semantic `--mj-*` tokens and zero layout drift, deferring `catalog-overviews.panels.ts` and `lookup-headers.panels.ts` to a follow-up wave.
+- Updated dependencies [9f1c1de]
+- Updated dependencies [89aabea]
+- Updated dependencies [3ea2a82]
+- Updated dependencies [0ac8322]
+- Updated dependencies [f5c3a07]
+- Updated dependencies [5399272]
+- Updated dependencies [27e892b]
+- Updated dependencies [588b413]
+- Updated dependencies [fbea264]
+- Updated dependencies [8d9092d]
+  - @mj-biz-apps/orders-entities@7.0.0
+
 ## 5.57.0
 
 ### Minor Changes
@@ -1312,8 +1346,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                        "FK_EntityFieldValue_EntityField"
+                                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                          "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
