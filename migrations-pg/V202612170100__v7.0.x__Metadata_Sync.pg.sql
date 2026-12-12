@@ -667,8 +667,26 @@ BEGIN
 END $mj$;
 
 -- 9. Update TemplateContent 'invoice-standard.html'
-UPDATE ${mjSchema}."TemplateContent"
-SET "TemplateText" = '{#
+-- The HTML content of template "Orders: Standard Invoice": the shipped ID first, then the template's
+-- HTML content by template Name. Written only while the host's text is still the v5.55.x shipped stock
+-- text (SHA-256 of its UTF-8 bytes), so a host that edited its invoice keeps its own and a rerun
+-- writes nothing.
+DO $mj$
+DECLARE
+    v_tpl_content_id UUID := 'AE967735-13C5-4CE0-9ABE-F5974CCF2640';
+BEGIN
+    v_tpl_content_id := COALESCE((
+        SELECT c."ID"
+        FROM ${mjSchema}."TemplateContent" c
+        JOIN ${mjSchema}."Template" t ON t."ID" = c."TemplateID"
+        JOIN ${mjSchema}."TemplateContentType" ty ON ty."ID" = c."TypeID"
+        WHERE c."ID" = v_tpl_content_id OR (t."Name" = 'Orders: Standard Invoice' AND ty."Name" = 'HTML')
+        ORDER BY CASE WHEN c."ID" = v_tpl_content_id THEN 0 ELSE 1 END, c."Priority"
+        LIMIT 1
+    ), v_tpl_content_id);
+
+    UPDATE ${mjSchema}."TemplateContent"
+    SET "TemplateText" = '{#
   The standard invoice, quote and credit memo — one template for all three, because they are the
   same document with different words on it.
 
@@ -1219,7 +1237,9 @@ SET "TemplateText" = '{#
 </body>
 </html>
 '
-WHERE "ID" = 'AE967735-13C5-4CE0-9ABE-F5974CCF2640';
+    WHERE "ID" = v_tpl_content_id
+      AND sha256(convert_to("TemplateText", 'UTF8')) = '\x42ffa6962db6922b024c6ac14f6f8bad1c536e6f3b2e16df91b4c2510507121b'::bytea;
+END $mj$;
 
 -- 10. Upsert custom-role EntityPermission rows and ReadRLSFilterID bindings (14 rows)
 DO $mj$

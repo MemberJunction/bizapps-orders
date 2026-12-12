@@ -743,6 +743,18 @@ END
 GO
 
 -- 9. Update TemplateContent 'invoice-standard.html'
+-- The HTML content of template "Orders: Standard Invoice": the shipped ID first, then the template's
+-- HTML content by template Name. Written only while the host's text is still the v5.55.x shipped stock
+-- text (SHA-256 of the NVARCHAR value), so a host that edited its invoice keeps its own and a rerun
+-- writes nothing.
+DECLARE @TplContentID UNIQUEIDENTIFIER = 'AE967735-13C5-4CE0-9ABE-F5974CCF2640';
+SELECT TOP 1 @TplContentID = c.[ID]
+FROM [${mjSchema}].[TemplateContent] c
+JOIN [${mjSchema}].[Template] t ON t.[ID] = c.[TemplateID]
+JOIN [${mjSchema}].[TemplateContentType] ty ON ty.[ID] = c.[TypeID]
+WHERE c.[ID] = @TplContentID OR (t.[Name] = N'Orders: Standard Invoice' AND ty.[Name] = N'HTML')
+ORDER BY CASE WHEN c.[ID] = @TplContentID THEN 0 ELSE 1 END, c.[Priority];
+
 UPDATE [${mjSchema}].[TemplateContent]
 SET [TemplateText] = N'{#
   The standard invoice, quote and credit memo — one template for all three, because they are the
@@ -1295,7 +1307,8 @@ SET [TemplateText] = N'{#
 </body>
 </html>
 '
-WHERE [ID] = 'AE967735-13C5-4CE0-9ABE-F5974CCF2640';
+WHERE [ID] = @TplContentID
+  AND HASHBYTES('SHA2_256', [TemplateText]) = 0xF125728C128F41F10990429A044DB4F6783E6A2D7010DF112E8225A729FD3F92;
 GO
 
 -- 10. Upsert custom-role EntityPermission rows and ReadRLSFilterID bindings (14 rows)
