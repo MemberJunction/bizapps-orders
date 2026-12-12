@@ -1,5 +1,34 @@
 # @mj-biz-apps/orders-core-entities-server
 
+## 7.0.0
+
+### Major Changes
+
+- 27e892b: Release BizApps Orders `v7.0.0` on the MemberJunction `6.3` release line (`>=6.3.0-edge.4 <6.4.0`) with `@mj-biz-apps/common-*`, `@mj-biz-apps/tasks-*`, and `@mj-biz-apps/accounting-*` `>=7.0.0 <8.0.0`, full PostgreSQL 17 migration parity, Refund Requests, Record Access / RLS policies, pluggable dashboard widgets, and Chief of Staff skill metadata.
+
+### Minor Changes
+
+- 0ac8322: No one approves their own refund (bc-aidp-next-golive#355). While the RefundApprovalThreshold setting is set, a refund is requested on its payment with an amount and a reason, approved through a Tasks approval by someone other than the requester, then issued by the requester for exactly the approved amount. New RefundRequest table, the Orders.RequestRefund, Orders.RecordRefundRequestDecision and Orders.WithdrawRefundRequest operations, the ORDERS_REFUND_APPROVAL task type with its hook action, and a Refund Requests panel on the payment form. Orders.RefundPayment now refuses without an approved request instead of letting the person issuing a refund approve it.
+- f5c3a07: The confirm gate judges an order as a whole on price (golive #499). A line priced below its engine price is no longer a concession when the order's lines priced above a positive engine price make up for it, as when an upgrade is split into the existing plan and an upsell line. A product sold at a negotiated price lists at 0 and makes up for nothing. `Orders.ConfirmReadiness` returns the new `ConcessionNotes`, and the order form lists them under "When this is confirmed". Discounts, held manual discounts and products given away are still counted, a line whose Price or Scope concession was rejected is not netted, a netted line counts at its stated price in the concession share's catalog total, and booking raises no price-below-engine exception for a netted line.
+- 588b413: A new sale's payment timing needs approval before confirm (golive #268): a delayed service start, an instalment due after the service starts, or payment terms other than due on receipt. The rep records a `Timing` concession, decided by the active `PaymentTiming` sales rule's role; with no such rule the check is off. New Orders setting `DelayedStartToleranceDays`; migration adds `OrderConcession.TimingFacts`, the `Timing` delivery form and the `PaymentTiming` rule type.
+- fbea264: One person may no longer both record and replace progress on the same order. `Orders.RecordProgress` refuses a supersede from a user who signed an ordinary posted observation on any line of the order, and an ordinary observation from a user who signed a replacement there. `Orders.GetProgressWorklist` returns the reason per row (`RecordBlockedReason`, `SupersedeBlockedReason`), and the progress page hides Replace and disables posting with that reason shown. The worklist output type is a metadata change, so this is a minor.
+- 0467baa: A booked order's invoice is marked revised when a free extension, a moved or shortened term, or new payment terms is approved: it keeps its number, gains a "Revised" date and a section listing each change, and says the amount due has not changed. The `invoice-standard` template shows it (metadata). Accounting's acknowledgment task for such an approval says to send the revised invoice when the original already went out through the invoicing rail, naming what was sent.
+
+### Patch Changes
+
+- 89aabea: Upgrade `OrdersEngine` with impersonation-safe `ProviderToUse` routing, client-side user-change cache eviction, explicit `CacheLocal: true` reference metadata flags, and O(1) indexed caches for `Payment Providers`, `Price Lists`, `Price Tiers`, `Promotion Types`, `Order Company Policies`, `Subscription Families`, `Product Bundle Items`, and `Dimension Defaults`. Collapse unbatched `RunView` waterfalls across Angular form panels, pages, data queries, pricing resolvers, and server worklist operations into `OrdersEngine` reads and single-request `rv.RunViews([...])` batches.
+- Updated dependencies [9f1c1de]
+- Updated dependencies [89aabea]
+- Updated dependencies [3ea2a82]
+- Updated dependencies [0ac8322]
+- Updated dependencies [f5c3a07]
+- Updated dependencies [5399272]
+- Updated dependencies [27e892b]
+- Updated dependencies [588b413]
+- Updated dependencies [fbea264]
+- Updated dependencies [8d9092d]
+  - @mj-biz-apps/orders-entities@7.0.0
+
 ## 5.57.0
 
 ### Minor Changes
@@ -1492,8 +1521,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                        "FK_EntityFieldValue_EntityField"
+                                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                          "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.

@@ -1,5 +1,11 @@
 # @mj-biz-apps/orders-actions
 
+## 7.0.0
+
+### Major Changes
+
+- 27e892b: Release BizApps Orders `v7.0.0` on the MemberJunction `6.3` release line (`>=6.3.0-edge.4 <6.4.0`) with `@mj-biz-apps/common-*`, `@mj-biz-apps/tasks-*`, and `@mj-biz-apps/accounting-*` `>=7.0.0 <8.0.0`, full PostgreSQL 17 migration parity, Refund Requests, Record Access / RLS policies, pluggable dashboard widgets, and Chief of Staff skill metadata.
+
 ## 5.57.0
 
 ## 5.56.0
