@@ -178,10 +178,10 @@ describe('Orders Pluggable Widgets Hygiene & Package Guard', () => {
         expect(pkgJson.dependencies?.['@memberjunction/ui-primitives-core']).toBeUndefined();
         expect(pkgJson.dependencies?.['@memberjunction/ng-dashboard-viewer']).toBeUndefined();
         expect(pkgJson.peerDependencies?.['@memberjunction/ui-primitives-core']).toBe(
-            '^6.3.0-edge.1',
+            '>=6.3.0-edge.4 <6.4.0',
         );
         expect(pkgJson.peerDependencies?.['@memberjunction/ng-dashboard-viewer']).toBe(
-            '^6.3.0-edge.1',
+            '>=6.3.0-edge.4 <6.4.0',
         );
         for (const [dep, version] of Object.entries(pkgJson.devDependencies ?? {})) {
             if (dep.startsWith('@angular/')) {

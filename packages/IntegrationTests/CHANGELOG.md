@@ -1,5 +1,72 @@
 # @mj-biz-apps/orders-integration-tests
 
+## 5.57.0
+
+### Patch Changes
+
+- Updated dependencies [4c78687]
+- Updated dependencies [3b3dd56]
+- Updated dependencies [832d8e3]
+- Updated dependencies [ffdb489]
+- Updated dependencies [dda9b23]
+  - @mj-biz-apps/orders-core-entities-server@5.57.0
+  - @mj-biz-apps/orders-entities@5.57.0
+  - @mj-biz-apps/orders-server@5.57.0
+
+## 5.56.0
+
+### Patch Changes
+
+- Updated dependencies [d01b471]
+  - @mj-biz-apps/orders-entities@5.56.0
+  - @mj-biz-apps/orders-core-entities-server@5.56.0
+  - @mj-biz-apps/orders-server@5.56.0
+
+## 5.55.0
+
+### Patch Changes
+
+- Updated dependencies [d392585]
+- Updated dependencies [49364e2]
+  - @mj-biz-apps/orders-entities@5.55.0
+  - @mj-biz-apps/orders-core-entities-server@5.55.0
+  - @mj-biz-apps/orders-server@5.55.0
+
+## 5.54.0
+
+### Patch Changes
+
+- Updated dependencies [7e0be9a]
+- Updated dependencies [49f81db]
+- Updated dependencies [a02554a]
+- Updated dependencies [7bb746d]
+  - @mj-biz-apps/orders-entities@5.54.0
+  - @mj-biz-apps/orders-core-entities-server@5.54.0
+  - @mj-biz-apps/orders-server@5.54.0
+
+## 5.53.0
+
+### Patch Changes
+
+- Updated dependencies [5935635]
+- Updated dependencies [301e0d3]
+- Updated dependencies [5fb6170]
+- Updated dependencies [71b84b9]
+- Updated dependencies [6e3da0f]
+  - @mj-biz-apps/orders-core-entities-server@5.53.0
+  - @mj-biz-apps/orders-entities@5.53.0
+  - @mj-biz-apps/orders-server@5.53.0
+
+## 5.52.0
+
+### Patch Changes
+
+- Updated dependencies [f1ba3a8]
+- Updated dependencies [3791a27]
+  - @mj-biz-apps/orders-core-entities-server@5.52.0
+  - @mj-biz-apps/orders-server@5.52.0
+  - @mj-biz-apps/orders-entities@5.52.0
+
 ## 5.51.0
 
 ### Minor Changes

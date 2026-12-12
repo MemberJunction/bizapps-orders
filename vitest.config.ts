@@ -32,7 +32,7 @@ export default defineConfig({
                 // and only the Node-side test runner trips. Inlining these routes them through
                 // Vite's resolver instead of externalizing them to Node, so the real modules stay
                 // in the graph -- nothing is stubbed or mocked away.
-                inline: [/@mj-biz-apps[\\/][^\\/]+-ng[\\/]/],
+                inline: [/@mj-biz-apps[\\/][^\\/]+-ng(?:-[^\\/]+)?[\\/]/],
             },
         },
     },

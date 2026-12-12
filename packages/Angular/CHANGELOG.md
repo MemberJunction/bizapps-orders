@@ -1,5 +1,98 @@
 # @mj-biz-apps/orders-ng
 
+## 5.57.0
+
+### Minor Changes
+
+- 3b3dd56: A payment provider's invoice reference on an order now links to the invoice in the provider's own site, in a new tab. The address comes from an Orders application setting per provider type, named from the type's code: `BillComInvoiceUrlPattern` ships as `https://app02.us.bill.com/neo/invoice/{ref}`. A provider type with no setting, or an empty one, shows the reference as plain text, and so does a provider row that is not in live mode. The invoice-ready task and webhook carry the same address (`ExternalInvoiceUrl`). `BillComPaymentUrlPattern` (`https://app02.us.bill.com/neo/advanced-payments-in/{ref}`) does the same for a payment's reference in the external invoicing queue. The order form's External invoicing section also shows the bill-to party's customer in the provider, and a payment's side panel its customer reference, both linked through `BillComCustomerUrlPattern` (`https://app02.us.bill.com/neo/frame/customers/{ref}`).
+
+### Patch Changes
+
+- 10e9141: Remove the global `.hidden` utility from the Orders kit stylesheet. The kit is global once any Orders section renders, and its `display: none !important` overrode MJ Explorer's own `.shell-container.hidden` loading state (collapsing the tab area to 0x0 so a record opened next could stay empty) and hid the available-field rows in MJ's view-config panel (MemberJunction/MJ#7515). No Orders template used it; the mockups keep their copy in `mockups/assets/app.css`. A guard test now scans the kit and every `ViewEncapsulation.None` component's styles and rejects `!important` on any rule whose selector does not name an `mjo-` class or element, and any rule on the bare `.hidden` class.
+- Updated dependencies [3b3dd56]
+- Updated dependencies [832d8e3]
+- Updated dependencies [ffdb489]
+- Updated dependencies [dda9b23]
+  - @mj-biz-apps/orders-entities@5.57.0
+
+## 5.56.0
+
+### Minor Changes
+
+- d01b471: Payment schedule editor: fix it failing to open, and rework it after first use in a host.
+
+  - **Fix:** the editor could not open for any order ("Invalid ExtraFilter: subquery must use an entity base view"). Its read sent the API two filters whose subqueries named tables; it now reads the installments and lines first and the rows that hang off them by ID.
+  - **Fix:** an order billed by installment showed no Accounts Receivable on its Accounting tab. The tab now includes the billing entries posted on the order's installments.
+  - **Fix:** a new order's Payment tab stayed on "Loading payment schedule…" until the page was reloaded, and the schedule editor kept the old line totals after the order was saved.
+  - **Fix:** Confirm, Void and Reopen stay on the order toolbar when a read fails while the form loads; before, a failed read of the lines removed all three with no message. The form now says the order did not load completely, offers "Try again", and holds Confirm until it has.
+  - **Editor:** redesigned as a grid with a per-installment panel for the line split, internal note and invoice text; one "Fix before saving" list with the fix offered beside each item; percent of line always restated from the amount; amounts update as they are typed.
+  - **Order form:** a payment schedule that does not add up to the order is listed under "Before this can be confirmed" and disables Confirm, as does a line that needs a revenue band (one sentence naming the line, in place of two differently worded messages).
+  - **Behavior change:** an order line's `Description` is an internal note and is no longer printed on the invoice document or sent on the invoicing rail line. `InvoiceText` is the wording the customer reads. The line's Invoice text box is locked when the order has more than one installment, where each installment carries its own.
+  - **Accounting tab:** a Net column; an Entries view whose rows expand to show each entry's lines and whose columns sort; plainer labels.
+  - **Money and dates on the order form:** money boxes show and accept `$12,500.00`; read-only dates print mm/dd/yyyy.
+  - **Wording:** user-facing messages spell "installment" with two l's. Names in code, entity names and operation keys are unchanged.
+
+### Patch Changes
+
+- Updated dependencies [d01b471]
+  - @mj-biz-apps/orders-entities@5.56.0
+
+## 5.55.0
+
+### Minor Changes
+
+- d392585: An instalment can be tied to specific order lines. `Orders.ReplacePaymentSchedule` takes line allocations on each row (a dollar amount, or a percent of the line), and an allocated instalment bills exactly those lines; the others share what is left, as before. The split between product companies, the billing entry and how a payment on an instalment is applied all follow the allocation, where they used to assume every instalment bills every line pro rata. Adds the `InstalmentLineAllocation` table and a payment schedule editor on the order form. On a draft or quoted order a schedule that does not yet add up to the lines is saved with a warning and refused at confirm. A partial return or amount change is refused while an uninvoiced instalment is allocated; clear the allocations, record the change, and re-enter them. Adds `InvoiceText` to an instalment: when filled, the instalment's invoice prints it exactly, in place of "Installment 2 of 4", on our document and on the line sent to the external invoicing rail; when empty the standard wording prints. `Description` stays an internal note. Adds `InvoiceText` to an order line as well, for an order billed as a whole: when filled, the line's invoice row prints it exactly, in place of the product name, SKU, description and service period, on our document (`invoice-standard` template) and on the line sent to the rail.
+
+### Patch Changes
+
+- Updated dependencies [d392585]
+- Updated dependencies [49364e2]
+  - @mj-biz-apps/orders-entities@5.55.0
+
+## 5.54.0
+
+### Minor Changes
+
+- 7e0be9a: Delegate `OrderLine` extension provisioning (`CheckoutSessionService`, `OrderHeaderEntity.SplitLineIntoSeats`, `OrderLineExtensionCompanion`, and `order-lines-editor.component`) to declarative zero-argument `EnsureISAChild()` rather than duplicating `ProductType.OrderLineExtensionEntity` lookups across tiers, avoid creating empty `EventOrderLine` rows on general-admission checkout lines with no unit payload, and clear `BaseEntity.ClearSubtypeLookupCache()` when `Product.ProductTypeID` or `ProductType` extension mappings change.
+- a02554a: An order line now has a Description field on its card in the Order form, for a product whose name does not say what was sold. The invoice and the invoicing rail already print a line's description after the product name; until now there was nowhere to type one. The field takes up to 500 characters and stores one line of text, is editable while the order is, and shows as text on the card afterwards.
+
+### Patch Changes
+
+- e639391: Catalog: the New button opens a New product dialog instead of a blank form. Step 1 saves the product as Draft with a base price (default 0) in one save; step 2 shows the GL accounts it inherits, lets the user link any that are missing, and activates it after the same readiness check the product header runs. The readiness check moved into a shared `CheckProductReadiness`.
+- 49f81db: The Order form now says what is required in place of "Need a…": a bill-to party, at least one line, a service period and a check or ACH reference before an order can be confirmed, and a dimension value before it can be saved. The reasons `OrderHeaderEntity.ConfirmEligibility()` returns for a missing bill-to party, a missing line and a missing service period changed with them.
+- 054e377: New and row double-click now work on every grid. The Pricing, Promotions and Charges & tax tabs open a blank form on New and open the record on double-click; New on the orders, payments and subscriptions grids opens a blank form for that entity, and on the fulfillment queue it starts an order. Double-clicking a fulfillment-queue line opens its order rather than an empty one.
+- Updated dependencies [7e0be9a]
+- Updated dependencies [49f81db]
+- Updated dependencies [a02554a]
+- Updated dependencies [7bb746d]
+  - @mj-biz-apps/orders-entities@5.54.0
+
+## 5.53.0
+
+### Patch Changes
+
+- 5fb6170: Receivables screens: the billing worklist lists only confirmed orders' instalments and disables Issue invoice otherwise (golive #469); Account credits re-reads its credits when shown again or when a selected row is missing from them (golive #475); the external payment poll holds a payment that would pay more than an order or instalment still owes, instead of capturing it twice (golive #148).
+- c5d34c9: The Receivables worklists (Billing worklist, Overdue worklist, Invoicing queue, Progress attestation) share one filter row: a Company filter listing the companies with rows on the page, a count of the rows listed, Refresh, and an export of the rows listed to Excel or CSV. The company choice is one choice across Receivables, Customer A/R included. It, each page's date filter and the Invoicing queue's open tab are kept in the tab's address and follow Back and Forward. The tiles are the quick filters, and every date reads MM/DD/YYYY. On Billing worklist, Invoicing queue and Progress attestation there is also a search; column headers sort, a third click returning the list to its own order; a row opens in a panel beside the list with its full detail and the act on it; order numbers are links; and the list shows placeholder rows while loading and keeps its headings and a totals row in view while it scrolls. A row a filter hides is closed or unticked, so no action runs against a row that is not on screen. The worklist table's rows are one tab stop with arrow keys between them, on the Renewals page too.
+
+  Billing worklist: the 30-day window is now a choice (7, 30, 60 or 90 days, 12 months, all dates, or custom dates), and several installments can be ticked and issued together, each on its own so one refusal does not stop the rest. Overdue worklist: the page now counts as overdue only invoiced amounts past their due date, each installment aged from its own date, as Customer A/R does (golive #481); `Orders.GetOverdueWorklist` and `IsOverdue` are unchanged, and the order grid stays the generic grid. An order whose only late installments were never invoiced is not counted; a tile counts those and leads to the Billing worklist. The aging bar's bands and an age filter narrow the tiles, the grid and the export together; under a band the Past due tile is the band's own amount, and the export carries each band's amount per order. Credit available counts each customer once. Invoicing queue: "Send all waiting" sends for the chosen companies only, states the 25-per-run limit, and says when what is listed differs from what is sent; setting payments aside asks for its reason and its date guard in a dialog that names what will be set aside and what is left out before anything is written; payment exceptions show the customer, the provider and its company. Progress attestation: the period, percent, preview and warnings are in the line's side panel, with a quick filter for lines not attested this month.
+
+- Updated dependencies [5935635]
+- Updated dependencies [301e0d3]
+- Updated dependencies [6e3da0f]
+  - @mj-biz-apps/orders-entities@5.53.0
+
+## 5.52.0
+
+### Minor Changes
+
+- 4325ab4: Customer A/R now opens on the whole book: one row per customer with A/R, past due, each aging bucket, what is scheduled but not yet invoiced, and the next due date and amount, sortable and totalled. Choosing a customer folds that table into a side list and opens their detail beside it; the open customer is kept in the tab's address. A/R and its aging count invoiced amounts only: a scheduled instalment has no invoice behind it, so it is shown as its own figure and is never aged, and one whose date has arrived is flagged as ready to invoice and can be issued from the row. Open items list one row per invoice or instalment with its company, invoice number, invoice date, due date, days past due, amount, paid and balance; the columns sort, and A/R and scheduled are subtotalled apart. The customer's name links to their record, payments and subscriptions open their own records, and a Last payment card sits beside Next due. Added a Company filter, search, quick filters on the tiles, Refresh, Record payment, and exports (an aging summary and an open-items detail, Excel or CSV, stamped with the as-of day, with A/R and scheduled amounts in separate columns). Dates on the page read MM/DD/YYYY. The page now reads every open order (the read it replaces stopped at 5,000, newest first), keeps what is on screen when a read fails, and says so when a customer's history cannot be read. The Receivables menu descriptions were reworded.
+
+### Patch Changes
+
+- f1ba3a8: Accounting ranges accept 1.x (`>=0.24.0 <2.0.0`), here and in `mj-app.json`. Accounting's first release from the `lts/6.2` line is 1.0.0, so a `<1.0.0` bound would keep a host on that line from installing it with orders.
+- 3791a27: Peer ranges on other BizApps packages now have an upper bound at the next major (accounting `<1.0.0`, tasks `<2.0.0`, common `<6.0.0`), matching `mj-app.json`. An open `>=` range would let a host pair this release with another app's next major, which belongs to a different release line.
+  - @mj-biz-apps/orders-entities@5.52.0
+
 ## 5.51.0
 
 ### Minor Changes
@@ -1219,8 +1312,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                            The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                            "FK_EntityFieldValue_EntityField"
+                                                                                                        The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                        "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
