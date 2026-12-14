@@ -22,13 +22,14 @@ export class mjBizAppsOrdersPaymentHeaderFormComponent extends BaseFormComponent
             { sectionKey: 'processingDetails', sectionName: 'Processing Details', isExpanded: true },
             { sectionKey: 'reversalInformation', sectionName: 'Reversal Information', isExpanded: true },
             { sectionKey: 'notesAndMetadata', sectionName: 'Notes and Metadata', isExpanded: false },
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersPaymentHeaders', sectionName: 'Payment Headers', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersPaymentLines', sectionName: 'Lines', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersStoredValueTransactions', sectionName: 'Stored Value Transactions', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersSubscriptionEvents', sectionName: 'Subscription Events', isExpanded: false },
-            { sectionKey: 'mJBizAppsOrdersExternalPayments', sectionName: 'External Payments', isExpanded: false }
+            { sectionKey: 'mJBizAppsOrdersExternalPayments', sectionName: 'External Payments', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersRefundRequestsPaymentHeaderID', sectionName: 'Refund Requests (Payment Header)', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersRefundRequestsRefundPaymentHeaderID', sectionName: 'Refund Requests (Refund Payment Header)', isExpanded: false }
         ]);
     }
 }

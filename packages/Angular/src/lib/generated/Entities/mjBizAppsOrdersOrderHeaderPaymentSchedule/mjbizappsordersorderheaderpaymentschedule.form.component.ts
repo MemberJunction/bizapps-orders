@@ -16,7 +16,6 @@ export class mjBizAppsOrdersOrderHeaderPaymentScheduleFormComponent extends Base
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'instalment', sectionName: 'Instalment', isExpanded: true },
             { sectionKey: 'invoicing', sectionName: 'Invoicing', isExpanded: true },
             { sectionKey: 'paymentStatus', sectionName: 'Payment Status', isExpanded: true },

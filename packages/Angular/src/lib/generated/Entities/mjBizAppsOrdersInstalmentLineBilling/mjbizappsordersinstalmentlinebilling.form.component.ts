@@ -15,7 +15,6 @@ export class mjBizAppsOrdersInstalmentLineBillingFormComponent extends BaseFormC
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'instalment', sectionName: 'Instalment', isExpanded: true },
             { sectionKey: 'billedAmount', sectionName: 'Billed Amount', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
