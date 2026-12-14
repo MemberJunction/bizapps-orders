@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { CompositeKey, RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider, type IRunViewProvider } from '@memberjunction/core';
+import { CompositeKey, LogError, RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider, type IRunViewProvider } from '@memberjunction/core';
 import { NavigationService } from '@memberjunction/ng-shared';
 import { BaseFormComponent, BaseFormsModule } from '@memberjunction/ng-base-forms';
 import {
@@ -784,6 +784,11 @@ export class PartyOrdersOverviewComponent implements OnInit {
                     // Synthesize Activity Timeline
                     this.SynthesizeTimeline();
                     return;
+                }
+                if (!queryResult.Success) {
+                    // Logged because the fallback below is partial (six recent orders, no trajectory):
+                    // MJ 6.3 refused this query for every non-admin and nothing said so (#1225).
+                    LogError(`Party Orders Overview could not run for ${this.Mode} ${this.PartyID}; showing recent orders only: ${queryResult.ErrorMessage ?? 'no error message'}`);
                 }
             }
 

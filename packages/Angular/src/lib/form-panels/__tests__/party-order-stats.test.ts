@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { FiguresFromLifetimeRow, formatTenure } from '../party-order-stats';
+import { describe, it, expect, vi } from 'vitest';
+import type { IMetadataProvider, IRunQueryProvider } from '@memberjunction/core';
+import { FiguresFromLifetimeRow, formatTenure, LoadPartyOrderFigures } from '../party-order-stats';
 
 describe('formatTenure', () => {
     it('returns a dash when there is no first order', () => {
@@ -40,3 +41,51 @@ describe('FiguresFromLifetimeRow', () => {
     });
 });
 
+
+/**
+ * A refused `Party Order Lifetime` run must not look like a party with no orders (#1225).
+ * MJ 6.3 refused the query for every non-admin and the strip fell back with no trace; a fallback
+ * count that also failed rendered as "0", the same as a real zero.
+ */
+describe('LoadPartyOrderFigures when the query or a count is refused (#1225)', () => {
+    const PARTY = '00000000-0000-0000-0000-0000000000AA';
+    const REFUSAL = "Invalid query 'Party Order Lifetime': query may read only registered entities";
+
+    function refusedQuery(): IRunQueryProvider {
+        return { RunQuery: vi.fn(async () => ({ Success: false, ErrorMessage: REFUSAL, Results: [] })) } as unknown as IRunQueryProvider;
+    }
+
+    function countsProvider(results: Array<{ Success: boolean; TotalRowCount?: number; ErrorMessage?: string }>): IMetadataProvider {
+        return { RunViews: vi.fn(async () => results.map((r) => ({ Results: [], ...r }))) } as unknown as IMetadataProvider;
+    }
+
+    it('logs the refusal with the query, party and MJ message before falling back', async () => {
+        const logSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const ok = { Success: true, TotalRowCount: 4 };
+            const figures = await LoadPartyOrderFigures('person', PARTY, countsProvider([ok, ok, ok, ok]), refusedQuery());
+            expect(figures.find((f) => f.Label === 'Orders')?.Value).toBe('4');
+            const logged = logSpy.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
+            expect(logged).toContain('Party Order Lifetime');
+            expect(logged).toContain(PARTY);
+            expect(logged).toContain(REFUSAL);
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+
+    it('shows a dash, not 0, for a fallback count that failed, and logs it', async () => {
+        const logSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const ok = { Success: true, TotalRowCount: 0 };
+            const failed = { Success: false, ErrorMessage: 'permission denied on Subscriptions' };
+            const figures = await LoadPartyOrderFigures('organization', PARTY, countsProvider([ok, ok, ok, failed]), refusedQuery());
+            expect(figures.find((f) => f.Label === 'Orders')?.Value).toBe('0');
+            expect(figures.find((f) => f.Label === 'Active subs')?.Value).toBe('—');
+            const logged = logSpy.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
+            expect(logged).toContain('permission denied on Subscriptions');
+        } finally {
+            logSpy.mockRestore();
+        }
+    });
+});
