@@ -40,6 +40,8 @@
     "@memberjunction/integration-engine": "6.3.0-edge.4",
     "@memberjunction/integration-engine-base": "6.3.0-edge.4",
     "@memberjunction/notifications": "6.3.0-edge.4",
+    "@memberjunction/query-processor": "6.3.0-edge.4",
+    "@memberjunction/sql-dialect": "6.3.0-edge.4",
     "@memberjunction/sqlserver-dataprovider": "6.3.0-edge.4",
     "@mj-biz-apps/accounting-core-entities-server": "7.0.0",
     "@mj-biz-apps/accounting-engine-base": "7.0.0",

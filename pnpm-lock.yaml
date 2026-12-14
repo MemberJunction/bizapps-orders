@@ -376,6 +376,12 @@ importers:
       '@memberjunction/notifications':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/query-processor':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4(chokidar@3.6.0)
+      '@memberjunction/sql-dialect':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4
       '@memberjunction/sqlserver-dataprovider':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
