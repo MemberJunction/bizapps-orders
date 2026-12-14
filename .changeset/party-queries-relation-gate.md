@@ -1,5 +1,5 @@
 ---
-"@mj-biz-apps/orders-ng": patch
+"@mj-biz-apps/orders-ng": minor
 ---
 
 Person and Organization forms show real order figures again for users who are not Owner or System
