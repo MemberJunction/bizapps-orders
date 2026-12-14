@@ -12,7 +12,7 @@
  *   R1  Wire Auth (Claire Dubois, Owner/CFO): full Orders, Payments, Subscriptions & Catalog visibility
  *   R2  Wire Auth (Marco Bellini, Finance/AR): reads Confirmed Orders, Open AR & Captured Payments
  *   R3  Wire Auth (Astrid Lindqvist, non-finance UI user): blocked from mutating Orders/Payments/Products
- *   R4  Wire Auth (Marco Bellini, non-Owner): Party Order Lifetime / Party Orders Overview run and match the order view
+ *   R4  Wire Auth (Marco Bellini, non-Owner): Party Order Lifetime / Party Orders Overview run and match the order view; Astrid (UI only) is refused
  *   AI1 Live-LLM Chief of Staff (`C05A8E01-4C11-4E8A-9B01-1A2B3C4D5E00`): grounded ICF billing & AR briefing + 0 mutations
  *
  * Usage:
@@ -242,8 +242,10 @@ async function main() {
 
     // R4: the Person/Organization form queries run for a user who is not Owner (#1225). MJ 6.3 skips
     // its saved-query relation gate for Owner and System users only, so a check signed in as Claire
-    // (Owner) or the in-process suite (Owner) cannot see a refusal; Marco is a plain User.
-    await runCheck('R4', 'Wire Auth (Marco Bellini, non-Owner): party order queries run and match the order view', async () => {
+    // (Owner) or the in-process suite (Owner) cannot see a refusal; Marco is a plain User. MJ applies
+    // no Record Access filter to a saved query, so the queries' Query Permissions name only roles that
+    // read orders unfiltered: Marco runs them through Developer, and Astrid (UI only) is refused.
+    await runCheck('R4', 'Wire Auth (Marco Bellini, non-Owner): party order queries run and match the order view; Astrid is refused', async () => {
         const orgRv = await runViewGql(claireToken, 'MJ_BizApps_Common: Organizations', `Name = 'Vermont Cave Affineurs Collective'`, 5);
         assert(orgRv.Success && orgRv.Results.length === 1, `Vermont Cave Affineurs Collective not found: ${orgRv.ErrorMessage}`);
         const orgId = orgRv.Results[0].ID;
@@ -263,7 +265,16 @@ async function main() {
             assert(Number(row.OrderCount) === viewRv.Results.length, `${queryName} OrderCount ${row.OrderCount} <> ${viewRv.Results.length} non-voided orders in the view`);
             counts.push(`${queryName}=${row.OrderCount}`);
         }
-        return `Marco ran both party queries: ${counts.join(', ')} orders, same as the order view`;
+        for (const queryName of ['Party Order Lifetime', 'Party Orders Overview']) {
+            const res = await gql(astridToken, `
+              query RunPartyQuery($name: String!, $params: JSONObject) {
+                GetQueryDataByName(QueryName: $name, CategoryPath: "Orders", Parameters: $params) { Success ErrorMessage Results }
+              }
+            `, { name: queryName, params: { PartyKind: 'organization', PartyID: orgId } }, true);
+            const run = res.data?.GetQueryDataByName;
+            assert(run && !run.Success, `${queryName} ran for Astrid, whose order read is filtered by Record Access`);
+        }
+        return `Marco ran both party queries: ${counts.join(', ')} orders, same as the order view; Astrid was refused both`;
     });
 
     // AI1: Live-LLM Chief of Staff Orders & AR briefing
