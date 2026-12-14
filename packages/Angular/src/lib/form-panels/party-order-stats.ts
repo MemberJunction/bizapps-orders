@@ -1,4 +1,4 @@
-import { LogError, RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider } from '@memberjunction/core';
+import { EntityPermissionType, LogError, RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider } from '@memberjunction/core';
 import type { MJOSummaryFigure } from '../panels/summary-strip.component';
 import { FormatMoney } from '../panels/money-format';
 import { MJO_ENTITIES } from '../data/entity-names';
@@ -32,10 +32,12 @@ interface PartyLifetimeRow {
  * Party-level order figures for the Person/Org header strip.
  *
  * Prefers the stored `Party Order Lifetime` query (one indexed aggregate:
- * counts + LTV + first order). Falls back to the original four count
- * RunViews when the query cannot run: not installed yet, or refused (MJ 6.3
- * refused it for every non-admin while it read a table function, #1225).
- * Either failure is logged, so the fallback is never silent.
+ * counts + LTV + first order) for a user who may run it ({@link ReadsPartyOrdersUnfiltered}).
+ * Everyone else gets the original four count RunViews, which apply Record
+ * Access. The count views are also the fallback when the query cannot run:
+ * not installed yet, or refused (MJ 6.3 refused it for every non-admin while
+ * it read a table function, #1225). That failure is logged, so the fallback
+ * is never silent.
  */
 export async function LoadPartyOrderFigures(
     kind: PartyKind,
@@ -43,11 +45,27 @@ export async function LoadPartyOrderFigures(
     provider: IMetadataProvider,
     runQuery: IRunQueryProvider,
 ): Promise<MJOSummaryFigure[]> {
-    const fromQuery = await tryLoadLifetimeQuery(kind, partyId, runQuery);
+    const fromQuery = ReadsPartyOrdersUnfiltered(provider) ? await tryLoadLifetimeQuery(kind, partyId, runQuery) : null;
     if (fromQuery) {
         return fromQuery;
     }
     return loadCountFigures(kind, partyId, provider);
+}
+
+/**
+ * Whether the current user reads Order Headers and Subscriptions with no Record Access filter, the
+ * only users the party queries (`Party Order Lifetime`, `Party Orders Overview`) are for. MJ applies
+ * no row filter to a saved query, so their `MJ: Query Permissions` name only the roles the
+ * migrations exempt from those filters (`saved-query-record-access.test.ts`), and the server refuses
+ * everyone else. Asking first spares those users a refused run and a misleading error log; it is not
+ * the security boundary, the Query Permissions are.
+ */
+export function ReadsPartyOrdersUnfiltered(provider: IMetadataProvider): boolean {
+    const user = provider.CurrentUser;
+    if (!user) return false;
+    return [MJO_ENTITIES.OrderHeader, MJO_ENTITIES.Subscription].every(
+        (name) => provider.EntityByName(name)?.UserExemptFromRowLevelSecurity(user, EntityPermissionType.Read) === true,
+    );
 }
 
 export function FiguresFromLifetimeRow(row: PartyLifetimeRow): MJOSummaryFigure[] {

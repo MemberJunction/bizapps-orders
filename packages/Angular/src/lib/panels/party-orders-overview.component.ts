@@ -15,7 +15,7 @@ import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { MJO_ENTITIES } from '../data/entity-names';
 import { FormatDate, FormatMoney } from './money-format';
 import { Today, ToISODate } from '@mj-biz-apps/orders-entities';
-import type { PartyKind } from '../form-panels/party-order-stats';
+import { ReadsPartyOrdersUnfiltered, type PartyKind } from '../form-panels/party-order-stats';
 
 interface OrderRow {
     ID: string;
@@ -751,8 +751,11 @@ export class PartyOrdersOverviewComponent implements OnInit {
 
         try {
             const runQueryProvider = this.RunQueryProvider || (this.FormComponent?.RunQueryToUse as IRunQueryProvider);
-            
-            if (runQueryProvider) {
+            const provider = (this.Provider || this.FormComponent?.ProviderToUse) as IMetadataProvider | undefined;
+
+            // The query applies no Record Access filter, so it runs only for users who read orders and
+            // subscriptions unfiltered; everyone else reads through RunViews, which apply the filter.
+            if (runQueryProvider && provider && ReadsPartyOrdersUnfiltered(provider)) {
                 const rq = new RunQuery(runQueryProvider);
                 const queryResult = await rq.RunQuery({
                     QueryName: 'Party Orders Overview',
