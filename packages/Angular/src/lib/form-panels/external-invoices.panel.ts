@@ -130,50 +130,52 @@ const SECTION_KEY = 'externalInvoices';
                 }
 
                 @if (Rows.length) {
-                    <table class="mjo-xi__table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Document</th>
-                                <th scope="col">Amount</th>
-                                <th scope="col">State</th>
-                                <th scope="col">Reference</th>
-                                <th scope="col">Sent</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (row of Rows; track row.ID) {
-                                <tr [class.is-selected]="Selected?.ID === row.ID" (click)="Select(row)">
-                                    <td class="mono">{{ row.DocumentNumber }}</td>
-                                    <td class="num">{{ money(row.Amount) }}</td>
-                                    <td>
-                                        <span class="mjo-chip" [class]="ChipClass(row)">{{ StateLabel(row) }}</span>
-                                    </td>
-                                    <td class="mono muted">
-                                        @if (row.ReferenceUrl; as url) {
-                                            <a
-                                                class="mjo-xi__reflink"
-                                                [href]="url"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                [title]="'Open this invoice in ' + ProviderName"
-                                                (click)="$event.stopPropagation()">
-                                                {{ row.ExternalInvoiceRef }}
-                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                                            </a>
-                                        } @else {
-                                            {{ row.ExternalInvoiceRef ?? '—' }}
-                                        }
-                                    </td>
-                                    <td class="muted">{{ row.SentAt ? date(row.SentAt) : '—' }}</td>
+                    <div class="mjo-xi__table-wrap">
+                        <table class="mjo-xi__table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Document</th>
+                                    <th scope="col">Amount</th>
+                                    <th scope="col">State</th>
+                                    <th scope="col">Reference</th>
+                                    <th scope="col">Sent</th>
                                 </tr>
-                                @if (row.LastError) {
-                                    <tr class="mjo-xi__errrow">
-                                        <td colspan="5" class="small">{{ row.LastError }}</td>
+                            </thead>
+                            <tbody>
+                                @for (row of Rows; track row.ID) {
+                                    <tr [class.is-selected]="Selected?.ID === row.ID" (click)="Select(row)">
+                                        <td class="mono">{{ row.DocumentNumber }}</td>
+                                        <td class="num">{{ money(row.Amount) }}</td>
+                                        <td>
+                                            <span class="mjo-chip" [class]="ChipClass(row)">{{ StateLabel(row) }}</span>
+                                        </td>
+                                        <td class="mono muted">
+                                            @if (row.ReferenceUrl; as url) {
+                                                <a
+                                                    class="mjo-xi__reflink"
+                                                    [href]="url"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    [title]="'Open this invoice in ' + ProviderName"
+                                                    (click)="$event.stopPropagation()">
+                                                    {{ row.ExternalInvoiceRef }}
+                                                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                                </a>
+                                            } @else {
+                                                {{ row.ExternalInvoiceRef ?? '—' }}
+                                            }
+                                        </td>
+                                        <td class="muted">{{ row.SentAt ? date(row.SentAt) : '—' }}</td>
                                     </tr>
+                                    @if (row.LastError) {
+                                        <tr class="mjo-xi__errrow">
+                                            <td colspan="5" class="small">{{ row.LastError }}</td>
+                                        </tr>
+                                    }
                                 }
-                            }
-                        </tbody>
-                    </table>
+                            </tbody>
+                        </table>
+                    </div>
                 }
 
                 @if (Resolvable) {
@@ -230,7 +232,8 @@ const SECTION_KEY = 'externalInvoices';
     styles: [
         `
             .mjo-xi__note { margin-bottom: var(--mj-space-3); display: block; }
-            .mjo-xi__table { width: 100%; border-collapse: collapse; margin-bottom: var(--mj-space-3); }
+            .mjo-xi__table-wrap { overflow-x: auto; max-width: 100%; margin-bottom: var(--mj-space-3); }
+            .mjo-xi__table { width: 100%; border-collapse: collapse; margin-bottom: 0; }
             .mjo-xi__table th { text-align: left; font-weight: 600; font-size: 0.82rem; color: var(--mj-text-muted); padding: var(--mj-space-2); border-bottom: 1px solid var(--mj-border-default); }
             .mjo-xi__table td { padding: var(--mj-space-2); border-bottom: 1px solid var(--mj-border-subtle); cursor: pointer; }
             .mjo-xi__table tr.is-selected td { background: var(--mj-bg-surface-active); }
@@ -245,7 +248,19 @@ const SECTION_KEY = 'externalInvoices';
             .mjo-xi__inflight p { margin: 0 0 var(--mj-space-2); }
             .mjo-xi__inflight-row { align-items: center; gap: var(--mj-space-2); flex-wrap: wrap; }
             .mjo-xi__ref { flex: 1 1 18rem; min-width: 12rem; padding: var(--mj-space-2); border: 1px solid var(--mj-border-default); border-radius: var(--mj-radius-sm); font-family: var(--mj-font-family-mono); }
-        `,
+
+            @media (max-width: 768px) {
+                .mjo-xi__actions { flex-wrap: wrap; gap: var(--mj-space-2); }
+                .mjo-xi__customer { overflow-wrap: anywhere; }
+            }
+
+            @media (max-width: 640px) {
+                .mjo-xi__table th,
+                .mjo-xi__table td { white-space: nowrap; }
+                .mjo-xi__errrow td { white-space: normal; }
+                .mjo-xi__ref { flex: 1 1 100%; min-width: 0; width: 100%; }
+            }
+        `
     ],
 })
 @RegisterClassEx(BaseFormPanel, {
