@@ -98,7 +98,8 @@ export type MJOPaymentStatus = 'Unpaid' | 'PartiallyPaid' | 'Paid' | 'Overdue' |
                phase; this is the floor. */
             @media (max-width: 720px) {
                 :host ::ng-deep .mj-money-strip {
-                    grid-template-columns: 1fr 1fr;
+                    grid-auto-flow: row;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
                 }
                 :host ::ng-deep .mj-money-strip > div:nth-child(-n + 2) {
                     border-bottom: 1px solid var(--mj-border-default);
@@ -107,7 +108,7 @@ export type MJOPaymentStatus = 'Unpaid' | 'PartiallyPaid' | 'Paid' | 'Overdue' |
                     display: none;
                 }
             }
-        `,
+        `
     ],
 })
 export class MJOMoneyStripComponent {

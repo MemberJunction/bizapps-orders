@@ -276,3 +276,23 @@
     opacity: 0.6;
     cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+    .mj-checkout-success,
+    .mj-checkout-renewal {
+        padding: 1.25rem 1rem;
+    }
+
+    .mj-checkout-renewal__row {
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+    }
+
+    .mj-checkout-renewal__row dd {
+        text-align: left;
+    }
+
+    .mj-checkout-account {
+        max-width: 100%;
+    }
+}
