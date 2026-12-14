@@ -12,13 +12,42 @@
       "ExecutionCostRank": 2,
       "UsesTemplate": true
     },
-    "relatedEntities": {},
+    "relatedEntities": {
+      "MJ: Query Permissions": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "RoleID": "@lookup:MJ: Roles.Name=Developer"
+          },
+          "primaryKey": {
+            "ID": "0594B5FC-FFD9-46EB-A983-5F27F375DFB9"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T02:31:05.528Z",
+            "checksum": "62b97643c318b35d52c026e4a969d47a56699737a59578a48ad122d98f1469fc"
+          }
+        },
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "RoleID": "@lookup:MJ: Roles.Name=Integration"
+          },
+          "primaryKey": {
+            "ID": "E7563ABB-AACB-48A6-A17A-4A1DD12081A9"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T02:31:05.543Z",
+            "checksum": "894a52a68ad5beb47098c392f12bd9f4c8d8211b0997d6e6adcf83ddc54cdab3"
+          }
+        }
+      ]
+    },
     "primaryKey": {
       "ID": "8FCC8439-03ED-4426-A289-C9B8973D6560"
     },
     "sync": {
-      "lastModified": "2026-09-02T03:26:35.201Z",
-      "checksum": "ca720f63dfd7de6643e45b3c119cc3cc649442ea722a60dba6e7d70f47e78d53"
+      "lastModified": "2026-12-14T02:31:04.711Z",
+      "checksum": "aebe30f379df6d8e7d1dea4f9690202c2586710efa4e5d9290a7a63145cc846f"
     }
   }
 ]
