@@ -48,6 +48,10 @@ import {
             border: 1px solid var(--mj-border-default); background: var(--mj-bg-surface); color: var(--mj-text-primary); }
         .mjo-cpd__save { background: var(--mj-brand-primary); border-color: var(--mj-brand-primary); color: var(--mj-text-inverse); }
         .mjo-cpd__error { font-size: 12px; color: var(--mj-status-error); max-width: 480px; }
+        @media (max-width: 640px) {
+            .mjo-cpd__edit { flex-wrap: wrap; }
+            .mjo-cpd__error { max-width: 100%; }
+        }
     `],
 })
 export class MJOChangePaymentDateComponent {

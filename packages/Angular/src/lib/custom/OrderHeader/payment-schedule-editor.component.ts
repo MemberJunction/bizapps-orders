@@ -350,6 +350,35 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
         .mjo-pse__summary-row { display: flex; align-items: flex-start; gap: var(--mj-space-3); }
         .mjo-pse__summary-body { min-width: 0; overflow-wrap: anywhere; }
         .mjo-pse__rest { margin-bottom: var(--mj-space-2); }
+
+        @media (max-width: 768px) {
+            .mjo-pse__head { padding: var(--mj-space-3); gap: var(--mj-space-2); }
+            .mjo-pse__row--head { display: none; }
+            .mjo-pse__row {
+                grid-template-columns: 28px minmax(0, 1fr) auto;
+                min-width: 0;
+                gap: var(--mj-space-2);
+                padding: var(--mj-space-3);
+            }
+            .mjo-pse__row > :nth-child(1) { grid-column: 1; grid-row: 1; }
+            .mjo-pse__row > :nth-child(2) { grid-column: 2; grid-row: 1; }
+            .mjo-pse__row > :nth-child(6) { grid-column: 3; grid-row: 1; }
+            .mjo-pse__row > :nth-child(3) { grid-column: 2 / -1; }
+            .mjo-pse__row > :nth-child(4) { grid-column: 2 / -1; }
+            .mjo-pse__row > :nth-child(5) { display: none; }
+            .mjo-pse__rowmsg { padding: 0 var(--mj-space-3) var(--mj-space-2); }
+            .mjo-pse__detail { margin: 0 var(--mj-space-3) var(--mj-space-3); padding: var(--mj-space-3); }
+            .mjo-pse__line {
+                grid-template-columns: minmax(120px, 1fr) 88px 88px 72px 104px;
+                gap: var(--mj-space-2);
+                min-width: 480px;
+            }
+            .mjo-pse__line--foot { grid-template-columns: minmax(120px, 1fr) auto; min-width: 0; }
+            .mjo-pse__line-actions { gap: var(--mj-space-2); }
+            .mjo-pse__actions { flex-wrap: wrap; padding: var(--mj-space-3); }
+            .mjo-pse__spacer { display: none; }
+            .mjo-pse__btn { height: auto; min-height: 34px; padding: var(--mj-space-1) var(--mj-space-3); white-space: nowrap; }
+        }
     `],
 })
 export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {

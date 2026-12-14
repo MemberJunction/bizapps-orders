@@ -502,3 +502,35 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+    .mj-checkout-widget-container {
+        padding: 16px;
+    }
+
+    .mj-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .mj-summary-row,
+    .mj-multi-attendee-header,
+    .mj-checkout-total-row,
+    .mj-quantity-selector-row {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .mj-summary-item-info {
+        min-width: 0;
+        flex-wrap: wrap;
+    }
+
+    .mj-checkout-promo__row {
+        flex-wrap: wrap;
+    }
+
+    .mj-checkout-promo__input {
+        min-width: 0;
+        flex: 1 1 160px;
+    }
+}
