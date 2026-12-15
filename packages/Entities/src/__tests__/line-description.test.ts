@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { mjBizAppsOrdersOrderLineEntity } from '../generated/entities/__mj_BizAppsOrders';
 import {
+    InvoiceHoldingLineText,
     NormalizeLineDescription,
     ORDER_LINE_DESCRIPTION_MAX_LENGTH,
     ORDER_LINE_INVOICE_TEXT_MAX_LENGTH,
@@ -94,5 +95,31 @@ describe('order line invoice text', () => {
 
     it('allows what the column holds', () => {
         expect(ORDER_LINE_INVOICE_TEXT_MAX_LENGTH).toBe(500);
+    });
+});
+
+describe('the invoice that printed a line’s invoice text', () => {
+    const row = (Status: string, DocumentNumber: string | null = null) => ({ Status, DocumentNumber });
+
+    it.each(['Invoiced', 'Paid', 'WrittenOff'])('is the order’s one installment once it is %s', (status) => {
+        expect(InvoiceHoldingLineText([row(status, 'INV-000123')])?.DocumentNumber).toBe('INV-000123');
+    });
+
+    it('is none while that installment is Scheduled', () => {
+        expect(InvoiceHoldingLineText([row('Scheduled')])).toBeNull();
+    });
+
+    it('sets canceled installments aside before counting', () => {
+        expect(InvoiceHoldingLineText([row('Canceled'), row('Invoiced', 'INV-000123')])?.DocumentNumber).toBe('INV-000123');
+        expect(InvoiceHoldingLineText([row('Canceled')])).toBeNull();
+    });
+
+    it('is none on an order with several installments, whose documents do not print the line’s text', () => {
+        expect(InvoiceHoldingLineText([row('Invoiced', 'INV-000123'), row('Scheduled')])).toBeNull();
+    });
+
+    it('is none without a schedule', () => {
+        expect(InvoiceHoldingLineText([])).toBeNull();
+        expect(InvoiceHoldingLineText(null)).toBeNull();
     });
 });

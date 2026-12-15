@@ -25,8 +25,22 @@
  *   SP6   the reported OUTCOME end to end: a confirm refused for want of a period, the period filled
  *         on the closed deal's order, and the confirm then going through
  *
+ * A LINE'S WORDING (bc-aidp-next-golive#526) is the second thing the lock has no claim on: the
+ * internal note and the invoice text. Unlike the period they stay open after the order books, since
+ * nothing booked is derived from them. Orders' own limit is the invoice: on an order billed in one
+ * installment the line's invoice text is what that invoice prints, so it holds once it is issued.
+ *
+ *   SP7   on a BOOKED order under a closed deal, the internal note and invoice text are changed on
+ *         a freshly loaded line, and the stored row carries them
+ *   SP8   the same save carrying another column is refused by the lock, and nothing moves
+ *   SP9   the order form's path: the order is reloaded with its lines, one line is reworded and the
+ *         ORDER is saved
+ *   SP10  once the order's one installment is issued, the invoice text is refused and names the
+ *         invoice, while the internal note still changes
+ *
  * CONNECTS TO:
- *   CODE: OrderLineEntityServer.refuseVetoedEdit / changesOnlyTheServicePeriod
+ *   CODE: OrderLineEntityServer.refuseVetoedEdit / changesOnlyTheServicePeriod / changesOnlyTheLineText /
+ *         refuseInvoiceTextOfIssuedInvoice
  */
 import {
   Assert,
@@ -46,7 +60,9 @@ import {
   TxQuery,
 } from "../fixture.js";
 import { BuildOrder, ConfirmOrder, type OrderSpec } from "../order-builder.js";
-import { ORDER_LINE_ENTITY } from "../entity-names.js";
+import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY } from "../entity-names.js";
+import type { OrderEntityServer } from "@mj-biz-apps/orders-core-entities-server";
+import { issue, scheduledOrder } from "./payment-schedule.checks.js";
 
 /** What a closed deal's veto says. The words are Sales'; only the refusal matters here. */
 const FROZEN = "This deal is closed. Set the status back to Open before changing what was sold.";
@@ -97,6 +113,33 @@ async function storedPeriod(ctx: IntegrationCheckContext, id: string): Promise<{
        FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${id}'`,
   );
   return { s: rows[0]?.s ?? null, e: rows[0]?.e ?? null };
+}
+
+async function storedText(ctx: IntegrationCheckContext, id: string): Promise<{ note: string | null; text: string | null }> {
+  const rows = await TxQuery<{ note: string | null; text: string | null }>(
+    ctx,
+    `SELECT Description AS note, InvoiceText AS text FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${id}'`,
+  );
+  return { note: rows[0]?.note ?? null, text: rows[0]?.text ?? null };
+}
+
+/**
+ * A confirmed $300 order billed in one installment, and its line loaded FRESH.
+ *
+ * Fresh for SP3's reason: the confirm marks the lines it touched as Orders' own writes, and reusing
+ * one of those objects would test that bypass instead of the lock.
+ */
+async function bookedOrderWithOneInstalment(ctx: IntegrationCheckContext) {
+  const booked = await scheduledOrder(ctx, [{ InstallmentNumber: 1, DueDate: "2026-08-01", Amount: 300 }]);
+  Assert(booked.saved, `setup: the order must book — ${booked.message}`);
+  const found = await TxQuery<{ ID: string }>(
+    ctx,
+    `SELECT ID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${booked.orderID}'`,
+  );
+  AssertEqual(found.length, 1, "setup: the order has one line");
+  const line = await ctx.Provider.GetEntityObject<mjBizAppsOrdersOrderLineEntity>(ORDER_LINE_ENTITY, ctx.User);
+  Assert(await line.Load(found[0].ID), "setup: the booked line must load fresh");
+  return { orderID: booked.orderID, scheduleID: booked.ids[0], line, lineID: found[0].ID };
 }
 
 export const ServicePeriodLockChecks: NamedCheck[] = [
@@ -307,6 +350,121 @@ export const ServicePeriodLockChecks: NamedCheck[] = [
           `SELECT Status FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${built.Order.ID}'`,
         );
         AssertEqual(status[0]?.Status, "Confirmed", "and the order really booked, with the deal still closed");
+      }),
+  },
+  {
+    Id: "service-period-lock.SP7",
+    Name: "SP7: a booked line's internal note and invoice text change on a closed deal's order",
+    RequiresMutation: true,
+    Fn: async (ctx) =>
+      InRolledBackTransaction(ctx, async () => {
+        const { line, lineID } = await bookedOrderWithOneInstalment(ctx);
+
+        await underAClosedDeal(async () => {
+          line.Set("Description", "Renewal agreed by phone");
+          line.Set("InvoiceText", "Annual support, year two");
+          Assert(
+            await line.Save(),
+            `the wording-only save must go through — ${line.LatestResult?.CompleteMessage ?? "no reason given"}`,
+          );
+        });
+
+        const after = await storedText(ctx, lineID);
+        AssertEqual(after.note, "Renewal agreed by phone", "the stored internal note changed");
+        AssertEqual(after.text, "Annual support, year two", "and the stored invoice text with it");
+      }),
+  },
+  {
+    Id: "service-period-lock.SP8",
+    Name: "SP8: the same save carrying another column is refused by the lock, and nothing moves",
+    RequiresMutation: true,
+    Fn: async (ctx) =>
+      InRolledBackTransaction(ctx, async () => {
+        const { line, lineID } = await bookedOrderWithOneInstalment(ctx);
+
+        await underAClosedDeal(async () => {
+          line.Set("InvoiceText", "Annual support, year two");
+          line.Set("CoverageOverlapReason", "Not wording");
+          const saved = await line.Save();
+          AssertEqual(saved, false, "a save that is not only wording still meets the lock");
+          Assert(
+            (line.LatestResult?.CompleteMessage ?? "").includes("closed"),
+            `and the lock is what says no: ${line.LatestResult?.CompleteMessage ?? "(no message)"}`,
+          );
+        });
+
+        const after = await storedText(ctx, lineID);
+        AssertEqual(after.text, null, "no part of a refused save may land");
+      }),
+  },
+  {
+    Id: "service-period-lock.SP9",
+    Name: "SP9: the order form's path: a reloaded order is saved with one line reworded",
+    RequiresMutation: true,
+    Fn: async (ctx) =>
+      InRolledBackTransaction(ctx, async () => {
+        const { orderID, lineID } = await bookedOrderWithOneInstalment(ctx);
+
+        const order = await ctx.Provider.GetEntityObject<OrderEntityServer>(ORDER_HEADER_ENTITY, ctx.User);
+        Assert(await order.LoadWithLines(orderID), "setup: the booked order must reload with its lines");
+        const before = await TxQuery<{ n: number; total: number }>(
+          ctx,
+          `SELECT LineTotalNet AS n, (SELECT TotalGross FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${orderID}') AS total
+             FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineID}'`,
+        );
+
+        await underAClosedDeal(async () => {
+          order.Lines.Items[0].Set("Description", "Renewal agreed by phone");
+          order.Lines.Items[0].Set("InvoiceText", "Annual support, year two");
+          Assert(
+            await order.Save(),
+            `the order must save with only a line's wording changed — ${order.LatestResult?.CompleteMessage ?? "no reason given"}`,
+          );
+        });
+
+        const after = await storedText(ctx, lineID);
+        AssertEqual(after.note, "Renewal agreed by phone", "the stored internal note changed");
+        AssertEqual(after.text, "Annual support, year two", "and the stored invoice text with it");
+        const money = await TxQuery<{ n: number; total: number }>(
+          ctx,
+          `SELECT LineTotalNet AS n, (SELECT TotalGross FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${orderID}') AS total
+             FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineID}'`,
+        );
+        AssertEqual(Number(money[0]?.n), Number(before[0]?.n), "the booked line total is untouched");
+        AssertEqual(Number(money[0]?.total), Number(before[0]?.total), "and the order total with it");
+      }),
+  },
+  {
+    Id: "service-period-lock.SP10",
+    Name: "SP10: once the one installment is issued the invoice text holds, and the internal note still changes",
+    RequiresMutation: true,
+    Fn: async (ctx) =>
+      InRolledBackTransaction(ctx, async () => {
+        const { scheduleID, line, lineID } = await bookedOrderWithOneInstalment(ctx);
+        line.Set("InvoiceText", "Annual support");
+        Assert(await line.Save(), `setup: invoice text before issue must land — ${line.LatestResult?.CompleteMessage ?? ""}`);
+
+        const issued = await issue(ctx, scheduleID);
+        Assert(issued.Success, `setup: the installment must issue — ${issued.Message ?? ""}`);
+
+        line.Set("InvoiceText", "Annual support, reworded");
+        AssertEqual(await line.Save(), false, "the invoice was printed from this text, so it cannot change");
+        const message = line.LatestResult?.CompleteMessage ?? "";
+        Assert(message.includes("has been invoiced"), `and the refusal says why: ${message || "(no message)"}`);
+        Assert(
+          !!issued.DocumentNumber && message.includes(issued.DocumentNumber),
+          `naming the invoice ${issued.DocumentNumber ?? "(none)"}: ${message}`,
+        );
+        AssertEqual((await storedText(ctx, lineID)).text, "Annual support", "the stored invoice text holds");
+
+        const fresh = await ctx.Provider.GetEntityObject<mjBizAppsOrdersOrderLineEntity>(ORDER_LINE_ENTITY, ctx.User);
+        Assert(await fresh.Load(lineID), "the line must reload");
+        fresh.Set("Description", "Customer asked for a copy");
+        Assert(
+          await fresh.Save(),
+          `the internal note is printed nowhere and still changes — ${fresh.LatestResult?.CompleteMessage ?? ""}`,
+        );
+        AssertEqual((await storedText(ctx, lineID)).note, "Customer asked for a copy", "the stored internal note changed");
       }),
   },
 ];
