@@ -52,12 +52,13 @@ import {
     OrderLineEntity,
     OrdersEngine,
     PRICE_OVERRIDE_REASON_REQUIRED,
+    InvoiceHoldingLineText,
     ResolveOrderLineEditRefusal,
     priceOverrideReasonMissing,
     type mjBizAppsOrdersProductEntity,
     type OrderLineEditKind,
 } from '@mj-biz-apps/orders-entities';
-import { ORDER_HEADER_ENTITY } from './entity-names.js';
+import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { RequireUUID } from './sql-guards.js';
 
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
@@ -73,6 +74,16 @@ function money(value: number): number {
  * deliberately, and so a reader can see at a glance how short it is.
  */
 const SERVICE_PERIOD_FIELDS: readonly string[] = ['ServicePeriodStart', 'ServicePeriodEnd'];
+
+/**
+ * The columns that are WORDING about the line rather than what was sold (bc-aidp-next-golive#526).
+ *
+ * `Description` is the internal note, printed nowhere. `InvoiceText` is what the invoice says in
+ * place of the product name. Neither is read by pricing, the journal entry, the subscription or a
+ * contract, so a closed deal's lock on "what was sold" has no claim on them. Kept as short as the
+ * list above, for the same reason.
+ */
+const LINE_TEXT_FIELDS: readonly string[] = ['Description', 'InvoiceText'];
 
 /**
  * Whether a field held NOTHING before this save.
@@ -154,6 +165,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
         this.refuseParentNotFromExpansion(result);
         await this.refuseNewLineOnBookedOrder(result);
         await this.refuseMoneyEditOnBookedOrder(result);
+        await this.refuseInvoiceTextOfIssuedInvoice(result);
         await this.refuseVetoedEdit(result, this.IsSaved ? 'update' : 'create');
 
         return result;
@@ -259,6 +271,18 @@ export class OrderLineEntityServer extends OrderLineEntity {
          * and whatever renewals and amendments legitimately rewrite.
          */
         if (kind === 'update' && (await this.changesOnlyTheServicePeriod())) return;
+
+        /**
+         * NEITHER IS THE LINE'S WORDING (bc-aidp-next-golive#526).
+         *
+         * The internal note and the invoice text say nothing about the product, quantity, price or
+         * term, and the invoice text is routinely settled between the close and the day the invoice
+         * goes out. With the lock covering them, the only way to reword a won deal's invoice was to
+         * reopen the deal. Unlike the service period this holds after confirm too: nothing booked
+         * is derived from either column. What the customer already holds is Orders' own rule, and
+         * `refuseInvoiceTextOfIssuedInvoice` has applied it before this point.
+         */
+        if (kind === 'update' && this.changesOnlyTheLineText()) return;
 
         const refusal = await ResolveOrderLineEditRefusal(
             veto,
@@ -462,6 +486,68 @@ export class OrderLineEntityServer extends OrderLineEntity {
 
         const status = await this.storedOrderStatus();
         return !!status && !IsBooked(status);
+    }
+
+    /**
+     * Whether this update touches the line's wording and NOTHING else.
+     *
+     * "Only", as for the service period: a save that rewords the line AND moves its quantity is
+     * still changing what was sold. An empty dirty set is no claim on an exemption.
+     */
+    private changesOnlyTheLineText(): boolean {
+        const dirty = this.Fields.filter((f) => f.Dirty);
+        return dirty.length > 0 && dirty.every((f) => LINE_TEXT_FIELDS.includes(f.Name));
+    }
+
+    /**
+     * Refuse a change to the invoice text the customer's invoice was printed from (bc-aidp-next-golive#526).
+     *
+     * The line's invoice text is printed only when the order is billed in one instalment; with more,
+     * each instalment carries its own and the line's is not read. Once that one instalment is issued
+     * the document is in the customer's hands and its line has been sent to the invoicing rail, and
+     * both are rebuilt from the row on every render. `InvoiceHoldingLineText` decides, as it does for
+     * the order form's box. This is the same rule
+     * `OrderHeaderPaymentScheduleEntityServer.checkInvoiceTextOfIssuedRow` holds an instalment's own
+     * text to, stated where the lone instalment's wording actually lives.
+     *
+     * A schedule that cannot be read refuses: "could not tell" is not "nothing was issued".
+     */
+    private async refuseInvoiceTextOfIssuedInvoice(result: ValidationResult): Promise<void> {
+        // The dirty test comes first and reads `Fields` directly, as `refuseMoneyEditOnBookedOrder` does:
+        // a save that leaves the invoice text alone costs no read and touches nothing else on the line.
+        const fields = Array.isArray((this as { Fields?: unknown }).Fields) ? this.Fields : [];
+        if (!fields.some((f) => f.Name === 'InvoiceText' && f.Dirty === true)) return;
+        if (!this.IsSaved || !this.OrderHeaderID) return;
+
+        const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
+        const schedule = await rv.RunView<{ Status: string; DocumentNumber: string | null }>(
+            {
+                EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+                ExtraFilter: `OrderHeaderID='${RequireUUID(this.OrderHeaderID, 'OrderHeaderID')}' AND Status<>'Canceled'`,
+                Fields: ['Status', 'DocumentNumber'],
+                ResultType: 'simple',
+            },
+            this.ContextCurrentUser,
+        );
+        const refuse = (message: string): void => {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('InvoiceText', message, this.InvoiceText, ValidationErrorType.Failure));
+        };
+        if (!schedule.Success) {
+            refuse(
+                `The order's payment schedule could not be read, so the invoice text was not changed: ` +
+                    `${schedule.ErrorMessage ?? 'unknown error'}`,
+            );
+            return;
+        }
+        const invoice = InvoiceHoldingLineText(schedule.Results);
+        if (!invoice) return;
+
+        const number = invoice.DocumentNumber;
+        refuse(
+            `This order has been invoiced${number ? ` as ${number}` : ''}, so the line's invoice text cannot change: ` +
+                `the customer holds the document it was printed on.`,
+        );
     }
 
     /**

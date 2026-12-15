@@ -40,3 +40,21 @@ export function SetLineInvoiceText(line: mjBizAppsOrdersOrderLineEntity, text: s
     if (next === (line.InvoiceText ?? null)) return;
     line.InvoiceText = next;
 }
+
+/** The statuses of an instalment the customer holds a document for. */
+const ISSUED_INSTALMENT_STATUSES: readonly string[] = ['Invoiced', 'Paid', 'WrittenOff'];
+
+/**
+ * The invoice that printed an order's line invoice text, or null when none has
+ * (bc-aidp-next-golive#526).
+ *
+ * A line's invoice text is printed only when the order is billed in one instalment; with more, each
+ * instalment carries its own and the line's is not read. So the text is held exactly when the
+ * order's one instalment that is not canceled has been issued. Pass every instalment of the order;
+ * canceled rows are set aside here. The server refuses a change on this answer and the order form
+ * locks the box on it, so the two cannot disagree.
+ */
+export function InvoiceHoldingLineText<T extends { Status: string }>(instalments: readonly T[] | null | undefined): T | null {
+    const live = (instalments ?? []).filter((row) => row.Status !== 'Canceled');
+    return live.length === 1 && ISSUED_INSTALMENT_STATUSES.includes(String(live[0].Status)) ? live[0] : null;
+}

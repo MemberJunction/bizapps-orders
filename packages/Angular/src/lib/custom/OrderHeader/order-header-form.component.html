@@ -733,6 +733,7 @@
         <mjo-order-lines-editor
             [Order]="record"
             [EditMode]="ComposeMode"
+            [TextEditMode]="EditMode"
             [Instalments]="Instalments"
             (PricingChanged)="OnPricingChanged($event)"
             (Navigate)="OnFormNavigate($event)">

@@ -87,6 +87,7 @@ import {
     ExtendOutcomeFor,
     FindInstalmentsBeforeMovedTerms,
     HoldingSubscriberFor,
+    InvoiceHoldingLineText,
     ORDER_LINE_DESCRIPTION_MAX_LENGTH,
     ORDER_LINE_INVOICE_TEXT_MAX_LENGTH,
     SetLineDescription,
@@ -184,6 +185,12 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     @Input() public Provider: IMetadataProvider | null = null;
     @Input() public EditMode = true;
+    /**
+     * Opens the internal note and the invoice text when `EditMode` is off (bc-aidp-next-golive#526).
+     * The order form turns `EditMode` off once the order's money is locked, and passes its own Edit
+     * toggle here: a line's wording is not money, and stays editable on a confirmed order.
+     */
+    @Input() public TextEditMode = false;
     /**
      * The order's payment schedule, as the order form read it. The extend-or-new choice warns when
      * adding the line as the next term would leave instalments due before that term starts
@@ -577,7 +584,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
      * be taken back out from under the cursor.
      */
     public TypeDescription(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
-        if (!this.EditMode) return;
+        if (!this.CanEditText) return;
         const target = event.target;
         if (!(target instanceof HTMLTextAreaElement)) return;
         SetLineDescription(line, target.value);
@@ -585,7 +592,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /** On leaving the field: store the text and show it as stored (one line, trimmed). */
     public SetDescription(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
-        if (!this.EditMode) return;
+        if (!this.CanEditText) return;
         const target = event.target;
         if (!(target instanceof HTMLTextAreaElement)) return;
         SetLineDescription(line, target.value);
@@ -604,13 +611,39 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         return (this.Instalments ?? []).filter((r) => r.Status !== 'Canceled').length > 1;
     }
 
+    /** Whether the internal note and the invoice text are boxes to type in, not labelled text. */
+    public get CanEditText(): boolean {
+        return this.EditMode || this.TextEditMode;
+    }
+
+    /**
+     * True when the order's one installment has been invoiced. Its invoice printed the line's invoice
+     * text, so the server refuses a change and the box is locked.
+     */
+    public get InvoiceTextHeldByInvoice(): boolean {
+        return InvoiceHoldingLineText(this.Instalments) !== null;
+    }
+
+    /** Whether the invoice text box is locked, for either reason. */
+    public get InvoiceTextLocked(): boolean {
+        return this.InvoiceTextSetBySchedule || this.InvoiceTextHeldByInvoice;
+    }
+
+    /** Why the invoice text box is locked, as its tooltip; null when it is open. */
+    public get InvoiceTextLockedReason(): string | null {
+        if (this.InvoiceTextSetBySchedule) {
+            return 'This order has more than one installment, so each installment carries its own invoice text. Edit it on the payment schedule.';
+        }
+        return this.InvoiceTextHeldByInvoice ? 'This order has been invoiced, so its invoice text cannot change.' : null;
+    }
+
     /** A line's pricing error as the card says it: a missing revenue band names where to pick one. */
     public LineErrorText(error: string): string {
         return IsRevenueBandMessage(error) ? 'Needs a revenue band. Click the pencil beside the price and pick one.' : error;
     }
 
     public TypeInvoiceText(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
-        if (!this.EditMode || this.InvoiceTextSetBySchedule) return;
+        if (!this.CanEditText || this.InvoiceTextLocked) return;
         const target = event.target;
         if (!(target instanceof HTMLTextAreaElement)) return;
         SetLineInvoiceText(line, target.value);
@@ -618,7 +651,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /** On leaving the field: store the text and show it as stored (one line, trimmed). */
     public SetInvoiceText(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
-        if (!this.EditMode || this.InvoiceTextSetBySchedule) return;
+        if (!this.CanEditText || this.InvoiceTextLocked) return;
         const target = event.target;
         if (!(target instanceof HTMLTextAreaElement)) return;
         SetLineInvoiceText(line, target.value);

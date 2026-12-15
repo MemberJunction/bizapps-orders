@@ -225,10 +225,10 @@
                 THE LINE'S OWN WORDS, each under its name: why the price was overridden, the internal
                 note, and what the invoice says in place of the product name. The note is for the
                 people working the order and is printed nowhere; invoice text is the wording the
-                customer reads. Editable while the order is; shown as labelled text afterwards, and
-                only when there is something to show.
+                customer reads. Both stay editable on a confirmed order (TextEditMode); otherwise
+                they are shown as labelled text, and only when there is something to show.
             -->
-            @if (EditMode) {
+            @if (CanEditText) {
                 @if (OverrideReasonText(line); as why) {
                     <div class="mjo-ol-facts">
                         <span class="mjo-ol-facts__label">Price override reason</span>
@@ -253,8 +253,8 @@
                         [attr.maxlength]="InvoiceTextMaxLength"
                         [attr.aria-label]="'Invoice text for ' + (ProductFor(line)?.Name ?? 'line')"
                         [attr.placeholder]="InvoiceTextSetBySchedule ? 'Set by payment schedule' : InvoiceTextDefault(line)"
-                        [disabled]="InvoiceTextSetBySchedule"
-                        [attr.title]="InvoiceTextSetBySchedule ? 'This order has more than one installment, so each installment carries its own invoice text. Edit it on the payment schedule.' : null"
+                        [disabled]="InvoiceTextLocked"
+                        [attr.title]="InvoiceTextLockedReason"
                         [value]="line.InvoiceText ?? ''"
                         (input)="TypeInvoiceText(line, $event)"
                         (change)="SetInvoiceText(line, $event)"
