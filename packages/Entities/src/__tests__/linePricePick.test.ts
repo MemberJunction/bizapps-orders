@@ -4,8 +4,10 @@ import type { ApplicablePrice } from '../pricing/PriceResolver.js';
 import {
     AttachBandToOverriddenLine,
     CanRestoreLineDefault,
+    HasStatedPriceWithoutRule,
     IsLinePriceOverridden,
     LineNeedsOverrideReason,
+    LineNeedsRevenueBand,
     LinePriceOverrideReason,
     NamedPricesBesideDefault,
     PinLineToAmount,
@@ -341,5 +343,46 @@ describe('revenue band picked because the revenue is unknown', () => {
         expect(fields.UnitPrice.Value).toBe(27000);
         expect(fields.PriceOverridden.Value).toBe(false);
         expect(fields.PriceOverrideReason.Value).toBeNull();
+    });
+
+    describe('which lines need a band before confirm (golive #509)', () => {
+        const STATED: Stored = { UnitPrice: 20000, ProductPriceID: null, PriceOverridden: false, PriceOverrideReason: null };
+        const TYPED: Stored = { ...STATED, PriceOverridden: true, PriceOverrideReason: 'Contract rate' };
+        const on = (stored: Stored, facts: Record<string, unknown> = {}) => Object.assign(lineOf(stored, true).line, facts);
+        const needs = (line: ReturnType<typeof on>) => LineNeedsRevenueBand(line, null, [undecided]);
+
+        it('a stated price with no band, flagged as an override or not', () => {
+            expect(needs(on(TYPED))).toBe(true);
+            expect(needs(on(STATED))).toBe(true);
+        });
+
+        it('not once the line names a band, the engine has a price, or no band is on offer', () => {
+            expect(needs(on({ ...TYPED, ProductPriceID: BAND }))).toBe(false);
+            expect(LineNeedsRevenueBand(on(TYPED), engine, [undecided])).toBe(false);
+            expect(LineNeedsRevenueBand(on(TYPED), null, [])).toBe(false);
+        });
+
+        it('not a line that states no price', () => {
+            expect(needs(lineOf(UNPRICED, false).line)).toBe(false);
+        });
+
+        it('not a bundle component or a reversal, which confirm does not price', () => {
+            expect(needs(on(STATED, { ParentOrderLineID: 'P1' }))).toBe(false);
+            expect(needs(on(STATED, { ReversesOrderLineID: 'R1' }))).toBe(false);
+            expect(needs(on(STATED, { Quantity: -1 }))).toBe(false);
+        });
+
+        it('a renewal only once its price is overridden or it carries a discount', () => {
+            expect(needs(on(STATED, { RenewsSubscriptionID: 'S1', DiscountPct: 0 }))).toBe(false);
+            expect(needs(on(STATED, { RenewsSubscriptionID: 'S1', DiscountPct: 0.1 }))).toBe(true);
+            expect(needs(on(TYPED, { RenewsSubscriptionID: 'S1' }))).toBe(true);
+        });
+
+        it('HasStatedPriceWithoutRule: a stated or typed price naming no rule', () => {
+            expect(HasStatedPriceWithoutRule(on(STATED), null, [undecided])).toBe(true);
+            expect(HasStatedPriceWithoutRule(on(TYPED), null, [undecided])).toBe(true);
+            expect(HasStatedPriceWithoutRule(on({ ...TYPED, ProductPriceID: BAND }), null, [undecided])).toBe(false);
+            expect(HasStatedPriceWithoutRule(lineOf(UNPRICED, false).line, null, [undecided])).toBe(false);
+        });
     });
 });

@@ -227,9 +227,46 @@ export function PinLineToNamedPrice(
 }
 
 /**
- * Attach an undecided revenue band to a line that already carries a typed override with no band
- * (recovering from the golive #509 trap without discarding the negotiated price or its reason).
- * If the typed price matches the band's own price, the line returns to a non-overridden band pick.
+ * The line carries a price of its own and names no rule for it: one typed as an override, or one
+ * stated without the flag, as the renewal pass, an import or an API caller writes it. Attaching a
+ * band to such a line must keep the price (golive #509).
+ */
+export function HasStatedPriceWithoutRule(
+    line: mjBizAppsOrdersOrderLineEntity,
+    engine: LineEngineDefault | null | undefined,
+    applicable: readonly ApplicablePrice[],
+): boolean {
+    if (line.ProductPriceID) return false;
+    return IsLinePriceOverridden(line, engine, applicable) || StatedLineUnitPrice(line) != null;
+}
+
+/**
+ * Confirm will refuse this line until a revenue band is picked: the buyer's revenue is unknown, and
+ * the line states a price with no band to measure it against (golive #509).
+ *
+ * False for the lines the confirm gate does not price: a bundle component, whose price is its share of
+ * the bundle; a reversal, whose price is the origin line's; and a renewal still at the price the
+ * renewal pass gave it. A renewal is asked for a band once its price is overridden, or when it carries
+ * a discount, since the gate then needs a list price for it. Asking sooner would send a rep to change a
+ * price that was already settled.
+ */
+export function LineNeedsRevenueBand(
+    line: mjBizAppsOrdersOrderLineEntity,
+    engine: LineEngineDefault | null | undefined,
+    applicable: readonly ApplicablePrice[],
+): boolean {
+    if (engine || !applicable.some((p) => p.BandUndecided === true)) return false;
+    if (UndecidedBandOnLine(line, engine, applicable)) return false;
+    if (line.ParentOrderLineID || line.ReversesOrderLineID || Number(line.Quantity ?? 0) < 0) return false;
+    const overridden = IsLinePriceOverridden(line, engine, applicable);
+    if (line.RenewsSubscriptionID && !overridden && !(Number(line.DiscountPct ?? 0) > 0)) return false;
+    return overridden || StatedLineUnitPrice(line) != null;
+}
+
+/**
+ * Attach an undecided revenue band to a line that already states a price with no band (see
+ * {@link HasStatedPriceWithoutRule}), keeping the price and any reason given for it. The line is then
+ * an override of that band, unless its price is the band's own, which makes it a plain band pick.
  */
 export function AttachBandToOverriddenLine(
     line: mjBizAppsOrdersOrderLineEntity,

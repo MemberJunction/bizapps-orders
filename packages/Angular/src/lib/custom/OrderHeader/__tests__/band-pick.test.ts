@@ -212,6 +212,18 @@ describe('MJOLinePricePickerComponent — combining a picked band and a negotiat
         expect(p.SelectedPriceID(line)).toBe(B2);
     });
 
+    it('keeps a price stated without the override flag when a band is picked, and asks for the reason', () => {
+        const p = picker({ Applicable: bands, OverrideKind: 'any' });
+        // As an import, an API caller or the renewal pass writes it.
+        const { line, fields } = lineOf({ UnitPrice: 12000, ProductPriceID: null, PriceOverridden: false, PriceOverrideReason: null }, true);
+        expect(p.NeedsBandForOverride(line)).toBe(true);
+        p.PickNamedPrice(line, { target: new Select(B2) } as unknown as Event);
+        expect(fields.ProductPriceID.Value).toBe(B2);
+        expect(fields.UnitPrice.Value).toBe(12000);
+        expect(fields.PriceOverridden.Value).toBe(true);
+        expect(p.NeedsOverrideReason(line)).toBe(true);
+    });
+
     it('replaces a trapped line with the band price when a user without OverrideAny picks a band', () => {
         const p = picker({ Applicable: bands, OverrideKind: 'none' });
         const { line, fields } = lineOf(
@@ -227,11 +239,12 @@ describe('MJOLinePricePickerComponent — combining a picked band and a negotiat
 });
 
 describe('MJOOrderLinesEditorComponent — band prompt and reset on overridden band line (golive #509)', () => {
-    function editor(applicable: ApplicablePrice[]) {
+    function editor(applicable: ApplicablePrice[], OverrideKind: 'none' | 'list' | 'any' = 'any') {
         const c = Object.create(MJOOrderLinesEditorComponent.prototype) as MJOOrderLinesEditorComponent;
         const pricingCalls = { count: 0 };
         Object.assign(c as object, {
             EditMode: true,
+            OverrideKind,
             overrideEditorLineIds: new Set(['L1']),
             applicableByLine: new Map([['L1', applicable]]),
             cdr: { detectChanges: () => undefined },
@@ -256,6 +269,20 @@ describe('MJOOrderLinesEditorComponent — band prompt and reset on overridden b
             true,
         ).line;
         expect(c.BandPrompt(withBand)).toBeNull();
+    });
+
+    it('does not prompt on lines confirm does not price: an unedited renewal or a bundle component', () => {
+        const { c } = editor(bands);
+        const stated: Stored = { UnitPrice: 12000, ProductPriceID: null, PriceOverridden: false, PriceOverrideReason: null };
+        expect(c.BandPrompt(Object.assign(lineOf(stated, true).line, { RenewsSubscriptionID: 'S1' }))).toBeNull();
+        expect(c.BandPrompt(Object.assign(lineOf(stated, true).line, { ParentOrderLineID: 'P1' }))).toBeNull();
+        expect(c.BandPrompt(lineOf(stated, true).line)).toMatch(/Needs a revenue band/);
+    });
+
+    it('tells a user who cannot keep the price that picking a band replaces it', () => {
+        const typed: Stored = { UnitPrice: 12000, ProductPriceID: null, PriceOverridden: true, PriceOverrideReason: 'Contract rate' };
+        expect(editor(bands, 'list').c.BandPrompt(lineOf(typed, true).line)).toMatch(/replaces this price/);
+        expect(editor(bands, 'any').c.BandPrompt(lineOf(typed, true).line)).not.toMatch(/replaces this price/);
     });
 
     it('Use default price on a saved band-overridden line restores that band’s list price', () => {

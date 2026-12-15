@@ -23,8 +23,10 @@ import { CommonModule } from '@angular/common';
 import { UUIDsEqual } from '@memberjunction/global';
 import {
     AttachBandToOverriddenLine,
+    HasStatedPriceWithoutRule,
     IsLinePriceOverridden,
     LineNeedsOverrideReason,
+    LineNeedsRevenueBand,
     LinePriceOverrideReason,
     NamedPricesBesideDefault,
     PinLineToAmount,
@@ -242,12 +244,11 @@ export class MJOLinePricePickerComponent implements OnInit {
     }
 
     /**
-     * True when the line is on a revenue-band product whose buyer has no revenue on record, and
-     * carries a typed price with no band (golive #509: saves, but cannot confirm until a band is
-     * picked to supply the list price).
+     * True when the line states a price that cannot be confirmed until a band is picked to supply the
+     * list price (golive #509). See `LineNeedsRevenueBand` for the lines that are never asked.
      */
     public NeedsBandForOverride(line: mjBizAppsOrdersOrderLineEntity): boolean {
-        return this.BandChoiceOpen && !this.PickedBand(line) && this.isOnTypedAmount(line);
+        return LineNeedsRevenueBand(line, this.EngineDefault, this.Applicable ?? []);
     }
 
     /** True when the line is on a typed price rather than a named rule. */
@@ -366,7 +367,9 @@ export class MJOLinePricePickerComponent implements OnInit {
         if (!hit) return;
         if (this.OverrideKind === 'none' && !hit.BandUndecided) return;
         this.customAmountOpen = false;
-        if (hit.BandUndecided && !this.EngineDefault && this.CustomAmountOffered && this.isOnTypedAmount(line)) {
+        // A user who may not type prices cannot save one against a band, so the band's own price is used.
+        const keepsPrice = this.CustomAmountOffered && HasStatedPriceWithoutRule(line, this.EngineDefault, this.Applicable);
+        if (hit.BandUndecided && !this.EngineDefault && keepsPrice) {
             this.applied(AttachBandToOverriddenLine(line, hit));
             return;
         }
