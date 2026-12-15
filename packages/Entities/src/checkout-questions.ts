@@ -12,12 +12,12 @@
  */
 
 /** One choice of a `select` question. A bare string is both its value and its label. */
-export interface CheckoutQuestionOption {
+export interface CheckoutQuestionOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     value: string;
     label: string;
 }
 
-export interface CheckoutQuestion {
+export interface CheckoutQuestion {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Stable identifier, recorded on the order as `QuestionKey`. */
     key: string;
     /** The question as the buyer sees it. */
@@ -88,7 +88,7 @@ export function ReadCheckoutQuestions(raw: unknown): { Questions: CheckoutQuesti
 
     const keys = new Set<string>();
     for (const q of raw as unknown[]) {
-        if (!IsValidQuestion(q) || keys.has(q.key)) {
+        if (!isValidQuestion(q) || keys.has(q.key)) {
             return { Questions: [], Error: INVALID_CHECKOUT_QUESTIONS_MESSAGE };
         }
         keys.add(q.key);
@@ -96,7 +96,7 @@ export function ReadCheckoutQuestions(raw: unknown): { Questions: CheckoutQuesti
     return { Questions: raw as CheckoutQuestion[] };
 }
 
-function IsValidQuestion(q: unknown): q is CheckoutQuestion {
+function isValidQuestion(q: unknown): q is CheckoutQuestion {
     if (!q || typeof q !== 'object') return false;
     const c = q as Partial<CheckoutQuestion>;
     if (typeof c.key !== 'string' || !c.key.trim() || c.key.length > MAX_CHECKOUT_QUESTION_KEY_LENGTH) return false;

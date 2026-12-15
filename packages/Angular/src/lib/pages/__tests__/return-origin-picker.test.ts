@@ -115,7 +115,7 @@ function page(opts: PageOpts = {}) {
     (c as Record<string, unknown>).Notice = null;
     (c as Record<string, unknown>).cdr = { detectChanges: () => undefined };
     // Prior returns are the server's answer; this suite is about reaching the page at all.
-    (c as unknown as { LoadPriorReturns(ids: string[]): Promise<Map<string, number>> }).LoadPriorReturns =
+    (c as unknown as { loadPriorReturns(ids: string[]): Promise<Map<string, number>> }).loadPriorReturns =
         async () => new Map<string, number>();
     return c;
 }

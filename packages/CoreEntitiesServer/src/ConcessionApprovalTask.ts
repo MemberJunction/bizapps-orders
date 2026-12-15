@@ -148,12 +148,12 @@ export interface ConcessionSummaryFacts {
  * orders' tables are single-currency and hold no currency column.
  */
 export function ConcessionSummary(facts: ConcessionSummaryFacts): string {
-    const amount = FormatAmount(facts.ComputedValue);
+    const amount = formatAmount(facts.ComputedValue);
     switch (facts.DeliveryForm) {
         case 'Price':
-            return facts.Percent != null ? `${FormatPercent(facts.Percent)} discount, ${amount}` : `price concession, ${amount}`;
+            return facts.Percent != null ? `${formatPercent(facts.Percent)} discount, ${amount}` : `price concession, ${amount}`;
         case 'Scope':
-            return facts.Percent != null ? `${FormatPercent(facts.Percent)} scope concession, ${amount}` : `scope concession, ${amount}`;
+            return facts.Percent != null ? `${formatPercent(facts.Percent)} scope concession, ${amount}` : `scope concession, ${amount}`;
         case 'Duration': {
             const days = Number(facts.AddedDays ?? 0);
             return `${days}-day extension, ${amount}`;
@@ -185,11 +185,11 @@ export function ApprovalTaskName(orderNumber: string, summary: string): string {
     return `${orderNumber}: ${summary}`;
 }
 
-function FormatAmount(value: number): string {
+function formatAmount(value: number): string {
     return Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function FormatPercent(fraction: number): string {
+function formatPercent(fraction: number): string {
     return `${Number((Number(fraction) * 100).toFixed(2))}%`;
 }
 
@@ -750,7 +750,7 @@ async function loadOrder(id: string, ctx: ApprovalTaskContext): Promise<mjBizApp
  * app registers its own copy of the same generated classes, and whichever copy wins the class factory is
  * the right one to write through.
  */
-export function requireSubclass(entity: BaseEntity, name: string): void {
+export function requireSubclass(entity: BaseEntity, name: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (Object.getPrototypeOf(entity) === BaseEntity.prototype) {
         throw new Error(`'${name}' has no registered entity subclass; @mj-biz-apps/tasks-entities is not loaded.`);
     }

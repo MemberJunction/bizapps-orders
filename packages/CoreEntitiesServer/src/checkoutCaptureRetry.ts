@@ -42,12 +42,12 @@ export const TERMINAL_CAPTURE_PRECHECKS: ReadonlySet<string> = new Set([
     'no context user',
 ]);
 
-export function isTerminalCapturePrecheck(message: string): boolean {
+export function isTerminalCapturePrecheck(message: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return TERMINAL_CAPTURE_PRECHECKS.has(message);
 }
 
 /** True when a later CapturePayment might succeed. Empty / unknown codes retry. */
-export function isCaptureRefusalRetryable(blockerCodes: readonly string[]): boolean {
+export function isCaptureRefusalRetryable(blockerCodes: readonly string[]): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!blockerCodes.length) {
         return true;
     }
@@ -58,7 +58,7 @@ export function isCaptureRefusalRetryable(blockerCodes: readonly string[]): bool
  * Missing OccurredAt does NOT disable retries (the bound cannot be applied, and
  * that is logged by the caller). Present-and-older-than-window → stop 500ing.
  */
-export function webhookEventExceedsRetryWindow(
+export function webhookEventExceedsRetryWindow(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     event: Pick<WebhookEvent, 'OccurredAt'>,
     nowMs: number = Date.now(),
     windowMs: number = CHECKOUT_CAPTURE_RETRY_WINDOW_MS,

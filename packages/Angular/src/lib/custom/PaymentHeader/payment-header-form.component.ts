@@ -90,7 +90,7 @@ function uniqueErrorLines(message: string | null | undefined): string {
     styleUrls: ['./payment-header-form.component.css'],
 })
 export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHeaderFormComponent {
-    public declare record: PaymentHeaderEntity;
+    public declare record: PaymentHeaderEntity;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     protected navigationService = inject(NavigationService, { optional: true });
 
@@ -340,7 +340,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
         }
     }
 
-    public get hasPayer(): boolean {
+    public get hasPayer(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return Boolean(this.record?.BillToOrganizationID || this.record?.BillToPersonID);
     }
 
@@ -725,7 +725,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
         );
     }
 
-    public async loadOpenOrdersForCustomer(): Promise<void> {
+    public async loadOpenOrdersForCustomer(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const orgID = this.record?.BillToOrganizationID;
         const personID = this.record?.BillToPersonID;
 
@@ -1211,7 +1211,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
      * The allocation workbench reads open orders, and a captured payment's orders are usually paid
      * now, so it showed no orders and a "remaining to allocate" message about money already booked.
      */
-    public async loadAppliedLines(): Promise<void> {
+    public async loadAppliedLines(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.record?.IsSaved) {
             this.AppliedLines = [];
             return;
@@ -1312,7 +1312,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
         this.cdr?.detectChanges?.();
     }
 
-    public async loadPaymentJournalRollup(): Promise<void> {
+    public async loadPaymentJournalRollup(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.record?.IsSaved || !this.record?.ID) {
             this.RollupCards = [];
             this.RollupJournalCount = 0;

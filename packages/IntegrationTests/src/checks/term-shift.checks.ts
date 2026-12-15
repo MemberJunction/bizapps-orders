@@ -58,7 +58,7 @@ const iso = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 const addDays = (d: Date | string, n: number) => new Date(new Date(d).getTime() + n * DAY);
 const today = () => iso(new Date());
 /** Equality of plain arrays and objects by value: AssertEqual compares them by reference. */
-const AssertSame = (actual: unknown, expected: unknown, message: string) => AssertEqual(JSON.stringify(actual), JSON.stringify(expected), message);
+const assertSame = (actual: unknown, expected: unknown, message: string) => AssertEqual(JSON.stringify(actual), JSON.stringify(expected), message);
 
 interface BookedTerm {
   ID: string;
@@ -151,10 +151,10 @@ async function datesOf(ctx: IntegrationCheckContext, term: BookedTerm) {
 async function assertShifted(ctx: IntegrationCheckContext, term: BookedTerm, days: number, before: { ID: string }[]) {
   const start = iso(addDays(term.StartDate, days));
   const end = iso(addDays(term.EndDate, days));
-  AssertSame(await datesOf(ctx, term), { Start: start, End: end }, "the term's start and end both moved");
+  assertSame(await datesOf(ctx, term), { Start: start, End: end }, "the term's start and end both moved");
   const line = await TxOne<{ ServicePeriodStart: Date; ServicePeriodEnd: Date }>(ctx,
     `SELECT ServicePeriodStart, ServicePeriodEnd FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${term.OrderLineID}'`);
-  AssertSame([iso(line.ServicePeriodStart), iso(line.ServicePeriodEnd)], [start, end], "and the line that bought it agrees");
+  assertSame([iso(line.ServicePeriodStart), iso(line.ServicePeriodEnd)], [start, end], "and the line that bought it agrees");
   const sub = await TxOne<{ StartDate: Date }>(ctx, `SELECT StartDate FROM ${ORDERS_SCHEMA}.Subscription WHERE ID = '${term.SubscriptionID}'`);
   AssertEqual(iso(sub.StartDate), start, "the subscription started with this term, so its start moved too");
   await AssertTermGrantWindow(ctx, term.ID, start, end, "access moved with the term, its days covered in full");
@@ -227,7 +227,7 @@ export const TermShiftChecks: NamedCheck[] = [
         Assert(c.Saved, `recording failed: ${c.Message}`);
         AssertEqual(c.Entity.Status, "Approved", "under the review limit it goes through");
         AssertEqual(Number(c.Entity.ComputedValue), 0, "a shift gives nothing away");
-        AssertSame([iso(c.Entity.PriorStartDate!), iso(c.Entity.PriorEndDate!)], [iso(Term.StartDate), iso(Term.EndDate)], "the record keeps the dates before");
+        assertSame([iso(c.Entity.PriorStartDate!), iso(c.Entity.PriorEndDate!)], [iso(Term.StartDate), iso(Term.EndDate)], "the record keeps the dates before");
 
         await assertShifted(ctx, Term, 20, before);
         const receivable = await TxQuery(ctx,
@@ -268,7 +268,7 @@ export const TermShiftChecks: NamedCheck[] = [
         Assert(c.Saved, `recording failed: ${c.Message}`);
         AssertEqual(c.Entity.Status, "Pending", "at the limit it waits for review");
         Assert(c.Entity.SalesRuleID == null, "finance reviews it, not a ConcessionLimit tier");
-        AssertSame(await datesOf(ctx, Term), { Start: iso(Term.StartDate), End: iso(Term.EndDate) }, "a Pending shift moves nothing");
+        assertSame(await datesOf(ctx, Term), { Start: iso(Term.StartDate), End: iso(Term.EndDate) }, "a Pending shift moves nothing");
         AssertEqual((await approvalTasksOf(ctx, c.Entity.ID)).length, 1, "finance is given an approval task");
 
         await createViaEntity(ctx, "MJ: User Roles", { UserID: ctx.User.ID, RoleID: ack.RoleID });
@@ -346,7 +346,7 @@ export const TermShiftChecks: NamedCheck[] = [
 
         const preview = await amend(ctx, { ...input, Preview: true });
         Assert(preview.Success, `preview failed: ${preview.Message}`);
-        AssertSame([preview.NewStartDate, preview.NewEndDate], [newStart, iso(addDays(Term.EndDate, 14))], "the end follows the start");
+        assertSame([preview.NewStartDate, preview.NewEndDate], [newStart, iso(addDays(Term.EndDate, 14))], "the end follows the start");
         AssertEqual(Number(preview.Value), 0, "a shift is worth nothing");
         Assert((preview.Offsets?.length ?? 0) > 0 && (preview.NewSchedule?.length ?? 0) > 0, "it says what it would offset and re-spread");
         AssertEqual((await recognitionOf(ctx, Term.ID)).length, before.length, "a preview writes nothing");
@@ -398,7 +398,7 @@ export const TermShiftChecks: NamedCheck[] = [
         Assert(c.Saved && c.Entity.Status === "Approved", `the shift did not apply: ${c.Message}`);
         const rows = await TxQuery<{ DueDate: Date }>(ctx,
           `SELECT DueDate FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}' ORDER BY InstallmentNumber`);
-        AssertSame(rows.map((r) => iso(r.DueDate)), dues.map((d) => iso(addDays(d, 15))), "each installment not yet invoiced moved 15 days");
+        assertSame(rows.map((r) => iso(r.DueDate)), dues.map((d) => iso(addDays(d, 15))), "each installment not yet invoiced moved 15 days");
       }),
   },
   {

@@ -13,7 +13,7 @@ export const EVENT_PRODUCT_EXTENSION_ENTITY = 'MJ_BizApps_Orders: Event Products
 export const EVENT_REV_REC_CONFIRM_MESSAGE =
     'This event product will recognize revenue at booking, not at the event date.';
 
-export type EventRevRecConfirmInput = {
+export type EventRevRecConfirmInput = {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     hasEventExtension: boolean;
     /** Product.RevenueRecognitionTypeID — wins when set. */
     revRecTypeID: string | null | undefined;
@@ -58,7 +58,7 @@ export function ShouldConfirmEventRevRec(input: EventRevRecConfirmInput): boolea
 })
 export class BizAppsProductSaveGuardFormComponent extends mjBizAppsOrdersProductFormComponent {
     /** MJ's house confirmation dialog — native `window.confirm` is banned in this codebase. */
-    protected ConfirmService = inject(MJConfirmService);
+    protected ConfirmService = inject(MJConfirmService);  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
 
     /**
      * Confirms first when this is an event product booking revenue up front. Declining writes
@@ -86,7 +86,7 @@ export class BizAppsProductSaveGuardFormComponent extends mjBizAppsOrdersProduct
      * Fails open: an engine that will not load leaves today's behaviour (save, no prompt) rather
      * than blocking a save on an unrelated error.
      */
-    protected async NeedsEventRevRecConfirmation(): Promise<boolean> {
+    protected async NeedsEventRevRecConfirmation(): Promise<boolean> {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const record = this.record;
         if (!record) return false;
 

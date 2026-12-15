@@ -76,7 +76,7 @@ export class BillComWebhookExtension extends BaseServerExtension {
     }
 }
 
-export interface BillComWebhookRequest {
+export interface BillComWebhookRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     rawBody: string;
     headers: Record<string, string | undefined>;
     providerId: string;

@@ -106,7 +106,7 @@ interface MJOSharedPageInputs {
     OrderID?: string;
 }
 
-export interface MJOOrdersPageInstance {
+export interface MJOOrdersPageInstance {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ngOnInit?(): void | Promise<void>;
     ApplyAddress?: (params: Record<string, string>) => void;
     OnShown?: () => Promise<void> | void;

@@ -79,7 +79,7 @@ export function FiguresFromLifetimeRow(row: PartyLifetimeRow): MJOSummaryFigure[
     ];
 }
 
-export function formatTenure(
+export function formatTenure(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     firstOrder: Date | string | null | undefined,
     years: number | null | undefined,
 ): string {

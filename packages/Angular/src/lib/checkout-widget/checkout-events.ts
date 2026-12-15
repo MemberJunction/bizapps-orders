@@ -26,12 +26,12 @@ export const CHECKOUT_RESET_REQUEST_EVENT = 'checkout-reset';
 /** The element refused a reset because a payment is in flight. */
 export const CHECKOUT_RESET_REFUSED_EVENT = 'checkout-reset-refused';
 
-export interface CheckoutStateChangeDetail {
+export interface CheckoutStateChangeDetail {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     state: CheckoutElementState;
 }
 
 /** The `checkout-complete` detail. Shaped for GA4: `amount` in major units, `currency` upper-case. */
-export interface CheckoutCompleteDetail {
+export interface CheckoutCompleteDetail {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     sessionId: string;
     productName: string | null;
     productId: string | null;
@@ -47,7 +47,7 @@ export interface CheckoutCompleteDetail {
  */
 export type CheckoutErrorStage = 'initialize' | 'draft' | 'payment' | 'complete' | 'card';
 
-export interface CheckoutErrorDetail {
+export interface CheckoutErrorDetail {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** A stable value to track and forward. */
     stage: CheckoutErrorStage;
     /**
@@ -57,7 +57,7 @@ export interface CheckoutErrorDetail {
     message: string;
 }
 
-export interface CheckoutCompleteSource {
+export interface CheckoutCompleteSource {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     sessionId: string;
     productName?: unknown;
     productId?: unknown;

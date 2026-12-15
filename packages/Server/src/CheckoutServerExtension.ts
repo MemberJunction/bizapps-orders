@@ -107,7 +107,7 @@ const requireFromHere = createRequire(import.meta.url);
  * bundle from a fixed location, and tests control whether an element "is built" without
  * depending on what is on disk (#795).
  */
-export function resolveCheckoutElementDir(env: NodeJS.ProcessEnv = process.env): string | null {
+export function resolveCheckoutElementDir(env: NodeJS.ProcessEnv = process.env): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const configured = env.CHECKOUT_ELEMENT_DIR?.trim();
     if (configured) {
         return existsSync(path.join(configured, 'main.js')) ? configured : null;
@@ -141,7 +141,7 @@ export function resolveCheckoutElementDir(env: NodeJS.ProcessEnv = process.env):
  * deliberately not the widget's `allowedOrigins`: the script is fetched before the page names
  * a widget, and the POST routes still apply each widget's origin policy.
  */
-export function setElementAssetCorsHeaders(res: Pick<Response, 'setHeader'>): void {
+export function setElementAssetCorsHeaders(res: Pick<Response, 'setHeader'>): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
 }
@@ -198,7 +198,7 @@ interface CheckoutEdgeSettings {
 }
 
 /** Source maps on the public checkout element are opt-in (dev). Default: do not serve. */
-export function shouldServeCheckoutElementSourceMap(
+export function shouldServeCheckoutElementSourceMap(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     settings: Pick<CheckoutEdgeSettings, 'ServeElementSourceMap'>,
     env: NodeJS.ProcessEnv = process.env,
 ): boolean {
@@ -215,7 +215,7 @@ export function shouldServeCheckoutElementSourceMap(
  * Which Turnstile edge setting is missing, or null when the site key and the secret both resolve.
  * The startup warning and the per-request 503 share it, so they always name the same gap.
  */
-export function turnstileConfigGap(
+export function turnstileConfigGap(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     settings: Pick<CheckoutEdgeSettings, 'TurnstileSecretEnvVar' | 'TurnstileSiteKey'>,
     env: NodeJS.ProcessEnv = process.env,
 ): string | null {

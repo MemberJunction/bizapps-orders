@@ -6,7 +6,7 @@ import { CompositeKey, type EntityInfo } from '@memberjunction/core';
  * The workspace declares this shape inline rather than exporting a named type, so it is restated
  * here; the compiler still checks every binding against it.
  */
-export type WorkspaceOpenEvent = { entity: EntityInfo; record: Record<string, unknown> };
+export type WorkspaceOpenEvent = { entity: EntityInfo; record: Record<string, unknown> };  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 /**
  * A page asking the section to open one record of any entity.

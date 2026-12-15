@@ -567,7 +567,7 @@ export class MJOProgressPageComponent implements OnInit {
      * Where a supersede's reversal is booked, in words — or null when nothing is reversed. Said
      * whichever date it got, with the reason when it is not the replaced observation's own date.
      */
-    public reversalNote(draft: OrdersRecordProgressOutput | null, row: { LastMeasurementDate?: string | null }): string | null {
+    public reversalNote(draft: OrdersRecordProgressOutput | null, row: { LastMeasurementDate?: string | null }): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!draft?.ReversalDate || !draft.ReversalAmount) return null;
         const replaced = row.LastMeasurementDate ? row.LastMeasurementDate.slice(0, 10) : null;
         const amount = this.money(Math.abs(draft.ReversalAmount));

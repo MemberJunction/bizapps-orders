@@ -310,9 +310,9 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
     /** Counts loads, so one that finishes after a later one started cannot overwrite the later one's state. */
     private loadSeq = 0;
 
-    public readonly money = (n: number): string => FormatMoney(n);
+    public readonly money = (n: number): string => FormatMoney(n);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** `SentAt` is a `datetimeoffset`: shown as the business day it happened on. */
-    public readonly date = (iso: string): string => FormatInstantDate(iso, { Short: true });
+    public readonly date = (iso: string): string => FormatInstantDate(iso, { Short: true });  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public async ngOnInit(): Promise<void> {
         // A save changes what Send is decided from: the status, the bill-to party the preview reads,

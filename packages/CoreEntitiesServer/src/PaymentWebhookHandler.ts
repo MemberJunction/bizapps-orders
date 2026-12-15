@@ -253,7 +253,7 @@ interface HandledDelivery {
  * `work` is rethrown, never retried on `shared`: the work stamps the idempotency key, so running it
  * twice would apply the event twice. Exported for its unit test only.
  */
-export async function withIsolatedOrSharedProvider<T>(
+export async function withIsolatedOrSharedProvider<T>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     work: (own: IMetadataProvider) => Promise<T>,
     shared: IMetadataProvider,
 ): Promise<T> {
@@ -683,13 +683,13 @@ export function MountPaymentWebhook(
 }
 
 /** The Express request surface this route actually uses. Structural, so no dependency is needed. */
-export interface WebhookHttpRequest {
+export interface WebhookHttpRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     body?: unknown;
     headers?: Record<string, string | undefined>;
     params?: Record<string, string | undefined>;
 }
 
 /** Likewise for the response. */
-export interface WebhookHttpResponse {
+export interface WebhookHttpResponse {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     status(code: number): { json(body: unknown): void };
 }

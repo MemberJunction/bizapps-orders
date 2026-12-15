@@ -143,7 +143,7 @@ export class MJODayBarsComponent {
      * numbers is short enough to read, and "trending up" is an interpretation the
      * reader should be allowed to make themselves.
      */
-    protected get AriaLabel(): string {
+    protected get AriaLabel(): string {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         if (!this.Bars.length) return 'No orders in this window.';
         const parts = this.Bars.map((b) => `${b.Label} ${FormatMoney(b.Value)}`).join(', ');
         return `${this.Unit || 'Values'} by day: ${parts}.`;

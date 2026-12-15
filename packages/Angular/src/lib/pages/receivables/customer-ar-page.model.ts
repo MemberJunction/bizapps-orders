@@ -651,7 +651,7 @@ export function WritePageState(storage: { setItem(key: string, value: string): v
 /* ── Export ───────────────────────────────────────────────────────────────── */
 
 /** A column of an export. Matches MJ's `ExportColumn`, so it goes to the export service as is. */
-export interface ARExportColumn {
+export interface ARExportColumn {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     displayName: string;
     dataType: 'string' | 'number' | 'dateonly';

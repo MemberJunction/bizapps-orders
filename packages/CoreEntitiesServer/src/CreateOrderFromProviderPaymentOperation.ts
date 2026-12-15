@@ -413,7 +413,7 @@ async function loadOrder(
  * The receiving company's booking currency, with the same USD fallback the capture path uses. Also read by
  * the gateway-renewal sync (E4), which books only in this currency.
  */
-export async function functionalCurrency(companyID: string, provider: IMetadataProvider, user: UserInfo): Promise<string> {
+export async function functionalCurrency(companyID: string, provider: IMetadataProvider, user: UserInfo): Promise<string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const rv = new RunView(provider as unknown as IRunViewProvider);
     const r = await rv.RunView<{ FunctionalCurrencyCode: string | null }>(
         { EntityName: ACCOUNTING_PROFILE_ENTITY, ExtraFilter: `ID = '${RequireUUID(companyID, 'CompanyID')}'`, ResultType: 'simple' },

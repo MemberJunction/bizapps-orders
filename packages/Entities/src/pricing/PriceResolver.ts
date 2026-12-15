@@ -491,7 +491,7 @@ export class DefaultPriceResolver extends BasePriceResolver {
         return kept;
     }
 
-    public async loadTiers(
+    public async loadTiers(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         priceIDs: string[],
         provider: IMetadataProvider,
         user: UserInfo,

@@ -33,7 +33,7 @@ export const ACCESS_OVERRIDE_AUTH = {
 } as const;
 
 /** The override types `user` may request, directly or through the parent authorization. */
-export function userRequestableAccessOverrides(
+export function userRequestableAccessOverrides(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     user: UserInfo | null | undefined,
     provider?: IMetadataProvider | { Authorizations?: AuthorizationInfo[] },
 ): AccessOverrideKind[] {

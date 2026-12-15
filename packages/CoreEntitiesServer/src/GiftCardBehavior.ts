@@ -75,10 +75,10 @@ export interface GiftCardPlan {
     Refusal: GiftCardRefusal | null;
 }
 
-const EMPTY = (reason: GiftCardRefusal): GiftCardPlan => ({ Cards: [], Refusal: reason });
+const eMPTY = (reason: GiftCardRefusal): GiftCardPlan => ({ Cards: [], Refusal: reason });
 
 /** Round to cents the way the rest of the engine does. */
-const Money = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+const money = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Is this line for a gift-card product at all? */
 export function IsGiftCardLine(line: Pick<GiftCardLineFacts, 'ProductTypeCode'>): boolean {
@@ -96,18 +96,18 @@ export function PlanGiftCardIssuance(
     line: GiftCardLineFacts,
     order: GiftCardOrderFacts,
 ): GiftCardPlan {
-    if (!IsGiftCardLine(line)) return EMPTY('NotAGiftCardProduct');
+    if (!IsGiftCardLine(line)) return eMPTY('NotAGiftCardProduct');
 
     // A reversal line carries a negative quantity and points at the line it undoes. It must not mint
     // more cards — the return path voids the origin's cards instead (see PlanGiftCardVoid).
-    if (line.ReversesOrderLineID) return EMPTY('ReversalLine');
+    if (line.ReversesOrderLineID) return eMPTY('ReversalLine');
 
     const qty = Number(line.Quantity ?? 0);
-    if (!(qty > 0)) return EMPTY('NonPositiveQuantity');
-    if (!Number.isInteger(qty)) return EMPTY('FractionalQuantity');
+    if (!(qty > 0)) return eMPTY('NonPositiveQuantity');
+    if (!Number.isInteger(qty)) return eMPTY('FractionalQuantity');
 
-    const faceValue = Money(Number(line.UnitPrice ?? 0));
-    if (!(faceValue > 0)) return EMPTY('NonPositiveFaceValue');
+    const faceValue = money(Number(line.UnitPrice ?? 0));
+    if (!(faceValue > 0)) return eMPTY('NonPositiveFaceValue');
 
     // WHO THE CARD IS FOR (D27, D61). A gift card is the archetypal case of a line bought by one
     // person for another, so the line's ship-to wins when stated, then the order's ship-to, and only
@@ -153,8 +153,8 @@ export function PlanGiftCardVoid(reversalQuantity: number, issuedCount: number):
  * @param returnedCards    how many cards the line sends back
  */
 export function GiftCardReturnRefusal(credit: number, voidedBalances: number[], returnedCards: number, lineLabel: string): string | null {
-    const credited = Money(Math.abs(Number(credit ?? 0)));
-    const remaining = Money(voidedBalances.reduce((sum, b) => sum + Math.max(0, Number(b ?? 0)), 0));
+    const credited = money(Math.abs(Number(credit ?? 0)));
+    const remaining = money(voidedBalances.reduce((sum, b) => sum + Math.max(0, Number(b ?? 0)), 0));
     if (credited <= remaining) return null;
     const unvoidable = Math.max(0, Math.floor(Math.abs(returnedCards)) - voidedBalances.length);
     return (
@@ -202,5 +202,5 @@ export function IsGiftCardCode(code: string): boolean {
  * which is exactly why a bug here would go unnoticed until the first discounted card.
  */
 export function GiftCardLiability(plan: GiftCardPlan): number {
-    return Money(plan.Cards.reduce((sum, c) => sum + c.FaceValue, 0));
+    return money(plan.Cards.reduce((sum, c) => sum + c.FaceValue, 0));
 }

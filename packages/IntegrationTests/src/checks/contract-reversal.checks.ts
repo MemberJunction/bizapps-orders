@@ -62,7 +62,7 @@ import {
 } from '../fixture.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from '../entity-names.js';
 import { ApproveLineDiscounts, BuildOrder, ConfirmOrder } from '../order-builder.js';
-import { issue, replaceSchedule } from './payment-schedule.checks.js';
+import { issue, ReplaceSchedule } from './payment-schedule.checks.js';
 import type { RequestedCharge } from '@mj-biz-apps/orders-core-entities-server';
 
 /** The order date every fixture here uses, so "due on the order date" is unambiguous. */
@@ -239,7 +239,7 @@ const sum = (rows: { Amount: number }[]) => cents(rows.reduce((s, r) => s + Numb
  * Andrew's Scenario 1 at a tenth off: 12,000 list, 10,800 net, a year from the order date, billed
  * 2,700 a quarter in advance. Net ≠ gross on purpose: a memo worked on gross would be 1,000, not 900.
  */
-const SCENARIO_1 = (quantity = 1): SaleSpec => ({
+const sCENARIO_1 = (quantity = 1): SaleSpec => ({
     productID: Fx().Products.DeferredA,
     unitPrice: 12_000 / quantity,
     quantity,
@@ -261,7 +261,7 @@ const MONTH_FIVE = '2026-11-15';
  * reversal date. Asserts the starting position so a later failure cannot be a fixture drift.
  */
 async function scenarioOneAtMonthFive(ctx: IntegrationCheckContext, quantity = 1) {
-    const sale = await confirmedOrder(ctx, SCENARIO_1(quantity));
+    const sale = await confirmedOrder(ctx, sCENARIO_1(quantity));
     Assert(sale.saved, `confirm: ${sale.message}`);
     Assert((await issue(ctx, sale.ids[1])).Success, 'issue installment 2');
     const [origin] = await lineTotals(ctx, sale.orderID);
@@ -281,7 +281,7 @@ export const ContractReversalChecks: NamedCheck[] = [
 
                 const back = await reverse(ctx, originLineID, f.Products.DeferredA, {
                     orderDate: MONTH_FIVE,
-                    servicePeriod: SCENARIO_1().servicePeriod,
+                    servicePeriod: sCENARIO_1().servicePeriod,
                 });
                 Assert(back.Saved, `the reversal must confirm: ${back.Message}`);
                 const backID = back.Order.ID as string;
@@ -398,7 +398,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 // 10,800 to a customer who was never invoiced.
                 const window = { Start: '2026-10-01', End: '2027-09-30' };
                 const sale = await confirmedOrder(ctx, {
-                    ...SCENARIO_1(),
+                    ...sCENARIO_1(),
                     servicePeriod: window,
                     instalments: [
                         { InstallmentNumber: 1, DueDate: '2026-10-01', Amount: 2700 },
@@ -461,7 +461,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 // Andrew's item 3. Same contract as RV1 as ten units of 1,200 list. The two memos must
                 // sum to RV1's 900; before the fix each credited the whole line's balance.
                 const { orderID, originLineID } = await scenarioOneAtMonthFive(ctx, 10);
-                const opts = { orderDate: MONTH_FIVE, servicePeriod: SCENARIO_1().servicePeriod };
+                const opts = { orderDate: MONTH_FIVE, servicePeriod: sCENARIO_1().servicePeriod };
                 const ar = await accountCodeForRole(ctx, 'Accounts Receivable', f.CoA.ID);
                 const memoOf = async (id: string) =>
                     cents((await valueLines(ctx, id)).filter((l) => l.Code === ar).reduce((s, l) => s + Number(l.Credit ?? 0), 0));
@@ -506,7 +506,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 // billed the whole contract and the second memo credited the overbilling back (1,620);
                 // the customer ends billed the same 6,120 net either way.
                 const { orderID, ids, originLineID } = await scenarioOneAtMonthFive(ctx, 10);
-                const window = SCENARIO_1().servicePeriod;
+                const window = sCENARIO_1().servicePeriod;
                 const ar = await accountCodeForRole(ctx, 'Accounts Receivable', f.CoA.ID);
                 const memoOf = async (id: string) =>
                     cents((await valueLines(ctx, id)).filter((l) => l.Code === ar).reduce((s, l) => s + Number(l.Credit ?? 0), 0));
@@ -547,7 +547,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 // Andrew's third pass, item 1. Instalments 1 to 3 issued for 8,100. The February
                 // reversal keeps December to February of its four units as earned; a November one
                 // for the other six would credit those three months back again (3,240, not 2,160).
-                const window = SCENARIO_1().servicePeriod;
+                const window = sCENARIO_1().servicePeriod;
                 const ar = await accountCodeForRole(ctx, 'Accounts Receivable', f.CoA.ID);
                 const memoOf = async (id: string) =>
                     cents((await valueLines(ctx, id)).filter((l) => l.Code === ar).reduce((s, l) => s + Number(l.Credit ?? 0), 0));
@@ -605,7 +605,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 const { orderID, originLineID } = await scenarioOneAtMonthFive(ctx);
                 const back = await reverse(ctx, originLineID, f.Products.DeferredA, {
                     orderDate: '2027-02-15',
-                    servicePeriod: SCENARIO_1().servicePeriod,
+                    servicePeriod: sCENARIO_1().servicePeriod,
                 });
                 Assert(!back.Saved, 'a reversal that would strand earned-but-unbilled revenue must be refused');
                 Assert(back.Message.includes('1800.00'), `naming the amount, got: ${back.Message}`);
@@ -630,9 +630,9 @@ export const ContractReversalChecks: NamedCheck[] = [
                 // the tax on the line is the whole contract's. A return that refunded four tenths of
                 // it (432) would debit tax never invoiced.
                 const spec: SaleSpec = {
-                    ...SCENARIO_1(10),
+                    ...sCENARIO_1(10),
                     charges: [{ Code: 'SalesTax', Rate: 0.1 }],
-                    instalments: SCENARIO_1().instalments.map((r) => ({ ...r, Amount: 2970 })),
+                    instalments: sCENARIO_1().instalments.map((r) => ({ ...r, Amount: 2970 })),
                 };
                 const sale = await confirmedOrder(ctx, spec);
                 Assert(sale.saved, `confirm: ${sale.message}`);
@@ -647,7 +647,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 const back = await reverse(ctx, origin!.ID, f.Products.DeferredA, {
                     quantity: 4,
                     orderDate: MONTH_FIVE,
-                    servicePeriod: SCENARIO_1().servicePeriod,
+                    servicePeriod: sCENARIO_1().servicePeriod,
                 });
                 Assert(back.Saved, `the reversal must confirm: ${back.Message}`);
                 const backID = back.Order.ID as string;
@@ -696,7 +696,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 const { orderID, ids, originLineID } = await scenarioOneAtMonthFive(ctx, 10);
                 const back = await reverse(ctx, originLineID, f.Products.DeferredA, {
                     orderDate: MONTH_FIVE,
-                    servicePeriod: SCENARIO_1().servicePeriod,
+                    servicePeriod: sCENARIO_1().servicePeriod,
                     quantity: 4,
                 });
                 Assert(back.Saved, `the reversal must confirm: ${back.Message}`);
@@ -850,7 +850,7 @@ export const ContractReversalChecks: NamedCheck[] = [
 
                 const rowsWith = (third: Array<{ OrderLineID: string; Amount: number }>) =>
                     dues.map((due, n) => (n === 2 ? { DueDate: due, Amount: 2400, Allocations: third } : { DueDate: due, Amount: 2400 }));
-                const allocated = await replaceSchedule(ctx, orderID, rowsWith([{ OrderLineID: lineB.ID, Amount: 2400 }]));
+                const allocated = await ReplaceSchedule(ctx, orderID, rowsWith([{ OrderLineID: lineB.ID, Amount: 2400 }]));
                 Assert(allocated.Success, `installment 3 must take line B's 2,400: ${allocated.Message ?? ''}`);
 
                 const refused = await reverse(ctx, lineA.ID, f.Products.DeferredA, { orderDate: MONTH_FIVE, servicePeriod, quantity: 5 });
@@ -859,7 +859,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 const untouched = await schedule(ctx, orderID);
                 AssertEqual(untouched.map((r) => Number(r.Amount)).join(','), '2400,2400,2400,2400', 'and the schedule is as it was');
 
-                const cleared = await replaceSchedule(ctx, orderID, rowsWith([]));
+                const cleared = await ReplaceSchedule(ctx, orderID, rowsWith([]));
                 Assert(cleared.Success, `clearing the allocation must save: ${cleared.Message ?? ''}`);
                 const back = await reverse(ctx, lineA.ID, f.Products.DeferredA, { orderDate: MONTH_FIVE, servicePeriod, quantity: 5 });
                 Assert(back.Saved, `with the allocation cleared the return confirms: ${back.Message}`);
@@ -879,13 +879,13 @@ export const ContractReversalChecks: NamedCheck[] = [
                 const window = { Start: '2026-10-01', End: '2027-09-30' };
                 const dues = ['2026-10-01', '2027-01-01', '2027-04-01', '2027-07-01'];
                 const sale = await confirmedOrder(ctx, {
-                    ...SCENARIO_1(),
+                    ...sCENARIO_1(),
                     servicePeriod: window,
                     instalments: dues.map((DueDate, n) => ({ InstallmentNumber: n + 1, DueDate, Amount: 2700 })),
                 });
                 Assert(sale.saved, `confirm: ${sale.message}`);
                 const [origin] = await lineTotals(ctx, sale.orderID);
-                const allocated = await replaceSchedule(
+                const allocated = await ReplaceSchedule(
                     ctx,
                     sale.orderID,
                     dues.map((DueDate, n) => (n === 2 ? { DueDate, Amount: 2700, Allocations: [{ OrderLineID: origin.ID, Amount: 2700 }] } : { DueDate, Amount: 2700 })),

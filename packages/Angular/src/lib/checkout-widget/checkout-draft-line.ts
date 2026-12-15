@@ -5,7 +5,7 @@ import type { CheckoutAppliedPromotion, CheckoutSubmissionEvent } from './checko
  * Extension payloads are the introspected field maps from ProductType.OrderLineExtensionEntity
  * (any companion entity — Event Order Lines is only one example). No product-type-specific keys.
  */
-export function buildCheckoutDraftLine(
+export function buildCheckoutDraftLine(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     productId: string,
     event: CheckoutSubmissionEvent
 ): Record<string, unknown> {
@@ -26,7 +26,7 @@ export function buildCheckoutDraftLine(
 }
 
 /** Gateway already collected — skip Stripe.js confirm and go straight to complete. */
-export function intentAlreadyCollected(status: unknown): boolean {
+export function intentAlreadyCollected(status: unknown): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const s = String(status ?? '').toLowerCase();
     return s === 'succeeded';
 }
@@ -37,7 +37,7 @@ export function intentAlreadyCollected(status: unknown): boolean {
  * succeeded at Stripe, complete then failed locally). Treat as already paid and
  * let complete retrieve status from the gateway.
  */
-export function stripeConfirmAlreadyCollected(error: { code?: string; message?: string; decline_code?: string } | null | undefined): boolean {
+export function stripeConfirmAlreadyCollected(error: { code?: string; message?: string; decline_code?: string } | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const code = String(error?.code ?? '').toLowerCase();
     const msg = String(error?.message ?? '').toLowerCase();
     if (code === 'payment_intent_unexpected_state') {
@@ -50,7 +50,7 @@ export function stripeConfirmAlreadyCollected(error: { code?: string; message?: 
  * Buyer-facing text for a failed Stripe confirmation: the gateway's message only.
  * The error code is for support, and the host logs the full error to the console.
  */
-export function formatStripeError(error: { message?: string } | null | undefined): string {
+export function formatStripeError(error: { message?: string } | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return error?.message?.trim() || 'Payment failed.';
 }
 
@@ -59,7 +59,7 @@ export function formatStripeError(error: { message?: string } | null | undefined
  * from — never the buyer's e-mail or any other personal data, because the host page may forward
  * the event to analytics.
  */
-export interface CheckoutAlreadySubscribedDetail {
+export interface CheckoutAlreadySubscribedDetail {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     productIds: string[];
     source: 'built-in' | 'host';
 }
@@ -68,7 +68,7 @@ export interface CheckoutAlreadySubscribedDetail {
  * The event detail when a checkout response refused the purchase because the buyer already
  * subscribes, or null for any other response.
  */
-export function alreadySubscribedDetail(response: Record<string, unknown> | null | undefined): CheckoutAlreadySubscribedDetail | null {
+export function alreadySubscribedDetail(response: Record<string, unknown> | null | undefined): CheckoutAlreadySubscribedDetail | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const refusal = response?.['Refusal'];
     if (!refusal || typeof refusal !== 'object') {
         return null;
@@ -89,7 +89,7 @@ export function alreadySubscribedDetail(response: Record<string, unknown> | null
  * the price shown — the standard rate, or the buyer's own code when it was priced instead (#358).
  * A buyer with no token, or whose discount applied, never stops here.
  */
-export function memberDiscountNotice(draft: Record<string, unknown> | null | undefined, alreadyShown: boolean): string | null {
+export function memberDiscountNotice(draft: Record<string, unknown> | null | undefined, alreadyShown: boolean): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const message = draft?.['MemberDiscountMessage'];
     if (alreadyShown || typeof message !== 'string' || !message) {
         return null;
@@ -104,7 +104,7 @@ export function memberDiscountNotice(draft: Record<string, unknown> | null | und
  * null when the draft failed or the token earned nothing. The code is the one the server applied
  * (empty when it named none); the discount and total are in major units, at the quantity priced.
  */
-export function memberDiscountFromDraft(
+export function memberDiscountFromDraft(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     draft: Record<string, unknown> | null | undefined,
     quantity: number
 ): CheckoutAppliedPromotion | null {

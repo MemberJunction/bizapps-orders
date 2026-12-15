@@ -48,8 +48,8 @@ import { ToISODate } from '@mj-biz-apps/orders-entities';
 import type { ScheduleRowFacts } from './PaymentScheduleBehavior.js';
 import { RequireDate } from './sql-guards.js';
 
-const Money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const cents = (n: number): number => Math.round(Money(n) * 100);
+const money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const cents = (n: number): number => Math.round(money(n) * 100);
 const lower = (id: string | null | undefined): string => String(id ?? '').toLowerCase();
 
 /** Statuses a person can no longer change: the customer holds the document. */
@@ -170,14 +170,14 @@ export function NormaliseReplacementRows(
         const day = suppliedDay(row?.DueDate);
         if (!day) return refusal('INVALID_ROW', `Row ${n} has no valid due date (YYYY-MM-DD).`);
         const amount = row?.Amount;
-        if (typeof amount !== 'number' || !Number.isFinite(amount) || Money(amount) <= 0) {
+        if (typeof amount !== 'number' || !Number.isFinite(amount) || money(amount) <= 0) {
             return refusal('INVALID_ROW', `Row ${n} (due ${day}) needs an amount greater than zero.`);
         }
         const description = row?.Description === null || row?.Description === undefined ? null : String(row.Description).trim() || null;
         if (description && description.length > 500) {
             return refusal('INVALID_ROW', `Row ${n} (due ${day}) has a description longer than 500 characters.`);
         }
-        const normalised: ScheduleReplacementRow = { DueDate: day, Amount: Money(amount), Description: description };
+        const normalised: ScheduleReplacementRow = { DueDate: day, Amount: money(amount), Description: description };
         // Absent is not the same as empty: absent keeps what the row has, empty clears it.
         if (row?.InvoiceText !== undefined) {
             // One line, as a line's invoice text is stored: it is printed as a label and sent as one rail line.
@@ -209,14 +209,14 @@ function normaliseAllocations(value: unknown, which: string): ScheduleReplacemen
         if (seen.has(lineID.toLowerCase())) return refusal('ALLOCATION_INVALID', `${which}: the same order line is allocated twice.`);
         seen.add(lineID.toLowerCase());
         const amount = item?.Amount;
-        if (typeof amount !== 'number' || !Number.isFinite(amount) || Money(amount) <= 0) {
+        if (typeof amount !== 'number' || !Number.isFinite(amount) || money(amount) <= 0) {
             return refusal('ALLOCATION_INVALID', `${which}: each allocation needs an amount greater than zero.`);
         }
         const percent = item?.Percent;
         if (percent !== undefined && percent !== null && (typeof percent !== 'number' || !Number.isFinite(percent) || percent <= 0 || percent > 100)) {
             return refusal('ALLOCATION_INVALID', `${which}: an allocation's percent must be above 0 and no more than 100.`);
         }
-        out.push({ OrderLineID: lineID, Amount: Money(amount), Percent: typeof percent === 'number' ? Math.round(percent * 10000) / 10000 : null });
+        out.push({ OrderLineID: lineID, Amount: money(amount), Percent: typeof percent === 'number' ? Math.round(percent * 10000) / 10000 : null });
     }
     return out;
 }
@@ -280,8 +280,8 @@ function checkNamedRows(
 ): ScheduleReplacementRefusal | null {
     for (const row of existing.filter((r) => r.Status === 'Scheduled' && r.NamedByPayment).sort(byNumber)) {
         const day = ToISODate(row.DueDate);
-        const paid = Money(Number(row.AmountPaid ?? 0));
-        const which = `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${Money(row.Amount).toFixed(2)})`;
+        const paid = money(Number(row.AmountPaid ?? 0));
+        const which = `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${money(row.Amount).toFixed(2)})`;
         const fix = `Keep that row's due date and an amount of at least ${paid.toFixed(2)}, or move the payment off it first.`;
         if (plan.Delete.includes(row.ID)) {
             return refusal('PAID_ROW_CHANGED', `${which} has a payment applied to it (${paid.toFixed(2)} paid), but the new schedule removes it. ${fix}`);
@@ -297,7 +297,7 @@ function checkNamedRows(
         if (cents(change.Amount) < cents(paid)) {
             return refusal(
                 'PAID_ROW_CHANGED',
-                `${which} has a payment applied to it (${paid.toFixed(2)} paid), but the new schedule lowers it to ${Money(change.Amount).toFixed(2)}. ${fix}`,
+                `${which} has a payment applied to it (${paid.toFixed(2)} paid), but the new schedule lowers it to ${money(change.Amount).toFixed(2)}. ${fix}`,
             );
         }
     }
@@ -319,7 +319,7 @@ function matchFrozenRows(
             const document = row.DocumentNumber ? ` as ${row.DocumentNumber}` : '';
             return refusal(
                 'INVOICED_ROW_CHANGED',
-                `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${Money(row.Amount).toFixed(2)}) ` +
+                `Installment ${row.InstallmentNumber} of order ${order.OrderNumber} (due ${day}, ${money(row.Amount).toFixed(2)}) ` +
                     `was invoiced${document} and cannot change, but the new schedule has no row with that date and amount. ` +
                     `Keep that row as it is and change only the installments not yet invoiced.`,
             );
@@ -420,7 +420,7 @@ function buildPlan(
             Status: row.Status,
             InstallmentNumber: Number(row.InstallmentNumber),
             DueDate: ToISODate(row.DueDate) as string,
-            Amount: Money(row.Amount),
+            Amount: money(row.Amount),
             Description: row.Description ?? null,
             InvoiceText: row.InvoiceText ?? null,
             DocumentNumber: row.DocumentNumber ?? null,

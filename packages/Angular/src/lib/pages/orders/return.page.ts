@@ -477,8 +477,8 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     public async ngOnInit(): Promise<void> {
         // The input is copied in, never written back — see `selectedOriginID`.
         this.selectedOriginID = this.OriginOrderID;
-        await this.LoadReturnableOrders();
-        await this.LoadOrigin();
+        await this.loadReturnableOrders();
+        await this.loadOrigin();
     }
 
     /**
@@ -492,12 +492,12 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     public async ngOnChanges(changes: SimpleChanges): Promise<void> {
         if (changes['OriginOrderID'] && !changes['OriginOrderID'].firstChange) {
             this.selectedOriginID = this.OriginOrderID;
-            await this.LoadOrigin();
+            await this.loadOrigin();
         }
     }
 
     /** The orders a return may be written against — see `PickerOrders`. */
-    private async LoadReturnableOrders(search?: string): Promise<void> {
+    private async loadReturnableOrders(search?: string): Promise<void> {
         const orders = await GetOrders({ Preset: 'returnable', MaxRows: 200, Search: search?.trim() || undefined });
         for (const o of orders) {
             if (o && typeof o === 'object' && !('PickerLabel' in o)) {
@@ -527,7 +527,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
      * With the text sent to the server the cap stops mattering: the 200 are now the 200 that match.
      */
     public async FilterOrders(search: string): Promise<void> {
-        await this.LoadReturnableOrders(search);
+        await this.loadReturnableOrders(search);
     }
 
 
@@ -558,7 +558,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
         // the call in the same body as the assignment for exactly this reason: a tick that only
         // happens across an await boundary is one the caller can move or drop without noticing.
         this.cdr.detectChanges();
-        await this.LoadOrigin();
+        await this.loadOrigin();
     }
 
     /** Reopen the picker to swap origins — the design's "Change origin order". */
@@ -568,7 +568,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     }
 
     /** Load `OriginOrderID`'s order and its returnable lines, or clear the page if there is none. */
-    private async LoadOrigin(): Promise<void> {
+    private async loadOrigin(): Promise<void> {
         // Claim this pass. Every assignment below is gated on still being the newest one — see
         // `originLoadToken`. A superseded pass returns without touching anything.
         const token = ++this.originLoadToken;
@@ -614,7 +614,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
         // the screen is the one nobody tests. This page used to hard-code the figure to zero, so the
         // maximum it offered ignored earlier returns entirely; the server still refused the
         // over-return, which made the screen wrong rather than dangerous.
-        const alreadyReturned = await this.LoadPriorReturns(lines.map((l) => String(l['ID'])));
+        const alreadyReturned = await this.loadPriorReturns(lines.map((l) => String(l['ID'])));
         if (!current()) return;
         this.Lines = lines.map((line) => {
             const net = Number(line['LineTotalNet'] ?? 0);
@@ -646,7 +646,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
      * refuses an over-return, so nothing wrong can be booked either way, but a screen that quietly
      * offers a quantity it will then reject is worse than one that admits it does not know.
      */
-    private async LoadPriorReturns(lineIDs: string[]): Promise<Map<string, number>> {
+    private async loadPriorReturns(lineIDs: string[]): Promise<Map<string, number>> {
         const out = new Map<string, number>();
         if (!lineIDs.length) return out;
         const op = new OrdersGetPriorReturnsOperation();
@@ -674,11 +674,11 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     }
 
     /** What may still come back — prior returns count against it. */
-    public remaining(line: MJOReturnLine): number {
+    public remaining(line: MJOReturnLine): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return Math.max(0, line.Bought - line.AlreadyReturned);
     }
 
-    public credit(line: MJOReturnLine): number {
+    public credit(line: MJOReturnLine): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const goods = line.Returning * line.UnitPrice;
         return Math.round(goods * (1 + line.TaxRate) * 100) / 100;
     }

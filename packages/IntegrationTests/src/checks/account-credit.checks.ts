@@ -186,7 +186,7 @@ async function applyCredit(
 }
 
 /** Provision intercompany accounts + ordered pairs, as intercompany.checks.ts does. */
-async function CreateAccountCreditFixture(ctx: IntegrationCheckContext): Promise<void> {
+async function createAccountCreditFixture(ctx: IntegrationCheckContext): Promise<void> {
   await CreateOrdersFixture(ctx);
   const f = Fx();
   // Shared with intercompany.checks so the two cannot drift. CoC stays unpaired on purpose.
@@ -197,7 +197,7 @@ async function CreateAccountCreditFixture(ctx: IntegrationCheckContext): Promise
   await AccountingEngineBase.Instance.Config(true, ctx.User, ctx.Provider);
 }
 
-async function TeardownAccountCreditFixture(ctx: IntegrationCheckContext): Promise<void> {
+async function teardownAccountCreditFixture(ctx: IntegrationCheckContext): Promise<void> {
   const f = Fx();
   const ids = [f.CoA.ID, f.CoB.ID, f.CoC.ID].map((c) => `'${c}'`).join(",");
   try {
@@ -660,6 +660,6 @@ for (const check of AccountCreditChecks) {
 }
 
 IntegrationCheckRegistry.Instance.RegisterLifecycle("account-credit", {
-  Setup: CreateAccountCreditFixture,
-  Teardown: TeardownAccountCreditFixture,
+  Setup: createAccountCreditFixture,
+  Teardown: teardownAccountCreditFixture,
 });

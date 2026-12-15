@@ -351,7 +351,7 @@ const MEMBER_DISCOUNT_UNAVAILABLE = 'Your member discount could not be verified,
  * a member discount or a typed promotion code stopped applying, or the price changed some other way.
  * The buyer has been charged and staff are alerted, so every case gets the refund wording.
  */
-function SettledButShortMessage(cause: 'member' | 'code' | 'price'): string {
+function settledButShortMessage(cause: 'member' | 'code' | 'price'): string {
     const what = {
         member: 'Your member discount no longer applies to this order',
         code: 'Your promotion code no longer applies to this order',
@@ -2886,7 +2886,7 @@ export class CheckoutSessionService {
                     return {
                         Success: false,
                         ErrorMessage: paymentFailure.SettledButShort
-                            ? SettledButShortMessage(memberCodeDeclined ? 'member' : typedCodeDeclined ? 'code' : 'price')
+                            ? settledButShortMessage(memberCodeDeclined ? 'member' : typedCodeDeclined ? 'code' : 'price')
                             : paymentFailure.Message,
                         SessionID: sessionID,
                         Status: 'Open'

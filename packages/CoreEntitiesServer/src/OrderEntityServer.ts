@@ -1211,7 +1211,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * passes the terms of the order it renews (`PriorPaymentTermsTypeID`), which answer only when
      * the customer has no terms of their own (golive #477).
      */
-    public async resolveDueDate(options: { PriorPaymentTermsTypeID?: string | null } = {}): Promise<void> {
+    public async resolveDueDate(options: { PriorPaymentTermsTypeID?: string | null } = {}): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const orderDate = this.OrderDate ? new Date(this.OrderDate).toISOString().slice(0, 10) : null;
         if (!orderDate) return;
 
@@ -1996,7 +1996,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         for (const line of ChildLinesFirst(lines)) {
             await this.deleteLineDependents(line);
             if (!(await this.deleteAsCleanupUser(line))) {
-                throw new Error(`Failed to delete order line ${line.LineNumber}: ${ExtractEntityErrorMessage(line)}`);
+                throw new Error(`Failed to delete order line ${line.LineNumber}: ${extractEntityErrorMessage(line)}`);
             }
         }
 
@@ -2053,7 +2053,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             if ('WithdrawWithDraftLine' in row) (row as { WithdrawWithDraftLine: boolean }).WithdrawWithDraftLine = true;
             if (!(await row.Delete())) {
                 throw new Error(
-                    `Failed to delete ${entityName} for order ${this.OrderNumber ?? ''}: ${ExtractEntityErrorMessage(row)}`,
+                    `Failed to delete ${entityName} for order ${this.OrderNumber ?? ''}: ${extractEntityErrorMessage(row)}`,
                 );
             }
         }
@@ -2147,7 +2147,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             serverLine.BypassExternalEditVeto = this.bookingInFlight;
             if (!(await this.deleteAsCleanupUser(line))) {
                 throw new Error(
-                    `Failed to delete removed order line ${line.LineNumber}: ${ExtractEntityErrorMessage(line)}`,
+                    `Failed to delete removed order line ${line.LineNumber}: ${extractEntityErrorMessage(line)}`,
                 );
             }
         }
@@ -2203,7 +2203,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 if (!(await row.Delete())) {
                     throw new Error(
                         `Failed to delete ${entityName} for removed order line ${line.LineNumber}: ` +
-                            `${ExtractEntityErrorMessage(row)}`,
+                            `${extractEntityErrorMessage(row)}`,
                     );
                 }
             }
@@ -2242,7 +2242,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             const saved = await line.Save(options);
             if (!saved) {
                 throw new Error(
-                    `Failed to save order line ${line.LineNumber}: ${ExtractEntityErrorMessage(line)}`,
+                    `Failed to save order line ${line.LineNumber}: ${extractEntityErrorMessage(line)}`,
                 );
             }
             persisted.push(line);
@@ -2911,7 +2911,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         if (options) Object.assign(saveOptions, options);
         saveOptions.IsParentEntitySave = true;
         if (!(await stampTarget.Save(saveOptions))) {
-            throw new Error(`Failed to record ${what} on return line ${stampTarget.LineNumber}: ${ExtractEntityErrorMessage(stampTarget)}`);
+            throw new Error(`Failed to record ${what} on return line ${stampTarget.LineNumber}: ${extractEntityErrorMessage(stampTarget)}`);
         }
     }
 
@@ -3555,7 +3555,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         for (const row of result.Results ?? []) {
             if (!(await row.Delete())) {
                 throw new Error(
-                    `Failed to replace the price breakdown for an order line: ${ExtractEntityErrorMessage(row)}`,
+                    `Failed to replace the price breakdown for an order line: ${extractEntityErrorMessage(row)}`,
                 );
             }
         }
@@ -3737,7 +3737,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 if (!(await row.Delete())) {
                     throw new Error(
                         `Failed to remove a stale dimension tag from line ${line.LineNumber}: ` +
-                            `${ExtractEntityErrorMessage(row)}`,
+                            `${extractEntityErrorMessage(row)}`,
                     );
                 }
                 continue;
@@ -3748,7 +3748,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 if (!(await row.Save(options))) {
                     throw new Error(
                         `Failed to update a dimension tag on line ${line.LineNumber}: ` +
-                            `${ExtractEntityErrorMessage(row)}`,
+                            `${extractEntityErrorMessage(row)}`,
                     );
                 }
             }
@@ -3766,7 +3766,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             row.DimensionValueID = tag.DimensionValueID;
             if (!(await row.Save(options))) {
                 throw new Error(
-                    `Failed to tag line ${line.LineNumber} with a dimension: ${ExtractEntityErrorMessage(row)}`,
+                    `Failed to tag line ${line.LineNumber} with a dimension: ${extractEntityErrorMessage(row)}`,
                 );
             }
         }
@@ -4038,7 +4038,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             const saved = await stampTarget.Save(saveOptions);
             if (!saved) {
                 throw new Error(
-                    `Failed to stamp JournalEntryID on order line ${stampTarget.LineNumber}: ${ExtractEntityErrorMessage(stampTarget)}`,
+                    `Failed to stamp JournalEntryID on order line ${stampTarget.LineNumber}: ${extractEntityErrorMessage(stampTarget)}`,
                 );
             }
         }
@@ -5843,7 +5843,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             answer.OrderHeaderID = this.ID;
             if (!(await answer.Save(options))) {
                 throw new Error(
-                    `Failed to save the answer to checkout question "${answer.QuestionKey}": ${ExtractEntityErrorMessage(answer)}`,
+                    `Failed to save the answer to checkout question "${answer.QuestionKey}": ${extractEntityErrorMessage(answer)}`,
                 );
             }
         }
@@ -5869,7 +5869,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
  * Extract human-readable error messages from an entity, including its leaf/root chain,
  * LatestResult, ResultHistory, and synchronous validation.
  */
-function ExtractEntityErrorMessage(entity: BaseEntity | null | undefined): string {
+function extractEntityErrorMessage(entity: BaseEntity | null | undefined): string {
     if (!entity) return 'unknown error (null entity)';
     const candidateEntities = [entity, entity.LeafEntity, entity.RootEntity].filter(Boolean);
     const messages: string[] = [];

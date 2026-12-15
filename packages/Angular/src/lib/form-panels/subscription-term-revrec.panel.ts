@@ -65,7 +65,7 @@ export class SubscriptionTermRevRecPanel extends BaseFormPanel<mjBizAppsOrdersSu
         if (!this.Record.IsSaved) return;
         this.Loading = true;
         try {
-            this.Entries = await LoadTermJournals(this.Record.ID, this.FormComponent.ProviderToUse);
+            this.Entries = await loadTermJournals(this.Record.ID, this.FormComponent.ProviderToUse);
             this.FormComponent.SetSectionRowCount(SECTION_KEY, this.Entries.length);
         } finally {
             this.Loading = false;
@@ -74,7 +74,7 @@ export class SubscriptionTermRevRecPanel extends BaseFormPanel<mjBizAppsOrdersSu
     }
 }
 
-async function LoadTermJournals(
+async function loadTermJournals(
     termId: string,
     provider: IMetadataProvider,
 ): Promise<mjBizAppsAccountingJournalEntryEntity[]> {

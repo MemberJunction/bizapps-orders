@@ -21,11 +21,11 @@ export interface StaffOrderRow {
     OrderDate: Date | string | null;
 }
 
-function IsFlagSet(value: boolean | number | null): boolean {
+function isFlagSet(value: boolean | number | null): boolean {
     return value === true || value === 1;
 }
 
-function ToTime(value: Date | string | null): number | null {
+function toTime(value: Date | string | null): number | null {
     if (value == null) return null;
     const t = (value instanceof Date ? value : new Date(value)).getTime();
     return isNaN(t) ? null : t;
@@ -55,10 +55,10 @@ export function BuildStaffOrderContribution(
         byPerson.set(key, agg);
     }
     const totalLtv = orders.reduce((sum, o) => sum + (o.TotalGross ?? 0), 0);
-    const open = orders.filter(o => IsFlagSet(o.IsOverdue) || (o.Balance ?? 0) > 0).length;
-    const overdue = orders.filter(o => IsFlagSet(o.IsOverdue)).length;
+    const open = orders.filter(o => isFlagSet(o.IsOverdue) || (o.Balance ?? 0) > 0).length;
+    const overdue = orders.filter(o => isFlagSet(o.IsOverdue)).length;
     const buyers = byPerson.size;
-    const times = orders.map(o => ToTime(o.OrderDate)).filter((t): t is number => t != null);
+    const times = orders.map(o => toTime(o.OrderDate)).filter((t): t is number => t != null);
     const lastOrder = times.length > 0 ? new Date(Math.max(...times)) : null;
 
     const cells = new Map<string, Record<string, StaffCell>>();
@@ -75,7 +75,7 @@ export function BuildStaffOrderContribution(
             { Label: 'Staff LTV', Value: FormatMoney(totalLtv, { Round: true, Zero: '$0' }), Icon: 'fa-solid fa-sack-dollar', Detail: buyers > 0 ? `${buyers} of ${staff.length} staff have bought` : 'No staff purchases yet' },
             { Label: 'Staff orders', Value: orders.length, Icon: 'fa-solid fa-cart-shopping', Detail: `${open} open · ${overdue} overdue`, Tone: overdue > 0 ? 'warn' : 'none' },
             { Label: 'Active subs', Value: subscriptions.length, Icon: 'fa-solid fa-rotate' },
-            { Label: 'Last staff order', Value: lastOrder ? FormatDateOnly(lastOrder) : '—', Icon: 'fa-solid fa-calendar-check' },
+            { Label: 'Last staff order', Value: lastOrder ? formatDateOnly(lastOrder) : '—', Icon: 'fa-solid fa-calendar-check' },
         ],
         Columns: [
             { Key: 'orders', Header: 'Orders' },
@@ -85,7 +85,7 @@ export function BuildStaffOrderContribution(
     };
 }
 
-function FormatDateOnly(d: Date): string {
+function formatDateOnly(d: Date): string {
     return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 

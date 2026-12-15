@@ -18,7 +18,7 @@ import { ResolvePersonByEmail } from './PersonByEmail.js';
  * @returns Person ID string if found, or null when no Person carries the e-mail
  * @throws Error when the lookup itself fails, so a failed read is not mistaken for "no Person"
  */
-export async function resolvePersonID(
+export async function resolvePersonID(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     user: UserInfo,
     provider?: IEntityDataProvider | IMetadataProvider | null
 ): Promise<string | null> {

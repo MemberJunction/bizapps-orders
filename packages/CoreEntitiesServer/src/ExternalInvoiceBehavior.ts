@@ -82,7 +82,7 @@ export interface ExternalInvoicePayload {
     Memo: string | null;
 }
 
-export const money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+export const money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
 const TIE_TOLERANCE = 0.005;
 

@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/@memberjunction/standards/schema/mj-standards.schema.json",
+  "StandardsVersion": "6.3.0-edge.5",
+  "Checks": {
+    "naming-conventions": {
+      "Severity": "error",
+      "Roots": [
+        "packages"
+      ],
+      "Options": {
+        "enforceTypeMembers": true
+      }
+    }
+  }
+}

@@ -356,7 +356,7 @@ export class MJOPaymentsDashboardPageComponent implements OnInit {
     }
 
     /** Who paid, however they are recorded. */
-    public payerOf(payment: mjBizAppsOrdersPaymentHeaderEntity): string {
+    public payerOf(payment: mjBizAppsOrdersPaymentHeaderEntity): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return payment.BillToOrganization ?? payment.BillToPerson ?? '—';
     }
 

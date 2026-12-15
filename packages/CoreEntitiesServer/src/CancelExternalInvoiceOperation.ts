@@ -112,7 +112,7 @@ export function LoadCancelExternalInvoiceOperation(): void {
 }
 
 /** Sum of captured allocations against the unit: the instalment when named, else the whole order. */
-export async function paidOnUnit(row: ExternalInvoiceRow, provider: IMetadataProvider, user: UserInfo): Promise<number> {
+export async function paidOnUnit(row: ExternalInvoiceRow, provider: IMetadataProvider, user: UserInfo): Promise<number> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return PaidOnBillingUnit(String(row.OrderHeaderID), row.OrderHeaderPaymentScheduleID ? String(row.OrderHeaderPaymentScheduleID) : null, provider, user);
 }
 

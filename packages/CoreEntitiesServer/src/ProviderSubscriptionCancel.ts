@@ -170,7 +170,7 @@ export function GateGatewayCancel(
 }
 
 /** The driver for the account that bills the subscription, or why it cannot be used (also the cancel's refund read, D20). */
-export async function gatewayDriver(
+export async function gatewayDriver(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     subscription: { PaymentProviderID: string | null; ProviderSubscriptionID: string },
     provider: IMetadataProvider,
     user: UserInfo,

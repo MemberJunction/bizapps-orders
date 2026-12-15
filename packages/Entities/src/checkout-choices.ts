@@ -14,12 +14,12 @@
  */
 
 /** One option of a choice group. A bare string is both its value and its label. */
-export interface CheckoutChoiceOption {
+export interface CheckoutChoiceOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     value: string;
     label: string;
 }
 
-export interface CheckoutChoiceGroup {
+export interface CheckoutChoiceGroup {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Stable identifier, recorded on the line as `GroupKey` and matched by `ProductEntitlement.ChoiceGroupKey`. */
     key: string;
     /** The group as the buyer sees it, e.g. "Choose your department". */
@@ -76,7 +76,7 @@ export function ReadCheckoutChoiceGroups(raw: unknown): { Groups: CheckoutChoice
 
     const keys = new Set<string>();
     for (const g of raw as unknown[]) {
-        if (!IsValidChoiceGroup(g) || keys.has(g.key)) {
+        if (!isValidChoiceGroup(g) || keys.has(g.key)) {
             return { Groups: [], Error: INVALID_CHECKOUT_CHOICE_GROUPS_MESSAGE };
         }
         keys.add(g.key);
@@ -84,7 +84,7 @@ export function ReadCheckoutChoiceGroups(raw: unknown): { Groups: CheckoutChoice
     return { Groups: raw as CheckoutChoiceGroup[] };
 }
 
-function IsValidChoiceGroup(g: unknown): g is CheckoutChoiceGroup {
+function isValidChoiceGroup(g: unknown): g is CheckoutChoiceGroup {
     if (!g || typeof g !== 'object') return false;
     const c = g as Partial<CheckoutChoiceGroup>;
     if (typeof c.key !== 'string' || !c.key.trim() || c.key.length > MAX_CHECKOUT_CHOICE_KEY_LENGTH) return false;

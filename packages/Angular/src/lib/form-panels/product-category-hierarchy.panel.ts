@@ -65,22 +65,22 @@ export class ProductCategoryHierarchyPanel extends BaseFormPanel<mjBizAppsOrders
     private _cachedRecordId: string | null = null;
     private _cachedCompanyId: string | null = null;
 
-    public get persistedZoomLevel(): number | undefined {
+    public get persistedZoomLevel(): number | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const raw = UserInfoEngine.Instance.GetSetting(this.SETTING_KEY);
         return raw ? parseFloat(raw) : undefined;
     }
 
-    public onZoomChange(zoom: number): void {
+    public onZoomChange(zoom: number): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         UserInfoEngine.Instance.SetSettingDebounced(this.SETTING_KEY, zoom.toFixed(2));
     }
 
-    public onNavigate(event: FormNavigationEvent): void {
+    public onNavigate(event: FormNavigationEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.FormComponent?.OnFormNavigate) {
             this.FormComponent.OnFormNavigate(event);
         }
     }
 
-    public get treeConfig(): HierarchyTreeConfig {
+    public get treeConfig(): HierarchyTreeConfig {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const recId = this.Record?.ID || null;
         const compId = this.Record?.CompanyID || null;
         if (!this._treeConfig || this._cachedRecordId !== recId || this._cachedCompanyId !== compId) {

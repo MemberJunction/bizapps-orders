@@ -10,7 +10,7 @@ export const CHECKOUT_ACCESS_STATE_EVENT = 'checkout-access-state';
 export const ACCESS_POLL_INTERVAL_MS = 2000;
 export const ACCESS_POLL_TIMEOUT_MS = 60000;
 
-export interface CheckoutAccessMessages {
+export interface CheckoutAccessMessages {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     pending?: string;
     ready?: string;
     failed?: string;

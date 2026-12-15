@@ -89,7 +89,7 @@ export abstract class RevenueRecognitionDriver {
      * Split `amount` across `periods`, front-loading the rounding remainder into the first period
      * so the slices always sum EXACTLY to the amount.
      */
-    protected AllocateEvenly(amount: number, periods: number): number[] {
+    protected AllocateEvenly(amount: number, periods: number): number[] {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         if (periods <= 0) return [];
         const base = money(amount / periods);
         const out = new Array(periods).fill(base);
@@ -98,13 +98,13 @@ export abstract class RevenueRecognitionDriver {
     }
 
     /** Whole months between two calendar days (UTC), minimum 1. */
-    protected MonthSpan(start: Date, end: Date): number {
+    protected MonthSpan(start: Date, end: Date): number {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const months =
             (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + (end.getUTCMonth() - start.getUTCMonth());
         return Math.max(1, months + (end.getUTCDate() >= start.getUTCDate() ? 1 : 0));
     }
 
-    protected RequireServicePeriod(context: RevRecContext, driver: string): { start: Date; end: Date } {
+    protected RequireServicePeriod(context: RevRecContext, driver: string): { start: Date; end: Date } {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         if (!context.ServicePeriodStart || !context.ServicePeriodEnd) {
             throw new Error(
                 `${driver} needs a service period, but this order line has no ` +

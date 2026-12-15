@@ -149,7 +149,7 @@ describe.each(['America/Chicago', 'Asia/Kolkata', 'Pacific/Auckland'])('golive #
             Orders: [{ OrderDate: driverDate('2026-10-01'), TotalGross: 500 }, { OrderDate: '2026-09-30', TotalGross: 200 }],
             SpendMonths: [],
         };
-        method(PartyOrdersOverviewComponent, 'ProcessSpendTrajectory', self, []);
+        method(PartyOrdersOverviewComponent, 'processSpendTrajectory', self, []);
         expect(self.SpendMonths.map((m) => `${m.MonthShort}:${m.Amount}`).join(' ')).toBe('May:0 Jun:0 Jul:0 Aug:0 Sep:200 Oct:500');
     });
 
@@ -160,7 +160,7 @@ describe.each(['America/Chicago', 'Asia/Kolkata', 'Pacific/Auckland'])('golive #
             Orders: [{ OrderDate: driverDate('2026-10-31'), TotalGross: 700 }],
             SpendMonths: [],
         };
-        method(PartyOrdersOverviewComponent, 'ProcessSpendTrajectory', self, []);
+        method(PartyOrdersOverviewComponent, 'processSpendTrajectory', self, []);
         expect(self.SpendMonths.map((m) => m.MonthShort)).toEqual(['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct']);
         expect(self.SpendMonths.at(-1)?.Amount).toBe(700);
     });

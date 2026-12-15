@@ -30,7 +30,7 @@ import { ToISODate, type DateCell } from '@mj-biz-apps/orders-entities';
 import { SplitExactly } from './BundleBehavior.js';
 import { AddDays } from './PaymentTermsBehavior.js';
 
-const Money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
 /** How far apart the instalments fall. */
 export type ScheduleCadence = 'Monthly' | 'Quarterly' | 'SemiAnnual' | 'Annual';
@@ -105,7 +105,7 @@ export function BuildPaymentSchedule(input: {
 }): ScheduleRowDraft[] {
     const count = Math.floor(Number(input.Count));
     if (!(count >= 1)) throw new Error(`A payment schedule needs at least one installment; got ${input.Count}.`);
-    if (!(Money(input.Total) > 0)) throw new Error(`A payment schedule needs a positive total; got ${input.Total}.`);
+    if (!(money(input.Total) > 0)) throw new Error(`A payment schedule needs a positive total; got ${input.Total}.`);
     const weights = input.Weights ?? new Array<number>(count).fill(1);
     if (weights.length !== count) {
         throw new Error(`${weights.length} weights were given for ${count} installments.`);
@@ -133,7 +133,7 @@ export function RenewalScheduleRows(
     dueDate: string,
     orderCompanyID: string,
 ): Array<ScheduleRowDraft & { CompanyID: string }> {
-    const total = Money(lines.reduce((sum, l) => sum + Number(l.LineTotalGross ?? 0), 0));
+    const total = money(lines.reduce((sum, l) => sum + Number(l.LineTotalGross ?? 0), 0));
     if (total <= 0) return [];
     const [row] = BuildPaymentSchedule({ Total: total, Count: 1, Cadence: 'Annual', FirstDueDate: dueDate });
     return [{ ...row, CompanyID: orderCompanyID }];
@@ -249,11 +249,11 @@ export function ScheduleShortfalls(rows: ScheduleRowFacts[], lines: ScheduleLine
 
     const coverage = ScheduleCoverage(live, lines.map((l) => l.CompanyID), orderCompanyID);
     const scheduled = new Map<string, number>();
-    for (const r of live) scheduled.set(lower(r.CompanyID), Money((scheduled.get(lower(r.CompanyID)) ?? 0) + Number(r.Amount)));
+    for (const r of live) scheduled.set(lower(r.CompanyID), money((scheduled.get(lower(r.CompanyID)) ?? 0) + Number(r.Amount)));
     const lineGross = new Map<string, number>();
     for (const l of lines) {
         const owner = coverage.get(lower(l.CompanyID)) as string;
-        lineGross.set(owner, Money((lineGross.get(owner) ?? 0) + Number(l.LineTotalGross ?? 0)));
+        lineGross.set(owner, money((lineGross.get(owner) ?? 0) + Number(l.LineTotalGross ?? 0)));
     }
 
     const companies = [...new Set([...scheduled.keys(), ...lineGross.keys()])].sort();
@@ -262,7 +262,7 @@ export function ScheduleShortfalls(rows: ScheduleRowFacts[], lines: ScheduleLine
         const s = scheduled.get(company) ?? 0;
         const g = lineGross.get(company) ?? 0;
         // Half a penny is the tolerance everywhere in this codebase: the columns are DECIMAL(18,2).
-        if (Math.abs(s - g) >= 0.005) out.push({ CompanyID: company, Scheduled: s, Lines: g, Difference: Money(g - s) });
+        if (Math.abs(s - g) >= 0.005) out.push({ CompanyID: company, Scheduled: s, Lines: g, Difference: money(g - s) });
     }
     return out;
 }
@@ -319,7 +319,7 @@ export function CompanySlices<T extends SliceableScheduleRow>(
         if (!spelling.has(company)) spelling.set(company, String(l.CompanyID));
         const owner = coverage.get(company) as string;
         const bucket = grossByOwner.get(owner) ?? new Map<string, number>();
-        bucket.set(company, Money((bucket.get(company) ?? 0) + Number(l.LineTotalGross ?? 0)));
+        bucket.set(company, money((bucket.get(company) ?? 0) + Number(l.LineTotalGross ?? 0)));
         grossByOwner.set(owner, bucket);
     }
 
@@ -331,7 +331,7 @@ export function CompanySlices<T extends SliceableScheduleRow>(
             .sort((a, b) => Number(a.InstallmentNumber ?? 0) - Number(b.InstallmentNumber ?? 0) || lower(a.ID).localeCompare(lower(b.ID)));
         if (!ownerRows.length) continue;
         const totals = companies.map((c) => gross.get(c) as number);
-        const amounts = ownerRows.map((r) => Money(Number(r.Amount)));
+        const amounts = ownerRows.map((r) => money(Number(r.Amount)));
         const given = ownerRows.map((r) => {
             const pieces = fixed?.get(lower(r.ID));
             return pieces ? companies.map((c) => pieces.get(c) ?? 0) : null;
@@ -490,7 +490,7 @@ export interface CashSplit {
     Deposit: number;
 }
 
-const LIVE_FOR_CASH = (r: InstalmentCashFacts): boolean => r.Status !== 'Canceled';
+const lIVE_FOR_CASH = (r: InstalmentCashFacts): boolean => r.Status !== 'Canceled';
 
 /**
  * What a row can still absorb against an invoice the customer holds: its amount less what a credit memo credited and
@@ -498,13 +498,13 @@ const LIVE_FOR_CASH = (r: InstalmentCashFacts): boolean => r.Status !== 'Cancele
  */
 function billedUnpaid(row: InstalmentCashFacts): number {
     if (!row.DocumentNumber) return 0;
-    return Math.max(0, Money(Number(row.Amount) - Number(row.AmountCredited ?? 0) - Number(row.AmountPaid)));
+    return Math.max(0, money(Number(row.Amount) - Number(row.AmountCredited ?? 0) - Number(row.AmountPaid)));
 }
 
 /** What an unbilled row can still hold as a deposit: its unpaid amount. Zero for a billed row. */
 function unbilledRoom(row: InstalmentCashFacts): number {
     if (row.DocumentNumber) return 0;
-    return Math.max(0, Money(Number(row.Amount) - Number(row.AmountPaid)));
+    return Math.max(0, money(Number(row.Amount) - Number(row.AmountPaid)));
 }
 
 /**
@@ -534,15 +534,15 @@ export function SplitCashForCompany(
     rows: InstalmentCashFacts[],
     namedRowID?: string | null,
 ): CashSplit {
-    const share = Money(amount);
+    const share = money(amount);
     const key = (id: string | null | undefined): string => (id ?? '').toLowerCase();
-    const mine = rows.filter((r) => LIVE_FOR_CASH(r) && key(r.CompanyID) === key(companyID));
+    const mine = rows.filter((r) => lIVE_FOR_CASH(r) && key(r.CompanyID) === key(companyID));
     if (!mine.length) return { Receivable: share, Deposit: 0 };
 
     const named = namedRowID ? mine.find((r) => key(r.ID) === key(namedRowID)) : undefined;
-    const capacity = named ? billedUnpaid(named) : Money(mine.reduce((sum, r) => sum + billedUnpaid(r), 0));
+    const capacity = named ? billedUnpaid(named) : money(mine.reduce((sum, r) => sum + billedUnpaid(r), 0));
 
-    const settles = Money(Math.min(share, capacity));
+    const settles = money(Math.min(share, capacity));
 
     // UNNAMED CASH BEYOND THE WHOLE SCHEDULE IS A CUSTOMER CREDIT IN AR, NOT A DEPOSIT (Jeremy,
     // 2026-09-25 on #234). Customer Deposits holds only cash against a specific scheduled instalment
@@ -550,9 +550,9 @@ export function SplitCashForCompany(
     // excess belongs to no instalment and credits AR exactly as on an unscheduled order. The refund
     // then mirrors it with no change: it releases only what the rows held, and the rest debits AR.
     // Named cash is untouched: the cascade puts all of it on the named row, which holds it.
-    const room = named ? Infinity : Money(mine.reduce((sum, r) => sum + unbilledRoom(r), 0));
-    const deposit = Money(Math.min(share - settles, room));
-    return { Receivable: Money(share - deposit), Deposit: deposit };
+    const room = named ? Infinity : money(mine.reduce((sum, r) => sum + unbilledRoom(r), 0));
+    const deposit = money(Math.min(share - settles, room));
+    return { Receivable: money(share - deposit), Deposit: deposit };
 }
 
 /* ── Consuming, holding and releasing deposits (#234 review) ────────────────────────────────── */
@@ -581,13 +581,13 @@ export function ConsumeReceivable(
     const named = namedRowID
         ? facts.find((r) => key(r.ID) === key(namedRowID) && key(r.CompanyID) === key(companyID))
         : undefined;
-    let left = Money(amount);
+    let left = money(amount);
     return facts.map((row) => {
         if (left <= 0 || !row.DocumentNumber || key(row.CompanyID) !== key(companyID)) return row;
         if (named && row !== named) return row;
         const used = Math.min(left, billedUnpaid(row));
-        left = Money(left - used);
-        return used > 0 ? { ...row, AmountPaid: Money(row.AmountPaid + used) } : row;
+        left = money(left - used);
+        return used > 0 ? { ...row, AmountPaid: money(row.AmountPaid + used) } : row;
     });
 }
 
@@ -609,13 +609,13 @@ export function ConsumeDeposit(
     const named = namedRowID
         ? facts.find((r) => key(r.ID) === key(namedRowID) && key(r.CompanyID) === key(companyID))
         : undefined;
-    let left = Money(amount);
+    let left = money(amount);
     return facts.map((row) => {
-        if (left <= 0 || key(row.CompanyID) !== key(companyID) || !LIVE_FOR_CASH(row)) return row;
+        if (left <= 0 || key(row.CompanyID) !== key(companyID) || !lIVE_FOR_CASH(row)) return row;
         if (named && row !== named) return row;
         const used = named ? left : Math.min(left, unbilledRoom(row));
-        left = Money(left - used);
-        return used > 0 ? { ...row, AmountPaid: Money(row.AmountPaid + used) } : row;
+        left = money(left - used);
+        return used > 0 ? { ...row, AmountPaid: money(row.AmountPaid + used) } : row;
     });
 }
 
@@ -630,9 +630,9 @@ export function ConsumeDeposit(
  */
 export function HeldDeposit(rows: InstalmentCashFacts[], companyID: string): number {
     const key = (id: string | null | undefined): string => (id ?? '').toLowerCase();
-    return Money(
+    return money(
         rows
-            .filter((r) => LIVE_FOR_CASH(r) && key(r.CompanyID) === key(companyID))
+            .filter((r) => lIVE_FOR_CASH(r) && key(r.CompanyID) === key(companyID))
             .reduce((sum, r) => sum + Math.max(0, Number(r.AmountPaid) - (r.DocumentNumber ? Number(r.Amount) : 0)), 0),
     );
 }
@@ -654,7 +654,7 @@ export function DepositReleasedByCompany(before: InstalmentCashFacts[], after: I
     const companies = new Set([...before, ...after].map((r) => r.CompanyID.toLowerCase()));
     const out = new Map<string, number>();
     for (const company of companies) {
-        out.set(company, Math.max(0, Money(HeldDeposit(before, company) - HeldDeposit(after, company))));
+        out.set(company, Math.max(0, money(HeldDeposit(before, company) - HeldDeposit(after, company))));
     }
     return out;
 }
@@ -677,7 +677,7 @@ export function DepositReleasedByRow(before: InstalmentCashFacts[], after: Insta
     for (const row of before) {
         const key = ScheduleSliceKey(row.ID, row.CompanyID);
         const later = after.filter((r) => ScheduleSliceKey(r.ID, r.CompanyID) === key);
-        const released = Money(HeldDeposit([row], row.CompanyID) - HeldDeposit(later, row.CompanyID));
+        const released = money(HeldDeposit([row], row.CompanyID) - HeldDeposit(later, row.CompanyID));
         if (released > 0) out.set(key, released);
     }
     return out;
@@ -762,11 +762,11 @@ function drawRowRelease(
         if (left <= 0) break;
         const take = Math.min(left, byRow.get(key) ?? 0);
         if (take <= 0) continue;
-        byRow.set(key, Money((byRow.get(key) ?? 0) - take));
-        left = Money(left - take);
-        drawn = Money(drawn + take);
+        byRow.set(key, money((byRow.get(key) ?? 0) - take));
+        left = money(left - take);
+        drawn = money(drawn + take);
     }
-    released.set(company, Money((released.get(company) ?? 0) - drawn));
+    released.set(company, money((released.get(company) ?? 0) - drawn));
     return drawn;
 }
 
@@ -791,16 +791,16 @@ export function PlanLineDeposits(
     const namedRows = working.NamedRows ?? new Set<string>();
     for (const share of shares) {
         const company = share.CompanyID.toLowerCase();
-        const amount = Money(Math.abs(share.Amount));
+        const amount = money(Math.abs(share.Amount));
         if (isReversal && byRow) {
             const deposit = drawRowRelease(company, amount, namedRowID, facts, released, byRow, namedRows);
-            if (deposit > 0) deposits.set(company, Money(deposit));
+            if (deposit > 0) deposits.set(company, money(deposit));
             continue;
         }
         if (isReversal) {
             const deposit = Math.min(amount, released.get(company) ?? 0);
-            released.set(company, Money((released.get(company) ?? 0) - deposit));
-            if (deposit > 0) deposits.set(company, Money(deposit));
+            released.set(company, money((released.get(company) ?? 0) - deposit));
+            if (deposit > 0) deposits.set(company, money(deposit));
             continue;
         }
         const split = SplitCashForCompany(amount, share.CompanyID, facts, namedRowID);

@@ -105,7 +105,7 @@ export function ClassifyRenewal(facts: RenewalFacts): RenewalClassification {
 
 /** Whole days from `from` to `to`, both `YYYY-MM-DD`; negative when `to` is earlier. */
 export function DaysBetweenDays(from: string, to: string): number {
-    return Math.round((DayUTC(to) - DayUTC(from)) / 86_400_000);
+    return Math.round((dayUTC(to) - dayUTC(from)) / 86_400_000);
 }
 
 /** `YYYY-MM-DD` plus a (possibly negative) number of days. */
@@ -114,7 +114,7 @@ export function AddDays(day: string, days: number): string {
     return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-function DayUTC(day: string): number {
+function dayUTC(day: string): number {
     const [y, m, d] = day.split('-').map(Number);
     return Date.UTC(y, (m ?? 1) - 1, d ?? 1);
 }

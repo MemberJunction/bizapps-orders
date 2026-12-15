@@ -298,7 +298,7 @@ export class MJOOrderDocumentPageComponent implements OnInit, OnChanges {
 
     public Order: mjBizAppsOrdersOrderHeaderEntity | null = null;
     public Lines: mjBizAppsOrdersOrderLineEntity[] = [];
-    public readonly today = Today();
+    public readonly today = Today();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** Bumped by every load; a load that is no longer the newest drops its results. */
     private loadToken = 0;

@@ -224,7 +224,7 @@ export const NormID = (v: string) => v.toLowerCase();
  * present on every path, so routing through it makes the suite work identically under `mj test`
  * and under the standalone dispatcher.
  */
-async function PoolQuery<T = Record<string, unknown>>(
+async function poolQuery<T = Record<string, unknown>>(
     ctx: IntegrationCheckContext,
     query: string,
 ): Promise<T[]> {
@@ -658,7 +658,7 @@ export async function CreatePromotion(
  * Failures are loud and name the entity: a fixture that half-builds leaves every check in the bundle
  * failing for a reason that has nothing to do with what it was testing.
  */
-export async function createViaEntity(
+export async function createViaEntity(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ctx: IntegrationCheckContext,
     entityName: string,
     fields: Record<string, unknown>,
@@ -696,7 +696,7 @@ export async function createViaEntity(
  * from an update, sees the wrong event. Loading first and saving over it is what the application
  * itself would do.
  */
-export async function upsertViaEntity(
+export async function upsertViaEntity(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ctx: IntegrationCheckContext,
     entityName: string,
     primaryKey: string,
@@ -884,8 +884,8 @@ export async function EnsureIntercompanyAccounts(
             'Counterparty',
             'The other company on an intercompany balance.',
         );
-        await EnsureIntercompanyPin(ctx, matchID, 'DueTo', dimensionID, await EnsureCounterpartyValue(ctx, dimensionID, target));
-        await EnsureIntercompanyPin(ctx, matchID, 'DueFrom', dimensionID, await EnsureCounterpartyValue(ctx, dimensionID, source));
+        await ensureIntercompanyPin(ctx, matchID, 'DueTo', dimensionID, await EnsureCounterpartyValue(ctx, dimensionID, target));
+        await ensureIntercompanyPin(ctx, matchID, 'DueFrom', dimensionID, await EnsureCounterpartyValue(ctx, dimensionID, source));
     }
 }
 
@@ -896,7 +896,7 @@ export async function EnsureIntercompanyAccounts(
  * dimension), so a second Setup against the same committed match would otherwise fail the whole
  * bundle on a unique-key violation.
  */
-async function EnsureIntercompanyPin(
+async function ensureIntercompanyPin(
     ctx: IntegrationCheckContext,
     matchID: string,
     side: 'DueTo' | 'DueFrom',
@@ -1007,7 +1007,7 @@ export async function TeardownOrdersFixture(_ctx: IntegrationCheckContext): Prom
  * Safe to run against a development database and nowhere else; it deletes orders.
  */
 export async function PurgeAllFixtureData(ctx: IntegrationCheckContext): Promise<number> {
-    const runs = await PoolQuery<{ ID: string; Name: string }>(
+    const runs = await poolQuery<{ ID: string; Name: string }>(
         ctx,
         `SELECT ID, Name FROM __mj.Company WHERE Name LIKE 'IT-ORD-%'`,
     );
@@ -1022,7 +1022,7 @@ export async function PurgeAllFixtureData(ctx: IntegrationCheckContext): Promise
     for (const mark of marks) {
         for (const statement of teardownStatements(ids, mark)) {
             try {
-                await PoolQuery(ctx, statement);
+                await poolQuery(ctx, statement);
             } catch (e) {
                 // The WHOLE error. mssql puts the useful part ('The DELETE statement conflicted
                 // with the REFERENCE constraint …') in `originalError`, and the first line of the
@@ -1246,7 +1246,7 @@ COMMIT TRANSACTION;
  * Outside any check: the seeder commits on purpose, and this is how it takes its rows back.
  */
 export async function PurgeReviewRun(ctx: IntegrationCheckContext, marker?: string): Promise<number> {
-    const rows = await PoolQuery<{ Orders: number }>(ctx, ReviewPurgeSQL(marker));
+    const rows = await poolQuery<{ Orders: number }>(ctx, ReviewPurgeSQL(marker));
     return Number(rows[0]?.Orders ?? 0);
 }
 
@@ -1330,7 +1330,7 @@ COMMIT TRANSACTION;
  * (the raw deletes fire no entity events), and return how many orders went.
  */
 export async function PurgeCheckoutRun(ctx: IntegrationCheckContext, run: CheckoutRun): Promise<number> {
-    const rows = await PoolQuery<{ Orders: number }>(ctx, CheckoutRunPurgeSQL(run));
+    const rows = await poolQuery<{ Orders: number }>(ctx, CheckoutRunPurgeSQL(run));
     await ReloadOrdersEngine(ctx);
     return Number(rows[0]?.Orders ?? 0);
 }

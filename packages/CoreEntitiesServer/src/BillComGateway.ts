@@ -27,7 +27,7 @@ import type { MJCompanyIntegrationEntity, MJCredentialEntity, MJIntegrationEntit
 import { ConnectorFactory, type CRUDResult, type ExternalRecord, type FetchBatchResult } from '@memberjunction/integration-engine';
 import { IntegrationEngineBase } from '@memberjunction/integration-engine-base';
 
-export interface BillComGatewaySeams {
+export interface BillComGatewaySeams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     loadCompanyIntegration(companyIntegrationID: string, provider: IMetadataProvider, user: UserInfo): Promise<MJCompanyIntegrationEntity>;
     /**
      * Which BILL gateway this connection actually talks to.
@@ -94,7 +94,7 @@ export type RailEnvironment = { Known: true; Environment: 'sandbox' | 'productio
  * `{environment: 'production', apiUrl: '<stage>'}` pass a live provider's check and then talk to
  * sandbox — and the reverse, which is the one that records play money as revenue.
  */
-export function environmentFrom(blob: string | null | undefined, whereFrom: string): RailEnvironment {
+export function environmentFrom(blob: string | null | undefined, whereFrom: string): RailEnvironment {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!blob || !blob.trim()) return { Known: false, Reason: `${whereFrom} is empty` };
     let parsed: Record<string, unknown>;
     try {
@@ -123,7 +123,7 @@ const MAX_PAGES = 200;
  * customer → `[{message: "customer: must not be null"}, …]`), which the engine's `ExtractErrorMessage`
  * does not read. Joins those; falls back to `message`/`error` on an object; null when there is no text.
  */
-export function billComErrorText(body: unknown): string | null {
+export function billComErrorText(body: unknown): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (Array.isArray(body)) {
         const msgs = body.map((e) => (e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : null)).filter((m): m is string => !!m);
         return msgs.length ? msgs.join('; ') : null;
