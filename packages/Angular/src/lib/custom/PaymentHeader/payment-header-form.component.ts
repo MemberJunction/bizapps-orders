@@ -38,7 +38,8 @@ const PAYMENT_TAB_SETTING = 'mj.orders.paymentHeader.activeTab';
 /** One allocation of a captured payment, as the read-only "Applied to" table shows it. */
 export interface PaymentAppliedLine {
     OrderHeaderID: string;
-    OrderNumber: string;
+    /** The order's number, joined by the base view; null when the join finds no order the user can read. */
+    OrderNumber: string | null;
     /** Set when the allocation targets one order line rather than the whole order. */
     OrderLineID: string | null;
     /** `Line 2 · Product` for a line-level allocation; null for an order-level one. */

@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/orders-core-entities-server",
   "type": "module",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "description": "Server-side entity subclasses for BizApps Orders — order booking (one JE per line), line computation, and lifecycle hooks.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -40,6 +40,8 @@
     "@memberjunction/integration-engine": "6.3.0-edge.4",
     "@memberjunction/integration-engine-base": "6.3.0-edge.4",
     "@memberjunction/notifications": "6.3.0-edge.4",
+    "@memberjunction/query-processor": "6.3.0-edge.4",
+    "@memberjunction/sql-dialect": "6.3.0-edge.4",
     "@memberjunction/sqlserver-dataprovider": "6.3.0-edge.4",
     "@mj-biz-apps/accounting-core-entities-server": "7.0.0",
     "@mj-biz-apps/accounting-engine-base": "7.0.0",
@@ -51,7 +53,7 @@
     "vitest": "^4.0.18"
   },
   "dependencies": {
-    "@mj-biz-apps/orders-entities": "^7.0.0"
+    "@mj-biz-apps/orders-entities": "^7.1.0"
   },
   "peerDependencies": {
     "@memberjunction/communication-engine": ">=6.3.0-edge.4 <6.4.0",

@@ -1,5 +1,27 @@
 # @mj-biz-apps/orders-ng
 
+## 7.1.0
+
+### Minor Changes
+
+- 1e7a059: Person and Organization forms show real order figures again on MJ 6.3 (#1225), and only to users who
+  may see every company's orders. `Party Orders Overview` and `Party Order Lifetime` read the business
+  day from the table function `fnBusinessToday()`, which MJ 6.3's saved-query relation gate refuses;
+  they now use the scalar `fnBusinessDayOf(SYSDATETIMEOFFSET())`. MJ applies no Record Access filter to
+  a saved query, so both queries now carry `MJ: Query Permissions` for Developer and Integration, the
+  roles the Orders 7 migrations exempt from the Order Headers and Subscriptions read filters. The header
+  strip and overview panel run the queries only for a user who reads both entities unfiltered; everyone
+  else gets the RunView figures, which apply Record Access. A refused query is logged before the
+  fallback, and a fallback count that fails shows "—" instead of "0". The query SQL and its permissions
+  reach a host through the release's `*__Metadata_Sync.sql` migration.
+
+### Patch Changes
+
+- 475467c: Add responsive mobile layouts across Orders widgets, forms, panels, and shared kit styles (`orders-kit.css`, payment header workbench, payment schedule editor, product pricing and accounting widgets, checkout widget, external invoicing and payment journal panels, order document table, and dashboard widgets) so narrow viewports stack cleanly without horizontal overflow while preserving desktop layouts unchanged.
+- Updated dependencies [ea4d3a3]
+- Updated dependencies [ab99352]
+  - @mj-biz-apps/orders-entities@7.1.0
+
 ## 7.0.0
 
 ### Major Changes
@@ -1346,8 +1368,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                          "FK_EntityFieldValue_EntityField"
+                                                                                                            The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                            "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.

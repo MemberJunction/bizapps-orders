@@ -90,6 +90,12 @@ import { CommonModule } from '@angular/common';
                 cursor: pointer;
             }
             .mjo-side-panel__link:hover, .mjo-side-panel__link:focus-visible { text-decoration: underline; outline: none; }
+            @media (max-width: 1100px) {
+                .mjo-side-panel { position: static; }
+            }
+            @media (max-width: 640px) {
+                .mjo-side-panel__facts { grid-template-columns: 1fr; row-gap: var(--mj-space-1); }
+            }
         `,
     ],
 })

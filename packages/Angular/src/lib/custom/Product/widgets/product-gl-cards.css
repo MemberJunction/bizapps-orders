@@ -319,3 +319,28 @@
     font-size: 13px;
     color: var(--mj-text-muted, #94a3b8);
 }
+
+@media (max-width: 640px) {
+    :host ::ng-deep .mjo-acct-card__head {
+        flex-wrap: wrap;
+        gap: var(--mj-space-3);
+        padding: var(--mj-space-3) var(--mj-space-4);
+    }
+
+    :host ::ng-deep .mjo-acct-card__actions {
+        flex-wrap: wrap;
+    }
+
+    :host ::ng-deep .mjo-acct-card__body {
+        padding: var(--mj-space-3) var(--mj-space-4);
+    }
+
+    :host ::ng-deep .mjo-acct-form {
+        grid-template-columns: 1fr;
+        padding: var(--mj-space-3);
+    }
+
+    :host ::ng-deep .mjo-acct-form__actions {
+        flex-wrap: wrap;
+    }
+}

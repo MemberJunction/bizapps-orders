@@ -218,3 +218,28 @@
     font-size: 11px;
     color: var(--mj-text-muted, #64748b);
 }
+
+.mjo-oh-je__table-wrap {
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+@media (max-width: 640px) {
+    .mjo-oh-jecard__head {
+        flex-wrap: wrap;
+    }
+
+    .mjo-ph-switch {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+
+    .mjo-oh-je__table th,
+    .mjo-oh-je__table td {
+        padding: var(--mj-space-2);
+    }
+
+    .mjo-oh-acctline__name {
+        overflow-wrap: anywhere;
+    }
+}

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { CompositeKey, RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider, type IRunViewProvider } from '@memberjunction/core';
+import { CompositeKey, LogError, RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider, type IRunViewProvider } from '@memberjunction/core';
 import { NavigationService } from '@memberjunction/ng-shared';
 import { BaseFormComponent, BaseFormsModule } from '@memberjunction/ng-base-forms';
 import {
@@ -15,7 +15,7 @@ import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { MJO_ENTITIES } from '../data/entity-names';
 import { FormatDate, FormatMoney } from './money-format';
 import { Today, ToISODate } from '@mj-biz-apps/orders-entities';
-import type { PartyKind } from '../form-panels/party-order-stats';
+import { ReadsPartyOrdersUnfiltered, type PartyKind } from '../form-panels/party-order-stats';
 
 interface OrderRow {
     ID: string;
@@ -751,8 +751,11 @@ export class PartyOrdersOverviewComponent implements OnInit {
 
         try {
             const runQueryProvider = this.RunQueryProvider || (this.FormComponent?.RunQueryToUse as IRunQueryProvider);
-            
-            if (runQueryProvider) {
+            const provider = (this.Provider || this.FormComponent?.ProviderToUse) as IMetadataProvider | undefined;
+
+            // The query applies no Record Access filter, so it runs only for users who read orders and
+            // subscriptions unfiltered; everyone else reads through RunViews, which apply the filter.
+            if (runQueryProvider && provider && ReadsPartyOrdersUnfiltered(provider)) {
                 const rq = new RunQuery(runQueryProvider);
                 const queryResult = await rq.RunQuery({
                     QueryName: 'Party Orders Overview',
@@ -784,6 +787,11 @@ export class PartyOrdersOverviewComponent implements OnInit {
                     // Synthesize Activity Timeline
                     this.SynthesizeTimeline();
                     return;
+                }
+                if (!queryResult.Success) {
+                    // Logged because the fallback below is partial (six recent orders, no trajectory):
+                    // MJ 6.3 refused this query for every non-admin and nothing said so (#1225).
+                    LogError(`Party Orders Overview could not run for ${this.Mode} ${this.PartyID}; showing recent orders only: ${queryResult.ErrorMessage ?? 'no error message'}`);
                 }
             }
 
