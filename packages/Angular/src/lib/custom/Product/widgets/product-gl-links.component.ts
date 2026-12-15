@@ -389,7 +389,7 @@ export class BizAppsProductGLLinksComponent implements OnInit, OnDestroy {
      * not-yet-applied one can be moved onto a valid account, which is the repair path.
      */
     public get EditAccounts(): ReadonlyArray<AccountOption> {
-        return this.EditAccountOptions;
+        return this.editAccountOptions;
     }
 
     /**
@@ -401,7 +401,7 @@ export class BizAppsProductGLLinksComponent implements OnInit, OnDestroy {
      * cross-company link, `current` matched the scoped list and the original option vanished, so they
      * could neither compare the two nor change their mind without cancelling the whole edit.
      */
-    private EditAccountOptions: ReadonlyArray<AccountOption> = [];
+    private editAccountOptions: ReadonlyArray<AccountOption> = [];
 
     /**
      * The role options for one edit, with the link's current role re-admitted when the engine has no
@@ -417,10 +417,10 @@ export class BizAppsProductGLLinksComponent implements OnInit, OnDestroy {
      * "this link has no role", unselectable so a save cannot write an orphan id back.
      */
     public get EditRoles(): ReadonlyArray<AccountOption> {
-        return this.EditRoleOptions;
+        return this.editRoleOptions;
     }
 
-    private EditRoleOptions: ReadonlyArray<AccountOption> = [];
+    private editRoleOptions: ReadonlyArray<AccountOption> = [];
 
     private roleOptionsForEditing(row: ProductGLLinkRow): ReadonlyArray<AccountOption> {
         const current = idKey(row.RoleID);
@@ -471,8 +471,8 @@ export class BizAppsProductGLLinksComponent implements OnInit, OnDestroy {
     public OpenEdit(row: ProductGLLinkRow): void {
         this.WriteError = null;
         this.Draft = null;
-        this.EditAccountOptions = this.optionsForEditing(row);
-        this.EditRoleOptions = this.roleOptionsForEditing(row);
+        this.editAccountOptions = this.optionsForEditing(row);
+        this.editRoleOptions = this.roleOptionsForEditing(row);
         this.Editing = {
             ID: row.ID,
             // Normalised HERE too, not only in load(): this is the boundary that feeds the select,
@@ -487,8 +487,8 @@ export class BizAppsProductGLLinksComponent implements OnInit, OnDestroy {
 
     public CancelEdit(): void {
         this.Editing = null;
-        this.EditAccountOptions = [];
-        this.EditRoleOptions = [];
+        this.editAccountOptions = [];
+        this.editRoleOptions = [];
         this.WriteError = null;
     }
 
@@ -713,8 +713,8 @@ export class BizAppsProductGLLinksComponent implements OnInit, OnDestroy {
     private closeEditFor(id: string): void {
         if (this.Editing && idKey(this.Editing.ID) === idKey(id)) {
             this.Editing = null;
-            this.EditAccountOptions = [];
-            this.EditRoleOptions = [];
+            this.editAccountOptions = [];
+            this.editRoleOptions = [];
         }
     }
 

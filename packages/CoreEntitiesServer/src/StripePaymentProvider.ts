@@ -734,8 +734,8 @@ export class StripePaymentProvider extends BasePaymentProvider {
         return {
             Success: true,
             Items: lines.Items.map(StripeChargeItemFromLineItem).filter((i): i is GatewayChargeItem => i !== null),
-            BuyerEmail: NonEmpty(details.email),
-            BuyerName: NonEmpty(details.name),
+            BuyerEmail: nonEmpty(details.email),
+            BuyerName: nonEmpty(details.name),
         };
     }
 
@@ -1076,8 +1076,8 @@ export function StripeChargeFromObject(object: Record<string, unknown>): Gateway
         CurrencyCode: currency,
         Status: String(object.status ?? ''),
         CreatedAt: Number.isFinite(created) && created > 0 ? new Date(created * 1000) : undefined,
-        BuyerEmail: NonEmpty(billing.email) ?? NonEmpty(object.receipt_email),
-        BuyerName: NonEmpty(billing.name),
+        BuyerEmail: nonEmpty(billing.email) ?? nonEmpty(object.receipt_email),
+        BuyerName: nonEmpty(billing.name),
     };
 }
 
@@ -1381,7 +1381,7 @@ export function OneYearLaterAsStripeCounts(from: Date): Date {
 }
 
 /** A trimmed string, or null for anything empty or not a string. */
-function NonEmpty(value: unknown): string | null {
+function nonEmpty(value: unknown): string | null {
     return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 

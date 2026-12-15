@@ -21,7 +21,7 @@ describe('PartyOrdersOverviewComponent.LoadOverviewData', () => {
         Provider: IMetadataProvider;
         RunQueryProvider: IRunQueryProvider;
         cdr: { detectChanges: () => void };
-        LoadViaRunView: ReturnType<typeof vi.fn>;
+        loadViaRunView: ReturnType<typeof vi.fn>;
     }
 
     function panel(unfilteredReads: readonly string[], runQuery: IRunQueryProvider['RunQuery']): PanelStub {
@@ -35,7 +35,7 @@ describe('PartyOrdersOverviewComponent.LoadOverviewData', () => {
             } as unknown as IMetadataProvider,
             RunQueryProvider: { RunQuery: runQuery } as unknown as IRunQueryProvider,
             cdr: { detectChanges: () => undefined },
-            LoadViaRunView: vi.fn(async () => undefined),
+            loadViaRunView: vi.fn(async () => undefined),
         };
     }
 
@@ -52,7 +52,7 @@ describe('PartyOrdersOverviewComponent.LoadOverviewData', () => {
         const self = panel([ORDER_HEADERS], runQuery);
         await load(self);
         expect(runQuery).not.toHaveBeenCalled();
-        expect(self.LoadViaRunView).toHaveBeenCalledOnce();
+        expect(self.loadViaRunView).toHaveBeenCalledOnce();
         expect(logSpy).not.toHaveBeenCalled();
     });
 
@@ -63,7 +63,7 @@ describe('PartyOrdersOverviewComponent.LoadOverviewData', () => {
         const self = panel([ORDER_HEADERS, SUBSCRIPTIONS], runQuery);
         await load(self);
         expect(runQuery).toHaveBeenCalledOnce();
-        expect(self.LoadViaRunView).toHaveBeenCalledOnce();
+        expect(self.loadViaRunView).toHaveBeenCalledOnce();
         const logged = logSpy.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
         expect(logged).toContain('Party Orders Overview');
         expect(logged).toContain(PARTY);

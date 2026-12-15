@@ -43,7 +43,7 @@ import { UUIDsEqual } from '@memberjunction/global';
 
 import { SplitExactly } from './BundleBehavior.js';
 
-const Money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const money = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
 // ── Inputs ───────────────────────────────────────────────────────────────────────────────────────
 // Plain records rather than entities: these are the shapes a reader hands over, and keeping the
@@ -456,7 +456,7 @@ export function TermsLabel(order: Pick<InvoiceOrderFacts, 'PaymentTermsName' | '
  * reported, it just never gets paid.
  */
 export function PaymentStatusLabel(gross: number, paid: number): string {
-    const due = Money(gross - paid);
+    const due = money(gross - paid);
     if (gross < 0) return 'Credit';
     if (due <= 0 && gross > 0) return 'Paid';
     if (paid > 0) return 'Partly paid';
@@ -570,13 +570,13 @@ export function AttributeByLine(
     for (const alloc of allocations) {
         const company = (alloc.OrderLineID && lineCompany.get(alloc.OrderLineID)) || null;
         if (!company) continue;
-        byCompany.set(company, Money((byCompany.get(company) ?? 0) + Number(alloc.Amount)));
-        attributed = Money(attributed + Number(alloc.Amount));
+        byCompany.set(company, money((byCompany.get(company) ?? 0) + Number(alloc.Amount)));
+        attributed = money(attributed + Number(alloc.Amount));
     }
 
-    const remainder = Money(Number(total) - attributed);
+    const remainder = money(Number(total) - attributed);
     if (remainder !== 0) {
-        byCompany.set(headerCompanyID, Money((byCompany.get(headerCompanyID) ?? 0) + remainder));
+        byCompany.set(headerCompanyID, money((byCompany.get(headerCompanyID) ?? 0) + remainder));
     }
 
     return { ByCompany: byCompany, Unattributed: remainder };
@@ -616,8 +616,8 @@ export function BuildRows(lines: InvoiceLineFacts[]): InvoiceRow[] {
         const rolled = line.IsRollupParent;
         const childRows = kids.map((k) => toRow(k, rolled));
         const amount = rolled
-            ? Money(kids.reduce((s, k) => s + Number(k.LineTotalNet ?? 0), 0))
-            : Money(line.LineTotalNet);
+            ? money(kids.reduce((s, k) => s + Number(k.LineTotalNet ?? 0), 0))
+            : money(line.LineTotalNet);
 
         return {
             LineID: line.ID,
@@ -627,7 +627,7 @@ export function BuildRows(lines: InvoiceLineFacts[]): InvoiceRow[] {
             Description: line.Description,
             InvoiceText: line.InvoiceText?.trim() || null,
             Quantity: Number(line.Quantity),
-            UnitPrice: Money(line.UnitPrice),
+            UnitPrice: money(line.UnitPrice),
             DiscountAmount: LineDiscountOf(line),
             Amount: amount,
             IncludedInParent: includedInParent,
@@ -664,9 +664,9 @@ export function BuildRows(lines: InvoiceLineFacts[]): InvoiceRow[] {
  */
 export function ListAmountOf(line: InvoiceLineFacts): number {
     if (line.IsRollupParent) return 0;
-    if (line.ExtendedAmount !== null && line.ExtendedAmount !== undefined) return Money(Number(line.ExtendedAmount));
-    const fromRate = Money(Number(line.Quantity) * Number(line.UnitPrice));
-    const net = Money(Number(line.LineTotalNet ?? 0));
+    if (line.ExtendedAmount !== null && line.ExtendedAmount !== undefined) return money(Number(line.ExtendedAmount));
+    const fromRate = money(Number(line.Quantity) * Number(line.UnitPrice));
+    const net = money(Number(line.LineTotalNet ?? 0));
     const undiscounted = !Number(line.DiscountPct ?? 0) && !Number(line.DiscountAmount ?? 0);
     // In whole cents, so a gap of exactly half a cent per unit is not lost to floating point.
     if (undiscounted && Math.round(Math.abs(fromRate - net) * 100) <= 0.5 * Math.abs(Number(line.Quantity))) return net;
@@ -688,17 +688,17 @@ export function ListAmountOf(line: InvoiceLineFacts): number {
  */
 export function LineDiscountOf(line: InvoiceLineFacts): number {
     if (line.IsRollupParent) return 0;
-    return Money(ListAmountOf(line) - Number(line.LineTotalNet ?? 0));
+    return money(ListAmountOf(line) - Number(line.LineTotalNet ?? 0));
 }
 
 /** The list subtotal, before any discount. */
 export function ListSubtotalOf(lines: InvoiceLineFacts[]): number {
-    return Money(lines.reduce((s, l) => s + ListAmountOf(l), 0));
+    return money(lines.reduce((s, l) => s + ListAmountOf(l), 0));
 }
 
 /** The whole discount on this set of lines. */
 export function DiscountTotalOf(lines: InvoiceLineFacts[]): number {
-    return Money(lines.reduce((s, l) => s + LineDiscountOf(l), 0));
+    return money(lines.reduce((s, l) => s + LineDiscountOf(l), 0));
 }
 
 /** Assemble the totals ladder in print order, with a residual row when the named discounts fall short. */
@@ -718,26 +718,26 @@ export function BuildLadder(input: {
 
     let named = 0;
     for (const d of input.Discounts) {
-        if (Money(d.Amount) === 0) continue;
-        named = Money(named + d.Amount);
-        rows.push({ Label: d.Label, Note: d.Note, Amount: -Money(d.Amount), Kind: 'Discount' });
+        if (money(d.Amount) === 0) continue;
+        named = money(named + d.Amount);
+        rows.push({ Label: d.Label, Note: d.Note, Amount: -money(d.Amount), Kind: 'Discount' });
     }
 
     // The named promotions are a BREAKDOWN of the line-level discount, not a second source of it.
     // When they do not account for all of it — a manual discount typed straight onto a line, an
     // adjustment recorded before this document existed — the difference prints as its own row. The
     // ladder adding up is not negotiable; where the discount came from is a nice-to-have.
-    const residual = Money(input.DiscountTotal - named);
+    const residual = money(input.DiscountTotal - named);
     if (residual !== 0) {
         rows.push({ Label: residual > 0 ? 'Discount' : 'Adjustment', Note: null, Amount: -residual, Kind: 'Discount' });
     }
 
     for (const c of input.Charges) {
-        if (Money(c.Amount) === 0 && !c.IsTax) continue;
-        rows.push({ Label: c.Label, Note: c.Note, Amount: Money(c.Amount), Kind: c.IsTax ? 'Tax' : 'Charge' });
+        if (money(c.Amount) === 0 && !c.IsTax) continue;
+        rows.push({ Label: c.Label, Note: c.Note, Amount: money(c.Amount), Kind: c.IsTax ? 'Tax' : 'Charge' });
     }
 
-    rows.push({ Label: 'Total', Note: null, Amount: Money(input.Gross), Kind: 'Total' });
+    rows.push({ Label: 'Total', Note: null, Amount: money(input.Gross), Kind: 'Total' });
 
     // The instalment demanded, when the document is one of several. A single instalment IS the
     // total and would print the same figure twice.
@@ -748,17 +748,17 @@ export function BuildLadder(input: {
         rows.push({
             Label: text || `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
             Note: text ? null : input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
-            Amount: Money(input.Instalment.Amount),
+            Amount: money(input.Instalment.Amount),
             Kind: 'Instalment',
         });
     }
 
     for (const p of input.Payments) {
-        if (Money(p.Amount) === 0) continue;
-        rows.push({ Label: p.Label, Note: null, Amount: -Money(p.Amount), Kind: 'Payment' });
+        if (money(p.Amount) === 0) continue;
+        rows.push({ Label: p.Label, Note: null, Amount: -money(p.Amount), Kind: 'Payment' });
     }
 
-    rows.push({ Label: input.DueLabel, Note: null, Amount: Money(input.AmountDue), Kind: 'Due' });
+    rows.push({ Label: input.DueLabel, Note: null, Amount: money(input.AmountDue), Kind: 'Due' });
     return rows;
 }
 
@@ -831,7 +831,7 @@ export function BuildDocuments(input: {
 
     const grossByCompany = companyIDs.map((id) => ({
         CompanyID: id,
-        Gross: Money(lines.filter((l) => l.CompanyID === id).reduce((s, l) => s + Number(l.LineTotalGross ?? 0), 0)),
+        Gross: money(lines.filter((l) => l.CompanyID === id).reduce((s, l) => s + Number(l.LineTotalGross ?? 0), 0)),
     }));
 
     // Charges and adjustments are attributed through their line allocations; payments that landed on
@@ -864,9 +864,9 @@ export function BuildDocuments(input: {
 
     const paymentSplit = payments.map((p) => {
         const lineLevel = p.Allocations.filter((al) => al.OrderLineID);
-        const orderLevel = Money(p.Amount - lineLevel.reduce((s, al) => s + Number(al.Amount), 0));
+        const orderLevel = money(p.Amount - lineLevel.reduce((s, al) => s + Number(al.Amount), 0));
         const { ByCompany } = AttributeByLine(
-            Money(p.Amount - orderLevel),
+            money(p.Amount - orderLevel),
             lineLevel,
             lineCompany,
             order.CompanyID,
@@ -874,7 +874,7 @@ export function BuildDocuments(input: {
         if (orderLevel !== 0) {
             for (const [id, share] of SpreadAcrossCompanies(orderLevel, grossByCompany)) {
                 if (share === 0) continue;
-                ByCompany.set(id, Money((ByCompany.get(id) ?? 0) + share));
+                ByCompany.set(id, money((ByCompany.get(id) ?? 0) + share));
             }
         }
         return { Payment: p, ByCompany };
@@ -886,7 +886,7 @@ export function BuildDocuments(input: {
         const myLines = lines.filter((l) => l.CompanyID === companyID);
         const listSubtotal = ListSubtotalOf(myLines);
         const discountTotal = DiscountTotalOf(myLines);
-        const netTotal = Money(myLines.reduce((s, l) => s + Number(l.LineTotalNet ?? 0), 0));
+        const netTotal = money(myLines.reduce((s, l) => s + Number(l.LineTotalNet ?? 0), 0));
 
         // A zero FEE is noise and drops out. A zero TAX row is kept ONLY when this document has no
         // tax to show otherwise: "Sales tax 0.00" tells a customer their exemption was applied, or
@@ -898,7 +898,7 @@ export function BuildDocuments(input: {
         // zeroes gives the customer four tax lines, two of them empty, that read as a mistake.
         const attributed = chargeSplit.map(({ Charge, ByCompany }) => ({
             Charge,
-            Amount: Money(ByCompany.get(companyID) ?? 0),
+            Amount: money(ByCompany.get(companyID) ?? 0),
         }));
         const hasRealTax = attributed.some((c) => c.Charge.Category === 'Tax' && c.Amount !== 0);
         // And at most ONE of them: an order taxed in three jurisdictions by the other company would
@@ -909,29 +909,29 @@ export function BuildDocuments(input: {
             .filter((entry) => entry.Amount !== 0 || entry === zeroTaxPlaceholder)
             .sort((a, b) => a.Charge.Sequence - b.Charge.Sequence);
 
-        const chargeTotal = Money(myCharges.filter((c) => c.Charge.Category !== 'Tax').reduce((s, c) => s + c.Amount, 0));
-        const taxFromCharges = Money(myCharges.filter((c) => c.Charge.Category === 'Tax').reduce((s, c) => s + c.Amount, 0));
+        const chargeTotal = money(myCharges.filter((c) => c.Charge.Category !== 'Tax').reduce((s, c) => s + c.Amount, 0));
+        const taxFromCharges = money(myCharges.filter((c) => c.Charge.Category === 'Tax').reduce((s, c) => s + c.Amount, 0));
         // The lines are the authority for tax — `LineTax` is what the ledger booked. Charge rows of
         // category Tax are how it is BROKEN OUT by jurisdiction; when the two disagree the lines win
         // and the difference prints as an unlabelled tax row rather than silently going missing.
-        const taxTotal = Money(myLines.reduce((s, l) => s + Number(l.LineTax ?? 0), 0));
+        const taxTotal = money(myLines.reduce((s, l) => s + Number(l.LineTax ?? 0), 0));
 
-        const gross = Money(myLines.reduce((s, l) => s + Number(l.LineTotalGross ?? 0), 0));
+        const gross = money(myLines.reduce((s, l) => s + Number(l.LineTotalGross ?? 0), 0));
 
         const myAdjustments = adjustmentSplit
-            .map(({ Adjustment, ByCompany }) => ({ Adjustment, Amount: Money(ByCompany.get(companyID) ?? 0) }))
+            .map(({ Adjustment, ByCompany }) => ({ Adjustment, Amount: money(ByCompany.get(companyID) ?? 0) }))
             .filter(({ Amount }) => Amount !== 0);
 
         const myPayments = paymentSplit
-            .map(({ Payment, ByCompany }) => ({ Payment, Amount: Money(ByCompany.get(companyID) ?? 0) }))
+            .map(({ Payment, ByCompany }) => ({ Payment, Amount: money(ByCompany.get(companyID) ?? 0) }))
             .filter(({ Amount }) => Amount !== 0);
 
-        const amountPaid = Money(myPayments.reduce((s, p) => s + p.Amount, 0));
+        const amountPaid = money(myPayments.reduce((s, p) => s + p.Amount, 0));
 
         // What this document demands. An explicit instalment for another company is not this
         // document's business; anything else is the whole of this company's share, less what approved amount
         // changes credited the order, which belongs to the order's own company.
-        const orderCredits = UUIDsEqual(companyID, order.CompanyID) ? (input.Credits ?? []).filter((c) => Money(c.Amount) !== 0) : [];
+        const orderCredits = UUIDsEqual(companyID, order.CompanyID) ? (input.Credits ?? []).filter((c) => money(c.Amount) !== 0) : [];
         const instalment =
             input.Instalment && input.Instalment.CompanyID.toLowerCase() === companyID.toLowerCase()
                 ? input.Instalment
@@ -943,13 +943,13 @@ export function BuildDocuments(input: {
                           DueDate: dueDate,
                           Payments: [
                               ...myPayments.map(({ Payment, Amount }) => ({ Label: `Payment ${Payment.PaymentNumber}`, Amount })),
-                              ...orderCredits.map((c) => ({ Label: c.Label, Amount: Money(c.Amount) })),
+                              ...orderCredits.map((c) => ({ Label: c.Label, Amount: money(c.Amount) })),
                           ],
                       }),
-                      AmountCredited: Money(orderCredits.reduce((s, c) => s + c.Amount, 0)),
+                      AmountCredited: money(orderCredits.reduce((s, c) => s + c.Amount, 0)),
                   };
-        const credited = Money(instalment.AmountCredited ?? 0);
-        const amountDue = Money(instalment.Amount - instalment.AmountPaid - credited);
+        const credited = money(instalment.AmountCredited ?? 0);
+        const amountDue = money(instalment.Amount - instalment.AmountPaid - credited);
 
         const ladderCharges = myCharges
             .filter((c) => c.Charge.Category !== 'Tax')
@@ -964,7 +964,7 @@ export function BuildDocuments(input: {
                 IsTax: true,
             }));
 
-        const taxResidual = Money(taxTotal - taxFromCharges);
+        const taxResidual = money(taxTotal - taxFromCharges);
         if (taxResidual !== 0) {
             taxRows.push({ Label: 'Sales tax', Note: null, Amount: taxResidual, IsTax: true });
             if (taxFromCharges !== 0) {
@@ -995,7 +995,7 @@ export function BuildDocuments(input: {
         });
 
         // The one invariant worth stating on the document itself: the ladder must reach the total.
-        const laddered = Money(
+        const laddered = money(
             listSubtotal -
                 discountTotal +
                 chargeTotal +
@@ -1021,7 +1021,7 @@ export function BuildDocuments(input: {
             DueDate: instalment.DueDate,
             DaysUntilDue: instalment.DueDate && amountDue > 0 ? DaysBetween(input.AsOf, instalment.DueDate) : null,
             Status: order.Status,
-            PaymentStatusLabel: PaymentStatusLabel(instalment.Amount, Money(instalment.AmountPaid + credited)),
+            PaymentStatusLabel: PaymentStatusLabel(instalment.Amount, money(instalment.AmountPaid + credited)),
 
             CompanyID: companyID,
             CompanyName: companyName(companyID),
@@ -1120,28 +1120,28 @@ export interface AmountChangeMemoFacts {
  * is left is the credit due to the customer, refunded when they asked for it and otherwise held on account.
  */
 export function BuildAmountChangeCreditMemo(orderDocument: InvoiceDocument, memo: AmountChangeMemoFacts): InvoiceDocument {
-    const net = Money(memo.Net);
-    const tax = Money(memo.Tax);
-    const gross = Money(memo.Gross);
-    if (Money(net + tax) !== gross) {
+    const net = money(memo.Net);
+    const tax = money(memo.Tax);
+    const gross = money(memo.Gross);
+    if (money(net + tax) !== gross) {
         throw new Error(`Credit memo ${memo.DocumentNumber} records ${net.toFixed(2)} and ${tax.toFixed(2)} of tax, which is not its ${gross.toFixed(2)}.`);
     }
-    const applied = memo.Applied.filter((a) => Money(a.Amount) !== 0);
-    const appliedTotal = Money(applied.reduce((s, a) => s + a.Amount, 0));
-    const due = Money(gross - appliedTotal);
-    if (due !== Money(memo.Refund + memo.OpenCredit)) {
+    const applied = memo.Applied.filter((a) => money(a.Amount) !== 0);
+    const appliedTotal = money(applied.reduce((s, a) => s + a.Amount, 0));
+    const due = money(gross - appliedTotal);
+    if (due !== money(memo.Refund + memo.OpenCredit)) {
         throw new Error(
             `Credit memo ${memo.DocumentNumber} is for ${gross.toFixed(2)}, applies ${appliedTotal.toFixed(2)} and leaves ` +
-                `${Money(memo.Refund + memo.OpenCredit).toFixed(2)}; those do not add up.`,
+                `${money(memo.Refund + memo.OpenCredit).toFixed(2)}; those do not add up.`,
         );
     }
     // Negated amounts go through Money so a zero prints as 0, not -0.
-    const credit = (n: number): number => Money(-n);
+    const credit = (n: number): number => money(-n);
     const term = memo.SubscriptionNumber ? `term ${memo.TermNumber} of ${memo.SubscriptionNumber}` : `term ${memo.TermNumber}`;
     const description = [
-        `Credit on order ${orderDocument.OrderNumber}: ${term} lowered from ${Money(memo.PreviousAmount).toFixed(2)} to ` +
-            `${Money(memo.NewAmount).toFixed(2)}, from ${memo.IssuedOn}.`,
-        memo.Refund > 0 ? `${Money(memo.Refund).toFixed(2)} of it is refunded to you.` : null,
+        `Credit on order ${orderDocument.OrderNumber}: ${term} lowered from ${money(memo.PreviousAmount).toFixed(2)} to ` +
+            `${money(memo.NewAmount).toFixed(2)}, from ${memo.IssuedOn}.`,
+        memo.Refund > 0 ? `${money(memo.Refund).toFixed(2)} of it is refunded to you.` : null,
     ]
         .filter(Boolean)
         .join(' ');

@@ -2507,7 +2507,7 @@ export async function LoadSubscriptionRevRec(
         MaxRows: 500,
     }, user);
     const all = jeRes.Success && jeRes.Results ? jeRes.Results : [];
-    const recognized = FilterRecognitionEntries(all, termIds);
+    const recognized = filterRecognitionEntries(all, termIds);
     return {
         Entries: recognized.length > 0 ? recognized : all,
         TermLookup: lookup,
@@ -2546,7 +2546,7 @@ export async function GetSubscriptionTypeRenewalLeadDays(
     return OrdersEngine.Instance.SubscriptionTypeByID(subscriptionTypeID)?.RenewalLeadDays ?? null;
 }
 
-function FilterRecognitionEntries(
+function filterRecognitionEntries(
     entries: mjBizAppsAccountingJournalEntryEntity[],
     termIds: string[],
 ): mjBizAppsAccountingJournalEntryEntity[] {

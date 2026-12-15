@@ -238,7 +238,7 @@ function mirrorIf(reverse: boolean, lines: PaymentJELine[]): PaymentJELine[] {
  * nothing was received and nothing went back, so naming it either way misdescribes the entry to
  * whoever reads the ledger.
  */
-function LabelFor(ctx: Pick<PaymentLineAllocationContext, 'IsReversal' | 'AccountCredit'>): string {
+function labelFor(ctx: Pick<PaymentLineAllocationContext, 'IsReversal' | 'AccountCredit'>): string {
     if (ctx.AccountCredit) return ctx.IsReversal ? 'Credit spent' : 'Credit applied';
     return ctx.IsReversal ? 'Refund' : 'Payment';
 }
@@ -493,7 +493,7 @@ export class PaymentAllocationFactory {
         // the same Due To / Due From pair a cash collection would use. Equal to ReceivingCompanyID in
         // the ordinary single-company case.
         const receiving = ctx.GiftCardSale?.CompanyID || ctx.ReceivingCompanyID;
-        const label = LabelFor(ctx);
+        const label = labelFor(ctx);
 
         // Shares on the collector's own books (its own, and those of Divisions under the same legal
         // entity) are settled in the collector's entry. Only other legal entities get intercompany.
@@ -696,7 +696,7 @@ export class PaymentAllocationFactory {
             // Accounting's own vocabulary, not ours to extend (D-ENTRYTYPE).
             EntryType: ctx.IsReversal ? 'Refund' : 'PaymentReceipt',
             Description:
-                `${LabelFor(ctx)} ${ctx.PaymentNumber}${CustomerPart(ctx.CustomerName)} — ` +
+                `${labelFor(ctx)} ${ctx.PaymentNumber}${CustomerPart(ctx.CustomerName)} — ` +
                 `order ${ctx.OrderNumber} (company ${companyID})`,
             // D25 provenance: the PAYMENT LINE is the causal record, so an auditor can walk from
             // any of these entries back to the one allocation that produced them.

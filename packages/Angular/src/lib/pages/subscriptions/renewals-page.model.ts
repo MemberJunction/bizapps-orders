@@ -202,7 +202,7 @@ export function RenewalPriceNote(row: RenewalWorklistRow): string | null {
     const parts: string[] = [];
     if (row.RenewalOrderID) {
         const change = PriceChangePercent(row.CurrentUnitPrice, row.RenewalUnitPrice);
-        if (change != null) parts.push(change === 0 ? 'same price' : `${change > 0 ? '+' : '−'}${TrimPercent(Math.abs(change))}% vs current`);
+        if (change != null) parts.push(change === 0 ? 'same price' : `${change > 0 ? '+' : '−'}${trimPercent(Math.abs(change))}% vs current`);
         if (row.RenewalQuantity != null && row.RenewalQuantity !== 1) parts.push(`× ${row.RenewalQuantity}`);
         return parts.length ? parts.join(' · ') : null;
     }
@@ -210,9 +210,9 @@ export function RenewalPriceNote(row: RenewalWorklistRow): string | null {
     if (row.ProjectedUnitPrice == null) return null;
     parts.push('projected');
     if (row.ProjectedIncreasePercent && row.ProjectedIncreasePercent > 0) {
-        parts.push(`+${TrimPercent(row.ProjectedIncreasePercent)}% (${String(row.ProjectedIncreaseSource ?? '').toLowerCase()})`);
+        parts.push(`+${trimPercent(row.ProjectedIncreasePercent)}% (${String(row.ProjectedIncreaseSource ?? '').toLowerCase()})`);
     } else if (row.ProjectedIncreaseApplied === false && row.ProjectedIncreaseSetPercent) {
-        parts.push(`${TrimPercent(row.ProjectedIncreaseSetPercent)}% set, not applied: no anniversary this term`);
+        parts.push(`${trimPercent(row.ProjectedIncreaseSetPercent)}% set, not applied: no anniversary this term`);
     } else if (row.ProjectedBasePriceSource === 'SuccessorList') {
         parts.push('successor list');
     } else if (row.ProjectedBasePriceSource === 'PriorList') {
@@ -317,11 +317,11 @@ export function RemoveFacet(facets: RenewalsFacets, chipKey: string): RenewalsFa
  * is set, else what it inherits (known only where a projection ran), else that nothing is set.
  */
 export function SubscriptionIncreaseNote(row: RenewalWorklistRow): string {
-    if (row.SubscriptionIncreasePercent != null) return `${TrimPercent(row.SubscriptionIncreasePercent)}% · set on this subscription`;
+    if (row.SubscriptionIncreasePercent != null) return `${trimPercent(row.SubscriptionIncreasePercent)}% · set on this subscription`;
     const source = row.ProjectedIncreaseSetSource ?? row.ProjectedIncreaseSource;
     const percent = row.ProjectedIncreaseSetPercent ?? row.ProjectedIncreasePercent;
     if (source && source !== 'None' && source !== 'Subscription' && percent) {
-        return `Not set · inherits ${TrimPercent(percent)}% from the ${source.toLowerCase()}`;
+        return `Not set · inherits ${trimPercent(percent)}% from the ${source.toLowerCase()}`;
     }
     return 'Not set · inherits from the product, its category or the company (none set)';
 }
@@ -635,9 +635,9 @@ export function ProjectionLines(row: RenewalWorklistRow): ProjectionLine[] | nul
     const level = (source: string | null | undefined): string => (source ? String(source).toLowerCase() : 'none');
     const increase =
         row.ProjectedIncreasePercent && row.ProjectedIncreasePercent > 0
-            ? `+${TrimPercent(row.ProjectedIncreasePercent)}% · set on the ${level(row.ProjectedIncreaseSource)}`
+            ? `+${trimPercent(row.ProjectedIncreasePercent)}% · set on the ${level(row.ProjectedIncreaseSource)}`
             : row.ProjectedIncreaseApplied === false && row.ProjectedIncreaseSetPercent
-              ? `${TrimPercent(row.ProjectedIncreaseSetPercent)}% set on the ${level(row.ProjectedIncreaseSetSource)} · not applied: no anniversary this term`
+              ? `${trimPercent(row.ProjectedIncreaseSetPercent)}% set on the ${level(row.ProjectedIncreaseSetSource)} · not applied: no anniversary this term`
               : 'none set';
     const out: ProjectionLine[] = [
         { Label: 'Base', Text: `${FormatMoney(row.ProjectedBasePrice)} · ${base}` },
@@ -649,7 +649,7 @@ export function ProjectionLines(row: RenewalWorklistRow): ProjectionLine[] | nul
     return out;
 }
 
-function TrimPercent(value: number): string {
+function trimPercent(value: number): string {
     return String(Math.round(value * 100) / 100);
 }
 

@@ -388,7 +388,7 @@ type ReplaceOutput = {
 };
 
 /** Set an order's whole schedule, allocations included, through the real operation. */
-export async function replaceSchedule(ctx: IntegrationCheckContext, orderID: string, rows: ReplaceRow[]): Promise<ReplaceOutput> {
+export async function ReplaceSchedule(ctx: IntegrationCheckContext, orderID: string, rows: ReplaceRow[]): Promise<ReplaceOutput> {
     const result = await operation<{ OrderHeaderID: string; Rows: ReplaceRow[] }, ReplaceOutput>('Orders.ReplacePaymentSchedule').Execute(
         { OrderHeaderID: orderID, Rows: rows },
         { provider: ctx.Provider, user: ctx.User },
@@ -1215,7 +1215,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                         { OrderLineID: licenceA, Amount: 450, Percent: 50 },
                         { OrderLineID: licenceB, Amount: 900, Percent: 50 },
                     ];
-                    const replaced = await replaceSchedule(ctx, orderID, [
+                    const replaced = await ReplaceSchedule(ctx, orderID, [
                         { DueDate: '2026-07-01', Amount: 5600, Allocations: [{ OrderLineID: team, Amount: 4000 }, ...half] },
                         { DueDate: '2026-09-15', Amount: 1600, Allocations: half },
                         { DueDate: '2026-10-01', Amount: 4000 },
@@ -1295,28 +1295,28 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     { DueDate: '2027-10-01', Amount: 2000 },
                 ];
 
-                const short = await replaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 600 }]));
+                const short = await ReplaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 600 }]));
                 AssertEqual(short.Code, 'ALLOCATION_INVALID', 'an installment whose lines do not add up to it is refused');
-                const over = await replaceSchedule(ctx, orderID, [
+                const over = await ReplaceSchedule(ctx, orderID, [
                     { DueDate: '2027-07-01', Amount: 1500, Allocations: [{ OrderLineID: small, Amount: 1500 }] },
                     { DueDate: '2027-10-01', Amount: 1500 },
                 ]);
                 AssertEqual(over.Code, 'ALLOCATION_INVALID', 'a line allocated more than it carries is refused');
 
-                const saved = await replaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 1000 }]));
+                const saved = await ReplaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 1000 }]));
                 Assert(saved.Success, `a sound allocation saves: ${saved.Message}`);
-                const resent = await replaceSchedule(ctx, orderID, rows(undefined));
+                const resent = await ReplaceSchedule(ctx, orderID, rows(undefined));
                 Assert(resent.Success, `the same schedule sent without allocations saves: ${resent.Message}`);
                 AssertEqual(resent.Rows[0].Allocations.length, 1, 'and the installment keeps the allocation it had');
                 AssertEqual(resent.Changed, false, 'so nothing was written');
 
                 // A draft may hold a schedule that does not add up yet; the confirm may not.
-                const untied = await replaceSchedule(ctx, orderID, [{ DueDate: '2027-07-01', Amount: 1000, Allocations: [{ OrderLineID: small, Amount: 1000 }] }]);
+                const untied = await ReplaceSchedule(ctx, orderID, [{ DueDate: '2027-07-01', Amount: 1000, Allocations: [{ OrderLineID: small, Amount: 1000 }] }]);
                 Assert(untied.Success, `a draft's schedule saves short of its lines: ${untied.Message}`);
                 Assert(!!untied.Warning, 'with a warning saying what does not add up');
                 Assert(!(await confirm(ctx, orderID)).saved, 'and the confirm refuses it');
 
-                Assert((await replaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 1000 }]))).Success, 'the schedule is put back');
+                Assert((await ReplaceSchedule(ctx, orderID, rows([{ OrderLineID: small, Amount: 1000 }]))).Success, 'the schedule is put back');
                 const confirmed = await confirm(ctx, orderID);
                 Assert(confirmed.saved, `confirm: ${confirmed.message}`);
                 const ids = (await schedule(ctx, orderID)).map((r) => r.ID);
@@ -1350,7 +1350,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 Assert(await draft.Order.Save(), `draft must save: ${draft.Order.LatestResult?.CompleteMessage ?? ''}`);
                 const orderID = draft.Order.ID as string;
                 const [big, small] = (await lineTotals(ctx, orderID)).map((l) => l.ID);
-                const saved = await replaceSchedule(ctx, orderID, [
+                const saved = await ReplaceSchedule(ctx, orderID, [
                     { DueDate: '2026-07-01', Amount: 1000, Allocations: [{ OrderLineID: small, Amount: 1000 }] },
                     { DueDate: '2026-10-01', Amount: 2000 },
                 ]);
@@ -1362,7 +1362,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 AssertEqual((await lineTotals(ctx, orderID)).map((l) => Number(l.BilledToDate)).join(','), '0,1000', 'and billed the line it was allocated to');
 
                 // Sent again with other lines, the invoiced instalment is matched by its day and amount and left as it is.
-                const resent = await replaceSchedule(ctx, orderID, [
+                const resent = await ReplaceSchedule(ctx, orderID, [
                     { DueDate: '2026-07-01', Amount: 1000, Allocations: [{ OrderLineID: big, Amount: 1000 }] },
                     { DueDate: '2026-10-01', Amount: 2000 },
                 ]);
@@ -1409,7 +1409,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     const orderID = draft.Order.ID as string;
                     const [lineA] = (await lineTotals(ctx, orderID)).map((l) => l.ID);
                     const dues = ['2027-07-01', '2027-10-01', '2028-01-01'];
-                    const first = await replaceSchedule(ctx, orderID, dues.map((DueDate, n) => ({ DueDate, Amount: n === 0 ? 1300 : 1250 })));
+                    const first = await ReplaceSchedule(ctx, orderID, dues.map((DueDate, n) => ({ DueDate, Amount: n === 0 ? 1300 : 1250 })));
                     Assert(first.Success, `the schedule saves: ${first.Message}`);
                     const confirmed = await confirm(ctx, orderID);
                     Assert(confirmed.saved, `confirm: ${confirmed.message}`);
@@ -1418,11 +1418,11 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                     Assert(paid.Saved, `a deposit on the first installment: ${paid.Message}`);
 
                     // No allocations anywhere: the companies' pieces of the paid instalment move with its amount, as they always did.
-                    const reamounted = await replaceSchedule(ctx, orderID, dues.map((DueDate, n) => ({ DueDate, Amount: n === 0 ? 1400 : 1200 })));
+                    const reamounted = await ReplaceSchedule(ctx, orderID, dues.map((DueDate, n) => ({ DueDate, Amount: n === 0 ? 1400 : 1200 })));
                     Assert(reamounted.Success, `re-amounting the paid installment is not refused: ${reamounted.Code ?? ''} ${reamounted.Message ?? ''}`);
 
                     // Allocated wholly to Co A's line, Co B would hold a deposit for an instalment that bills it nothing.
-                    const allocated = await replaceSchedule(
+                    const allocated = await ReplaceSchedule(
                         ctx,
                         orderID,
                         dues.map((DueDate, n) => (n === 0 ? { DueDate, Amount: 1400, Allocations: [{ OrderLineID: lineA, Amount: 1400 }] } : { DueDate, Amount: 1200 })),

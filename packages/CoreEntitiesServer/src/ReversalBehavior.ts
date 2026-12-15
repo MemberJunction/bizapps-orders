@@ -227,10 +227,10 @@ export function InheritedTerms(
         DiscountPct: origin.DiscountPct ?? 0,
         // Positive: the column is CHECK (DiscountAmount >= 0) and `NetAfterDiscount` reads it as a
         // magnitude that moves the line toward zero.
-        DiscountAmount: CumulativeSlice(Math.abs(origin.DiscountAmount ?? 0), origin.Quantity, reversedBefore, reversalQuantity),
+        DiscountAmount: cumulativeSlice(Math.abs(origin.DiscountAmount ?? 0), origin.Quantity, reversedBefore, reversalQuantity),
         // Negative: the return line's gross is a credit, as quantity × unit price would be.
         ExtendedAmount:
-            exact === null ? null : -CumulativeSlice(Math.abs(exact), origin.Quantity, reversedBefore, reversalQuantity),
+            exact === null ? null : -cumulativeSlice(Math.abs(exact), origin.Quantity, reversedBefore, reversalQuantity),
         ServicePeriodStart: origin.ServicePeriodStart,
         ServicePeriodEnd: origin.ServicePeriodEnd,
     };
@@ -295,7 +295,7 @@ export function OriginExactAmount(
  * have: the rounded share through the end of this slice less the rounded share before it. Positive.
  * Clamped to the origin quantity, so a slice never takes more than what is left.
  */
-function CumulativeSlice(total: number, originQuantity: number, reversedBefore: number, reversalQuantity: number): number {
+function cumulativeSlice(total: number, originQuantity: number, reversedBefore: number, reversalQuantity: number): number {
     const originQty = Math.abs(originQuantity);
     if (originQty <= 0) return 0;
     const before = Math.min(originQty, Math.abs(reversedBefore));
@@ -330,7 +330,7 @@ export function MirroredTaxCharges(
     reversalQuantity: number,
 ): MirroredTaxCharge[] {
     if (Math.abs(origin.Quantity) <= 0) return [];
-    const slice = (total: number): number => -CumulativeSlice(total, origin.Quantity, reversedBefore, reversalQuantity);
+    const slice = (total: number): number => -cumulativeSlice(total, origin.Quantity, reversedBefore, reversalQuantity);
 
     const sources: OriginTaxCharge[] = charges.length
         ? charges

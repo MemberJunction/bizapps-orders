@@ -145,7 +145,7 @@ export function FutureDateWarning(measurementDate: string, today: string): strin
  */
 export function BackDatedWarning(measurementDate: string, today: string): string | null {
     const day = measurementDate.slice(0, 10);
-    const floor = PriorMonthStart(today);
+    const floor = priorMonthStart(today);
     if (day >= floor) return null;
     return (
         `Measurement date ${day} is two or more months before the current month (${today.slice(0, 7)}). ` +
@@ -154,7 +154,7 @@ export function BackDatedWarning(measurementDate: string, today: string): string
 }
 
 /** Day 1 of the month before the one containing `isoDate`, stepped on the date's own parts. */
-function PriorMonthStart(isoDate: string): string {
+function priorMonthStart(isoDate: string): string {
     let [y, m] = isoDate.slice(0, 10).split('-').map(Number);
     m -= 1;
     if (m < 1) {

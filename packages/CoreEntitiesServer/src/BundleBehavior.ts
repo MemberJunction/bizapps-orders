@@ -25,7 +25,7 @@
  */
 
 /** Round to cents the way the rest of the engine does. */
-const Money = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+const money = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** How a bundle prices its components. */
 export type BundlePricingMode = 'Bundled' | 'SumOfParts';
@@ -83,7 +83,7 @@ export function SplitExactly(total: number, weights: number[]): number[] {
     const n = weights.length;
     if (n === 0) return [];
 
-    const cents = Math.round(Money(total) * 100);
+    const cents = Math.round(money(total) * 100);
     const weightSum = weights.reduce((s, w) => s + w, 0);
 
     // No usable weights: split as evenly as cents allow rather than putting it all on the first.
@@ -183,18 +183,18 @@ export function PlanBundleExpansion(
     if (!(qty > 0)) return empty('NonPositiveQuantity');
 
     // What the whole parent line is worth, which is what gets allocated.
-    const bundleTotal = Money(Money(line.UnitPrice ?? 0) * qty);
+    const bundleTotal = money(money(line.UnitPrice ?? 0) * qty);
     const { PerComponent, AllocatedEvenly } = AllocateBundlePrice(bundleTotal, components);
 
     const children: PlannedBundleChild[] = components.map((c, i) => {
         const childQty = ChildQuantity(qty, c.Quantity);
         // The allocation is a TOTAL for the component across the whole line; the line stores a UNIT
         // price, so divide back out. Dividing by zero would be a NaN that saves cleanly, so guard it.
-        const unitPrice = childQty > 0 ? Money(PerComponent[i] / childQty) : 0;
+        const unitPrice = childQty > 0 ? money(PerComponent[i] / childQty) : 0;
         return {
             ComponentProductID: c.ComponentProductID,
             Quantity: childQty,
-            UnitPrice: c.PricingMode === 'Bundled' ? unitPrice : Money(c.StandaloneSellingPrice ?? 0),
+            UnitPrice: c.PricingMode === 'Bundled' ? unitPrice : money(c.StandaloneSellingPrice ?? 0),
             SortOrder: c.SortOrder,
         };
     });
@@ -260,7 +260,7 @@ export function PlanQuantityRipple(
  * outside rather than trusting each rollup to remember.
  */
 export function RollupTotal(lines: Array<{ IsRollupParent: boolean; Amount: number }>): number {
-    return Money(lines.filter((l) => !l.IsRollupParent).reduce((s, l) => s + Number(l.Amount ?? 0), 0));
+    return money(lines.filter((l) => !l.IsRollupParent).reduce((s, l) => s + Number(l.Amount ?? 0), 0));
 }
 
 /**

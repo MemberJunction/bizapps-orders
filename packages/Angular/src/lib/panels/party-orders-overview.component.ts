@@ -775,17 +775,17 @@ export class PartyOrdersOverviewComponent implements OnInit {
                     this.AvgOrderValue = Number(getField('AvgOrderValue')) || 0;
 
                     // Parse Recent Orders JSON
-                    this.Orders = this.ParseJsonArray<OrderRow>(getField('RecentOrdersJson'));
+                    this.Orders = this.parseJsonArray<OrderRow>(getField('RecentOrdersJson'));
 
                     // Parse Active Subscriptions JSON
-                    this.Subscriptions = this.ParseJsonArray<SubRow>(getField('ActiveSubscriptionsJson'));
+                    this.Subscriptions = this.parseJsonArray<SubRow>(getField('ActiveSubscriptionsJson'));
 
                     // Parse Monthly Trajectory JSON
-                    const trajectory = this.ParseJsonArray<MonthSpend>(getField('MonthlyTrajectoryJson'));
-                    this.ProcessSpendTrajectory(trajectory);
+                    const trajectory = this.parseJsonArray<MonthSpend>(getField('MonthlyTrajectoryJson'));
+                    this.processSpendTrajectory(trajectory);
 
                     // Synthesize Activity Timeline
-                    this.SynthesizeTimeline();
+                    this.synthesizeTimeline();
                     return;
                 }
                 if (!queryResult.Success) {
@@ -796,17 +796,17 @@ export class PartyOrdersOverviewComponent implements OnInit {
             }
 
             // Fallback via RunView if query is not available
-            await this.LoadViaRunView();
+            await this.loadViaRunView();
         } catch (e) {
             console.error('Error loading party orders overview data:', e);
-            await this.LoadViaRunView();
+            await this.loadViaRunView();
         } finally {
             this.Loading = false;
             this.cdr.detectChanges();
         }
     }
 
-    private async LoadViaRunView(): Promise<void> {
+    private async loadViaRunView(): Promise<void> {
         const provider = (this.Provider || this.FormComponent?.ProviderToUse) as (IMetadataProvider & IRunViewProvider) | undefined;
         if (!provider) return;
 
@@ -844,15 +844,15 @@ export class PartyOrdersOverviewComponent implements OnInit {
                 this.Subscriptions = subsRes.Results as SubRow[];
             }
 
-            this.ProcessSpendTrajectory([]);
-            this.SynthesizeTimeline();
+            this.processSpendTrajectory([]);
+            this.synthesizeTimeline();
             this.cdr.detectChanges();
         } catch (err) {
             console.error('Error in LoadViaRunView fallback:', err);
         }
     }
 
-    private ParseJsonArray<T>(val: unknown): T[] {
+    private parseJsonArray<T>(val: unknown): T[] {
         if (!val) return [];
         if (Array.isArray(val)) return val as T[];
         if (typeof val === 'string') {
@@ -866,7 +866,7 @@ export class PartyOrdersOverviewComponent implements OnInit {
         return [];
     }
 
-    private ProcessSpendTrajectory(months?: MonthSpend[]): void {
+    private processSpendTrajectory(months?: MonthSpend[]): void {
         const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const fullNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
         // The window ends at the BUSINESS month, not the browser's: at 10 PM Central on Oct 31 a
@@ -936,7 +936,7 @@ export class PartyOrdersOverviewComponent implements OnInit {
         this.SpendMonths = monthBuckets;
     }
 
-    private SynthesizeTimeline(): void {
+    private synthesizeTimeline(): void {
         const list: TimelineItem[] = [];
 
         if (this.Orders.length > 0) {

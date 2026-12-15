@@ -85,7 +85,7 @@ const SERVICE_PERIOD_FIELDS: readonly string[] = ['ServicePeriodStart', 'Service
  * reverse. A non-empty string is NOT blank, so a provider that ever hands these columns back as ISO
  * strings still sees a set date as set.
  */
-function IsBlankValue(value: unknown): boolean {
+function isBlankValue(value: unknown): boolean {
     return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
 }
 
@@ -458,7 +458,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
          * Read from the dirty fields themselves rather than through `GetFieldByName`, so this asks the
          * same objects the test above filtered and cannot disagree with them about which fields moved.
          */
-        if (!dirty.every((f) => IsBlankValue(f.OldValue))) return false;
+        if (!dirty.every((f) => isBlankValue(f.OldValue))) return false;
 
         const status = await this.storedOrderStatus();
         return !!status && !IsBooked(status);

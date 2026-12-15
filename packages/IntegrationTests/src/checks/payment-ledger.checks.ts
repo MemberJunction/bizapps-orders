@@ -226,7 +226,7 @@ const netOnAccount = (
  * Everything it writes rolls back; what does NOT roll back is the accounting engine's in-process
  * cache, which this check deliberately warms so booking can see the fee link it just created.
  */
-async function PL4Body(ctx: IntegrationCheckContext): Promise<void> {
+async function pL4Body(ctx: IntegrationCheckContext): Promise<void> {
   await InRolledBackTransaction(ctx, async () => {
     const f = Fx();
     // Give this company a Processing Fee account so the fee leg can resolve. Built through the
@@ -260,7 +260,7 @@ async function PL4Body(ctx: IntegrationCheckContext): Promise<void> {
       RecordID: f.CoA.ID,
       Status: "Active",
     });
-    await ReloadAccountingEngine(ctx);
+    await reloadAccountingEngine(ctx);
 
     // OPT THIS TENDER IN. Since D82 the fee leg is OFF for every tender by default, because a
     // per-payment fee entry cannot reconcile to a bank statement — the processor batches into payouts
@@ -438,9 +438,9 @@ export const PaymentLedgerChecks: NamedCheck[] = [
     // once a check has warmed a cache.
     Fn: async (ctx) => {
       try {
-        await PL4Body(ctx);
+        await pL4Body(ctx);
       } finally {
-        await ReloadAccountingEngine(ctx);
+        await reloadAccountingEngine(ctx);
       }
     },
   },
@@ -785,7 +785,7 @@ export const PaymentLedgerChecks: NamedCheck[] = [
  * It caches accounts and links in-process (BaseEngine), so a link created INSIDE a check is
  * invisible to booking until it reloads — the same trap the fixture setup documents.
  */
-async function ReloadAccountingEngine(
+async function reloadAccountingEngine(
   ctx: IntegrationCheckContext,
 ): Promise<void> {
   const { AccountingEngineBase } =
@@ -802,7 +802,7 @@ IntegrationCheckRegistry.Instance.RegisterLifecycle("payment-ledger", {
     // Cash comes from the shared fixture — see FIXTURE_ACCOUNTS. It stopped being a
     // payment-ledger concern the moment capture became part of the ordinary confirm path.
     await CreateOrdersFixture(ctx);
-    await ReloadAccountingEngine(ctx);
+    await reloadAccountingEngine(ctx);
   },
   Teardown: TeardownOrdersFixture,
 });

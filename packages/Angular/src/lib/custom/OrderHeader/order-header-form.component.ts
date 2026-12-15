@@ -654,7 +654,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
 
     public get BillToDetail(): string {
         const address = FormatSoldAddress(() => this.record?.BillToAddressAsSold ?? null)
-            || this.FormatEmbeddedAddress(this.record?.BillToAddressID_Object)
+            || this.formatEmbeddedAddress(this.record?.BillToAddressID_Object)
             || this.record?.BillToAddress;
         const person = this.record?.BillToPersonID ? this.record.BillToPerson : null;
         const bits = [person, this.record?.PaymentTermsType, address]
@@ -686,12 +686,12 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
 
     public get ShipToDetail(): string {
         return FormatSoldAddress(() => this.record?.ShipToAddressAsSold ?? null)
-            || this.FormatEmbeddedAddress(this.record?.ShipToAddressID_Object)
+            || this.formatEmbeddedAddress(this.record?.ShipToAddressID_Object)
             || this.record?.ShipToAddress
             || 'Header default — override when it ships elsewhere';
     }
 
-    private FormatEmbeddedAddress(address: { Line1?: string | null; City?: string | null; StateProvince?: string | null; PostalCode?: string | null } | null | undefined): string {
+    private formatEmbeddedAddress(address: { Line1?: string | null; City?: string | null; StateProvince?: string | null; PostalCode?: string | null } | null | undefined): string {
         return address ? FormatPartyAddress(address) : '';
     }
 
@@ -857,7 +857,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         const opts = this.heroMoneyOptions();
         if (kind === 'paid') {
             if (!this.record) return '—';
-            return FormatMoney(this.AmountPaidAmount, opts);
+            return FormatMoney(this.amountPaidAmount, opts);
         }
         if (kind === 'balance') {
             if (!this.record) return '—';
@@ -871,7 +871,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     }
 
     /** Never null on a record that exists — `AmountPaid` is NOT NULL, and an unsaved order is at zero. */
-    private get AmountPaidAmount(): number {
+    private get amountPaidAmount(): number {
         return this.record?.AmountPaid ?? 0;
     }
 
@@ -883,7 +883,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     private balanceAmount(): number | null {
         if (this.record?.Balance != null) return this.record.Balance;
         const total = this.heroTotalAmount();
-        return total == null ? null : total - this.AmountPaidAmount;
+        return total == null ? null : total - this.amountPaidAmount;
     }
 
     /** Hide `.00` only when every visible hero amount is a whole dollar. */
@@ -896,7 +896,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         // The two derived figures are visible on an unsaved order now, so they get a vote on
         // whether the trio hides its cents — otherwise a $45.50 balance renders as `$46`.
         if (this.record) {
-            amounts.push(this.AmountPaidAmount, this.balanceAmount());
+            amounts.push(this.amountPaidAmount, this.balanceAmount());
         }
         return amounts;
     }

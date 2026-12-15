@@ -60,7 +60,7 @@ import {
 } from "../fixture.js";
 import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from "../entity-names.js";
 import { BuildOrder, ConfirmOrder } from "../order-builder.js";
-import { issue, pay, replaceSchedule } from "./payment-schedule.checks.js";
+import { issue, pay, ReplaceSchedule } from "./payment-schedule.checks.js";
 import { acknowledgmentOf, grantAuthority, ruleDecidedBy } from "./term-extension.checks.js";
 
 const DAY = 86_400_000;
@@ -586,7 +586,7 @@ export const AmountChangeChecks: NamedCheck[] = [
             WHERE OrderHeaderID = '${OrderID}' ORDER BY InstallmentNumber`);
         const rowsWith = (second: Array<{ OrderLineID: string; Amount: number }>) =>
           rows.map((r, n) => (n === 1 ? { DueDate: r.DueDate, Amount: Number(r.Amount), Allocations: second } : { DueDate: r.DueDate, Amount: Number(r.Amount) }));
-        const allocated = await replaceSchedule(ctx, OrderID, rowsWith([{ OrderLineID: lineB, Amount: 300 }]));
+        const allocated = await ReplaceSchedule(ctx, OrderID, rowsWith([{ OrderLineID: lineB, Amount: 300 }]));
         Assert(allocated.Success, `installment 2 must take 300 of line B: ${allocated.Message ?? ""}`);
 
         const before = await footprint(ctx, OrderID, Terms[0].ID);
@@ -595,7 +595,7 @@ export const AmountChangeChecks: NamedCheck[] = [
         Assert(/allocated to specific lines \(installment 2\)/.test(refused.Message ?? ""), `the refusal names the installment: ${refused.Message}`);
         AssertEqual(await footprint(ctx, OrderID, Terms[0].ID), before, "and nothing was written");
 
-        const cleared = await replaceSchedule(ctx, OrderID, rowsWith([]));
+        const cleared = await ReplaceSchedule(ctx, OrderID, rowsWith([]));
         Assert(cleared.Success, `clearing the allocation must save: ${cleared.Message ?? ""}`);
         const out = await amend(ctx, { SubscriptionTermID: Terms[0].ID, NewAmount: 375, ...REASON, ReasonCategory: "Dispute" });
         Assert(out.Success, `with the allocation cleared the reduction records: ${out.Message}`);

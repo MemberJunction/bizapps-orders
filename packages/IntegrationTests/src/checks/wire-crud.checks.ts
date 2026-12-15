@@ -11,7 +11,7 @@ import {
 import { RunView, type IMetadataProvider } from '@memberjunction/core';
 import { ORDER_HEADER_ENTITY, PERSON_ENTITY, PRODUCT_ENTITY, PRODUCT_TYPE_ENTITY } from '../entity-names.js';
 
-function View(ctx: IntegrationCheckContext): RunView {
+function view(ctx: IntegrationCheckContext): RunView {
     return RunView.FromMetadataProvider(ctx.Provider as IMetadataProvider);
 }
 
@@ -21,7 +21,7 @@ const checks: NamedCheck[] = [
         Name: 'W1 — RunView Order Headers over GraphQL',
         RequiresMutation: true,
         Fn: async (ctx: IntegrationCheckContext) => {
-            const res = await View(ctx).RunView<{ ID: string }>(
+            const res = await view(ctx).RunView<{ ID: string }>(
                 {
                     EntityName: ORDER_HEADER_ENTITY,
                     Fields: ['ID'],
@@ -39,7 +39,7 @@ const checks: NamedCheck[] = [
         Name: 'W2 — RunViews batches products and product types',
         RequiresMutation: true,
         Fn: async (ctx) => {
-            const [products, types] = await View(ctx).RunViews(
+            const [products, types] = await view(ctx).RunViews(
                 [
                     { EntityName: PRODUCT_ENTITY, Fields: ['ID'], MaxRows: 25, ResultType: 'simple' },
                     { EntityName: PRODUCT_TYPE_ENTITY, Fields: ['ID', 'Name'], ResultType: 'simple' },
@@ -69,7 +69,7 @@ const checks: NamedCheck[] = [
             person.Status = 'Active';
             const saved = await person.Save();
             Assert(saved, `person save: ${person.LatestResult?.CompleteMessage ?? 'unknown'}`);
-            const found = await View(ctx).RunView<{ ID: string }>(
+            const found = await view(ctx).RunView<{ ID: string }>(
                 {
                     EntityName: PERSON_ENTITY,
                     ExtraFilter: `Email = '${email.replace(/'/g, "''")}'`,

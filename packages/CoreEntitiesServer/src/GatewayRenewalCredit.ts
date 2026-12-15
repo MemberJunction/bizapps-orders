@@ -450,7 +450,7 @@ export async function ApplyGatewayCredit(orderLineID: string, provider: IMetadat
     const skipped: string[] = [];
     for (const [id, slice] of slices) {
         if (owing <= 0.005) break;
-        const left = money(slice - (await AppliedFromTo(id, line.OrderHeaderID, provider, user)));
+        const left = money(slice - (await appliedFromTo(id, line.OrderHeaderID, provider, user)));
         const tryApply = async (): Promise<{ Amount: number; Refusal?: string }> => {
             const held = -(await balanceOf(id)).Balance;
             const amount = money(Math.min(held, owing, left));
@@ -491,7 +491,7 @@ export async function LockGatewayCreditRows(orderLineIDs: string[], provider: IM
 }
 
 /** What credit order `sourceID` has already applied to `targetID` (Orders.ApplyAccountCredit's +X legs). */
-async function AppliedFromTo(sourceID: string, targetID: string, provider: IMetadataProvider, user: UserInfo): Promise<number> {
+async function appliedFromTo(sourceID: string, targetID: string, provider: IMetadataProvider, user: UserInfo): Promise<number> {
     const rv = new RunView(provider as unknown as IRunViewProvider);
     const rows = await rv.RunView<{ Amount: number | null }>(
         {

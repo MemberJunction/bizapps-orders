@@ -366,7 +366,7 @@ export class MJOBillingPageComponent implements OnInit {
     /** The column the list is sorted on; a null key is the list's own order, earliest due first. */
     public Sort: WorklistSort = { Key: null, Descending: false };
     /** Company ID (lower-cased) -> the name of its active invoice rail. */
-    private Rails = new Map<string, string>();
+    private rails = new Map<string, string>();
     public AsOf = '';
     /** The days the loaded rows cover. Kept from the load so the tiles describe what is on screen, not a choice still loading. */
     private loadedRange: DayRange = { From: null, To: null };
@@ -529,7 +529,7 @@ export class MJOBillingPageComponent implements OnInit {
 
     /** The rail a company invoices through, or null. Read from seeded metadata once per load. */
     public RailFor(companyID: string): string | null {
-        return this.Rails.get((companyID ?? '').toLowerCase()) ?? null;
+        return this.rails.get((companyID ?? '').toLowerCase()) ?? null;
     }
 
     /* ── Filters ────────────────────────────────────────────────────────── */
@@ -753,7 +753,7 @@ export class MJOBillingPageComponent implements OnInit {
      * A failure leaves the column empty rather than failing the page — it is context, not the work.
      */
     private async loadRails(): Promise<void> {
-        this.Rails = new Map();
+        this.rails = new Map();
         try {
             const md = new Metadata();
             await LoadOrdersEngine(Metadata.Provider, md.CurrentUser);
@@ -766,7 +766,7 @@ export class MJOBillingPageComponent implements OnInit {
             if (!typeIDs.size) return;
             for (const p of engine.PaymentProviders) {
                 if (p.IsActive && typeIDs.has((p.PaymentProviderTypeID ?? '').toLowerCase()) && p.CompanyID) {
-                    this.Rails.set(p.CompanyID.toLowerCase(), p.Name);
+                    this.rails.set(p.CompanyID.toLowerCase(), p.Name);
                 }
             }
         } catch {
