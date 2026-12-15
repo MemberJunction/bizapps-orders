@@ -1,5 +1,12 @@
 # @mj-biz-apps/orders-entities
 
+## 7.1.0
+
+### Minor Changes
+
+- ea4d3a3: Orders 7.1 ships its metadata to hosts. A new `V202612170300__v7.1.x__Metadata_Sync` migration carries the `metadata/` changes since 7.0.0 that no migration wrote: the new SQL, query fields and Developer/Integration permissions of the `Party Orders Overview` and `Party Order Lifetime` queries (#1225), the hierarchy opt-out on six self-referencing foreign keys (#1226), and the corrected `RefundApproverRole` setting description. Both 7.1 migrations now have PostgreSQL counterparts in `migrations-pg/`.
+- ab99352: Saving an Order Line Price Component or an Order Line Progress Measurement no longer fails with "Column name or number of supplied values does not match table definition" (#1226). The v7 Record Access migration added the persisted computed `SourceRecordUUID` column to both tables without registering it as an entity field; a new migration registers both fields (read-only), and the entity, GraphQL and form code is regenerated with the pinned MJ 6.3.0-edge.4 CodeGen.
+
 ## 7.0.0
 
 ### Major Changes
@@ -1086,8 +1093,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                          "FK_EntityFieldValue_EntityField"
+                                                                                                            The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                            "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
