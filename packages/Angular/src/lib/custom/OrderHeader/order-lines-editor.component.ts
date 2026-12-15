@@ -53,6 +53,7 @@ import { FormatDate, FormatMoney, FormatMoneyInput, MJOMoneyPipe, ParseMoneyInpu
 import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
 import { MJO_ENTITIES } from '../../data/entity-names';
 import {
+    BookedTermStart,
     ContinuationStartFrom,
     GetCatalogOptions,
     GetDimensionOptions,
@@ -454,6 +455,12 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         // A renewal's dictated start is a direct subscription line's; a bundle line's start reaches its
         // components, and the renewal target is one of them.
         if (!this.IsSubscriptionLine(line)) return null;
+        // Draft lines only, like `ExistingHoldingFor`. Once booked, the subscription's latest term is the
+        // one this line created, so the day after it ends is the NEXT renewal's start. A booked
+        // renewal shows the period confirm wrote on it, still read-only.
+        if (this._order?.MoneyLocked) {
+            return line.RenewsSubscriptionID ? BookedTermStart(line.ServicePeriodStart) : null;
+        }
         const subscriptionID = line.RenewsSubscriptionID;
         // A line that chose to extend what the customer already holds is a continuation too.
         if (!subscriptionID) {

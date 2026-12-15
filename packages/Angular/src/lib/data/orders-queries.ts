@@ -2398,6 +2398,24 @@ export function ContinuationStartFrom(state: MJOSubscriptionContinuation | null)
 }
 
 /**
+ * The term start a renewal line shows once its order is booked: the period confirm wrote on the line.
+ *
+ * `ContinuationStartFrom` is a forecast, and only a line that has not booked a term may use it.
+ * Confirm creates the term the line bought, so from then on the subscription's latest term IS this
+ * line's, and "the day after it ends" is the start of the NEXT renewal. Read on a booked line it
+ * shows a term start one whole term late, after the term end beside it.
+ *
+ * Null when the line carries no period, so the caller falls back to the ordinary display.
+ */
+export function BookedTermStart(servicePeriodStart: Date | string | null | undefined): Date | null {
+    if (!servicePeriodStart) return null;
+    const start = servicePeriodStart instanceof Date ? servicePeriodStart : new Date(servicePeriodStart);
+    if (Number.isNaN(start.getTime())) return null;
+    // UTC components, for the reason `ContinuationStartFrom` gives: a SQL `date` is UTC midnight.
+    return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+}
+
+/**
  * A live subscription the subscriber already holds for a product, with where its coverage ends —
  * what a new line for that product would extend at confirm (golive #299).
  */
