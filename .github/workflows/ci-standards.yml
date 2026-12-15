@@ -1,0 +1,41 @@
+name: MJ Standards
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    branches: [next, main, 'lts/**']
+  push:
+    branches: [next, 'lts/**']
+
+concurrency:
+  group: ci-standards-${{ github.workflow }}-${{ github.head_ref || github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  standards:
+    name: MJ Naming & Standards Check
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        uses: ./.github/actions/ci-install
+        with:
+          app-client-id: ${{ vars.APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Check adopted MJ standards
+        run: pnpm exec mj standards check
