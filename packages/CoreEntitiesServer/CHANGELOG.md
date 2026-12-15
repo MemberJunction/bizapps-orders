@@ -1,5 +1,13 @@
 # @mj-biz-apps/orders-core-entities-server
 
+## 7.1.0
+
+### Patch Changes
+
+- Updated dependencies [ea4d3a3]
+- Updated dependencies [ab99352]
+  - @mj-biz-apps/orders-entities@7.1.0
+
 ## 7.0.0
 
 ### Major Changes
@@ -1521,8 +1529,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                          "FK_EntityFieldValue_EntityField"
+                                                                                                            The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                            "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
