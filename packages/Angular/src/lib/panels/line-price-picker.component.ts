@@ -22,6 +22,7 @@ import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { UUIDsEqual } from '@memberjunction/global';
 import {
+    AttachBandToOverriddenLine,
     IsLinePriceOverridden,
     LineNeedsOverrideReason,
     LinePriceOverrideReason,
@@ -33,6 +34,7 @@ import {
     RestoreLineDefault,
     SetLinePriceOverrideReason,
     CanRestoreLineDefault,
+    UndecidedBandOnLine,
     type ApplicablePrice,
     type LineEngineDefault,
     type LinePriceChange,
@@ -73,8 +75,15 @@ import { MJOMoneyInputDirective } from './money-input.directive';
                         [value]="UnitInput(Line)"
                         (change)="TypeAmount(Line, $event)"
                         aria-label="Custom unit price">
+                } @else if (!CustomAmountOffered && PickedBand(Line) && IsOverridden(Line)) {
+                    <span class="mjo-lpp__over-note">Custom · {{ Line.UnitPrice | mjoMoney }}</span>
                 }
             </div>
+            @if (NeedsBandForOverride(Line)) {
+                <div class="mjo-lpp__band-prompt" role="alert">
+                    Pick a revenue band so this custom price can be confirmed.
+                </div>
+            }
             <!-- Shown only once the line has left its default: a disabled box on every line read as a field to fill in. -->
             @if (CanExplainOverride(Line)) {
                 <label class="mjo-lpp__reason" [class.is-required]="NeedsOverrideReason(Line)">
@@ -131,6 +140,16 @@ import { MJOMoneyInputDirective } from './money-input.directive';
                 font-weight: var(--mj-font-semibold);
                 width: 148px;
                 flex: none;
+            }
+            .mjo-lpp__over-note {
+                font-size: var(--mj-text-xs);
+                color: var(--mj-text-muted);
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+            .mjo-lpp__band-prompt {
+                font-size: var(--mj-text-xs);
+                color: var(--mj-status-error-text);
             }
             .mjo-lpp__reason span {
                 display: block;
@@ -196,7 +215,7 @@ export class MJOLinePricePickerComponent implements OnInit {
 
     public ngOnInit(): void {
         // A line already on a typed amount opens on that amount, not on the Default row.
-        if (this.Line && this.CustomAmountOffered && this.IsOverridden(this.Line) && !this.Line.ProductPriceID) {
+        if (this.Line && !this.BandChoiceOpen && this.CustomAmountOffered && this.IsOverridden(this.Line) && !this.Line.ProductPriceID) {
             this.customAmountOpen = true;
         }
     }
@@ -217,12 +236,32 @@ export class MJOLinePricePickerComponent implements OnInit {
         return !this.EngineDefault && (this.Applicable ?? []).some((p) => p.BandUndecided);
     }
 
+    /** The undecided revenue band currently carried on `line.ProductPriceID`, even when overridden. */
+    public PickedBand(line: mjBizAppsOrdersOrderLineEntity): ApplicablePrice | null {
+        return UndecidedBandOnLine(line, this.EngineDefault, this.Applicable ?? []);
+    }
+
+    /**
+     * True when the line is on a revenue-band product whose buyer has no revenue on record, and
+     * carries a typed price with no band (golive #509: saves, but cannot confirm until a band is
+     * picked to supply the list price).
+     */
+    public NeedsBandForOverride(line: mjBizAppsOrdersOrderLineEntity): boolean {
+        return this.BandChoiceOpen && !this.PickedBand(line) && this.isOnTypedAmount(line);
+    }
+
     /** True when the line is on a typed price rather than a named rule. */
     private isOnTypedAmount(line: mjBizAppsOrdersOrderLineEntity): boolean {
         return this.IsOverridden(line) && !line.ProductPriceID;
     }
 
     public SelectedPriceID(line: mjBizAppsOrdersOrderLineEntity): string {
+        const band = this.PickedBand(line);
+        if (band) return band.ID;
+        if (this.BandChoiceOpen) {
+            if (line.ProductPriceID && this.IsOverridden(line)) return String(line.ProductPriceID);
+            return PRICE_PICK_DEFAULT;
+        }
         if (this.customAmountOpen) return PRICE_PICK_CUSTOM;
         if (!this.IsOverridden(line)) return PRICE_PICK_DEFAULT;
         if (line.ProductPriceID) return String(line.ProductPriceID);
@@ -234,11 +273,16 @@ export class MJOLinePricePickerComponent implements OnInit {
      * select, because an option knows whether it is selected as soon as it is created.
      */
     public IsPicked(line: mjBizAppsOrdersOrderLineEntity, value: string): boolean {
-        return this.SelectedPriceID(line) === value;
+        return this.SelectedPriceID(line).trim().toLowerCase() === value.trim().toLowerCase();
     }
 
-    /** Offered when the user may type an amount; shown, disabled, when the line is already on one. */
+    /**
+     * Offered when the user may type an amount; shown, disabled, when the line is already on one.
+     * Hidden while a revenue band must be picked: typing a price with no band cannot be confirmed,
+     * and once a band is picked the amount input opens beside it (golive #509).
+     */
     public ShowCustomRow(line: mjBizAppsOrdersOrderLineEntity): boolean {
+        if (this.BandChoiceOpen) return false;
         return this.CustomAmountOffered || this.isOnTypedAmount(line);
     }
 
@@ -248,7 +292,9 @@ export class MJOLinePricePickerComponent implements OnInit {
     }
 
     public ShowCustomAmount(line: mjBizAppsOrdersOrderLineEntity): boolean {
-        return this.CustomAmountOffered && this.SelectedPriceID(line) === PRICE_PICK_CUSTOM;
+        if (!this.CustomAmountOffered) return false;
+        if (this.BandChoiceOpen) return this.PickedBand(line) != null || this.isOnTypedAmount(line);
+        return this.SelectedPriceID(line) === PRICE_PICK_CUSTOM;
     }
 
     /** The custom price box's text: the unit price as every other amount on the form reads. */
@@ -258,6 +304,7 @@ export class MJOLinePricePickerComponent implements OnInit {
 
     public DisplayUnit(line: mjBizAppsOrdersOrderLineEntity): number | null {
         if (this.IsOverridden(line)) return Number(line.UnitPrice ?? 0);
+        if (this.PickedBand(line)) return Number(line.UnitPrice ?? 0);
         return this.PricedUnit;
     }
 
@@ -319,6 +366,10 @@ export class MJOLinePricePickerComponent implements OnInit {
         if (!hit) return;
         if (this.OverrideKind === 'none' && !hit.BandUndecided) return;
         this.customAmountOpen = false;
+        if (hit.BandUndecided && !this.EngineDefault && this.CustomAmountOffered && this.isOnTypedAmount(line)) {
+            this.applied(AttachBandToOverriddenLine(line, hit));
+            return;
+        }
         this.applied(PinLineToNamedPrice(line, hit, this.EngineDefault));
     }
 
@@ -332,8 +383,8 @@ export class MJOLinePricePickerComponent implements OnInit {
             target.value = this.UnitInput(line);
             return;
         }
-        this.customAmountOpen = true;
-        this.applied(PinLineToAmount(line, amount, this.DefaultUnit, this.EngineDefault));
+        if (!this.BandChoiceOpen) this.customAmountOpen = true;
+        this.applied(PinLineToAmount(line, amount, this.DefaultUnit, this.EngineDefault, this.Applicable));
     }
 
     public SetOverrideReason(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {

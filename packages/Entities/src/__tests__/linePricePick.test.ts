@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { mjBizAppsOrdersOrderLineEntity } from '../generated/entity_subclasses.js';
 import type { ApplicablePrice } from '../pricing/PriceResolver.js';
 import {
+    AttachBandToOverriddenLine,
     CanRestoreLineDefault,
     IsLinePriceOverridden,
     LineNeedsOverrideReason,
@@ -14,6 +15,7 @@ import {
     RestoreLineDefault,
     SetLinePriceOverrideReason,
     StatedLineUnitPrice,
+    UndecidedBandOnLine,
 } from '../pricing/linePricePick.js';
 
 /**
@@ -295,5 +297,49 @@ describe('revenue band picked because the revenue is unknown', () => {
         const { line, fields } = lineOf(UNPRICED, false);
         PinLineToNamedPrice(line, decided, engine);
         expect(fields.PriceOverridden.Value).toBe(true);
+    });
+
+    // golive #509: typing a negotiated price on an undecided band keeps the band on ProductPriceID.
+    it('keeps ProductPriceID on the band when PinLineToAmount writes a negotiated price (golive #509)', () => {
+        const { line, fields } = lineOf(UNPRICED, false);
+        PinLineToNamedPrice(line, undecided, null);
+        expect(PinLineToAmount(line, 20000, null, null, [undecided])).toBe('pinned');
+        expect(fields.ProductPriceID.Value).toBe(BAND);
+        expect(fields.UnitPrice.Value).toBe(20000);
+        expect(fields.PriceOverridden.Value).toBe(true);
+        expect(UndecidedBandOnLine(line, null, [undecided])?.ID).toBe(BAND);
+        expect(IsLinePriceOverridden(line, null, [undecided])).toBe(true);
+        expect(LineNeedsOverrideReason(line, null, [undecided])).toBe(true);
+    });
+
+    it('clears the override and keeps the band when the band’s own price is typed back (golive #509)', () => {
+        const stored: Stored = { UnitPrice: 20000, ProductPriceID: BAND, PriceOverridden: true, PriceOverrideReason: 'Negotiated' };
+        const { line, fields } = lineOf(stored, true);
+        expect(PinLineToAmount(line, 27000, null, null, [undecided])).toBe('restored');
+        expect(fields.ProductPriceID.Value).toBe(BAND);
+        expect(fields.UnitPrice.Value).toBe(27000);
+        expect(fields.PriceOverridden.Value).toBe(false);
+        expect(fields.PriceOverrideReason.Value).toBeNull();
+        expect(IsLinePriceOverridden(line, null, [undecided])).toBe(false);
+    });
+
+    it('AttachBandToOverriddenLine attaches a band to a trapped typed-price line without losing the override', () => {
+        const trapped: Stored = { UnitPrice: 20000, ProductPriceID: null, PriceOverridden: true, PriceOverrideReason: 'Contract rate' };
+        const { line, fields } = lineOf(trapped, true);
+        expect(AttachBandToOverriddenLine(line, undecided)).toBe('pinned');
+        expect(fields.ProductPriceID.Value).toBe(BAND);
+        expect(fields.UnitPrice.Value).toBe(20000);
+        expect(fields.PriceOverridden.Value).toBe(true);
+        expect(fields.PriceOverrideReason.Value).toBe('Contract rate');
+    });
+
+    it('AttachBandToOverriddenLine clears the override when the trapped price happens to match the band', () => {
+        const trapped: Stored = { UnitPrice: 27000, ProductPriceID: null, PriceOverridden: true, PriceOverrideReason: 'Contract rate' };
+        const { line, fields } = lineOf(trapped, true);
+        expect(AttachBandToOverriddenLine(line, undecided)).toBe('restored');
+        expect(fields.ProductPriceID.Value).toBe(BAND);
+        expect(fields.UnitPrice.Value).toBe(27000);
+        expect(fields.PriceOverridden.Value).toBe(false);
+        expect(fields.PriceOverrideReason.Value).toBeNull();
     });
 });

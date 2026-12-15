@@ -61,6 +61,22 @@ export function IsLinePriceOverridden(
 }
 
 /**
+ * The undecided revenue band `line.ProductPriceID` names, or null when the engine chose a price or
+ * the line does not name an undecided band. Unlike {@link IsLineOnUndecidedBand}, this still returns
+ * the band when `UnitPrice` has been overridden to a different amount (golive #509).
+ */
+export function UndecidedBandOnLine(
+    line: Pick<mjBizAppsOrdersOrderLineEntity, 'ProductPriceID'>,
+    engine: LineEngineDefault | null | undefined,
+    applicable: readonly ApplicablePrice[],
+): ApplicablePrice | null {
+    if (engine) return null;
+    const id = uuidKey(line.ProductPriceID);
+    if (!id) return null;
+    return applicable.find((p) => p.BandUndecided === true && uuidKey(p.ID) === id) ?? null;
+}
+
+/**
  * The line is on a revenue band the rules could not choose because the buyer's revenue is unknown.
  * Choosing that band is the rep's job, not a deviation from the rules: it needs no override grant
  * and no reason. Once the revenue is known the engine picks the band, and choosing another one is
@@ -71,10 +87,7 @@ export function IsLineOnUndecidedBand(
     engine: LineEngineDefault | null | undefined,
     applicable: readonly ApplicablePrice[],
 ): boolean {
-    if (engine) return false;
-    const id = uuidKey(line.ProductPriceID);
-    if (!id) return false;
-    const band = applicable.find((p) => p.BandUndecided === true && uuidKey(p.ID) === id);
+    const band = UndecidedBandOnLine(line, engine, applicable);
     return !!band && moneyEqual(Number(line.UnitPrice ?? 0), band.UnitPrice);
 }
 
@@ -214,10 +227,34 @@ export function PinLineToNamedPrice(
 }
 
 /**
+ * Attach an undecided revenue band to a line that already carries a typed override with no band
+ * (recovering from the golive #509 trap without discarding the negotiated price or its reason).
+ * If the typed price matches the band's own price, the line returns to a non-overridden band pick.
+ */
+export function AttachBandToOverriddenLine(
+    line: mjBizAppsOrdersOrderLineEntity,
+    band: ApplicablePrice,
+): LinePriceChange {
+    stamp(line, 'ProductPriceID', band.ID);
+    if (moneyEqual(Number(line.UnitPrice ?? 0), band.UnitPrice)) {
+        stamp(line, 'UnitPrice', band.UnitPrice);
+        stamp(line, 'PriceOverridden', false);
+        stamp(line, 'PriceOverrideReason', null);
+        return 'restored';
+    }
+    stamp(line, 'PriceOverridden', true);
+    return 'pinned';
+}
+
+/**
  * Put the line on a typed unit price. Typing the default back in is a return to the rules, not an
  * override of them (golive #253 item 2) — through {@link RestoreLineDefault}, because on a saved
  * line the baseline is the stored override, and undoing the edit would keep the old price while
  * dropping its flag and reason.
+ *
+ * When the line already carries an undecided revenue band (`applicable` supplied, golive #509),
+ * the band stays on `ProductPriceID` so it continues to supply the list price at confirm time;
+ * typing that band's own price back clears the override flag and reason while keeping the band.
  *
  * `defaultUnit` is passed separately from `engine` because a caller may know the default amount
  * from an earlier pass while the current one has not reported the full default yet.
@@ -227,7 +264,21 @@ export function PinLineToAmount(
     amount: number,
     defaultUnit: number | null,
     engine: LineEngineDefault | null | undefined,
+    applicable?: readonly ApplicablePrice[],
 ): LinePriceChange | null {
+    const band = UndecidedBandOnLine(line, engine, applicable ?? []);
+    if (band) {
+        stamp(line, 'ProductPriceID', band.ID);
+        if (moneyEqual(amount, band.UnitPrice)) {
+            stamp(line, 'UnitPrice', band.UnitPrice);
+            stamp(line, 'PriceOverridden', false);
+            stamp(line, 'PriceOverrideReason', null);
+            return 'restored';
+        }
+        stamp(line, 'UnitPrice', amount);
+        stamp(line, 'PriceOverridden', true);
+        return 'pinned';
+    }
     if (defaultUnit != null && moneyEqual(amount, defaultUnit)) {
         return RestoreLineDefault(line, engine) ? 'restored' : null;
     }

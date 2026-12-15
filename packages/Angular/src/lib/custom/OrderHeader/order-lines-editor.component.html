@@ -93,6 +93,8 @@
                  inside the price column they stretched it across the card and crushed the product name. -->
             @if (PricedLine(line)?.Error; as why) {
                 <div class="mjo-ol-card__err" role="alert">{{ LineErrorText(why) }}</div>
+            } @else if (BandPrompt(line); as prompt) {
+                <div class="mjo-ol-card__err" role="alert">{{ prompt }}</div>
             }
 
             @if (IsOverrideEditorOpen(line)) {

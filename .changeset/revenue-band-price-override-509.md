@@ -1,0 +1,6 @@
+---
+"@mj-biz-apps/orders-entities": patch
+"@mj-biz-apps/orders-ng": patch
+---
+
+Allow combining a picked revenue band with a negotiated price override when the bill-to organization has no revenue on record (golive #509). The band stays on `ProductPriceID` as the list-price baseline so confirm can evaluate the override through the normal concession and review checks, and lines already saved with a typed price and no band prompt for a band on the order screen.
