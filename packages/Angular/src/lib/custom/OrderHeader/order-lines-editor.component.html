@@ -326,6 +326,8 @@
                     <span class="mjo-ol-term__hint">
                         @if (IsSubscriptionBundleLine(line)) {
                             Applies to the subscriptions in this bundle.
+                        } @else if (TermStartIsDictated(line) && IsMoneyLocked) {
+                            Renewed existing coverage, starting the day after the prior term ended.
                         } @else if (TermStartIsDictated(line)) {
                             Renews existing coverage. Starts the day after the current term ends.
                         } @else if (TermStartFollowsOrderDate(line)) {
