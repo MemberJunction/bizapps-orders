@@ -638,7 +638,7 @@ export class SubscriptionBehavior {
      * months (a 6-month line stays 6 months), anything else keeps its day count. A stated end before
      * the start has no length to keep, so the type's rules decide.
      */
-    protected ComputeCoverageEnd(ctx: SubscriptionPurchaseContext, start: Date, extending: boolean): Date | null {
+    protected ComputeCoverageEnd(ctx: SubscriptionPurchaseContext, start: Date, extending: boolean): Date | null {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const requestedEnd = ctx.RequestedEndDate;
         if (!requestedEnd) return null;
         // Where the line meant coverage to begin: the stated start, or the start the type's rules
@@ -658,7 +658,7 @@ export class SubscriptionBehavior {
      * `Share` is its length in months over the whole, so a 13-month line at 11,000 recognizes the
      * same 846.15 a month in both terms.
      */
-    protected SplitCoverage(
+    protected SplitCoverage(  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         ctx: SubscriptionPurchaseContext,
         start: Date,
         firstEnd: Date,
@@ -704,7 +704,7 @@ export class SubscriptionBehavior {
 
     // ─── Overridable pieces ────────────────────────────────────────────────────
 
-    protected ValidateSubscriberScope(ctx: SubscriptionPurchaseContext): string | null {
+    protected ValidateSubscriberScope(ctx: SubscriptionPurchaseContext): string | null {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const { SubscriberScope, BenefitModel, Code } = ctx.Rules;
         const org = ctx.Subscriber.OrganizationID;
         const person = ctx.Subscriber.PersonID;
@@ -820,7 +820,7 @@ export class SubscriptionBehavior {
         return { OrganizationID: organizationID, PersonID: personID, ...(orNoPerson ? { OrNoPerson: true } : {}) };
     }
 
-    protected ChooseAction(ctx: SubscriptionPurchaseContext): SubscriptionDecision['Action'] {
+    protected ChooseAction(ctx: SubscriptionPurchaseContext): SubscriptionDecision['Action'] {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const existing = ctx.Existing;
         if (!existing) return 'CreateNew';
 
@@ -881,7 +881,7 @@ export class SubscriptionBehavior {
      * True when the existing subscription is Canceled but its latest term has not ended by the
      * purchase date: a cancellation at end of term keeps the paid coverage running (#737).
      */
-    protected CanceledCoverageRunning(ctx: SubscriptionPurchaseContext): boolean {
+    protected CanceledCoverageRunning(ctx: SubscriptionPurchaseContext): boolean {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const existing = ctx.Existing;
         if (!existing || existing.Status !== 'Canceled' || !existing.LatestTermEnd) return false;
         return utcDay(existing.LatestTermEnd).getTime() >= ctx.PurchaseDate.getTime();
@@ -895,7 +895,7 @@ export class SubscriptionBehavior {
      * `Decide` would apply it before any subclass could see it, silently disabling the one hook
      * that exists for exactly this kind of variation.
      */
-    protected ComputeStartDate(ctx: SubscriptionPurchaseContext): Date {
+    protected ComputeStartDate(ctx: SubscriptionPurchaseContext): Date {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         // Stated on the line and taken as given — the whole point of the field (D-TERMSTART). Note
         // what this does NOT do: it never reads `StartMode`, so no rule quietly shifts a date
         // somebody typed deliberately.
@@ -911,7 +911,7 @@ export class SubscriptionBehavior {
      * anchor (`DefaultTermEnd`, shared with the order screen). The term length and the anchor stay
      * this behavior's to decide.
      */
-    protected ComputeEndDate(ctx: SubscriptionPurchaseContext, start: Date, extending: boolean): Date {
+    protected ComputeEndDate(ctx: SubscriptionPurchaseContext, start: Date, extending: boolean): Date {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         return DefaultTermEnd(ctx.Rules, start, extending, this.TermMonths(ctx.Rules), (from) => this.NextAnchor(ctx, from));
     }
 
@@ -920,7 +920,7 @@ export class SubscriptionBehavior {
      * a partial window — the customer pays full freight to join mid-cycle — and
      * `ExtendToNextAnchor` has no partial window at all.
      */
-    protected ComputeProration(
+    protected ComputeProration(  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         ctx: SubscriptionPurchaseContext,
         start: Date,
         end: Date,
@@ -939,13 +939,13 @@ export class SubscriptionBehavior {
     }
 
     /** The next occurrence of AnchorMonth/AnchorDay strictly after `from`. */
-    protected NextAnchor(ctx: SubscriptionPurchaseContext, from: Date): Date {
+    protected NextAnchor(ctx: SubscriptionPurchaseContext, from: Date): Date {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         // Strictly after: buying ON the anchor date starts a FULL term at that anchor rather than
         // a zero-length stub ending the day before itself.
         return NextAnchorAfter(ctx.Rules, from);
     }
 
-    protected MonthsForCadence(cadence: SubscriptionTypeRules['BillingCadence'], customDays?: number | null): number {
+    protected MonthsForCadence(cadence: SubscriptionTypeRules['BillingCadence'], customDays?: number | null): number {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         return CadenceMonths(cadence, customDays);
     }
 
@@ -1162,7 +1162,7 @@ export class SubscriptionBehavior {
     }
 
     /** When coverage ends, per `CancellationMode`. */
-    protected ComputeCancellationDate(ctx: CancellationContext): Date {
+    protected ComputeCancellationDate(ctx: CancellationContext): Date {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         switch (ctx.Rules.CancellationMode) {
             case 'Immediate':
                 return ctx.RequestDate;
@@ -1178,7 +1178,7 @@ export class SubscriptionBehavior {
      * TERM START, not from the request — a monthly subscription started on the 12th bills on the
      * 12th, and cancelling on the 20th runs to the 11th of the next month.
      */
-    protected EndOfBillingPeriod(ctx: CancellationContext): Date {
+    protected EndOfBillingPeriod(ctx: CancellationContext): Date {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         const step = this.MonthsForCadence(ctx.Rules.BillingCadence, ctx.Rules.CustomCycleDays);
         let boundary = addMonths(ctx.Term.StartDate, step);
         // Bounded by the term itself, so a mis-configured cadence cannot spin.
@@ -1189,14 +1189,14 @@ export class SubscriptionBehavior {
     }
 
     /** Cancellation never resurrects a finished term, and never ends coverage before it began. */
-    protected ClampToTerm(ctx: CancellationContext, date: Date): Date {
+    protected ClampToTerm(ctx: CancellationContext, date: Date): Date {  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         if (date.getTime() < ctx.Term.StartDate.getTime()) return ctx.Term.StartDate;
         if (date.getTime() > ctx.Term.EndDate.getTime()) return ctx.Term.EndDate;
         return date;
     }
 
     /** What to give back, per `CancellationRefundMode`. */
-    protected ComputeRefund(
+    protected ComputeRefund(  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
         ctx: CancellationContext,
         effective: Date,
     ): { amount: number; explanation: string } {

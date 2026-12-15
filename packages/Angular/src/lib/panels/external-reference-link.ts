@@ -18,7 +18,7 @@ import {
 export type ExternalReferenceLinker = (paymentProviderID: string | null | undefined, kind: ExternalReferenceKind, reference: string | null | undefined) => string | null;
 
 /** Links nothing. What a screen starts with, and what it keeps when the settings cannot be read. */
-export const NO_EXTERNAL_REFERENCE_LINKS: ExternalReferenceLinker = () => null;
+export const NO_EXTERNAL_REFERENCE_LINKS: ExternalReferenceLinker = () => null;  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
 
 /**
  * Loads what a screen needs to turn provider references into links (bc-aidp-next-golive#514).

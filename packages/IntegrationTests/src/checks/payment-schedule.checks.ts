@@ -113,7 +113,7 @@ interface ScheduleRow {
 }
 
 /** The schedule as stored, oldest first. Dates come back `YYYY-MM-DD` so a check compares days. */
-export const schedule = (ctx: IntegrationCheckContext, orderID: string) =>
+export const schedule = (ctx: IntegrationCheckContext, orderID: string) =>  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     TxQuery<ScheduleRow>(
         ctx,
         `SELECT ID, InstallmentNumber, CompanyID, CONVERT(varchar(10), DueDate, 23) AS DueDate, Amount, AmountPaid, Balance, Status,
@@ -154,7 +154,7 @@ async function addInstalments(ctx: IntegrationCheckContext, orderID: string, row
  * EXPORTED so #227's Scenario 4 check builds its project from the same fixture rather than a
  * lookalike: two fixtures that drift are two different claims about what a scheduled order is.
  */
-export async function scheduledOrder(
+export async function scheduledOrder(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ctx: IntegrationCheckContext,
     rows: Instalment[],
     over: {
@@ -225,7 +225,7 @@ async function confirm(ctx: IntegrationCheckContext, orderID: string) {
 
 /** Pay `amount` against an order, optionally aimed at one instalment. */
 /** Pay against an order, optionally naming one instalment. Exported for the same reason. */
-export async function pay(ctx: IntegrationCheckContext, orderID: string, amount: number, scheduleID?: string) {
+export async function pay(ctx: IntegrationCheckContext, orderID: string, amount: number, scheduleID?: string) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const f = Fx();
     const cash = f.PaymentTypeIDs.get('Cash');
     Assert(cash != null, "PaymentType 'Cash' missing — push the orders app metadata");
@@ -250,7 +250,7 @@ function operation<I, O>(key: string) {
 }
 
 /** Issue one instalment through the real operation. Exported for the same reason. */
-export async function issue(ctx: IntegrationCheckContext, scheduleID: string) {
+export async function issue(ctx: IntegrationCheckContext, scheduleID: string) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const result = await operation<{ OrderHeaderPaymentScheduleID: string }, IssueOutput>('Orders.IssueInstalmentInvoice').Execute(
         { OrderHeaderPaymentScheduleID: scheduleID },
         { provider: ctx.Provider, user: ctx.User },

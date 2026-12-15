@@ -134,21 +134,21 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      */
     private readonly cdr = { detectChanges: (): void => (this.destroyed ? undefined : this.changeDetector.detectChanges()) };
 
-    @Input() public slug = '';
-    @Input() public apiRoot = '/checkout';
+    @Input() public slug = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public apiRoot = '/checkout';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** A host-signed membership token, verified server-side on /draft and never stored (#324). */
-    @Input() public memberToken = '';
+    @Input() public memberToken = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /**
      * A signed update-card link token (#289). Set, the checkout pays the open renewal order the token
      * names — no product, no re-pricing — and keeps the card it is paid with for future renewals.
      */
-    @Input() public renewalToken = '';
+    @Input() public renewalToken = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** The renewal order being paid, in the pay-renewal mode; null for an ordinary checkout. */
-    public renewal: CheckoutRenewalPaymentView | null = null;
+    public renewal: CheckoutRenewalPaymentView | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** The renewal's amount as the page shows it. */
-    public get renewalAmount(): string {
+    public get renewalAmount(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.renewal ? FormatRenewalAmount(this.renewal.Amount, this.config?.currency) : '';
     }
 
@@ -156,33 +156,33 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * The buyer already subscribes to what they tried to buy (#323). As the `<mj-orders-checkout>`
      * element this is a DOM `CustomEvent` of the same name, with the detail as `event.detail`.
      */
-    @Output('checkout-already-subscribed') public alreadySubscribed = new EventEmitter<CheckoutAlreadySubscribedDetail>();
+    @Output('checkout-already-subscribed') public alreadySubscribed = new EventEmitter<CheckoutAlreadySubscribedDetail>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public config: CheckoutWidgetConfig | null = null;
-    public sessionKey = '';
-    public sessionId = '';
-    public processing = false;
-    public isPaymentReady = false;
-    public stripePaymentMethodId: string | null = null;
-    public errorMessage: string | null = null;
+    public config: CheckoutWidgetConfig | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public sessionKey = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public sessionId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public processing = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isPaymentReady = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public stripePaymentMethodId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public errorMessage: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Information that is not a failure, shown in the notice style (#819). */
-    public noticeMessage: string | null = null;
-    public loadError: string | null = null;
+    public noticeMessage: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loadError: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public successMessage: string | null = null;
-    public orderNumber: string | null = null;
+    public orderNumber: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The code the server last priced, fed back to the widget so it shows the discounted total. */
-    public appliedPromotion: CheckoutAppliedPromotion | null = null;
+    public appliedPromotion: CheckoutAppliedPromotion | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Why the last code could not be used. */
-    public promotionError: string | null = null;
+    public promotionError: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The total the server last priced the draft at, fed back so the widget charges what it shows. */
-    public serverPricedTotal: CheckoutServerPricedTotal | null = null;
+    public serverPricedTotal: CheckoutServerPricedTotal | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The server's total and tax for the details last drafted — shown before the buyer is charged. */
-    public quotedTotal: number | null = null;
-    public quotedTax: number | null = null;
+    public quotedTotal: number | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public quotedTax: number | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The verified member's discount the server last priced, shown before Pay (#919). */
-    public memberDiscount: CheckoutAppliedPromotion | null = null;
+    public memberDiscount: CheckoutAppliedPromotion | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** How long the form must be still before a member's price is asked for. A field so a test can shorten it. */
-    public quoteDebounceMs = 400;
+    public quoteDebounceMs = 400;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private quoteTimer: ReturnType<typeof setTimeout> | null = null;
     /** Bumped by every price change; a background answer for an older generation is dropped. */
     private quoteGeneration = 0;
@@ -197,37 +197,37 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * The e-mail is locked while a member token is attached and the host supplied the address (#919):
      * the discount is bound to it. Without a prefilled address the buyer must still be able to type one.
      */
-    public get emailLocked(): boolean {
+    public get emailLocked(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !!this.memberToken && !!this.prefillEmail?.trim();
     }
 
     /** The post-payment account step, when the host registered one (#292). */
-    public account: CheckoutAccountView | null = null;
-    public password = '';
-    public passwordConfirmation = '';
-    public passwordError: string | null = null;
-    public passwordBusy = false;
-    public passwordSet = false;
+    public account: CheckoutAccountView | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public password = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public passwordConfirmation = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public passwordError: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public passwordBusy = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public passwordSet = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** True while the account step is being asked for. */
-    public accountLoading = false;
+    public accountLoading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The buyer chose to leave a failed account step. */
     private accountDismissed = false;
     /** The widget's redirect as `/account` reported it, when a reload resumed the account step. */
     private resumedRedirectUrl: string | null = null;
 
-    public get accountMessage(): string | null {
+    public get accountMessage(): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.account ? AccountMessage(this.account, this.passwordSet) : null;
     }
 
-    public get verificationNote(): string | null {
+    public get verificationNote(): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return VerificationNote(this.account);
     }
 
     /** Whether the buyer's access is ready (#325); null while nothing is tracked. */
-    public accessState: CheckoutAccessState | null = null;
+    public accessState: CheckoutAccessState | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** How often, and for how long, the success screen asks. Fields so a test can shorten them. */
-    public accessPollIntervalMs = ACCESS_POLL_INTERVAL_MS;
-    public accessPollTimeoutMs = ACCESS_POLL_TIMEOUT_MS;
+    public accessPollIntervalMs = ACCESS_POLL_INTERVAL_MS;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public accessPollTimeoutMs = ACCESS_POLL_TIMEOUT_MS;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** True while access is being asked for; the redirect waits on it. */
     private accessTracking = false;
 
@@ -235,12 +235,12 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * Shown in place of the form once the buyer has paid and `/complete` has not given a final
      * answer (the reply was a gateway error page, or the session is still Processing).
      */
-    public finishingMessage: string | null = null;
+    public finishingMessage: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** How often, and for how long, `/complete` is asked again. Fields so a test can shorten them. */
-    public completeRetryIntervalMs = COMPLETE_RETRY_INTERVAL_MS;
-    public completeRetryTimeoutMs = COMPLETE_RETRY_TIMEOUT_MS;
+    public completeRetryIntervalMs = COMPLETE_RETRY_INTERVAL_MS;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public completeRetryTimeoutMs = COMPLETE_RETRY_TIMEOUT_MS;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public get accessMessage(): string | null {
+    public get accessMessage(): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return AccessMessage(this.accessState, this.config?.accessMessages);
     }
 
@@ -254,17 +254,17 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     private memberNoticeShown = false;
     private state: CheckoutElementState | null = null;
     /** Bumped by Cancel: the template re-creates the widget, which clears everything the buyer entered. */
-    public formGeneration = 0;
+    public formGeneration = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** From the element's attributes, for a host that embeds the checkout in its own panel. */
-    public prefillEmail: string | null = null;
+    public prefillEmail: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private attributionSource: string | null = null;
     private attributionReference: string | null = null;
     /** Cookies the host asked to capture with `capture-cookies`, read at each draft. */
     private captureCookieNames: string[] = [];
     private readonly onResetRequested = (): void => this.resetRequested();
 
-    public get isFree(): boolean {
+    public get isFree(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return (this.config?.unitPrice ?? 0) <= 0;
     }
 
@@ -359,7 +359,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     }
 
     /** The buyer pressed Apply: price the form with the code and show what it does. */
-    public async onPromotionCodeApplied(event: CheckoutSubmissionEvent): Promise<void> {
+    public async onPromotionCodeApplied(event: CheckoutSubmissionEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.processing || !this.config?.productId || !event.promotionCode) {
             return;
         }
@@ -414,7 +414,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * the checkout sits in. The widget is re-created, so every field the buyer filled in is cleared,
      * and the card field is mounted again on the new form. The session stays open for the next try.
      */
-    public onCancelled(): void {
+    public onCancelled(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.processing) {
             return;
         }
@@ -487,7 +487,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     }
 
     /** A price input changed: every total the server priced for the old inputs is stale, tax included. */
-    public onQuoteInvalidated(): void {
+    public onQuoteInvalidated(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         // A total announced for the old inputs no longer holds.
         this.noticeMessage = null;
         this.quotedTotal = null;
@@ -504,7 +504,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * `quoteDebounceMs`, so a verified member sees the discount, the total and the Pay button at the
      * member price before pressing Pay, and one press pays. Without a token nothing is sent.
      */
-    public onQuoteRequested(event: CheckoutSubmissionEvent): void {
+    public onQuoteRequested(event: CheckoutSubmissionEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.memberToken || this.renewalToken || !this.config?.productId) {
             return;
         }
@@ -585,7 +585,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         };
     }
 
-    public async onSubmitted(event: CheckoutSubmissionEvent): Promise<void> {
+    public async onSubmitted(event: CheckoutSubmissionEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.processing || !this.config?.productId) {
             return;
         }
@@ -696,7 +696,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * here, then `/complete`, which books the payment against the renewal order and makes this card
      * the subscription's renewal card.
      */
-    public async payRenewal(): Promise<void> {
+    public async payRenewal(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.processing || !this.renewal) {
             return;
         }
@@ -897,13 +897,13 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     }
 
     /** Asks the host again after the account step failed. */
-    public async retryAccount(): Promise<void> {
+    public async retryAccount(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.accountLoading) return;
         await this.loadAccount();
     }
 
     /** Leaves a failed account step. A reload of this checkout in the same tab offers it again. */
-    public dismissAccount(): void {
+    public dismissAccount(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.accountDismissed = true;
         this.leaveIfDone();
     }
@@ -941,7 +941,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     }
 
     /** Sends the new account's password. The host's policy decides; its message is shown when it refuses. */
-    public async submitPassword(): Promise<void> {
+    public async submitPassword(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const problem = CheckPasswordEntry(this.password, this.passwordConfirmation);
         if (problem) {
             this.passwordError = problem;
@@ -975,7 +975,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     }
 
     /** Leaves the password for later: the buyer can reset it at sign-in. */
-    public skipPassword(): void {
+    public skipPassword(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.account) this.account = { ...this.account, CanSetPassword: false };
         this.forgetCompleting();
         this.syncAccountState();

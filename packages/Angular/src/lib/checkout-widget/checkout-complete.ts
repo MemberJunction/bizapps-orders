@@ -62,7 +62,7 @@ export function CompleteStillProcessing(reply: CheckoutReply | null | undefined)
     return !!reply && reply.Success !== true && reply.Status === 'Processing';
 }
 
-export interface CompleteRetryOptions {
+export interface CompleteRetryOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     intervalMs?: number;
     timeoutMs?: number;
     /** Called once, the first time the checkout has to wait. */

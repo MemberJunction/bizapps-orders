@@ -91,7 +91,7 @@ export function PaymentReviewNotification(item: PaymentReviewItem, userId: strin
 }
 
 /** The engine call, as a seam so specs need neither a database nor the engine. */
-export type PaymentReviewSend = (params: SendNotificationParams, contextUser: UserInfo) => Promise<{ success: boolean; errors?: string[] }>;
+export type PaymentReviewSend = (params: SendNotificationParams, contextUser: UserInfo) => Promise<{ success: boolean; errors?: string[] }>;  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
 
 async function sendThroughEngine(params: SendNotificationParams, contextUser: UserInfo): Promise<{ success: boolean; errors?: string[] }> {
     await NotificationEngine.Instance.Config(false, contextUser);

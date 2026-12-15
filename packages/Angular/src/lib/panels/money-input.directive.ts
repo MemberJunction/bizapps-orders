@@ -19,7 +19,7 @@ export class MJOMoneyInputDirective {
     private readonly input = inject<ElementRef<HTMLInputElement>>(ElementRef).nativeElement;
 
     /** False where the same box sometimes holds something else (a percent), which is then left as typed. */
-    @Input() public set mjoMoneyInput(on: boolean | '') {
+    @Input() public set mjoMoneyInput(on: boolean | '') {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         this.on = on !== false;
     }
     private on = true;
@@ -29,7 +29,7 @@ export class MJOMoneyInputDirective {
      * every keystroke: the text is written only while the box does not have focus, so a model that
      * changes as the user types never rewrites what they are typing or moves the caret.
      */
-    @Input() public set mjoMoneyValue(amount: number | null | undefined) {
+    @Input() public set mjoMoneyValue(amount: number | null | undefined) {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         this.amount = amount ?? null;
         if (!this.focused) this.input.value = FormatMoneyInput(this.amount);
     }

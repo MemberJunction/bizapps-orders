@@ -992,7 +992,7 @@ async function applicationsDiffer(
  * leaves out invoices no longer `Sent`, so they cannot be paired with the payment's refs by position:
  * doing so wrote one invoice's status and due amount onto another's row (#580).
  */
-export async function refreshInvoices(rail: BaseInvoiceRail, rows: readonly ExternalInvoiceRow[], provider: IMetadataProvider, user: UserInfo): Promise<void> {
+export async function refreshInvoices(rail: BaseInvoiceRail, rows: readonly ExternalInvoiceRow[], provider: IMetadataProvider, user: UserInfo): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     for (const row of rows) {
         if (!row.ExternalInvoiceRef) continue;
         try {

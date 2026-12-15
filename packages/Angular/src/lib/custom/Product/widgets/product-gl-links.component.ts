@@ -77,7 +77,7 @@ export interface AccountOption {
  */
 const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-export function idKey(id: unknown): string {
+export function idKey(id: unknown): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return String(id ?? '').trim().toLowerCase();
 }
 

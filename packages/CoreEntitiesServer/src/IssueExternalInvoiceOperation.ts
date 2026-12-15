@@ -738,7 +738,7 @@ async function writeExternalInvoice(
     return String(entity.Get('ID'));
 }
 
-export async function updateExternalInvoice(
+export async function updateExternalInvoice(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     id: string,
@@ -753,7 +753,7 @@ export async function updateExternalInvoice(
 }
 
 /** Write the rail facts onto the instalment row (PR #220). The immutability trigger permits exactly these columns. */
-export async function stampScheduleRow(
+export async function stampScheduleRow(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     scheduleID: string,
@@ -774,7 +774,7 @@ export async function stampScheduleRow(
  */
 export type HeaderStampTarget = Pick<OrderRow, 'ID' | 'OrderNumber' | 'ExternalDocumentNumber'>;
 
-export async function stampHeaderDocumentNumber(
+export async function stampHeaderDocumentNumber(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo,
     order: HeaderStampTarget,

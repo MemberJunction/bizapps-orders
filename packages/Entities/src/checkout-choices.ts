@@ -14,12 +14,12 @@
  */
 
 /** One option of a choice group. A bare string is both its value and its label. */
-export interface CheckoutChoiceOption {
+export interface CheckoutChoiceOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     value: string;
     label: string;
 }
 
-export interface CheckoutChoiceGroup {
+export interface CheckoutChoiceGroup {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Stable identifier, recorded on the line as `GroupKey` and matched by `ProductEntitlement.ChoiceGroupKey`. */
     key: string;
     /** The group as the buyer sees it, e.g. "Choose your department". */

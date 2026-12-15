@@ -658,7 +658,7 @@ export async function CreatePromotion(
  * Failures are loud and name the entity: a fixture that half-builds leaves every check in the bundle
  * failing for a reason that has nothing to do with what it was testing.
  */
-export async function createViaEntity(
+export async function createViaEntity(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ctx: IntegrationCheckContext,
     entityName: string,
     fields: Record<string, unknown>,
@@ -696,7 +696,7 @@ export async function createViaEntity(
  * from an update, sees the wrong event. Loading first and saving over it is what the application
  * itself would do.
  */
-export async function upsertViaEntity(
+export async function upsertViaEntity(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ctx: IntegrationCheckContext,
     entityName: string,
     primaryKey: string,

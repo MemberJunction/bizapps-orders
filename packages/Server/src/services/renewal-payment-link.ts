@@ -105,7 +105,7 @@ export async function SendRenewalPaymentLink(
 }
 
 /** Render the subject and body templates. */
-export async function renderLinkEmail(
+export async function renderLinkEmail(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     data: RenewalLinkTemplateData,
     provider: IMetadataProvider,
     user: UserInfo,

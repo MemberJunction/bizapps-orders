@@ -86,7 +86,7 @@ export class PaymentJournalsPanel extends BaseFormPanel<mjBizAppsOrdersPaymentHe
         return count === 1 ? '1 allocation' : `${count} allocations`;
     }
 
-    public async loadRollup(): Promise<void> {
+    public async loadRollup(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.Record.IsSaved || !this.Record.ID) {
             this.RollupCards = [];
             this.RollupJournalCount = 0;

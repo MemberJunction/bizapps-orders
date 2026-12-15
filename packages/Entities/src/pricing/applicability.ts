@@ -17,7 +17,7 @@ import {
 
 export type { FilterEvalContext };
 
-export interface PriceApplicabilitySource {
+export interface PriceApplicabilitySource {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     label: string;
     /** The entity whose fields the source offers. Absent for a computed source, which lists `fields`. */
@@ -70,7 +70,7 @@ export const PRICE_APPLICABILITY_SOURCES: readonly PriceApplicabilitySource[] = 
     },
 ];
 
-export function parseApplicability(
+export function parseApplicability(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     json: string | null | undefined,
 ): CompositeFilterDescriptor | FilterDescriptor | null {
     if (json == null || String(json).trim() === '') return null;
@@ -78,7 +78,7 @@ export function parseApplicability(
 }
 
 /** Null / empty Applicability always applies. Invalid JSON throws (catalog is broken). */
-export function priceApplies(applicabilityJson: string | null | undefined, context: FilterEvalContext): boolean {
+export function priceApplies(applicabilityJson: string | null | undefined, context: FilterEvalContext): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const filter = parseApplicability(applicabilityJson);
     return EvaluateFilter(filter, context);
 }
@@ -133,7 +133,7 @@ async function loadRow(
  * `BillToOrganizationRevenue` comes from the host's registered revenue provider and is null when
  * the revenue is unknown; a revenue-band price then cannot be decided (see `organizationRevenue.ts`).
  */
-export async function loadApplicabilityContext(
+export async function loadApplicabilityContext(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ids: ApplicabilityPartyIDs,
     provider: IMetadataProvider,
     user: UserInfo,

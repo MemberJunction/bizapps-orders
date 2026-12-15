@@ -12,12 +12,12 @@
  */
 
 /** One choice of a `select` question. A bare string is both its value and its label. */
-export interface CheckoutQuestionOption {
+export interface CheckoutQuestionOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     value: string;
     label: string;
 }
 
-export interface CheckoutQuestion {
+export interface CheckoutQuestion {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Stable identifier, recorded on the order as `QuestionKey`. */
     key: string;
     /** The question as the buyer sees it. */

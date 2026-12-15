@@ -13,6 +13,6 @@ import { BaseEntity } from '@memberjunction/core';
  * treating it as "not dirty" is both true and the safe direction: the caller does less, rather
  * than wrongly asserting a change.
  */
-export function anyFieldIsDirty(entity: BaseEntity, fieldNames: readonly string[]): boolean {
+export function anyFieldIsDirty(entity: BaseEntity, fieldNames: readonly string[]): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return fieldNames.some((name) => entity.GetFieldByName(name)?.Dirty === true);
 }

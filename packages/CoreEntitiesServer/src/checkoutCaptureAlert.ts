@@ -25,7 +25,7 @@ export const CHECKOUT_CAPTURE_TASK_TYPE_ENTITY = 'MJ_BizApps_Tasks: Task Types';
 /** Seeded TaskType.Code — resolved at runtime, never a hardcoded GUID. */
 export const CHECKOUT_CAPTURE_TASK_TYPE_CODE = 'GENERAL';
 
-export async function raiseCheckoutCaptureTerminalAlert(
+export async function raiseCheckoutCaptureTerminalAlert(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     orderID: string,
     sessionID: string | undefined,
     reason: string,
@@ -50,7 +50,7 @@ export async function raiseCheckoutCaptureTerminalAlert(
  * One Task per session: the refusal, the webhook's attempt and the expiry sweep can each report the
  * same session, and staff act on it once (#724).
  */
-export async function raiseCheckoutSettledNotBookedAlert(
+export async function raiseCheckoutSettledNotBookedAlert(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     sessionID: string,
     paymentIntentID: string | null | undefined,
     reason: string,
@@ -82,7 +82,7 @@ export const OUTBOUND_DEAD_LETTER_LOG_MARKER = '[ORDERS-OUTBOUND-DEAD-LETTER]';
  * delivered. "Outbound delivery failed: sidecar-lxp, GrantStatusChanged, grant 6F1…" is raised, assigned to
  * the alert role, naming the last error.
  */
-export async function raiseOutboundDeadLetterAlert(
+export async function raiseOutboundDeadLetterAlert(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     delivery: { ID: string; ConsumerKey: string; Attempts: number | null; LastError: string | null },
     event: { ID: string; EventType: string; OrderHeaderID: string | null; EntitlementGrantID: string | null } | null,
     contextUser?: UserInfo,
@@ -140,7 +140,7 @@ export function ProviderSubscriptionAlertName(subscriptionNumber: string, code: 
  * @returns true when this call raised a new Task (or could not look for an open one); false when a
  *          Task for this subscription and problem is already open, so nobody needs telling again.
  */
-export async function raiseProviderSubscriptionAlert(
+export async function raiseProviderSubscriptionAlert(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     alert: { SubscriptionID: string; SubscriptionNumber: string; Code: string; Reason: string; Urgent?: boolean; Linked?: boolean; Key?: string },
     contextUser?: UserInfo,
     provider?: IMetadataProvider,
@@ -175,7 +175,7 @@ export async function raiseProviderSubscriptionAlert(
  * the import missed or held back, or one someone created at the gateway. Nothing is booked until a person
  * links it (`LinkProviderSubscription`); one open Task per gateway subscription.
  */
-export async function raiseUnknownGatewaySubscriptionAlert(
+export async function raiseUnknownGatewaySubscriptionAlert(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     alert: { ProviderSubscriptionID: string; Reason: string },
     contextUser?: UserInfo,
     provider?: IMetadataProvider,

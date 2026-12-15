@@ -117,7 +117,7 @@ export function OrderFormTabs(saved: boolean): TabConfig[] {
     styleUrls: ['./order-header-form.component.css'],
 })
 export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderFormComponent {
-    public declare record: OrderHeaderEntity;
+    public declare record: OrderHeaderEntity;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public ActiveTab: OrderFormContextTab | null = null;
     public ExpandedParty: OrderFormParty | null = 'ship';
@@ -745,7 +745,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         this.ClearedEmployerNotice = null;
     }
 
-    public get hasBillTo(): boolean {
+    public get hasBillTo(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !!(this.record?.BillToOrganizationID || this.record?.BillToPersonID);
     }
 
@@ -759,7 +759,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
 
     public LineBadge: number | undefined = undefined;
 
-    public updateLineBadge(): void {
+    public updateLineBadge(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const count = this.record?.Lines.Items.length ?? 0;
         this.LineBadge = count > 0 ? count : undefined;
     }

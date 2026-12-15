@@ -273,7 +273,7 @@ export function MatchesFacets(row: RenewalWorklistRow, facets: RenewalsFacets): 
 }
 
 /** An applied-filter chip: the dimension, the name, and a key the page can remove it by. */
-export interface RenewalsAppliedFacet {
+export interface RenewalsAppliedFacet {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     label: string;
     value: string;
@@ -501,7 +501,7 @@ export function PruneCompanies(facets: RenewalsFacets, offered: ReadonlyArray<Re
 /* ── Export ────────────────────────────────────────────────────────────────── */
 
 /** A column of the renewals export. Matches MJ's `ExportColumn`, so it goes to the export dialog as is. */
-export interface RenewalsExportColumn {
+export interface RenewalsExportColumn {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     displayName: string;
     dataType: 'string' | 'number' | 'dateonly';

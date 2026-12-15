@@ -16,17 +16,17 @@
  */
 import type { ActionParam, RunActionParams } from '@memberjunction/actions-base';
 
-export function param(params: RunActionParams, name: string): unknown {
+export function param(params: RunActionParams, name: string): unknown {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return params.Params?.find((p) => p.Name?.toLowerCase() === name.toLowerCase())?.Value;
 }
 
 /** Whether the caller actually gave us this parameter. Blank is absent. */
-export function supplied(params: RunActionParams, name: string): boolean {
+export function supplied(params: RunActionParams, name: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = param(params, name);
     return raw != null && String(raw).trim().length > 0;
 }
 
-export function strParam(params: RunActionParams, name: string): string | null {
+export function strParam(params: RunActionParams, name: string): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = param(params, name);
     if (raw == null) return null;
     const value = String(raw).trim();
@@ -34,13 +34,13 @@ export function strParam(params: RunActionParams, name: string): string | null {
 }
 
 /** `null` = absent; `NaN` = present but unreadable, so the caller refuses it. */
-export function numParam(params: RunActionParams, name: string): number | null {
+export function numParam(params: RunActionParams, name: string): number | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!supplied(params, name)) return null;
     return Number(param(params, name));
 }
 
 /** `null` = absent or unreadable — check `supplied()` to tell them apart. */
-export function boolParam(params: RunActionParams, name: string): boolean | null {
+export function boolParam(params: RunActionParams, name: string): boolean | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = param(params, name);
     if (raw == null || raw === '') return null;
     if (typeof raw === 'boolean') return raw;
@@ -51,7 +51,7 @@ export function boolParam(params: RunActionParams, name: string): boolean | null
 }
 
 /** A comma-separated (or JSON array) list of strings. `null` = absent. */
-export function listParam(params: RunActionParams, name: string): string[] | null {
+export function listParam(params: RunActionParams, name: string): string[] | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = param(params, name);
     if (raw == null) return null;
     if (Array.isArray(raw)) return raw.map(String).map((s) => s.trim()).filter(Boolean);
@@ -71,7 +71,7 @@ export function listParam(params: RunActionParams, name: string): string[] | nul
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Write (or overwrite) an Output param. Never write an output under an INPUT's name — it destroys the record of what the job was called with. */
-export function setOutput(params: RunActionParams, name: string, value: unknown): void {
+export function setOutput(params: RunActionParams, name: string, value: unknown): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const existing = params.Params?.find((p) => p.Name?.toLowerCase() === name.toLowerCase());
     if (existing) {
         existing.Value = value;

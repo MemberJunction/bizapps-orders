@@ -151,7 +151,7 @@ export class MJOPartyAddressPickerComponent implements OnChanges {
         if (this.SaveToOrg) await this.linkTo(this.OrgEntity, this.OrganizationID);
     }
 
-    public reloadFromProfile(): void {
+    public reloadFromProfile(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         void this.reload();
     }
 

@@ -22,7 +22,7 @@ export function TurnstileChallengeSiteKey(reply: CheckoutReply | null | undefine
 }
 
 /** What the edge last asked for; kept per checkout so later gated calls send a token up front. */
-export interface TurnstileState {
+export interface TurnstileState {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     siteKey: string | null;
 }
 

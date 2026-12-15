@@ -20,7 +20,7 @@ const lower = (value: string | null | undefined): string => (value ?? '').toLowe
 type ReadableStorage = { getItem(key: string): string | null } | null | undefined;
 type WritableStorage = { setItem(key: string, value: string): void } | null | undefined;
 
-export interface UserSettingStorage {
+export interface UserSettingStorage {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
 }
@@ -455,7 +455,7 @@ export interface WorklistExportField<T> {
 }
 
 /** A column as MJ's export service takes it. Matches its `ExportColumn`. */
-export interface WorklistExportColumn {
+export interface WorklistExportColumn {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     displayName: string;
     dataType: 'string' | 'number' | 'dateonly';

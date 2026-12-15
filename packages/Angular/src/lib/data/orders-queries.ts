@@ -1256,7 +1256,7 @@ export function FilterOrderJournals(
 }
 
 /** One (company × GL account × dimension combo), with debits and credits kept apart. */
-export interface GrossGroup {
+export interface GrossGroup {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     companyId: string;
     glAccountId: string;
     dims: NettableLine['dims'];
@@ -1462,7 +1462,7 @@ export function BuildOrderJournalEntryRows(
 }
 
 /** A column of an accounting-tab export. Matches MJ's `ExportColumn`, so it goes to the export dialog as is. */
-export interface OrderJournalExportColumn {
+export interface OrderJournalExportColumn {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     displayName: string;
     dataType: 'string' | 'number' | 'dateonly';

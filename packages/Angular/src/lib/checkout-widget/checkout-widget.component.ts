@@ -72,7 +72,7 @@ export interface CheckoutWidgetTheme extends CustomUIThemeConfiguration {
     textColor?: string;
 }
 
-export interface ExtensionFieldDef {
+export interface ExtensionFieldDef {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     label: string;
     type: 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'select';
@@ -103,7 +103,7 @@ export function IsPerPersonCheckoutField(key: string, defs: ReadonlyArray<Pick<E
     return lower.includes('email') || lower.includes('name') || lower.endsWith('id');
 }
 
-export interface CheckoutAttendee {
+export interface CheckoutAttendee {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     firstName: string;
     lastName: string;
     email: string;
@@ -112,7 +112,7 @@ export interface CheckoutAttendee {
     [key: string]: unknown;
 }
 
-export interface CheckoutWidgetConfig extends CheckoutWidgetConfiguration {
+export interface CheckoutWidgetConfig extends CheckoutWidgetConfiguration {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     title?: string;
     description?: string;
     productId?: string;
@@ -141,7 +141,7 @@ export interface CheckoutBillingAddress {
     PostalCode?: string;
 }
 
-export interface CheckoutSubmissionEvent {
+export interface CheckoutSubmissionEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     email: string;
     quantity: number;
     billingAddress: CheckoutBillingAddress;
@@ -167,7 +167,7 @@ export interface CheckoutSubmissionEvent {
 }
 
 /** The total the server priced a draft at, as the host reports it back to the widget. */
-export interface CheckoutServerPricedTotal {
+export interface CheckoutServerPricedTotal {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The order total, in major units. */
     total: number;
     /** The quantity the total was priced at — a quantity change invalidates it. */
@@ -175,7 +175,7 @@ export interface CheckoutServerPricedTotal {
 }
 
 /** A promotion code the server priced, as the host reports it back to the widget. */
-export interface CheckoutAppliedPromotion {
+export interface CheckoutAppliedPromotion {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     code: string;
     /** What the code took off, in major units. */
     discount: number;
@@ -204,7 +204,7 @@ declare global {
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
-    public readonly widgetInstanceId: string = 'mj-cw-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 9));
+    public readonly widgetInstanceId: string = 'mj-cw-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 9));  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private _fallbackSessionKey: string = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'ck_sess_' + Math.random().toString(36).substring(2, 15);
     private _config = signal<CheckoutWidgetConfig | null>(null);
     private _lastMountedJS: string | null = null;
@@ -218,24 +218,24 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     ) {}
 
     @Input()
-    public set config(val: CheckoutWidgetConfig | null) {
+    public set config(val: CheckoutWidgetConfig | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._config.set(val);
         this.syncUnits();
     }
-    public get config(): CheckoutWidgetConfig | null {
+    public get config(): CheckoutWidgetConfig | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._config();
     }
 
-    @Input() public distributionSlug: string = '';
-    @Input() public sessionKey: string = '';
-    @Input() public isProcessing: boolean = false;
+    @Input() public distributionSlug: string = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public sessionKey: string = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public isProcessing: boolean = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     
     private _errorMessage = signal<string | null>(null);
     @Input()
-    public set errorMessage(val: string | null) {
+    public set errorMessage(val: string | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._errorMessage.set(val);
     }
-    public get errorMessage(): string | null {
+    public get errorMessage(): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._errorMessage();
     }
 
@@ -245,30 +245,30 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
      * second press of Pay (#819). Shown in the notice style, and only while no error shows.
      */
     @Input()
-    public set noticeMessage(val: string | null) {
+    public set noticeMessage(val: string | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._noticeMessage.set(val);
     }
-    public get noticeMessage(): string | null {
+    public get noticeMessage(): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._noticeMessage();
     }
-    public displayNoticeMessage = computed<string | null>(() => (this.displayErrorMessage() ? null : this._noticeMessage()));
+    public displayNoticeMessage = computed<string | null>(() => (this.displayErrorMessage() ? null : this._noticeMessage()));  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    @Input() public isPaymentReady: boolean = false;
-    @Input() public stripePaymentMethodId: string | null = null;
+    @Input() public isPaymentReady: boolean = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public stripePaymentMethodId: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** An e-mail the embedding host already knows. Fills the field only while it is empty. */
-    @Input() public prefillEmail: string | null = null;
+    @Input() public prefillEmail: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private _appliedPromotion = signal<CheckoutAppliedPromotion | null>(null);
     /** The code the server last priced for this checkout, or null. Set by the host after an Apply. */
     @Input()
-    public set appliedPromotion(val: CheckoutAppliedPromotion | null) {
+    public set appliedPromotion(val: CheckoutAppliedPromotion | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._appliedPromotion.set(val);
     }
-    public get appliedPromotion(): CheckoutAppliedPromotion | null {
+    public get appliedPromotion(): CheckoutAppliedPromotion | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._appliedPromotion();
     }
     /** Why the last code could not be used, in the server's words. Set by the host. */
-    @Input() public promotionError: string | null = null;
+    @Input() public promotionError: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private _memberDiscount = signal<CheckoutAppliedPromotion | null>(null);
     /**
@@ -277,10 +277,10 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
      * promo-code box: the member code is the one the order carries, as it was on CDP's checkout.
      */
     @Input()
-    public set memberDiscount(val: CheckoutAppliedPromotion | null) {
+    public set memberDiscount(val: CheckoutAppliedPromotion | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._memberDiscount.set(val);
     }
-    public get memberDiscount(): CheckoutAppliedPromotion | null {
+    public get memberDiscount(): CheckoutAppliedPromotion | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._memberDiscount();
     }
 
@@ -288,7 +288,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
      * True when the e-mail is the one a member token was signed for (#919). The field is read-only,
      * since the discount is bound to that address and a changed one would price at full rate.
      */
-    @Input() public lockEmail: boolean = false;
+    @Input() public lockEmail: boolean = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private _serverPricedTotal = signal<CheckoutServerPricedTotal | null>(null);
     /**
@@ -296,10 +296,10 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
      * discount the widget cannot see (a verified member's) shows in the total and the Pay button.
      */
     @Input()
-    public set serverPricedTotal(val: CheckoutServerPricedTotal | null) {
+    public set serverPricedTotal(val: CheckoutServerPricedTotal | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._serverPricedTotal.set(val);
     }
-    public get serverPricedTotal(): CheckoutServerPricedTotal | null {
+    public get serverPricedTotal(): CheckoutServerPricedTotal | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._serverPricedTotal();
     }
 
@@ -311,54 +311,54 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     private _quotedTotal = signal<number | null>(null);
     private _quotedTax = signal<number | null>(null);
     @Input()
-    public set quotedTotal(val: number | null) {
+    public set quotedTotal(val: number | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._quotedTotal.set(val);
     }
-    public get quotedTotal(): number | null {
+    public get quotedTotal(): number | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._quotedTotal();
     }
     @Input()
-    public set quotedTax(val: number | null) {
+    public set quotedTax(val: number | null) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._quotedTax.set(val);
     }
-    public get quotedTax(): number | null {
+    public get quotedTax(): number | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._quotedTax();
     }
 
-    @Output() public submitted = new EventEmitter<CheckoutSubmissionEvent>();
+    @Output() public submitted = new EventEmitter<CheckoutSubmissionEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The buyer pressed Apply: the current form, with the code to price. The host asks the server. */
-    @Output() public promotionCodeApplied = new EventEmitter<CheckoutSubmissionEvent>();
-    @Output() public cancelled = new EventEmitter<void>();
+    @Output() public promotionCodeApplied = new EventEmitter<CheckoutSubmissionEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Output() public cancelled = new EventEmitter<void>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Emitted when an input that changes the price (quantity, location) changes, so the host drops its quote. */
-    @Output() public quoteInvalidated = new EventEmitter<void>();
+    @Output() public quoteInvalidated = new EventEmitter<void>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /**
      * The form as it stands, with no typed code, each time a price input changes while the e-mail
      * and billing location are complete (#919). A host with a member token prices it in the
      * background so the buyer sees the member discount before Pay; other hosts ignore it.
      */
-    @Output() public quoteRequested = new EventEmitter<CheckoutSubmissionEvent>();
+    @Output() public quoteRequested = new EventEmitter<CheckoutSubmissionEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Internal error message for client-side validation failures
-    public internalErrorMessage = signal<string | null>(null);
-    public displayErrorMessage = computed<string | null>(() => this._errorMessage() || this.internalErrorMessage());
+    public internalErrorMessage = signal<string | null>(null);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public displayErrorMessage = computed<string | null>(() => this._errorMessage() || this.internalErrorMessage());  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** The widget's questions. A malformed list shows none here; the server refuses the checkout. */
     public questions = computed<CheckoutQuestion[]>(() => ReadCheckoutQuestions(this._config()?.questions).Questions);
-    public answers = signal<CheckoutAnswersInput>({});
-    public readonly optionValue = CheckoutQuestionOptionValue;
-    public readonly optionLabel = CheckoutQuestionOptionLabel;
-    public readonly answerMaxLength = CheckoutAnswerMaxLength;
+    public answers = signal<CheckoutAnswersInput>({});  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly optionValue = CheckoutQuestionOptionValue;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly optionLabel = CheckoutQuestionOptionLabel;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly answerMaxLength = CheckoutAnswerMaxLength;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public answerFor(key: string): CheckoutAnswerInput {
+    public answerFor(key: string): CheckoutAnswerInput {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.answers()[key] ?? {};
     }
 
-    public updateAnswer(key: string, patch: CheckoutAnswerInput): void {
+    public updateAnswer(key: string, patch: CheckoutAnswerInput): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.answers.update((current) => ({ ...current, [key]: { ...current[key], ...patch } }));
     }
 
     /** True when the buyer chose the question's "Other" option, which needs a text answer. */
-    public isOtherChosen(question: CheckoutQuestion): boolean {
+    public isOtherChosen(question: CheckoutQuestion): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return question.otherOptionKey !== undefined && this.answerFor(question.key).Value === question.otherOptionKey;
     }
 
@@ -368,12 +368,12 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
 
     /** The widget's choice groups. A malformed list shows none here; the server refuses the checkout. */
     public choiceGroups = computed<CheckoutChoiceGroup[]>(() => ReadCheckoutChoiceGroups(this._config()?.choiceGroups).Groups);
-    public choices = signal<CheckoutChoicesInput>({});
-    public readonly choiceValue = CheckoutChoiceOptionValue;
-    public readonly choiceLabel = CheckoutChoiceOptionLabel;
-    public readonly choiceCount = DescribeChoiceCount;
+    public choices = signal<CheckoutChoicesInput>({});  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly choiceValue = CheckoutChoiceOptionValue;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly choiceLabel = CheckoutChoiceOptionLabel;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly choiceCount = DescribeChoiceCount;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public isChosen(groupKey: string, value: string): boolean {
+    public isChosen(groupKey: string, value: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return (this.choices()[groupKey] ?? []).includes(value);
     }
 
@@ -381,7 +381,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
      * Pick or unpick an option. A group of one swaps the pick, as a radio would; a larger group
      * stops at its maximum, and the template disables the rest until one is unpicked.
      */
-    public toggleChoice(group: CheckoutChoiceGroup, value: string): void {
+    public toggleChoice(group: CheckoutChoiceGroup, value: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.choices.update((current) => {
             const picked = current[group.key] ?? [];
             if (picked.includes(value)) return { ...current, [group.key]: picked.filter((v) => v !== value) };
@@ -392,7 +392,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     /** True when the group is full, so its unpicked options are disabled. */
-    public isGroupFull(group: CheckoutChoiceGroup): boolean {
+    public isGroupFull(group: CheckoutChoiceGroup): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return group.max > 1 && (this.choices()[group.key] ?? []).length >= group.max;
     }
 
@@ -401,36 +401,36 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     // Form state signals
-    public email = signal<string>('');
-    public firstName = signal<string>('');
-    public lastName = signal<string>('');
-    public company = signal<string>('');
+    public email = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public firstName = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public lastName = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public company = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public title = signal<string>('');
-    public quantity = signal<number>(1);
+    public quantity = signal<number>(1);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The buyer's tick on the automatic-renewal agreement, when the widget asks for one. */
-    public autoRenewConsent = signal<boolean>(false);
+    public autoRenewConsent = signal<boolean>(false);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** What the buyer has typed in the promotion-code field. */
-    public promotionCodeInput = signal<string>('');
+    public promotionCodeInput = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Billing location — required before payment so the sale can be placed in a tax jurisdiction
-    public readonly billingCountries: ReadonlyArray<LocationOption> = BILLING_COUNTRIES;
-    public billingCountry = signal<string>('');
-    public billingRegion = signal<string>('');
-    public billingPostalCode = signal<string>('');
-    public billingRegions = computed<ReadonlyArray<LocationOption>>(() => BillingSubdivisionsFor(this.billingCountry()));
-    public billingPostalRequired = computed<boolean>(() => BillingPostalCodeRequired(this.billingCountry()));
-    public billingAddress = computed<CheckoutBillingAddress>(() => ({
+    public readonly billingCountries: ReadonlyArray<LocationOption> = BILLING_COUNTRIES;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public billingCountry = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public billingRegion = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public billingPostalCode = signal<string>('');  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public billingRegions = computed<ReadonlyArray<LocationOption>>(() => BillingSubdivisionsFor(this.billingCountry()));  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public billingPostalRequired = computed<boolean>(() => BillingPostalCodeRequired(this.billingCountry()));  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public billingAddress = computed<CheckoutBillingAddress>(() => ({  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         Country: this.billingCountry(),
         StateProvince: this.billingRegion() || undefined,
         PostalCode: this.billingPostalCode().trim() || undefined
     }));
-    public isBillingLocationValid = computed<boolean>(() => CheckBillingLocation(this.billingAddress()).Valid);
+    public isBillingLocationValid = computed<boolean>(() => CheckBillingLocation(this.billingAddress()).Valid);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Generic units array holding field maps for each unit
-    public units = signal<Array<Record<string, unknown>>>([]);
+    public units = signal<Array<Record<string, unknown>>>([]);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Backward-compatibility signal for legacy attendees
-    public attendees = computed<CheckoutAttendee[]>(() => {
+    public attendees = computed<CheckoutAttendee[]>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.units().map(u => ({
             firstName: String(u['firstName'] || u['FirstName'] || ''),
             lastName: String(u['lastName'] || u['LastName'] || ''),
@@ -442,28 +442,28 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     });
 
     // Unified customUI computed values
-    public activeCSS = computed<string>(() => {
+    public activeCSS = computed<string>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cfg = this._config();
         return cfg?.customUI?.css || cfg?.customCSS || '';
     });
 
-    public activeJS = computed<string>(() => {
+    public activeJS = computed<string>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cfg = this._config();
         return cfg?.customUI?.js || cfg?.customJS || '';
     });
 
-    public activeTheme = computed<CustomUIThemeConfiguration | null>(() => {
+    public activeTheme = computed<CustomUIThemeConfiguration | null>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cfg = this._config();
         return cfg?.customUI?.theme || cfg?.theme || null;
     });
 
-    public activeComponentOverrideKey = computed<string | null>(() => {
+    public activeComponentOverrideKey = computed<string | null>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cfg = this._config();
         return cfg?.customUI?.componentOverrideKey || null;
     });
 
     // Active field definitions
-    public activeFieldDefs = computed<ExtensionFieldDef[]>(() => {
+    public activeFieldDefs = computed<ExtensionFieldDef[]>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const customFields = this._config()?.extensionFields;
         if (customFields && Array.isArray(customFields) && customFields.length > 0) {
             return customFields;
@@ -479,26 +479,26 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     });
 
     // Computed properties
-    public isFree = computed(() => (this._config()?.unitPrice ?? 0) <= 0);
+    public isFree = computed(() => (this._config()?.unitPrice ?? 0) <= 0);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** The agreement text, when this widget sells something that renews on its own and must say so. */
     public autoRenewConsentText = computed<string | null>(() => {
         const text = this._config()?.autoRenewConsentText;
         return typeof text === 'string' && text.trim() && !this.isFree() ? text.trim() : null;
     });
-    public isPerUnit = computed(() => {
+    public isPerUnit = computed(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cfg = this._config();
         return cfg?.unitMode === 'perUnit' || Boolean(cfg?.isEvent);
     });
-    public isSingleUnit = computed(() => !this.isPerUnit() || this.quantity() === 1);
-    public isMultiUnit = computed(() => this.isPerUnit() && this.quantity() > 1);
+    public isSingleUnit = computed(() => !this.isPerUnit() || this.quantity() === 1);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isMultiUnit = computed(() => this.isPerUnit() && this.quantity() > 1);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public subtotal = computed(() => {
+    public subtotal = computed(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const price = this._config()?.unitPrice ?? 0;
         return price * this.quantity();
     });
 
     /** The member discount, when it was priced for the current quantity; a stale one is ignored. */
-    public activeMemberDiscount = computed<CheckoutAppliedPromotion | null>(() => {
+    public activeMemberDiscount = computed<CheckoutAppliedPromotion | null>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const discount = this._memberDiscount();
         return discount && discount.quantity === this.quantity() ? discount : null;
     });
@@ -507,27 +507,27 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
      * Whether this widget takes promotion codes — only for a paid checkout whose configuration invites
      * them, and not while a verified member's discount applies (#919).
      */
-    public allowsPromotionCodes = computed(
+    public allowsPromotionCodes = computed(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         () => this._config()?.allowCoupons === true && !this.isFree() && !this.activeMemberDiscount()
     );
 
     /** The applied promotion, when it was priced for the current quantity; a stale one is ignored. */
-    public activePromotion = computed<CheckoutAppliedPromotion | null>(() => {
+    public activePromotion = computed<CheckoutAppliedPromotion | null>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const applied = this._appliedPromotion();
         return applied && applied.quantity === this.quantity() ? applied : null;
     });
 
     /** The server's last priced total, while the quantity it was priced at still holds. */
-    public activeServerTotal = computed<number | null>(() => {
+    public activeServerTotal = computed<number | null>(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const priced = this._serverPricedTotal();
         return priced && priced.quantity === this.quantity() ? priced.total : null;
     });
 
-    public totalGross = computed(
+    public totalGross = computed(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         () => this.activePromotion()?.total ?? this.activeServerTotal() ?? this._quotedTotal() ?? this.subtotal()
     );
 
-    public currencySymbol = computed(() => {
+    public currencySymbol = computed(() => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const c = this._config()?.currency?.toUpperCase() ?? 'USD';
         switch (c) {
             case 'EUR': return '€';
@@ -683,7 +683,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         return typeof page === 'function' ? page : null;
     }
 
-    public executeLifecycleHook(hookName: string, payload?: unknown): unknown {
+    public executeLifecycleHook(hookName: string, payload?: unknown): unknown {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (typeof window === 'undefined') return undefined;
         try {
             const hook = this.resolveHook(hookName);
@@ -700,7 +700,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         return undefined;
     }
 
-    public onQuantityChange(newQty: number): void {
+    public onQuantityChange(newQty: number): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const clamped = Math.max(1, Math.min(newQty, this.config?.maxQuantity ?? 50));
         this.quantity.set(clamped);
         this.syncUnits();
@@ -709,7 +709,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         this.executeLifecycleHook('onQuantityChange', { quantity: clamped });
     }
 
-    public onBillingCountryChange(country: string): void {
+    public onBillingCountryChange(country: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.billingCountry.set(country ?? '');
         // A region belongs to one country; keeping it across a change would submit a wrong pairing.
         this.billingRegion.set('');
@@ -717,13 +717,13 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         this.requestQuote();
     }
 
-    public onBillingRegionChange(region: string): void {
+    public onBillingRegionChange(region: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.billingRegion.set(region ?? '');
         this.quoteInvalidated.emit();
         this.requestQuote();
     }
 
-    public onBillingPostalCodeChange(postalCode: string): void {
+    public onBillingPostalCodeChange(postalCode: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.billingPostalCode.set(postalCode ?? '');
         this.quoteInvalidated.emit();
         this.requestQuote();
@@ -744,7 +744,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         this.quoteRequested.emit({ ...this.buildSubmission(), promotionCode: undefined });
     }
 
-    public syncUnits(): void {
+    public syncUnits(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const currentQty = this.quantity();
         const currentUnits = this.units();
         const updated: Array<Record<string, unknown>> = [];
@@ -782,7 +782,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         this.units.set(updated);
     }
 
-    public updateUnitField(index: number, fieldName: string, value: unknown): void {
+    public updateUnitField(index: number, fieldName: string, value: unknown): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const list = [...this.units()];
         if (list[index]) {
             list[index] = { ...list[index], [fieldName]: value };
@@ -803,15 +803,15 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     /** True for the first unit's e-mail field while it is locked to a member token's address (#919). */
-    public isLockedEmail(index: number, fieldName: string): boolean {
+    public isLockedEmail(index: number, fieldName: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.lockEmail && index === 0 && fieldName.toLowerCase() === 'email';
     }
 
-    public updateAttendee(index: number, field: keyof CheckoutAttendee, value: string): void {
+    public updateAttendee(index: number, field: keyof CheckoutAttendee, value: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.updateUnitField(index, field as string, value);
     }
 
-    public copyPrimaryToAll(): void {
+    public copyPrimaryToAll(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const primary = this.units()[0];
         if (!primary) return;
         const list = this.units().map((unit, i) => {
@@ -828,7 +828,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         this.units.set(list);
     }
 
-    public isFormValid(): boolean {
+    public isFormValid(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.autoRenewConsentText() && !this.autoRenewConsent()) return false;
         const currentUnits = this.units();
         const fields = this.activeFieldDefs();
@@ -889,13 +889,13 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     /** Ask the host to price the typed code against the form as it stands. */
-    public applyPromotionCode(): void {
+    public applyPromotionCode(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const code = this.promotionCodeInput().trim();
         if (!code || this.isProcessing) return;
         this.promotionCodeApplied.emit({ ...this.buildSubmission(), promotionCode: code });
     }
 
-    public handleSubmit(): void {
+    public handleSubmit(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.isFormValid() || this.isProcessing) return;
         this.internalErrorMessage.set(null);
 

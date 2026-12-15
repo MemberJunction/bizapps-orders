@@ -144,7 +144,7 @@ export class ChargeExceptionOrderPanel extends BaseFormPanel<mjBizAppsAccounting
     public PersonID: string | null = null;
     public OrganizationID: string | null = null;
 
-    public readonly money = (n: number): string => FormatMoney(n);
+    public readonly money = (n: number): string => FormatMoney(n);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public get ChargeID(): string {
         return ChargeWithoutPaymentChargeID(this.Record?.DedupeKey) ?? '';

@@ -28,7 +28,7 @@ export const HUBSPOT_PAYMENTS_OBJECT = 'commerce_payments';
 /** The watermark a first poll reads from: every payment the portal holds. */
 export const HUBSPOT_PAYMENTS_FIRST_WATERMARK = '1970-01-01T00:00:00.000Z';
 
-export interface HubSpotPaymentsGatewaySeams {
+export interface HubSpotPaymentsGatewaySeams {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     loadCompanyIntegration(companyIntegrationID: string, provider: IMetadataProvider, user: UserInfo): Promise<MJCompanyIntegrationEntity>;
     /** Every record changed since the watermark, all pages drained, with exactly these properties. */
     fetchChanges(ci: MJCompanyIntegrationEntity, object: string, watermark: string, properties: string[], user: UserInfo): Promise<FetchBatchResult>;

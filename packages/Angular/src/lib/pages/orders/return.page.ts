@@ -674,11 +674,11 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     }
 
     /** What may still come back — prior returns count against it. */
-    public remaining(line: MJOReturnLine): number {
+    public remaining(line: MJOReturnLine): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return Math.max(0, line.Bought - line.AlreadyReturned);
     }
 
-    public credit(line: MJOReturnLine): number {
+    public credit(line: MJOReturnLine): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const goods = line.Returning * line.UnitPrice;
         return Math.round(goods * (1 + line.TaxRate) * 100) / 100;
     }

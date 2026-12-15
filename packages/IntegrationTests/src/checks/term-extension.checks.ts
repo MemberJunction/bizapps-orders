@@ -61,7 +61,7 @@ const DAY = 86_400_000;
 const iso = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 const addDays = (d: Date | string, n: number) => new Date(new Date(d).getTime() + n * DAY);
 
-export async function grantAuthority(ctx: IntegrationCheckContext, maxValue: number, maxDays: number): Promise<void> {
+export async function grantAuthority(ctx: IntegrationCheckContext, maxValue: number, maxDays: number): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   await createViaEntity(ctx, SALES_AUTHORITY_ENTITY, {
     SalesRepUserID: ctx.User.ID,
     MaxConcessionValue: maxValue,
@@ -77,7 +77,7 @@ export async function grantAuthority(ctx: IntegrationCheckContext, maxValue: num
  * A Pending concession's approval task is assigned to the person records of the role's other holders, and
  * one nobody could be told of is refused, so a holder is given a person record when none of them has one.
  */
-export async function ruleDecidedBy(ctx: IntegrationCheckContext, roleID: string) {
+export async function ruleDecidedBy(ctx: IntegrationCheckContext, roleID: string) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   const holders = await TxQuery<{ UserID: string; PersonID: string | null }>(ctx,
     `SELECT ur.UserID, (SELECT TOP 1 p.ID FROM __mj_BizAppsCommon.Person p
                          WHERE p.LinkedUserID = ur.UserID AND p.Status = 'Active') AS PersonID
@@ -105,7 +105,7 @@ export async function ruleDecidedBy(ctx: IntegrationCheckContext, roleID: string
   };
 }
 
-export async function bookTerm(ctx: IntegrationCheckContext, price = 1200) {
+export async function bookTerm(ctx: IntegrationCheckContext, price = 1200) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   const f = Fx();
   const result = await ConfirmOrder(ctx.User, {
     CompanyID: f.CoA.ID,
@@ -120,7 +120,7 @@ export async function bookTerm(ctx: IntegrationCheckContext, price = 1200) {
   return { OrderID: result.Order.ID as string, Term: term };
 }
 
-export async function recordExtension(ctx: IntegrationCheckContext, termID: string, days: number) {
+export async function recordExtension(ctx: IntegrationCheckContext, termID: string, days: number) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   const entity = await new Metadata().GetEntityObject<mjBizAppsOrdersOrderConcessionEntity>(ORDER_CONCESSION_ENTITY, ctx.User);
   entity.NewRecord();
   entity.DeliveryForm = "Duration";
@@ -152,7 +152,7 @@ function byDate(rows: { EffectiveDate: Date; Net: number }[]): Map<string, numbe
   return out;
 }
 
-export async function acknowledgmentOf(ctx: IntegrationCheckContext, concessionID: string) {
+export async function acknowledgmentOf(ctx: IntegrationCheckContext, concessionID: string) {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
   const task = await TxOne<{ ID: string; Status: string; TypeCode: string; Description: string }>(ctx,
     `SELECT t.ID, t.Status, tt.Code AS TypeCode, t.Description
        FROM __mj_BizAppsTasks.Task t

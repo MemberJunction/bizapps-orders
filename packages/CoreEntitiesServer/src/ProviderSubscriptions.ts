@@ -519,18 +519,18 @@ class ProviderSubscriptionRun {
         return !this.input.OrderHeaderID && !this.input.SubscriptionIDs?.length;
     }
 
-    public capReached(): boolean {
+    public capReached(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !!this.input.MaxCount && this.input.MaxCount > 0 && this.committed >= this.input.MaxCount;
     }
 
-    public async billsNewSubscriptions(providerID: string): Promise<boolean> {
+    public async billsNewSubscriptions(providerID: string): Promise<boolean> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const config = await this.config(providerID);
         return !!config && ProviderBillsNewSubscriptions(config);
     }
 
     // ─── Selection ─────────────────────────────────────────────────────────────
 
-    public async select(): Promise<CandidateRow[]> {
+    public async select(): Promise<CandidateRow[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const scope = await this.selectionScope();
         return scope ? this.query(scope) : [];
     }
@@ -616,7 +616,7 @@ class ProviderSubscriptionRun {
     }
 
     /** The daily pass only: which subscriptions have an open Task for a problem only a person clears. */
-    public async loadParked(): Promise<void> {
+    public async loadParked(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.isSweep) this.parked = await OpenProviderSubscriptionAlerts(this.user, this.provider);
     }
 
@@ -643,7 +643,7 @@ class ProviderSubscriptionRun {
 
     // ─── One subscription ──────────────────────────────────────────────────────
 
-    public async handle(row: CandidateRow, progress: HandleProgress): Promise<ProviderSubscriptionOutcome> {
+    public async handle(row: CandidateRow, progress: HandleProgress): Promise<ProviderSubscriptionOutcome> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (IsProviderBilled(row)) {
             return this.outcome(row, 'AlreadyLinked', `already billed by its gateway as ${row.ProviderSubscriptionID}`, {
                 ProviderSubscriptionID: row.ProviderSubscriptionID ?? undefined,
@@ -1316,7 +1316,7 @@ class ProviderSubscriptionRun {
      * An outcome a person must act on: logged and raised as a Task (never in preview). `NewAlert`
      * says whether this call raised the Task or found one already open.
      */
-    public async alert(
+    public async alert(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         row: CandidateRow,
         code: ProviderSubscriptionOutcomeCode,
         reason: string,

@@ -161,7 +161,7 @@ export interface FulfillmentExceptionsSummary {
 }
 
 /** Extended discovery metadata exposing both MJ P13 and catalog fields. */
-export interface OrdersFulfillmentExceptionsWidgetDiscoveryMetadata
+export interface OrdersFulfillmentExceptionsWidgetDiscoveryMetadata  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     extends Omit<WidgetDiscoveryMetadata, 'SupportedSurfaces'> {
     readonly SupportedSurfaces: readonly FulfillmentExceptionsWidgetSurface[];
     readonly id: string;
@@ -1018,25 +1018,25 @@ export class OrdersFulfillmentExceptionsWidgetComponent
     private loadedOrders: FulfillmentExceptionOrderRow[] = [];
     private loadedLines: FulfillmentExceptionLineRow[] = [];
 
-    @Input() public componentRole: 'widget' = 'widget';
-    @Input() public surface: OrdersWidgetSurface = 'dashboard';
-    @Input() public placementId = '';
-    @Input() public sizeClass: OrdersWidgetSizeClass = 'sm';
-    @Input() public hostContext: OrdersWidgetHostContext = {};
-    @Input() public userSettings: Readonly<OrdersWidgetJsonObject> = {};
-    @Input() public settingsSchema?: OrdersWidgetSettingsSchema =
+    @Input() public componentRole: 'widget' = 'widget';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public surface: OrdersWidgetSurface = 'dashboard';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public placementId = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public sizeClass: OrdersWidgetSizeClass = 'sm';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public hostContext: OrdersWidgetHostContext = {};  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public userSettings: Readonly<OrdersWidgetJsonObject> = {};  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public settingsSchema?: OrdersWidgetSettingsSchema =  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         FULFILLMENT_EXCEPTIONS_SETTINGS_SCHEMA;
 
-    @Input() public onOpenRecord: (request: OrdersWidgetOpenRecordRequest) => void | Promise<void> =
+    @Input() public onOpenRecord: (request: OrdersWidgetOpenRecordRequest) => void | Promise<void> =  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         () => undefined;
-    @Input() public onInvokeAction: (
+    @Input() public onInvokeAction: (  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         request: OrdersWidgetInvokeActionRequest,
     ) => Promise<OrdersWidgetInvokeActionResult> = async () => ({
         success: false,
         message: 'No action host handler attached.',
     });
-    @Input() public onNotify: (request: OrdersWidgetNotifyRequest) => void = () => undefined;
-    @Input() public onSaveUserSettings: (
+    @Input() public onNotify: (request: OrdersWidgetNotifyRequest) => void = () => undefined;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @Input() public onSaveUserSettings: (  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         settings: OrdersWidgetJsonObject,
     ) => Promise<void> | void = () => undefined;
 

@@ -18,7 +18,7 @@ const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
  * Public distribution slugs: short, URL-safe, not colliding with the POST verbs
  * mounted on the same root.
  */
-export function isValidCheckoutSlug(slug: string): boolean {
+export function isValidCheckoutSlug(slug: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!slug || slug.length > 128) {
         return false;
     }
@@ -32,7 +32,7 @@ export function isValidCheckoutSlug(slug: string): boolean {
  * True when the browser Origin is the same host:port as this request (the
  * first-party `GET /checkout/:slug` page posting back to MJAPI).
  */
-export function isSameOrigin(origin: string, hostHeader: string | undefined): boolean {
+export function isSameOrigin(origin: string, hostHeader: string | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!origin || !hostHeader) {
         return false;
     }
@@ -44,7 +44,7 @@ export function isSameOrigin(origin: string, hostHeader: string | undefined): bo
     }
 }
 
-export interface CheckoutOriginPolicy {
+export interface CheckoutOriginPolicy {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     allowedOrigins?: string[];
 }
 
@@ -63,7 +63,7 @@ export interface CheckoutOriginPolicy {
  * security decision. When hops is N, the Nth-from-the-right entry is used
  * (the address the outermost trusted proxy observed).
  */
-export function resolveClientIp(
+export function resolveClientIp(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     req: { headers: { [key: string]: unknown }; socket?: { remoteAddress?: string } },
     trustedProxyHops = 0
 ): string {
@@ -93,7 +93,7 @@ export function resolveClientIp(
  * Only configure a header the proxy itself sets and overwrites on every request. A header nothing
  * in front of MJAPI controls is whatever the browser sent.
  */
-export function resolveIpCountryHeader(
+export function resolveIpCountryHeader(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     req: { headers: { [key: string]: unknown } },
     headerName: string | undefined
 ): string | undefined {
@@ -106,7 +106,7 @@ export function resolveIpCountryHeader(
     return typeof first === 'string' ? first : undefined;
 }
 
-export function originAllowed(
+export function originAllowed(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     origin: string,
     policy: CheckoutOriginPolicy,
     hostHeader?: string

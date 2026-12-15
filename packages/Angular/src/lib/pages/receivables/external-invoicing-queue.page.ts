@@ -607,8 +607,8 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     @Output() AddressChanged = new EventEmitter<Record<string, string | null>>();
 
     public readonly String = String;
-    public readonly money = (n: number): string => FormatMoney(n);
-    public readonly stateLabel = stateLabel;
+    public readonly money = (n: number): string => FormatMoney(n);  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public readonly stateLabel = stateLabel;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public Tab: QueueTab = 'invoices';
     public LoadError: string | null = null;
@@ -1047,11 +1047,11 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     }
 
     /** The payments the dialog names: the first few of those that will be set aside. */
-    public get setAsideListed(): PaymentExceptionRow[] {
+    public get setAsideListed(): PaymentExceptionRow[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return (this.SetAsidePlan?.Eligible ?? []).slice(0, SET_ASIDE_LISTED);
     }
 
-    public get setAsideTotal(): number {
+    public get setAsideTotal(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return (this.SetAsidePlan?.Eligible ?? []).reduce((s, r) => s + Number(r.Amount), 0);
     }
 

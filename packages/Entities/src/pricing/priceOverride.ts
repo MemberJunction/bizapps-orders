@@ -30,11 +30,11 @@ function authorizationCatalog(provider?: IMetadataProvider | { Authorizations?: 
     return provider?.Authorizations ?? new Metadata().Authorizations ?? [];
 }
 
-export function priceOverrideCatalogInstalled(provider?: IMetadataProvider | { Authorizations?: AuthorizationInfo[] }): boolean {
+export function priceOverrideCatalogInstalled(provider?: IMetadataProvider | { Authorizations?: AuthorizationInfo[] }): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return authorizationCatalog(provider).some((a) => a.Name === PRICE_OVERRIDE_AUTH.Parent);
 }
 
-export function userPriceOverrideKind(
+export function userPriceOverrideKind(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     user: UserInfo | null | undefined,
     provider?: IMetadataProvider | { Authorizations?: AuthorizationInfo[] },
 ): PriceOverrideKind {
@@ -67,13 +67,13 @@ export function UserHasAuthorization(
     return !!auth && new AuthorizationEvaluator().UserCanExecuteWithAncestors(auth, user, auths);
 }
 
-export function moneyEqual(a: number, b: number): boolean {
+export function moneyEqual(a: number, b: number): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return Money(a) === Money(b);
 }
 
 const uuidKey = (id: string | null | undefined): string => (id ?? '').trim().toLowerCase();
 
-export function isEnginePrice(
+export function isEnginePrice(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     line: { UnitPrice?: number | null; ProductPriceID?: string | null },
     engine: { UnitPrice: number; ProductPriceID: string | null },
 ): boolean {
@@ -81,7 +81,7 @@ export function isEnginePrice(
     return uuidKey(line.ProductPriceID) === uuidKey(engine.ProductPriceID);
 }
 
-export function isNamedListPick(
+export function isNamedListPick(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     line: { UnitPrice?: number | null; ProductPriceID?: string | null },
     applicable: Array<{ ID: string; UnitPrice: number }>,
 ): boolean {
@@ -102,7 +102,7 @@ export function isNamedListPick(
  * Nothing here decides WHETHER the flag is right — that is the client's job at the moment of the
  * pick, comparing against the engine default — only whether a flagged line explains itself.
  */
-export function priceOverrideReasonMissing(line: {
+export function priceOverrideReasonMissing(line: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     PriceOverridden?: boolean | number | string | null;
     PriceOverrideReason?: string | null;
 }): boolean {

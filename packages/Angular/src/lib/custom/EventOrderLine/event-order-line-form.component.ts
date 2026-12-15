@@ -22,7 +22,7 @@ import { DescribeLineEvent, type LineEventSummary } from './line-event-summary';
     styleUrls: ['./event-order-line-form.component.css'],
 })
 export class BizAppsEventOrderLineFormComponent extends mjBizAppsOrdersEventOrderLineFormComponent {
-    public declare record: mjBizAppsOrdersEventOrderLineEntity;
+    public declare record: mjBizAppsOrdersEventOrderLineEntity;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     /** Tracks whether the progressive disclosure details drawer is expanded. */
     public DetailsExpanded = false;

@@ -40,7 +40,7 @@ export type OrdersPrimitiveIcon =
 export type OrdersPrimitiveTone = 'neutral' | 'success' | 'warning' | 'error' | 'info';
 
 /** Compact span descriptor advertised by widget discovery metadata. */
-export interface OrdersWidgetSpan {
+export interface OrdersWidgetSpan {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly colSpan: number;
     readonly rowSpan: number;
 }

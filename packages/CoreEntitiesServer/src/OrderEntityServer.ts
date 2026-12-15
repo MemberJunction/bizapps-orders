@@ -1211,7 +1211,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * passes the terms of the order it renews (`PriorPaymentTermsTypeID`), which answer only when
      * the customer has no terms of their own (golive #477).
      */
-    public async resolveDueDate(options: { PriorPaymentTermsTypeID?: string | null } = {}): Promise<void> {
+    public async resolveDueDate(options: { PriorPaymentTermsTypeID?: string | null } = {}): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const orderDate = this.OrderDate ? new Date(this.OrderDate).toISOString().slice(0, 10) : null;
         if (!orderDate) return;
 

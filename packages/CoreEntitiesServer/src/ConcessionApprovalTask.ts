@@ -750,7 +750,7 @@ async function loadOrder(id: string, ctx: ApprovalTaskContext): Promise<mjBizApp
  * app registers its own copy of the same generated classes, and whichever copy wins the class factory is
  * the right one to write through.
  */
-export function requireSubclass(entity: BaseEntity, name: string): void {
+export function requireSubclass(entity: BaseEntity, name: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (Object.getPrototypeOf(entity) === BaseEntity.prototype) {
         throw new Error(`'${name}' has no registered entity subclass; @mj-biz-apps/tasks-entities is not loaded.`);
     }

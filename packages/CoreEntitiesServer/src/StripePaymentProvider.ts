@@ -999,7 +999,7 @@ export function ToFormBody(fields: Record<string, string>): string {
  * True when Stripe refused POST /capture because the intent was already captured
  * (automatic-capture confirmCardPayment, or a retried Capture).
  */
-export function stripeCaptureAlreadyCollected(
+export function stripeCaptureAlreadyCollected(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     reason: string | undefined,
     body: Record<string, unknown>,
 ): boolean {

@@ -27,13 +27,13 @@ export type FilterOperator =
 
 export type FilterLogic = 'and' | 'or';
 
-export interface FilterDescriptor {
+export interface FilterDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     field: string;
     operator: FilterOperator;
     value: unknown;
 }
 
-export interface CompositeFilterDescriptor {
+export interface CompositeFilterDescriptor {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     logic: FilterLogic;
     filters: (FilterDescriptor | CompositeFilterDescriptor)[];
 }

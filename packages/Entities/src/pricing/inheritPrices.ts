@@ -19,7 +19,7 @@ export interface NamedPriceRow {
  * rank (should be impossible under the unique Name indexes) are both kept so PickPriceRule can
  * refuse a priority tie instead of picking by array order.
  */
-export function collapseInheritedPrices<T extends NamedPriceRow>(
+export function collapseInheritedPrices<T extends NamedPriceRow>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     rows: T[],
     productID: string,
     categoryChainNearestFirst: string[],

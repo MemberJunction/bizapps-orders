@@ -10,7 +10,7 @@
 import type { CheckoutChoiceGroup } from './checkout-choices';
 import type { CheckoutQuestion } from './checkout-questions';
 
-export interface CustomUIThemeConfiguration {
+export interface CustomUIThemeConfiguration {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     primaryColor?: string;
     accentColor?: string;
     borderRadius?: string;
@@ -20,7 +20,7 @@ export interface CustomUIThemeConfiguration {
     [key: string]: unknown;
 }
 
-export interface CustomUIConfiguration {
+export interface CustomUIConfiguration {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /**
      * Custom JavaScript code string containing lifecycle hooks or UI handlers.
      */
@@ -43,7 +43,7 @@ export interface CustomUIConfiguration {
     [key: string]: unknown;
 }
 
-export interface FieldOverrideConfiguration {
+export interface FieldOverrideConfiguration {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     label?: string;
     placeholder?: string;
     hidden?: boolean;
@@ -54,7 +54,7 @@ export interface FieldOverrideConfiguration {
     [key: string]: unknown;
 }
 
-export interface ProductTypeConfiguration {
+export interface ProductTypeConfiguration {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /**
      * Unit mode: 'perUnit' (discrete repeating fieldsets) vs 'perLine' (single fieldset for the line).
      */
@@ -81,7 +81,7 @@ export interface ProductTypeConfiguration {
     [key: string]: unknown;
 }
 
-export interface CheckoutWidgetConfiguration {
+export interface CheckoutWidgetConfiguration {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     title?: string;
     description?: string;
     productId?: string;

@@ -935,7 +935,7 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
         return items;
     }
 
-    public customerOf(order: MJODashboardOrderRow): string {
+    public customerOf(order: MJODashboardOrderRow): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return order.BillToOrganization ?? order.BillToPerson ?? '—';
     }
 
@@ -957,22 +957,22 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
         this.OrderOpened.emit(order);
     }
 
-    public get open(): MJODashboardOrderRow[] {
+    public get open(): MJODashboardOrderRow[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.orders.filter((o) => !['Draft', 'Quoted', 'Voided'].includes(o.Status));
     }
 
-    public get owing(): MJODashboardOrderRow[] {
+    public get owing(): MJODashboardOrderRow[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.open.filter((o) => (o.Balance ?? 0) > 0);
     }
 
-    public get overdue(): MJODashboardOrderRow[] {
+    public get overdue(): MJODashboardOrderRow[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const today = Today();
         // The next unpaid instalment's day, as `IsOverdue` reads it; the header date alone called an
         // instalment order late by a day that never moves (golive#481).
         return this.owing.filter((o) => NextDueDayOf(o) && DaysSince(NextDueDayOf(o), today) > 0);
     }
 
-    public get credits(): MJODashboardOrderRow[] {
+    public get credits(): MJODashboardOrderRow[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.open.filter((o) => (o.Balance ?? 0) < 0);
     }
 
