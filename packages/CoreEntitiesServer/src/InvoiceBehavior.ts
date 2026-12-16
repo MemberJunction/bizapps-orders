@@ -990,7 +990,7 @@ export function BuildDocuments(input: {
             instalment.InstallmentCount > 1 && (instalment.Allocations?.length ?? 0) > 0
                 ? instalment.Allocations!
                 : [];
-        const isItemizedInstalment = instalmentAllocations.length > 0;
+        const isItemizedInstalment = kind !== 'Credit Memo' && instalmentAllocations.length > 0;
 
         let rows: InvoiceRow[];
         let ladder: LadderRow[];
@@ -1047,7 +1047,7 @@ export function BuildDocuments(input: {
                     Kind: 'Payment' as const,
                 })),
                 {
-                    Label: kind === 'Credit Memo' ? 'Credit due you' : 'Amount due',
+                    Label: 'Amount due',
                     Note: null,
                     Amount: amountDue,
                     Kind: 'Due',

@@ -196,7 +196,7 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
                                                             [mjoMoneyValue]="AmountOf(row, line)" [disabled]="Saving" placeholder="$0.00"
                                                             [attr.aria-label]="'Amount of line ' + line.LineNumber" (input)="OnLineAmount(row, line, $event)" />
                                                     </div>
-                                                    @if (AllocationFor(row, line); as alloc) {
+                                                    @if (Draft.Rows.length > 1 && AllocationFor(row, line); as alloc) {
                                                         <label class="mjo-pse__line-text">
                                                             <span class="mjo-pse__line-text-label">Line {{ line.LineNumber }} invoice text</span>
                                                             <input type="text" maxlength="500" class="mjo-pse__input"
@@ -646,6 +646,7 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {
 
     public OnAllocationInvoiceText(row: ScheduleDraftRow, line: ScheduleDraftLine, event: Event): void {
         SetAllocationInvoiceText(row, line.ID, (event.target as HTMLInputElement).value);
+        (event.target as HTMLInputElement).value = AllocationOf(row, line.ID)?.InvoiceText ?? '';
     }
 
     public OnPercent(row: ScheduleDraftRow, line: ScheduleDraftLine, event: Event): void {
