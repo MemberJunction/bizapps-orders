@@ -309,8 +309,8 @@
             "ID": "@lookup:MJ: Entity Fields.Name=Name&EntityID=@parent:ID"
           },
           "sync": {
-            "lastModified": "2026-12-16T06:09:07.177Z",
-            "checksum": "64f30bd865adac90ff2a6a239a947ecfee3b70e115982fad0afc5e9460413da1"
+            "lastModified": "2026-09-28T21:24:41.411Z",
+            "checksum": "1cf753101d00f04addd41f794f0626ca45f75a62b67b8086d6e0381e2c710bd8"
           }
         },
         {
@@ -399,8 +399,8 @@
             "ID": "@lookup:MJ: Entity Fields.Name=Name&EntityID=@parent:ID"
           },
           "sync": {
-            "lastModified": "2026-12-16T06:09:07.183Z",
-            "checksum": "64f30bd865adac90ff2a6a239a947ecfee3b70e115982fad0afc5e9460413da1"
+            "lastModified": "2026-09-28T21:24:41.592Z",
+            "checksum": "1cf753101d00f04addd41f794f0626ca45f75a62b67b8086d6e0381e2c710bd8"
           }
         },
         {
@@ -682,8 +682,8 @@
             "ID": "@lookup:MJ: Entity Fields.Name=Name&EntityID=@parent:ID"
           },
           "sync": {
-            "lastModified": "2026-12-16T06:09:07.187Z",
-            "checksum": "64f30bd865adac90ff2a6a239a947ecfee3b70e115982fad0afc5e9460413da1"
+            "lastModified": "2026-09-28T21:24:41.718Z",
+            "checksum": "1cf753101d00f04addd41f794f0626ca45f75a62b67b8086d6e0381e2c710bd8"
           }
         },
         {
