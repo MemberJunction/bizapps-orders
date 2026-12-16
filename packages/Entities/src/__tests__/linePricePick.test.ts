@@ -5,6 +5,7 @@ import {
     AttachBandToOverriddenLine,
     CanRestoreLineDefault,
     IsLinePriceOverridden,
+    BandToRestore,
     KeepsPriceOnBandPick,
     LineNeedsOverrideReason,
     LineNeedsRevenueBand,
@@ -424,6 +425,14 @@ describe('revenue band picked because the revenue is unknown', () => {
             expect(fields.UnitPrice.Value).toBe(27000);
             expect(fields.PriceOverridden.Value).toBe(false);
             expect(fields.PriceOverrideReason.Value).toBeNull();
+        });
+
+        it('takes a line saved before its band was repriced to the new price, though nobody overrode it', () => {
+            const { line, fields } = lineOf({ ...TYPED, PriceOverridden: false, PriceOverrideReason: null }, true);
+            expect(BandToRestore(line, null, [undecided])).toBe(undecided);
+            expect(RestoreLineDefault(line, null, [undecided])).toBe(true);
+            expect(fields.UnitPrice.Value).toBe(27000);
+            expect(fields.PriceOverridden.Value).toBe(false);
         });
 
         it('goes to the engine’s price once the buyer’s revenue is known', () => {

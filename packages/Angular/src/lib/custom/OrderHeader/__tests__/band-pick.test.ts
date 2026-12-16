@@ -289,15 +289,18 @@ describe('MJOLinePricePickerComponent — combining a picked band and a negotiat
     });
 
     it('matches the inline band prompt to whether picking a band will keep or replace the price', () => {
-        expect(picker({ Applicable: bands, OverrideKind: 'any', AllowCustomAmount: true }).BandPromptText()).toMatch(
-            /so this custom price can be confirmed/,
-        );
-        expect(picker({ Applicable: bands, OverrideKind: 'list', AllowCustomAmount: true }).BandPromptText()).toMatch(
-            /replaces this price/,
-        );
-        expect(picker({ Applicable: bands, OverrideKind: 'any', AllowCustomAmount: false }).BandPromptText()).toMatch(
-            /replaces this price.*open the order/,
-        );
+        const typed = lineOf({ UnitPrice: 12000, ProductPriceID: null, PriceOverridden: true, PriceOverrideReason: 'Contract rate' }, true).line;
+        const says = (line: mjBizAppsOrdersOrderLineEntity, over: Partial<MJOLinePricePickerComponent>) =>
+            picker({ Applicable: bands, ...over }).BandPromptText(line);
+        expect(says(typed, { OverrideKind: 'any' })).toMatch(/so this custom price can be confirmed/);
+        expect(says(typed, { OverrideKind: 'list' })).toMatch(/replaces this price.*ask someone who can override/);
+        expect(says(typed, { OverrideKind: 'any', AllowCustomAmount: false })).toMatch(/replaces this price.*open the order/);
+
+        // Nobody typed this one: it was a retired band's price, so nobody's pick keeps it.
+        const rulePrice = lineOf({ UnitPrice: 13000, ProductPriceID: 'retired', PriceOverridden: false, PriceOverrideReason: null }, true).line;
+        for (const OverrideKind of ['none', 'list', 'any'] as const) {
+            expect(says(rulePrice, { OverrideKind })).toMatch(/came from another price rule, so the band’s price replaces it/);
+        }
     });
 });
 
@@ -346,6 +349,20 @@ describe('MJOOrderLinesEditorComponent — band prompt and reset on overridden b
         const typed: Stored = { UnitPrice: 12000, ProductPriceID: null, PriceOverridden: true, PriceOverrideReason: 'Contract rate' };
         expect(editor(bands, 'list').c.BandPrompt(lineOf(typed, true).line)).toMatch(/replaces this price/);
         expect(editor(bands, 'any').c.BandPrompt(lineOf(typed, true).line)).not.toMatch(/replaces this price/);
+    });
+
+    it.each(['none', 'list', 'any'] as const)('tells every user that a price from another rule is replaced: %s', (kind) => {
+        const rulePrice: Stored = { UnitPrice: 13000, ProductPriceID: 'retired', PriceOverridden: false, PriceOverrideReason: null };
+        expect(editor(bands, kind).c.BandPrompt(lineOf(rulePrice, true).line)).toMatch(/came from another price rule, so the band’s price replaces it/);
+    });
+
+    it('Use default price moves a line to the new price of a band repriced since it was saved', () => {
+        const { c } = editor(bands, 'none');
+        const { line, fields } = lineOf({ UnitPrice: 13000, ProductPriceID: B2, PriceOverridden: false, PriceOverrideReason: null }, true);
+        expect(c.CanRestoreDefault(line)).toBe(true);
+        c.ResetOverride(line);
+        expect(fields.UnitPrice.Value).toBe(14000);
+        expect(fields.PriceOverridden.Value).toBe(false);
     });
 
     it('Use default price on a saved band-overridden line restores that band’s list price', () => {
