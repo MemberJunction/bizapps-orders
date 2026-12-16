@@ -108,7 +108,8 @@ describe('Orders checkout page widget config — registration', () => {
         expect(ORDERS_CHECKOUT_PAGE_WIDGET_CONFIG_CLASS).toBe('MJOrdersCheckoutPageWidgetConfig');
         const reg = MJGlobal.Instance.ClassFactory.GetRegistration(BaseAngularComponent, 'MJOrdersCheckoutPageWidgetConfig');
         expect(reg?.SubClass).toBe(OrdersCheckoutPageWidgetConfigComponent);
-        const metadataRecord = JSON.parse(readFileSync(WIDGET_TYPE_RECORD, 'utf8'));
+        const parsedMetadata = JSON.parse(readFileSync(WIDGET_TYPE_RECORD, 'utf8'));
+        const metadataRecord = Array.isArray(parsedMetadata) ? parsedMetadata[0] : parsedMetadata;
         expect(metadataRecord.fields.ConfigDriverClass).toBe(ORDERS_CHECKOUT_PAGE_WIDGET_CONFIG_CLASS);
     });
 
