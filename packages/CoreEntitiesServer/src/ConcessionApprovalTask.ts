@@ -42,6 +42,7 @@ import {
     RunView,
     type IMetadataProvider,
     type IRunViewProvider,
+    type RunViewParams,
     type UserInfo,
 } from '@memberjunction/core';
 import { UUIDsEqual } from '@memberjunction/global';
@@ -54,7 +55,14 @@ import type {
     mjBizAppsTasksTaskLinkEntity,
     mjBizAppsTasksTaskTypeEntity,
 } from '@mj-biz-apps/tasks-entities';
-import { UserHoldsRole, type mjBizAppsOrdersOrderHeaderEntity } from '@mj-biz-apps/orders-entities';
+import {
+    ReadActiveRoleHolderIDs,
+    ResolveSelfApprovalEscalation,
+    UserHoldsRole,
+    type EscalationReads,
+    type SelfApprovalEscalationResult,
+    type mjBizAppsOrdersOrderHeaderEntity,
+} from '@mj-biz-apps/orders-entities';
 import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY } from './entity-names.js';
 import { OrdersSettings } from './OrdersSettings.js';
 import { ResolvePersonIDsForUsers } from './person-user-link.js';
@@ -78,10 +86,6 @@ export const PERSON_ENTITY = 'MJ_BizApps_Common: People';
  */
 export const APPROVAL_TASK_TYPE_CODE = 'ORDERS_CONCESSION_APPROVAL';
 
-const USER_ENTITY = 'MJ: Users';
-const USER_ROLE_ENTITY = 'MJ: User Roles';
-const ROLE_ENTITY = 'MJ: Roles';
-const COMPANY_PROFILE_ENTITY = 'MJ_BizApps_Accounting: Accounting Company Profiles';
 const LOG_PREFIX = '[BizAppsOrders] Concession approval:';
 
 /** The provider and user every read and write here runs as. */
@@ -215,45 +219,8 @@ export function ApproverAssignees(
     return { PersonIDs: personIDs, WithoutPerson: others.filter((h) => !h.PersonID).map((h) => h.UserID) };
 }
 
-/** The `ConcessionSelfApprovalEscalation` target that names the order company's `ApprovalCFOUserID`. */
-export const COMPANY_CFO_ESCALATION = 'CompanyCFO';
-
-/** What one escalation target resolved to: its active users, or why it named none. */
-export interface EscalationCandidate {
-    Target: string;
-    UserIDs: string[];
-    /** Why the target named no one (a role that does not exist, a company with no CFO approver). */
-    Problem?: string;
-}
-
-/** Who decides a self-requested concession, or why no one can. */
-export type SelfApprovalEscalationResult = { Target: string; UserIDs: string[] } | { Refusal: string };
-
-/**
- * The first target that names an active user other than the requester, with those users; never the requester.
- * When none does, a refusal saying what each target came to, so the setting or the role can be fixed.
- */
-export function ChooseEscalationApprovers(
-    requesterUserID: string,
-    candidates: readonly EscalationCandidate[],
-): SelfApprovalEscalationResult {
-    for (const c of candidates) {
-        const others: string[] = [];
-        for (const id of c.UserIDs) {
-            if (!UUIDsEqual(id, requesterUserID) && !others.some((o) => UUIDsEqual(o, id))) others.push(id);
-        }
-        if (others.length > 0) return { Target: c.Target, UserIDs: others };
-    }
-    const tried = candidates
-        .map((c) => `'${c.Target}' (${c.Problem ?? (c.UserIDs.length > 0 ? 'only the requester' : 'no active user')})`)
-        .join(', ');
-    return {
-        Refusal:
-            'This concession was requested by a holder of the role that approves it, so it goes to the next approver ' +
-            `up (Orders setting ConcessionSelfApprovalEscalation), and no one other than the requester is there: ${tried}. ` +
-            'Name an approver for it.',
-    };
-}
+// The rule itself lives in the shared package, so the order form names the same approvers (golive #511).
+export { COMPANY_CFO_ESCALATION, ChooseEscalationApprovers, type EscalationCandidate, type SelfApprovalEscalationResult } from '@mj-biz-apps/orders-entities';
 
 /**
  * Who decides a concession its requester would otherwise approve themselves (bc-aidp-next-golive#320): null when
@@ -266,65 +233,16 @@ export async function SelfApprovalEscalation(
     ctx: ApprovalTaskContext,
 ): Promise<SelfApprovalEscalationResult | null> {
     await OrdersSettings.Load(ctx.Provider, ctx.User);
-    const targets = OrdersSettings.ConcessionSelfApprovalEscalation;
-    if (targets.length === 0) return null;
-    if (!(await UserHoldsRole(RequireUUID(roleID, 'RoleID'), ctx.Provider, ctx.User, RequireUUID(concession.RequestedByUserID, 'UserID')))) {
-        return null;
-    }
-    const candidates: EscalationCandidate[] = [];
-    for (const target of targets) {
-        const candidate = target.toLowerCase() === COMPANY_CFO_ESCALATION.toLowerCase()
-            ? await companyCFOCandidate(target, concession.OrderHeaderID, ctx)
-            : await roleCandidate(target, ctx);
-        candidates.push(candidate);
-        // Stop at the first that names someone else: later targets are not read.
-        if (candidate.UserIDs.some((id) => !UUIDsEqual(id, concession.RequestedByUserID))) break;
-    }
-    return ChooseEscalationApprovers(concession.RequestedByUserID, candidates);
+    return ResolveSelfApprovalEscalation(roleID, OrdersSettings.ConcessionSelfApprovalEscalation, concession, escalationReads(ctx));
 }
 
-/** The order company's active `ApprovalCFOUserID`, as an access override resolves it. */
-async function companyCFOCandidate(target: string, orderHeaderID: string, ctx: ApprovalTaskContext): Promise<EscalationCandidate> {
-    if (!ctx.Provider.EntityByName(COMPANY_PROFILE_ENTITY)) {
-        return { Target: target, UserIDs: [], Problem: 'the accounting app is not installed' };
-    }
-    const order = (await view<{ CompanyID: string | null }>(ctx, {
-        EntityName: ORDER_HEADER_ENTITY,
-        ExtraFilter: `ID = '${RequireUUID(orderHeaderID, 'OrderHeaderID')}'`,
-        Fields: ['CompanyID'],
-        ResultType: 'simple',
-    }))[0];
-    if (!order?.CompanyID) return { Target: target, UserIDs: [], Problem: 'the order names no company' };
-    // IS-A: the accounting profile shares its company's ID.
-    const profile = (await view<{ ApprovalCFOUserID: string | null }>(ctx, {
-        EntityName: COMPANY_PROFILE_ENTITY,
-        ExtraFilter: `ID = '${RequireUUID(order.CompanyID, 'CompanyID')}'`,
-        Fields: ['ApprovalCFOUserID'],
-        ResultType: 'simple',
-    }))[0];
-    const named = profile?.ApprovalCFOUserID ?? null;
-    if (!named) return { Target: target, UserIDs: [], Problem: "the order's company names no ApprovalCFOUserID" };
-    const active = await view<{ ID: string }>(ctx, {
-        EntityName: USER_ENTITY,
-        ExtraFilter: `ID = '${RequireUUID(named, 'ApprovalCFOUserID')}' AND IsActive = 1`,
-        Fields: ['ID'],
-        ResultType: 'simple',
-    });
-    return active.length > 0
-        ? { Target: target, UserIDs: [active[0].ID] }
-        : { Target: target, UserIDs: [], Problem: "the company's ApprovalCFOUserID is not an active user" };
-}
-
-/** A role's active holders, by the role's name. */
-async function roleCandidate(roleName: string, ctx: ApprovalTaskContext): Promise<EscalationCandidate> {
-    const role = (await view<{ ID: string }>(ctx, {
-        EntityName: ROLE_ENTITY,
-        ExtraFilter: `Name = '${EscapeText(roleName)}'`,
-        Fields: ['ID'],
-        ResultType: 'simple',
-    }))[0];
-    if (!role) return { Target: roleName, UserIDs: [], Problem: 'no role has that name' };
-    return { Target: roleName, UserIDs: await ActiveRoleHolderIDs(role.ID, ctx) };
+/** The escalation's reads on the caller's provider, so inside a save they see what its transaction wrote. */
+function escalationReads(ctx: ApprovalTaskContext): EscalationReads {
+    return {
+        Rows: <T>(params: RunViewParams) => view<T>(ctx, params),
+        HasEntity: (name) => !!ctx.Provider.EntityByName(name),
+        UserHoldsRole: (roleID, userID) => UserHoldsRole(roleID, ctx.Provider, ctx.User, userID),
+    };
 }
 
 /**
@@ -563,22 +481,7 @@ async function approverPersons(
 
 /** Every active user holding the role, by name order. The tasks app has no group assignee, so a role is expanded to these. */
 export async function ActiveRoleHolderIDs(roleID: string, ctx: ApprovalTaskContext): Promise<string[]> {
-    const holders = await view<{ UserID: string }>(ctx, {
-        EntityName: USER_ROLE_ENTITY,
-        ExtraFilter: `RoleID = '${RequireUUID(roleID, 'RoleID')}'`,
-        Fields: ['UserID'],
-        ResultType: 'simple',
-    });
-    if (holders.length === 0) return [];
-    const ids = RequireUUIDs(holders.map((h) => h.UserID), 'UserID');
-    const active = await view<{ ID: string }>(ctx, {
-        EntityName: USER_ENTITY,
-        ExtraFilter: `IsActive = 1 AND ID IN (${ids.map((id) => `'${id}'`).join(', ')})`,
-        Fields: ['ID'],
-        OrderBy: 'Name',
-        ResultType: 'simple',
-    });
-    return active.map((u) => u.ID);
+    return ReadActiveRoleHolderIDs(roleID, escalationReads(ctx));
 }
 
 /** The IDs of the tasks that link a record. */

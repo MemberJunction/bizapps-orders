@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+    ConcessionActionsForUser,
     EvaluateConcessionPreviewOutcome,
     FormatOrderLineOption,
     ParseLineConcessionBlocker,
-    PendingConcessionActionsForUser,
     type ConcessionAuthority,
     type ConcessionTierRuleWithRole,
 } from '../pricing/concessionPreview.js';
@@ -195,37 +195,84 @@ describe('EvaluateConcessionPreviewOutcome (golive #511)', () => {
     });
 });
 
-describe('PendingConcessionActionsForUser (golive #511)', () => {
+describe('ConcessionActionsForUser (golive #511)', () => {
     const pending = {
         Status: 'Pending',
         DeliveryForm: 'Price',
         RequestedByUserID: 'u-rep',
         SalesRuleID: 't2',
+        OrderIsEditable: true,
     };
+    const approved = { ...pending, Status: 'Approved' };
     const rule = {
         ApprovalRequiredRoleID: ROLE_CFO,
         ApprovalRequiredRoleName: 'CFO',
         RequiresDecisionWithinAuthority: false,
     };
+    const holder = new Set([ROLE_CFO]);
+    const nobody = new Set<string>();
 
     it('allows a holder of the approving role to approve/decline, and lets the requester withdraw', () => {
-        const approver = PendingConcessionActionsForUser(pending, 'u-cfo', new Set([ROLE_CFO]), rule, []);
-        expect(approver).toEqual({ CanDecide: true, CanWithdraw: false, WaitingOn: 'CFO' });
-
-        const requester = PendingConcessionActionsForUser(pending, 'u-rep', new Set(), rule, []);
-        expect(requester).toEqual({ CanDecide: false, CanWithdraw: true, WaitingOn: 'CFO' });
+        expect(ConcessionActionsForUser(pending, 'u-cfo', holder, rule)).toEqual({ CanDecide: true, CanWithdraw: false, WaitingOn: 'CFO' });
+        expect(ConcessionActionsForUser(pending, 'u-rep', nobody, rule)).toEqual({ CanDecide: false, CanWithdraw: true, WaitingOn: 'CFO' });
     });
 
-    it('blocks self-decision when self-approval escalation is configured', () => {
-        const self = PendingConcessionActionsForUser(pending, 'u-rep', new Set([ROLE_CFO]), rule, ['CompanyCFO']);
-        expect(self.CanDecide).toBe(false);
-        expect(self.CanWithdraw).toBe(true);
-        expect(self.WaitingOn).toBe("the company's CFO approver");
+    it('lets a requester who holds the role decide their own when no escalation applies', () => {
+        expect(ConcessionActionsForUser(pending, 'u-rep', holder, rule).CanDecide).toBe(true);
     });
 
-    it('returns no actions for already-decided concessions', () => {
-        expect(
-            PendingConcessionActionsForUser({ ...pending, Status: 'Approved' }, 'u-cfo', new Set([ROLE_CFO]), rule, []),
-        ).toEqual({ CanDecide: false, CanWithdraw: false, WaitingOn: null });
+    it.each([
+        ['the form always needs a second person', { DeliveryForm: 'Timing' }, {}],
+        ['the rule needs a decision within authority', {}, { RequiresDecisionWithinAuthority: true }],
+        ['the product always needs approval', { OnSaleApprovalLine: true }, {}],
+    ])('does not let the requester decide their own when %s', (_label, concession, ruleChange) => {
+        const facts = { ...pending, ...concession };
+        expect(ConcessionActionsForUser(facts, 'u-rep', holder, { ...rule, ...ruleChange }).CanDecide).toBe(false);
+        expect(ConcessionActionsForUser(facts, 'u-cfo', holder, { ...rule, ...ruleChange }).CanDecide).toBe(true);
+    });
+
+    describe('when the requester holds the role and it escalates to the company CFO', () => {
+        const escalation = { Target: 'CompanyCFO', UserIDs: ['u-company-cfo'] };
+
+        it('shows the decision to the person named, who holds no role here', () => {
+            expect(ConcessionActionsForUser(pending, 'u-company-cfo', nobody, rule, escalation)).toEqual({
+                CanDecide: true,
+                CanWithdraw: false,
+                WaitingOn: "the company's CFO approver",
+            });
+        });
+
+        it('hides it from another holder of the role, whom the server refuses', () => {
+            expect(ConcessionActionsForUser(pending, 'u-other-holder', holder, rule, escalation).CanDecide).toBe(false);
+        });
+
+        it('leaves the requester only Withdraw', () => {
+            expect(ConcessionActionsForUser(pending, 'u-rep', holder, rule, escalation)).toMatchObject({ CanDecide: false, CanWithdraw: true });
+        });
+
+        it('offers the decision to nobody when no one is there to take it', () => {
+            const refusal = { Refusal: 'no one other than the requester is there' };
+            expect(ConcessionActionsForUser(pending, 'u-other-holder', holder, rule, refusal)).toEqual({
+                CanDecide: false,
+                CanWithdraw: false,
+                WaitingOn: 'CFO',
+            });
+        });
+    });
+
+    it('lets only the requester withdraw an approved one, and only on an order still being drafted', () => {
+        const actions = (facts: object, user: string) => ConcessionActionsForUser({ ...approved, ...facts }, user, holder, rule);
+        expect(actions({}, 'u-rep')).toEqual({ CanDecide: false, CanWithdraw: true, WaitingOn: null });
+        expect(actions({}, 'u-cfo').CanWithdraw).toBe(false);
+        expect(actions({ OrderIsEditable: false }, 'u-rep').CanWithdraw).toBe(false);
+        expect(actions({ SubscriptionTermID: 'term-1' }, 'u-rep').CanWithdraw).toBe(false);
+    });
+
+    it.each(['Rejected', 'Withdrawn'])('offers nothing on a %s one', (Status) => {
+        expect(ConcessionActionsForUser({ ...pending, Status }, 'u-rep', holder, rule)).toEqual({
+            CanDecide: false,
+            CanWithdraw: false,
+            WaitingOn: null,
+        });
     });
 });

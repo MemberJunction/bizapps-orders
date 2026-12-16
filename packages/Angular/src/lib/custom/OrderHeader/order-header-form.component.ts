@@ -12,7 +12,9 @@ import {
     CanOfferConfirm,
     DescribeClearedEmployers,
     DescribeDisplacedTermStart,
+    IsEditable,
     LoadOrdersEngine,
+    LoadConcessionEscalations,
     LoadSalesRulesForConcessions,
     OrderHeaderEntity,
     OrdersConfirmReadinessOperation,
@@ -23,6 +25,7 @@ import {
     ToISODate,
     type DateCell,
     type PendingConcessionRuleFacts,
+    type SelfApprovalEscalationResult,
     type mjBizAppsOrdersOrderConcessionEntity,
     type mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
     type mjBizAppsOrdersPaymentTypeEntity,
@@ -51,6 +54,7 @@ import { mjBizAppsOrdersOrderHeaderFormComponent } from '../../generated/Entitie
 import type { MJOPricingState } from '../../services/pricing-scheduler.service';
 import type { mjBizAppsAccountingJournalEntryEntity } from '@mj-biz-apps/accounting-entities';
 import { DispatchFormNavigation } from '../form-navigation-helper';
+import { LoadConcessionEscalationTargets } from './concession-escalation-setting';
 import type { ConcessionDialogTarget } from './concession-request-dialog.component';
 import { InstalmentARLabel, NoScheduleARNote, ScheduleMismatchMessage, SortJournalEntryRows, type JournalSortKey } from './order-payment-schedule';
 import { OrderLoadFailureMessage } from './order-load';
@@ -208,6 +212,8 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public ConcessionSalesRules: Map<string, PendingConcessionRuleFacts> = new Map();
     public ConcessionProductNames: Map<string, string> = new Map();
     public ConcessionEscalationTargets: string[] = [];
+    /** Who decides a self-requested Pending concession instead of the role's holders, by lowercased concession ID. */
+    public ConcessionEscalations: Map<string, SelfApprovalEscalationResult> = new Map();
     public CurrentUserID: string | null = null;
     public CurrentUserRoleIDs: Set<string> = new Set();
     /** Non-null while the Request Concession modal is open for a line. */
@@ -510,7 +516,10 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         this.cdr?.detectChanges();
     }
 
-    /** Resolve a line-level concession blocker to its saved line for the "Request concession" button (golive #511). */
+    /**
+     * Resolve a line-level concession blocker to its saved line for the "Request concession" button (golive #511).
+     * Null while the line's request is already Pending: the server would keep that one and drop the new reason.
+     */
     public ConcessionTargetFor(problem: string): ConcessionDialogTarget | null {
         const order = this.record;
         if (!order?.IsSaved || !CanOfferConfirm(order.Status).Allowed) return null;
@@ -520,6 +529,10 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             (l) => l.IsSaved && !!l.ID && Number(l.LineNumber ?? 0) === parsed.LineNumber,
         );
         if (!line) return null;
+        const pending = this.OrderConcessions.some(
+            (c) => c.Status === 'Pending' && (c.DeliveryForm === 'Price' || c.DeliveryForm === 'Scope') && UUIDsEqual(c.OrderLineID, line.ID),
+        );
+        if (pending) return null;
         const productName = line.ProductID
             ? (this.ConcessionProductNames.get(line.ProductID.trim().toLowerCase()) ??
                   OrdersEngine.Instance.ProductByID(line.ProductID)?.Name ??
@@ -531,10 +544,25 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             Line: line,
             ProductName: productName,
             DeliveryForm: parsed.DeliveryForm,
+            EscalationTargets: this.ConcessionEscalationTargets,
         };
     }
 
+    /**
+     * The order or one of its lines holds edits that are not saved. The server records a concession from the saved line, so one
+     * requested now would be for a different amount than the screen shows.
+     */
+    public get ConcessionRequestNeedsSave(): boolean {
+        return !!this.record?.Dirty;
+    }
+
+    /** The order is still a draft or a quote, as the server's line-edit rules read it. */
+    public get OrderIsEditable(): boolean {
+        return !!this.record?.Status && IsEditable(this.record.Status);
+    }
+
     public OpenConcessionDialog(target: ConcessionDialogTarget): void {
+        if (this.ConcessionRequestNeedsSave) return;
         this.ConcessionDialogTarget = target;
         this.cdr?.detectChanges();
     }
@@ -575,29 +603,22 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         if (!order?.IsSaved) {
             this.OrderConcessions = [];
             this.ConcessionSalesRules = new Map();
+            this.ConcessionEscalations = new Map();
             return;
         }
         try {
             const md = new Metadata();
             const user = md.CurrentUser;
-            const rv = new RunView();
-            const [concessionsRes, settingRes] = await Promise.all([
-                rv.RunView<mjBizAppsOrdersOrderConcessionEntity>({
+            const [concessionsRes, targets] = await Promise.all([
+                new RunView().RunView<mjBizAppsOrdersOrderConcessionEntity>({
                     EntityName: 'MJ_BizApps_Orders: Order Concessions',
                     ExtraFilter: `OrderHeaderID = '${RequireUUID(order.ID, 'OrderHeaderID')}'`,
                     OrderBy: '__mj_CreatedAt DESC',
                     ResultType: 'entity_object',
                     BypassCache: true,
                 }),
-                rv
-                    .RunView<{ SettingValue: string | null }>({
-                        EntityName: 'MJ_BizApps_Orders: Orders Settings',
-                        ExtraFilter: `SettingKey = 'ConcessionSelfApprovalEscalation'`,
-                        Fields: ['SettingValue'],
-                        ResultType: 'simple',
-                        BypassCache: true,
-                    })
-                    .catch(() => ({ Success: false, Results: [] as Array<{ SettingValue: string | null }> })),
+                // Unreadable settings leave the role's holders the buttons; the server still decides who may.
+                LoadConcessionEscalationTargets().catch((): string[] => []),
             ]);
             if (seq !== this.concessionsSeq || this.record !== order) return;
 
@@ -609,6 +630,9 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                           () => new Map<string, PendingConcessionRuleFacts>(),
                       )
                     : new Map<string, PendingConcessionRuleFacts>();
+            const escalations = user
+                ? await LoadConcessionEscalations(rows, rules, targets, Metadata.Provider, user)
+                : new Map<string, SelfApprovalEscalationResult>();
             if (seq !== this.concessionsSeq || this.record !== order) return;
 
             const productNames = new Map<string, string>();
@@ -618,14 +642,11 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                 if (prod?.Name) productNames.set(line.ProductID.trim().toLowerCase(), prod.Name);
             }
 
-            const rawEsc = settingRes?.Results?.[0]?.SettingValue ?? '';
             this.OrderConcessions = rows;
             this.ConcessionSalesRules = rules;
             this.ConcessionProductNames = productNames;
-            this.ConcessionEscalationTargets = rawEsc
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean);
+            this.ConcessionEscalationTargets = targets;
+            this.ConcessionEscalations = escalations;
             this.CurrentUserID = user?.ID ?? null;
             this.CurrentUserRoleIDs = new Set(
                 (user?.UserRoles ?? []).map((ur) => String(ur.RoleID ?? '').trim().toLowerCase()).filter(Boolean),

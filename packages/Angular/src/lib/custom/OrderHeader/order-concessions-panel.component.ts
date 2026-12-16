@@ -1,7 +1,7 @@
 /**
  * @fileoverview `mjo-order-concessions-panel` — compact list of concessions on an order, with
- * Approve / Decline for a user whose authority covers a Pending concession, and Withdraw for the
- * requester (golive #511 item 4).
+ * Approve / Decline for the people who decide a Pending concession, and Withdraw for the requester while
+ * it is Pending, or Approved on an order not yet confirmed (golive #511 item 4).
  */
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -10,8 +10,10 @@ import { Metadata } from '@memberjunction/core';
 import { UUIDsEqual } from '@memberjunction/global';
 import {
     FormatConcessionMoney,
-    PendingConcessionActionsForUser,
+    ConcessionActionsForUser,
+    ProductRequiresSaleApproval,
     type PendingConcessionRuleFacts,
+    type SelfApprovalEscalationResult,
     type mjBizAppsOrdersOrderConcessionEntity,
     type mjBizAppsOrdersOrderLineEntity,
 } from '@mj-biz-apps/orders-entities';
@@ -290,7 +292,10 @@ export class MJOOrderConcessionsPanelComponent implements OnChanges {
     @Input() public SalesRules: ReadonlyMap<string, PendingConcessionRuleFacts> = new Map();
     @Input() public CurrentUserID: string | null = null;
     @Input() public CurrentUserRoleIDs: ReadonlySet<string> = new Set();
-    @Input() public SelfApprovalEscalationTargets: readonly string[] = [];
+    /** Who decides a self-requested concession instead of the role's holders, by lowercased concession ID. */
+    @Input() public Escalations: ReadonlyMap<string, SelfApprovalEscalationResult> = new Map();
+    /** The order is still a draft or a quote, so its requester may take back an approved concession. */
+    @Input() public OrderIsEditable = false;
 
     @Output() public Changed = new EventEmitter<void>();
     @Output() public OpenRecord = new EventEmitter<string>();
@@ -371,17 +376,20 @@ export class MJOOrderConcessionsPanelComponent implements OnChanges {
     private rebuildRows(): void {
         this.Rows = this.Concessions.map((c) => {
             const rule = c.SalesRuleID ? (this.SalesRules.get(c.SalesRuleID.trim().toLowerCase()) ?? null) : null;
-            const actions = PendingConcessionActionsForUser(
+            const actions = ConcessionActionsForUser(
                 {
                     Status: c.Status,
                     DeliveryForm: c.DeliveryForm,
                     RequestedByUserID: c.RequestedByUserID ?? null,
                     SalesRuleID: c.SalesRuleID ?? null,
+                    SubscriptionTermID: c.SubscriptionTermID ?? null,
+                    OrderIsEditable: this.OrderIsEditable,
+                    OnSaleApprovalLine: this.onSaleApprovalLine(c),
                 },
                 this.CurrentUserID,
                 this.CurrentUserRoleIDs,
                 rule,
-                this.SelfApprovalEscalationTargets,
+                this.Escalations.get(c.ID.toLowerCase()) ?? null,
             );
             return {
                 Entity: c,
@@ -394,6 +402,13 @@ export class MJOOrderConcessionsPanelComponent implements OnChanges {
                 CanWithdraw: actions.CanWithdraw,
             };
         });
+    }
+
+    /** A Price or Scope concession on a line whose product always needs approval, which its requester never decides. */
+    private onSaleApprovalLine(c: mjBizAppsOrdersOrderConcessionEntity): boolean {
+        if (c.DeliveryForm !== 'Price' && c.DeliveryForm !== 'Scope') return false;
+        const line = this.Lines.find((l) => UUIDsEqual(l.ID, c.OrderLineID));
+        return !!line?.ProductID && !line.RenewsSubscriptionID && ProductRequiresSaleApproval(line.ProductID);
     }
 
     private lineLabel(c: mjBizAppsOrdersOrderConcessionEntity): string {

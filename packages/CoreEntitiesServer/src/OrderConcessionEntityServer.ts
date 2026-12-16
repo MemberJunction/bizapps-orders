@@ -129,9 +129,6 @@ import {
     ConcessionShare,
     ConcessionValue,
     InclusiveDays,
-    LineGross,
-    Money,
-    NetAfterDiscount,
     ShiftNeedsFinanceReview,
     SplitTermDateChange,
     TermLengthChangeDays,
@@ -142,6 +139,7 @@ import {
     type ConcessionTierRule,
     type ConcessionValuation,
     type TermDateChange,
+    SaleApprovalValuation,
 } from '@mj-biz-apps/orders-entities';
 import {
     ActiveRoleHolderIDs,
@@ -485,8 +483,8 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     }
 
     /**
-     * Set only by `OrderLineEntityServer` when a draft line's price, quantity, discount or product
-     * changes and invalidates stale Pending/Approved Price or Scope concessions on that line (golive #511).
+     * Set only by `WithdrawOutgrownConcessions`, when an edit to a draft line leaves this Price or Scope
+     * concession no longer covering what the line gives away (golive #511).
      */
     public WithdrawnByLineEdit = false;
 
@@ -1090,9 +1088,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
             // Nothing given away against an engine price, often because the product has none: the approval is
             // of the sale itself, so it is valued at the line's net amount for tier routing (#714).
             this.OrderHeaderID = line.OrderHeaderID;
-            const gross = LineGross(Number(line.Quantity ?? 0), Number(line.UnitPrice ?? 0), line.ExtendedAmount);
-            const net = NetAfterDiscount(gross, line.DiscountPct, line.DiscountAmount);
-            valuation = { Value: Money(Math.max(0, net)), Percent: null };
+            valuation = SaleApprovalValuation(line);
         } else if (!concession) {
             return (
                 `Line ${line.LineNumber} is charged its engine price or another named price that applies, with no ` +

@@ -157,7 +157,11 @@
                 @for (problem of ConcessionBlockers; track $index) {
                     <span class="mjo-oh-todo__hint">{{ problem }}</span>
                     @if (ConcessionTargetFor(problem); as target) {
-                        <button type="button" (click)="OpenConcessionDialog(target)">Request concession</button>
+                        <button
+                            type="button"
+                            [disabled]="ConcessionRequestNeedsSave"
+                            [title]="ConcessionRequestNeedsSave ? 'Save the order first: a concession is recorded from the saved line.' : ''"
+                            (click)="OpenConcessionDialog(target)">Request concession</button>
                     }
                 }
                 <!-- A schedule that does not add up to the order: the server's confirm refuses it, so say so here. -->
@@ -758,7 +762,8 @@
                 [SalesRules]="ConcessionSalesRules"
                 [CurrentUserID]="CurrentUserID"
                 [CurrentUserRoleIDs]="CurrentUserRoleIDs"
-                [SelfApprovalEscalationTargets]="ConcessionEscalationTargets"
+                [Escalations]="ConcessionEscalations"
+                [OrderIsEditable]="OrderIsEditable"
                 (Changed)="OnConcessionChanged()"
                 (OpenRecord)="OpenConcessionRecord($event)">
             </mjo-order-concessions-panel>

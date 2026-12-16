@@ -91,6 +91,9 @@ function realLine(
         PriceOverridden: false,
         PriceOverrideReason: null,
         LineNumber: 1,
+        // Read by the whole-order save to see which lines' concessions to check (golive #511).
+        JournalEntryID: null,
+        GetFieldByName: (name: string) => dirty.find((f) => f.Name === name),
     })) {
         Object.defineProperty(line, k, { value: v, writable: true });
     }
@@ -130,6 +133,7 @@ function orderWith(line: unknown, booking: boolean) {
         _pendingPromotions: null,
         _pendingCharges: null,
         bookingInFlight: booking,
+        Status: 'Quoted',
         Lines: { Items: [line] },
     })) {
         Object.defineProperty(order, k, { value: v, writable: true });

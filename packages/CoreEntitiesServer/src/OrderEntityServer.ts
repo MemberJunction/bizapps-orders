@@ -82,6 +82,7 @@ import {
     FindInstalmentsBeforeMovedTerms,
     FindUnansweredHeldLines,
     IsSystemOrderOrigin,
+    anyFieldIsDirty,
     type MovedTermLine,
 } from '@mj-biz-apps/orders-entities';
 import { CalendarDayOrToday } from './calendar-day.js';
@@ -106,6 +107,7 @@ import { OrderJournalEntryFactory, type CreditMemoForLine, type OrderLineDraft }
 import { EscapeSQLString, RequireUUID, RequireUUIDs } from './sql-guards.js';
 import { ExplainMissingAttendees, LoadLinesWithAttendee, LoadProductsRequiringAttendees } from './AttendeeRequirement.js';
 import { AssessConcessionGate, type ConcessionGateReport, type ConcessionLineFacts } from './ConcessionGate.js';
+import { AsEditedLine, CONCESSION_VALUE_FIELDS, FindOutgrownLineConcessions, WithdrawOutgrownConcessions, type EditedLine } from './LineConcessionWithdrawal.js';
 import { RaisePriceBelowEngineExceptions } from './PriceBelowEngineExceptions.js';
 import { CheckNoDealConfirm, CheckOrderReviewAtConfirm, CheckOrderReviewOnChange, type ReviewOrderInput } from './OrderReview.js';
 import { IsSystemOriginWrite, OriginWriteRefusal } from './SystemOrderOrigin.js';
@@ -2218,6 +2220,9 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const charges = this._pendingCharges;
 
         const persisted: mjBizAppsOrdersOrderLineEntity[] = [];
+        // Read before the saves below clear the dirty state. None while confirming: the gate has already
+        // judged the concessions, and this write carries the quantities confirm prorated (golive #511).
+        const valueEdited = this.bookingInFlight ? [] : this.linesWithEditedValue();
         for (const line of this.Lines.Items) {
             const serverLine = line as unknown as { BypassBookedCheck?: boolean; BypassExternalEditVeto?: boolean };
             serverLine.BypassBookedCheck = true;
@@ -2239,7 +2244,13 @@ export class OrderEntityServer extends OrderHeaderEntity {
              * external veto, so outside booking this loop has to let the line be asked.
              */
             serverLine.BypassExternalEditVeto = this.bookingInFlight;
-            const saved = await line.Save(options);
+            let saved: boolean;
+            this.markConcessionsCheckedHere(line, true);
+            try {
+                saved = await line.Save(options);
+            } finally {
+                this.markConcessionsCheckedHere(line, false);
+            }
             if (!saved) {
                 throw new Error(
                     `Failed to save order line ${line.LineNumber}: ${ExtractEntityErrorMessage(line)}`,
@@ -2270,6 +2281,33 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // to an exempt address owes none. Never on an order whose money is already frozen.
         if (!this.MoneyLocked) await this.deleteTaxRecords(persisted);
         if (charges) await this.writeChargeRecords(charges, persisted);
+        // Last, because a manual discount held for approval is part of what a line gives away, and its row
+        // was only just written. A throw rolls the order's save back.
+        await this.withdrawOutgrownConcessions(valueEdited);
+    }
+
+    /** The saved lines this save changes the value of, on an order that is still a draft or a quote. */
+    private linesWithEditedValue(): EditedLine[] {
+        if (!IsEditable(this.Status)) return [];
+        return this.Lines.Items.filter(
+            (line) => line.IsSaved && !line.JournalEntryID && anyFieldIsDirty(line, CONCESSION_VALUE_FIELDS),
+        ) as unknown as EditedLine[];
+    }
+
+    /** Withdraw each concession an edited line has outgrown (./LineConcessionWithdrawal.ts). */
+    private async withdrawOutgrownConcessions(lines: readonly EditedLine[]): Promise<void> {
+        const user = this.ContextCurrentUser;
+        if (lines.length === 0 || !user) return;
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const outgrown = await FindOutgrownLineConcessions(this.ID, lines.map(AsEditedLine), provider, user);
+        await WithdrawOutgrownConcessions(outgrown, provider, user);
+    }
+
+    /** Tell the line, and every parent leg of an IS-A line, that this save checks the concessions itself. */
+    private markConcessionsCheckedHere(line: BaseEntity, checked: boolean): void {
+        for (let leg: BaseEntity | null = line; leg; leg = leg.ISAParent) {
+            (leg as unknown as { ConcessionsCheckedByOrder?: boolean }).ConcessionsCheckedByOrder = checked;
+        }
     }
 
 

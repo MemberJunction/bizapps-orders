@@ -51,6 +51,8 @@ type FakeLine = {
     IsSaved: boolean;
     Delete: ReturnType<typeof vi.fn>;
     Save: ReturnType<typeof vi.fn>;
+    /** Read to see whether the save changes the line's value (golive #511); nothing is dirty here. */
+    GetFieldByName: () => undefined;
     LatestResult?: { CompleteMessage: string };
     // `ExtractEntityErrorMessage` walks both on its way to a human-readable reason.
     ResultHistory?: unknown[];
@@ -62,6 +64,7 @@ function fakeLine(lineNumber: number, log: string[], overrides: Partial<FakeLine
         ID: LINE_ID,
         LineNumber: lineNumber,
         IsSaved: true,
+        GetFieldByName: () => undefined,
         Delete: vi.fn(async () => {
             log.push(`delete-line:${lineNumber}`);
             return true;
@@ -301,6 +304,7 @@ function savableOrder(removed: FakeLine[], retained: FakeLine[], log: string[]) 
     // Both are accessors backed by the field list a real entity loads, so they are shadowed.
     Object.defineProperty(instance, 'IsSaved', { value: true });
     Object.defineProperty(instance, 'OrderNumber', { value: 'ORD-000003', writable: true });
+    Object.defineProperty(instance, 'Status', { value: 'Draft' });
     // A draft: the address-snapshot fill that a booked order's save runs is not this file's subject.
     Object.defineProperty(instance, 'IsBookedOrder', { value: false });
     Object.defineProperty(instance, 'MoneyLocked', { value: false });

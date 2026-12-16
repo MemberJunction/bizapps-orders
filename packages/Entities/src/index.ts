@@ -102,6 +102,8 @@ export * from './pricing/ChargeEngine';
 export * from './pricing/PromotionEngine';
 export * from './sql-guards';
 export * from './pricing/ConcessionBehavior';
+export * from './pricing/lineConcessionValue';
+export * from './pricing/concessionEscalation';
 export * from './pricing/concessionPreview';
 export * from './pricing/OrderPricingService';
 export * from './pricing/applicability';

@@ -36,7 +36,9 @@ import {
     EntitySaveOptions,
     IMetadataProvider,
     IRunViewProvider,
+    LogError,
     RunView,
+    type DatabaseProviderBase,
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
@@ -58,14 +60,17 @@ import {
     type mjBizAppsOrdersProductEntity,
     type OrderLineEditKind,
 } from '@mj-biz-apps/orders-entities';
-import { HeldManualDiscounts, LinePriceConcessionFor } from './ConcessionGate.js';
-import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY } from './entity-names.js';
-import type { OrderConcessionEntityServer } from './OrderConcessionEntityServer.js';
+import { ORDER_HEADER_ENTITY } from './entity-names.js';
+import {
+    AsEditedLine,
+    CONCESSION_VALUE_FIELDS,
+    FindOutgrownLineConcessions,
+    WithdrawOutgrownConcessions,
+    type OutgrownConcession,
+} from './LineConcessionWithdrawal.js';
 import { RequireUUID } from './sql-guards.js';
 
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
-const CONCESSION_VALUE_FIELDS = ['ProductID', 'Quantity', 'UnitPrice', 'ExtendedAmount', 'ProductPriceID', 'DiscountPct', 'DiscountAmount'] as const;
-const CONCESSION_TOLERANCE = 0.005;
 
 function money(value: number): number {
     return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -510,17 +515,32 @@ export class OrderLineEntityServer extends OrderLineEntity {
         this.computeTotals();
     }
 
+    /**
+     * Set by `OrderEntityServer` around its own write of this line: it checks the order's concessions itself,
+     * once the discount rows are written too, and not at all while confirming (golive #511).
+     */
+    public ConcessionsCheckedByOrder = false;
+
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
-        const shouldCheckConcessions =
-            this.IsSaved && !this.JournalEntryID && this.FieldIsDirty(...CONCESSION_VALUE_FIELDS);
+        const valueEdited =
+            !this.ConcessionsCheckedByOrder && this.IsSaved && !this.JournalEntryID && this.FieldIsDirty(...CONCESSION_VALUE_FIELDS);
         await this.PrepareForSave();
+        if (!valueEdited) return this.saveRow(options);
+
+        // Measured before anything is written, so a read that fails leaves the line unsaved and still dirty.
+        let outgrown: OutgrownConcession[];
+        try {
+            outgrown = await this.outgrownConcessions();
+        } catch (err) {
+            return this.refuseSave(err);
+        }
+        return outgrown.length > 0 ? this.saveRowWithdrawing(outgrown, options) : this.saveRow(options);
+    }
+
+    private async saveRow(options?: EntitySaveOptions): Promise<boolean> {
         const ok = await super.Save(options);
         if (!ok) {
             return false;
-        }
-
-        if (shouldCheckConcessions) {
-            await this.invalidateStaleLineConcessions();
         }
 
         // When called as the parent leg of an IS-A leaf save (e.g. EventOrderLine._InnerSave
@@ -533,87 +553,55 @@ export class OrderLineEntityServer extends OrderLineEntity {
         return true;
     }
 
-    /**
-     * When a draft/unconfirmed line's price, quantity, discount, or product changes, auto-withdraw
-     * any Pending or Approved Price/Scope concession on that line whose value or delivery form no
-     * longer matches — whether the concession grew larger, shrank, or was eliminated (golive #511).
-     * Withdrawing preserves the audit trail and closes open approval and acknowledgment tasks.
-     */
-    private async invalidateStaleLineConcessions(): Promise<void> {
+    /** The concessions this edit outgrows (./LineConcessionWithdrawal.ts); none on an order past draft. */
+    private async outgrownConcessions(): Promise<OutgrownConcession[]> {
         const user = this.ContextCurrentUser;
-        const provider = this.ProviderToUse as unknown as IMetadataProvider | undefined;
-        if (!this.ID || !this.OrderHeaderID || !user || !provider) return;
-
+        if (!this.ID || !this.OrderHeaderID || !user) return [];
         const status = await this.storedOrderStatus();
-        if (!status || !IsEditable(status)) return;
-
-        const rv = new RunView(provider as unknown as IRunViewProvider);
-        const existingRes = await rv.RunView<{ ID: string; DeliveryForm: string; ComputedValue: number }>(
-            {
-                EntityName: ORDER_CONCESSION_ENTITY,
-                ExtraFilter:
-                    `OrderLineID = '${RequireUUID(this.ID, 'OrderLineID')}' ` +
-                    `AND SubscriptionTermID IS NULL AND NewAmount IS NULL ` +
-                    `AND DeliveryForm IN ('Price', 'Scope') AND Status IN ('Pending', 'Approved')`,
-                Fields: ['ID', 'DeliveryForm', 'ComputedValue'],
-                ResultType: 'simple',
-                BypassCache: true,
-            },
+        if (!status || !IsEditable(status)) return [];
+        return FindOutgrownLineConcessions(
+            this.OrderHeaderID,
+            [AsEditedLine(this)],
+            this.ProviderToUse as unknown as IMetadataProvider,
             user,
         );
-        const rows = existingRes?.Results ?? [];
-        if (rows.length === 0) return;
+    }
 
-        let currentValue = 0;
-        let currentForm: 'Price' | 'Scope' | null = null;
-        if (this.ProductID) {
+    /**
+     * Withdraw the outgrown concessions and write the line in one transaction, so a price nobody approved is
+     * never saved beside the old approval. The withdrawals go first: one that fails leaves the line unwritten.
+     */
+    private async saveRowWithdrawing(outgrown: readonly OutgrownConcession[], options?: EntitySaveOptions): Promise<boolean> {
+        const scope = await (this.ProviderToUse as unknown as DatabaseProviderBase).BeginEntityTransaction();
+        try {
+            await WithdrawOutgrownConcessions(outgrown, this.ProviderToUse as unknown as IMetadataProvider, this.ContextCurrentUser);
+            if (!(await this.saveRow(options))) {
+                await scope.Rollback();
+                return false;
+            }
+            await scope.Commit();
+            return true;
+        } catch (err) {
             try {
-                const held = await HeldManualDiscounts(this.OrderHeaderID, provider, user);
-                const heldAmount = held.get(this.ID.toLowerCase()) ?? 0;
-                const current = await LinePriceConcessionFor(
-                    {
-                        ProductID: this.ProductID,
-                        OrderHeaderID: this.OrderHeaderID,
-                        Quantity: this.Quantity,
-                        UnitPrice: this.UnitPrice,
-                        ProductPriceID: this.ProductPriceID,
-                        DiscountPct: this.DiscountPct,
-                        RenewsSubscriptionID: this.RenewsSubscriptionID,
-                        PriceStated: true,
-                        HeldDiscount: heldAmount,
-                    },
-                    provider,
-                    user,
-                );
-                if (current) {
-                    currentValue = current.Valuation.Value;
-                    currentForm = current.Form;
-                }
-            } catch {
-                // E.g. RevenueBandRequiredError after clearing a band: cannot value, so any prior concession is stale.
-                currentValue = 0;
-                currentForm = null;
+                await scope.Rollback();
+            } catch (rollbackErr) {
+                LogError(`OrderLineEntityServer: rollback failed after a concession withdrawal error: ${rollbackErr}`);
             }
+            return this.refuseSave(err);
         }
+    }
 
-        const stale = rows.filter(
-            (r) =>
-                r.DeliveryForm !== currentForm ||
-                Math.abs(Number(r.ComputedValue ?? 0) - currentValue) > CONCESSION_TOLERANCE,
-        );
-        for (const row of stale) {
-            const concession = await provider.GetEntityObject<OrderConcessionEntityServer>(ORDER_CONCESSION_ENTITY, user);
-            if (!(await concession.Load(row.ID))) continue;
-            concession.WithdrawnByLineEdit = true;
-            concession.Status = 'Withdrawn';
-            const saved = await concession.Save();
-            if (!saved) {
-                throw new Error(
-                    `Could not withdraw stale concession ${row.ID} after line ${this.LineNumber} price changed: ` +
-                        (concession.LatestResult?.CompleteMessage ?? 'unknown error'),
-                );
-            }
-        }
+    /** Fail the save with its reason on `LatestResult`, as every other refusal reads. */
+    private refuseSave(err: unknown): false {
+        const failed = new BaseEntityResult();
+        failed.Success = false;
+        failed.Type = 'update';
+        failed.Message = err instanceof Error ? err.message : String(err);
+        failed.StartedAt = new Date();
+        failed.EndedAt = new Date();
+        failed.OriginalValues = this.Fields.map((f) => ({ FieldName: f.CodeName, Value: f.OldValue }));
+        this.RegisterResultHistoryEntry(failed);
+        return false;
     }
 
     private async persistExtension(options?: EntitySaveOptions): Promise<void> {

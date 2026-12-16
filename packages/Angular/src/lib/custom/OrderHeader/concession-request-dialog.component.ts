@@ -25,6 +25,8 @@ export interface ConcessionDialogTarget {
     Line: mjBizAppsOrdersOrderLineEntity;
     ProductName: string | null;
     DeliveryForm: LineConcessionForm;
+    /** The `ConcessionSelfApprovalEscalation` targets, so the preview names who decides the user's own request. */
+    EscalationTargets?: readonly string[];
 }
 
 export type OrderConcessionReasonCategory = 'Retention' | 'Referral' | 'Dispute' | 'Other';
@@ -467,12 +469,14 @@ export class MJOConcessionRequestDialogComponent implements OnChanges {
                     ProductName: target.ProductName,
                     Quantity: Number(target.Line.Quantity ?? 0),
                     UnitPrice: Number(target.Line.UnitPrice ?? 0),
+                    ExtendedAmount: target.Line.ExtendedAmount ?? null,
                     ProductPriceID: target.Line.ProductPriceID ?? null,
                     DiscountPct: target.Line.DiscountPct ?? null,
                     DiscountAmount: target.Line.DiscountAmount ?? null,
                     LineTotalNet: target.Line.LineTotalNet ?? null,
                     RenewsSubscriptionID: target.Line.RenewsSubscriptionID ?? null,
                     FallbackDeliveryForm: target.DeliveryForm,
+                    SelfApprovalEscalationTargets: target.EscalationTargets,
                 },
                 Metadata.Provider,
                 user,

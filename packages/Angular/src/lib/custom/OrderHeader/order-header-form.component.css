@@ -481,6 +481,7 @@
 }
 
 .mjo-oh-todo button { cursor: pointer; }
+.mjo-oh-todo button:disabled { cursor: not-allowed; opacity: 0.55; }
 
 .mjo-oh-todo--err {
     color: var(--mj-status-error-text);

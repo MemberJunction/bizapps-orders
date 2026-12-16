@@ -1,6 +1,36 @@
 import '@angular/compiler';
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IMetadataProvider } from '@memberjunction/core';
 import type { mjBizAppsOrdersOrderConcessionEntity, mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
+
+const mocks = vi.hoisted(() => ({
+    setting: undefined as string | undefined,
+    settingsFail: false,
+    asked: [] as Array<[string, string | undefined]>,
+    saleApproval: false,
+}));
+vi.mock('@memberjunction/core-entities', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@memberjunction/core-entities')>()),
+    ApplicationSettingEngine: {
+        Instance: {
+            Config: async () => {
+                if (mocks.settingsFail) throw new Error('No read permission on MJ: Application Settings');
+            },
+            GetSetting: (name: string, applicationID?: string) => {
+                mocks.asked.push([name, applicationID]);
+                return mocks.setting;
+            },
+        },
+    },
+}));
+vi.mock('@mj-biz-apps/orders-entities', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@mj-biz-apps/orders-entities')>()),
+    ProductRequiresSaleApproval: () => mocks.saleApproval,
+}));
+
+import { LoadConcessionEscalationTargets } from '../lib/custom/OrderHeader/concession-escalation-setting';
 import { BizAppsOrderHeaderFormComponent } from '../lib/custom/OrderHeader/order-header-form.component';
 import { MJOConcessionRequestDialogComponent } from '../lib/custom/OrderHeader/concession-request-dialog.component';
 import { MJOOrderConcessionsPanelComponent } from '../lib/custom/OrderHeader/order-concessions-panel.component';
@@ -22,26 +52,84 @@ const savedLine2 = {
     LineTotalNet: 90000,
 } as unknown as mjBizAppsOrdersOrderLineEntity;
 
-describe('Order form ConcessionTargetFor (golive #511 item 1)', () => {
-    it('maps a line-level Price or Scope blocker to the matching saved line', () => {
-        const form = Object.create(BizAppsOrderHeaderFormComponent.prototype) as BizAppsOrderHeaderFormComponent;
-        Object.assign(form as object, {
-            record: { ID: ORDER_ID, OrderNumber: 'ORD-004925', IsSaved: true, Status: 'Draft', Lines: { Items: [savedLine2] } },
-            ConcessionProductNames: new Map([[PROD_SKIP, 'Skip Analyst']]),
-        });
+beforeEach(() => {
+    Object.assign(mocks, { setting: undefined, settingsFail: false, asked: [], saleApproval: false });
+});
 
-        const target = form.ConcessionTargetFor(
-            'Line 2 is priced 30000.00 below its engine price of 120000.00 with no approved Price concession recorded for it.',
-        );
+describe('Order form ConcessionTargetFor (golive #511 item 1)', () => {
+    const PRICE_BLOCKER =
+        'Line 2 is priced 30000.00 below its engine price of 120000.00 with no approved Price concession recorded for it.';
+
+    function orderForm(over: object = {}, record: object = {}): BizAppsOrderHeaderFormComponent {
+        const form = Object.create(BizAppsOrderHeaderFormComponent.prototype) as BizAppsOrderHeaderFormComponent;
+        return Object.assign(form as object, {
+            record: { ID: ORDER_ID, OrderNumber: 'ORD-004925', IsSaved: true, Dirty: false, Status: 'Draft', Lines: { Items: [savedLine2] }, ...record },
+            ConcessionProductNames: new Map([[PROD_SKIP, 'Skip Analyst']]),
+            ConcessionEscalationTargets: ['CompanyCFO'],
+            OrderConcessions: [],
+            ConcessionDialogTarget: null,
+            ...over,
+        }) as BizAppsOrderHeaderFormComponent;
+    }
+
+    it('maps a line-level Price or Scope blocker to the matching saved line', () => {
+        const form = orderForm();
+        const target = form.ConcessionTargetFor(PRICE_BLOCKER);
         expect(target).toEqual({
             OrderHeaderID: ORDER_ID,
             OrderNumber: 'ORD-004925',
             Line: savedLine2,
             ProductName: 'Skip Analyst',
             DeliveryForm: 'Price',
+            EscalationTargets: ['CompanyCFO'],
         });
 
         expect(form.ConcessionTargetFor('A price concession worth 30000.00 (other) is awaiting approval.')).toBeNull();
+    });
+
+    it('offers no second request while one is Pending on the line, and offers it again once decided', () => {
+        const withConcession = (Status: string, over: object = {}) =>
+            orderForm({ OrderConcessions: [{ Status, DeliveryForm: 'Price', OrderLineID: LINE_2_ID.toUpperCase(), ...over }] });
+        expect(withConcession('Pending').ConcessionTargetFor(PRICE_BLOCKER)).toBeNull();
+        expect(withConcession('Rejected').ConcessionTargetFor(PRICE_BLOCKER)).not.toBeNull();
+        expect(withConcession('Pending', { OrderLineID: ORDER_ID }).ConcessionTargetFor(PRICE_BLOCKER)).not.toBeNull();
+        expect(withConcession('Pending', { DeliveryForm: 'Seats' }).ConcessionTargetFor(PRICE_BLOCKER)).not.toBeNull();
+    });
+
+    it('opens the dialog only when the order has no unsaved edits, which the server would not see', () => {
+        const edited = orderForm({}, { Dirty: true });
+        edited.OpenConcessionDialog(edited.ConcessionTargetFor(PRICE_BLOCKER)!);
+        expect(edited.ConcessionRequestNeedsSave).toBe(true);
+        expect(edited.ConcessionDialogTarget).toBeNull();
+
+        const saved = orderForm();
+        saved.OpenConcessionDialog(saved.ConcessionTargetFor(PRICE_BLOCKER)!);
+        expect(saved.ConcessionRequestNeedsSave).toBe(false);
+        expect(saved.ConcessionDialogTarget).toMatchObject({ Line: savedLine2 });
+    });
+
+    it('disables the button on unsaved edits, and hands the panel who decides and whether the order is a draft', () => {
+        const html = readFileSync(resolve(__dirname, '../lib/custom/OrderHeader/order-header-form.component.html'), 'utf8');
+        expect(html).toMatch(/\[disabled\]="ConcessionRequestNeedsSave"[^>]*\(click\)="OpenConcessionDialog\(target\)"/);
+        expect(html).toMatch(/<mjo-order-concessions-panel[^>]*\[Escalations\]="ConcessionEscalations"[^>]*\[OrderIsEditable\]="OrderIsEditable"/);
+        expect(orderForm().OrderIsEditable).toBe(true);
+        expect(orderForm({}, { Status: 'Confirmed' }).OrderIsEditable).toBe(false);
+    });
+});
+
+describe('LoadConcessionEscalationTargets', () => {
+    const provider = { CurrentUser: {}, Applications: [{ ID: 'app-orders', Name: '__mj_BizAppsOrders' }] } as unknown as IMetadataProvider;
+
+    it('reads the Orders application setting, as the server does', async () => {
+        mocks.setting = ' CompanyCFO, Finance Director ,';
+        expect(await LoadConcessionEscalationTargets(provider)).toEqual(['CompanyCFO', 'Finance Director']);
+        expect(mocks.asked).toEqual([['ConcessionSelfApprovalEscalation', 'app-orders']]);
+    });
+
+    it('is empty when unset, and throws when the settings cannot be loaded', async () => {
+        expect(await LoadConcessionEscalationTargets(provider)).toEqual([]);
+        mocks.settingsFail = true;
+        await expect(LoadConcessionEscalationTargets(provider)).rejects.toThrow(/No read permission/);
     });
 });
 
@@ -83,36 +171,44 @@ describe('MJOConcessionRequestDialogComponent (golive #511 items 2 & 3)', () => 
 });
 
 describe('MJOOrderConcessionsPanelComponent (golive #511 item 4)', () => {
-    it('shows line label, approval status, and Approve/Decline for an eligible approver', () => {
+    /** The panel's one row, as `user` sees it. */
+    function rowFor(user: { ID: string; Roles?: string[] }, concession: object = {}, inputs: object = {}) {
         const panel = Object.create(MJOOrderConcessionsPanelComponent.prototype) as MJOOrderConcessionsPanelComponent;
-        const pending = {
-            ID: 'c1',
-            OrderLineID: LINE_2_ID,
-            DeliveryForm: 'Price',
-            ComputedValue: 30000,
-            Status: 'Pending',
-            ReasonCategory: 'Retention',
-            Reason: 'Contract rate',
-            RequestedByUserID: 'u-rep',
-            RequestedByUser: 'Andrew',
-            SalesRuleID: RULE_EXEC,
-        } as unknown as mjBizAppsOrdersOrderConcessionEntity;
-
         Object.assign(panel as object, {
-            Concessions: [pending],
+            Concessions: [
+                {
+                    ID: 'C1',
+                    OrderLineID: LINE_2_ID,
+                    DeliveryForm: 'Price',
+                    ComputedValue: 30000,
+                    Status: 'Pending',
+                    ReasonCategory: 'Retention',
+                    Reason: 'Contract rate',
+                    RequestedByUserID: 'u-rep',
+                    RequestedByUser: 'Andrew',
+                    SalesRuleID: RULE_EXEC,
+                    ...concession,
+                } as unknown as mjBizAppsOrdersOrderConcessionEntity,
+            ],
             Lines: [savedLine2],
             ProductNames: new Map([[PROD_SKIP, 'Skip Analyst']]),
             SalesRules: new Map([
                 [RULE_EXEC, { ApprovalRequiredRoleID: ROLE_CFO, ApprovalRequiredRoleName: 'CFO', RequiresDecisionWithinAuthority: false }],
             ]),
-            CurrentUserID: 'u-cfo',
-            CurrentUserRoleIDs: new Set([ROLE_CFO]),
-            SelfApprovalEscalationTargets: [],
+            CurrentUserID: user.ID,
+            CurrentUserRoleIDs: new Set(user.Roles ?? []),
+            Escalations: new Map(),
+            OrderIsEditable: true,
+            ...inputs,
         });
-
         panel.ngOnChanges({});
         expect(panel.Rows).toHaveLength(1);
-        expect(panel.Rows[0]).toMatchObject({
+        return panel.Rows[0];
+    }
+
+    it('shows line label, approval status, and Approve/Decline for an eligible approver', () => {
+        const row = rowFor({ ID: 'u-cfo', Roles: [ROLE_CFO] });
+        expect(row).toMatchObject({
             LineLabel: 'Line 2 — Skip Analyst',
             Kind: 'Price',
             ValueLabel: '$30,000.00',
@@ -120,7 +216,28 @@ describe('MJOOrderConcessionsPanelComponent (golive #511 item 4)', () => {
             CanDecide: true,
             CanWithdraw: false,
         });
-        expect(panel.Rows[0].DetailText).toContain('Waiting on CFO');
+        expect(row.DetailText).toContain('Waiting on CFO');
+    });
+
+    it('gives an escalated decision to the person it names, not to the other holders of the role', () => {
+        const inputs = { Escalations: new Map([['c1', { Target: 'CompanyCFO', UserIDs: ['u-company-cfo'] }]]) };
+        const named = rowFor({ ID: 'u-company-cfo' }, {}, inputs);
+        expect(named.CanDecide).toBe(true);
+        expect(named.DetailText).toContain("Waiting on the company's CFO approver");
+        expect(rowFor({ ID: 'u-other-holder', Roles: [ROLE_CFO] }, {}, inputs).CanDecide).toBe(false);
+    });
+
+    it('lets the requester withdraw an approved concession while the order is a draft', () => {
+        const approved = { Status: 'Approved' };
+        expect(rowFor({ ID: 'u-rep' }, approved)).toMatchObject({ CanDecide: false, CanWithdraw: true });
+        expect(rowFor({ ID: 'u-rep' }, approved, { OrderIsEditable: false }).CanWithdraw).toBe(false);
+    });
+
+    it('does not let a requester who holds the role decide one on a product that always needs approval', () => {
+        const requester = { ID: 'u-rep', Roles: [ROLE_CFO] };
+        expect(rowFor(requester).CanDecide).toBe(true);
+        mocks.saleApproval = true;
+        expect(rowFor(requester).CanDecide).toBe(false);
     });
 });
 
