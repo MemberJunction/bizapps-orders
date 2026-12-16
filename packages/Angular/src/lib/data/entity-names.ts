@@ -52,6 +52,8 @@ export const MJO_ENTITIES = {
     PromotionTarget: 'MJ_BizApps_Orders: Promotion Targets',
     PaymentIntent: 'MJ_BizApps_Orders: Payment Intents',
     EntitlementGrant: 'MJ_BizApps_Orders: Entitlement Grants',
+    CheckoutWidget: 'MJ_BizApps_Orders: Checkout Widgets',
+    CheckoutWidgetDistribution: 'MJ_BizApps_Orders: Checkout Widget Distributions',
 } as const;
 
 /**

@@ -1,10 +1,11 @@
 <div class="mj-checkout-widget-container"
-    [style.--mj-primary-color]="activeTheme()?.primaryColor || '#2563eb'"
-    [style.--mj-accent-color]="activeTheme()?.accentColor || '#3b82f6'"
-    [style.--mj-border-radius]="activeTheme()?.borderRadius || '8px'"
-    [style.--mj-bg-color]="activeTheme()?.backgroundColor || '#ffffff'"
-    [style.--mj-text-color]="activeTheme()?.textColor || '#0f172a'"
-    [style.--mj-font-family]="activeTheme()?.fontFamily || 'inherit'">
+    [class.is-compact]="isCompact()"
+    [style.--mj-primary-color]="themeStyles().primaryColor"
+    [style.--mj-accent-color]="themeStyles().accentColor"
+    [style.--mj-border-radius]="themeStyles().borderRadius"
+    [style.--mj-bg-color]="themeStyles().backgroundColor"
+    [style.--mj-text-color]="themeStyles().textColor"
+    [style.--mj-font-family]="themeStyles().fontFamily">
 
     <!-- Widget Header -->
     <header class="mj-widget-header">
@@ -441,10 +442,8 @@
             @if (isProcessing) {
                 <span class="mj-spinner"></span>
                 <span>Processing...</span>
-            } @else if (isFree()) {
-                <span>Complete Free Registration</span>
             } @else {
-                <span>Pay {{ currencySymbol() }}{{ totalGross().toFixed(2) }}</span>
+                <span>{{ submitButtonLabel() }}</span>
             }
         </button>
 
