@@ -266,6 +266,39 @@ describe('MJOLinePricePickerComponent — combining a picked band and a negotiat
         expect(fields.PriceOverridden.Value).toBe(false);
         expect(fields.PriceOverrideReason.Value).toBeNull();
     });
+
+    it('falls back to Pick a revenue band and keeps the amount box open for a retired-band override or unflagged stated price', () => {
+        const p = picker({ Applicable: bands, OverrideKind: 'any' });
+        const retiredOverride = lineOf(
+            { UnitPrice: 12000, ProductPriceID: 'retired-band-id', PriceOverridden: true, PriceOverrideReason: 'Contract rate' },
+            true,
+        ).line;
+        expect(p.SelectedPriceID(retiredOverride)).toBe(PRICE_PICK_DEFAULT);
+        expect(p.NeedsBandForOverride(retiredOverride)).toBe(true);
+        expect(p.ShowCustomAmount(retiredOverride)).toBe(true);
+        expect(p.DisplayUnit(retiredOverride)).toBe(12000);
+
+        const unflaggedStated = lineOf(
+            { UnitPrice: 12000, ProductPriceID: null, PriceOverridden: false, PriceOverrideReason: null },
+            true,
+        ).line;
+        expect(p.SelectedPriceID(unflaggedStated)).toBe(PRICE_PICK_DEFAULT);
+        expect(p.NeedsBandForOverride(unflaggedStated)).toBe(true);
+        expect(p.ShowCustomAmount(unflaggedStated)).toBe(true);
+        expect(p.DisplayUnit(unflaggedStated)).toBe(12000);
+    });
+
+    it('matches the inline band prompt to whether picking a band will keep or replace the price', () => {
+        expect(picker({ Applicable: bands, OverrideKind: 'any', AllowCustomAmount: true }).BandPromptText()).toMatch(
+            /so this custom price can be confirmed/,
+        );
+        expect(picker({ Applicable: bands, OverrideKind: 'list', AllowCustomAmount: true }).BandPromptText()).toMatch(
+            /replaces this price/,
+        );
+        expect(picker({ Applicable: bands, OverrideKind: 'any', AllowCustomAmount: false }).BandPromptText()).toMatch(
+            /replaces this price.*open the order/,
+        );
+    });
 });
 
 describe('MJOOrderLinesEditorComponent — band prompt and reset on overridden band line (golive #509)', () => {
