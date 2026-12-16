@@ -1,12 +1,14 @@
 /**
- * Withdraws a Price or Scope concession its draft line has outgrown (golive #511).
+ * Withdraws a Price or Scope concession that an edit to its draft line has put out of date (golive #511).
  *
  * A concession is approved at a value. When the line is edited afterwards:
  *
- *   gives away more, or changes form (Price / Scope)   withdrawn: nobody approved what it is now
- *   gives nothing away any more                        withdrawn: there is nothing left to approve
- *   gives away less, or the same                       kept: an approval of the larger amount covers it,
- *                                                      which is how the confirm gate judges it too
+ *   gives away more or less, or changes form (Price / Scope)   withdrawn: nobody approved what it is now
+ *   gives nothing away any more                                withdrawn: there is nothing left to approve
+ *   gives away the same                                        kept
+ *
+ * Less is withdrawn too, although the confirm gate would let the larger approval cover it: the concession's
+ * value is what the order's cumulative share and the concession reports count, and it would overstate them.
  *
  * A line whose product always needs approval and that gives nothing away against an engine price is
  * valued at its net amount, as recording it does.
@@ -63,8 +65,8 @@ export interface EditedLine {
     RenewsSubscriptionID: string | null;
 }
 
-/** A concession to withdraw, and the line that outgrew it. */
-export interface OutgrownConcession {
+/** A concession to withdraw, and the line whose edit put it out of date. */
+export interface OutdatedConcession {
     ID: string;
     LineNumber: number | null;
     /** Why, in a sentence for the people who requested and approved it. */
@@ -87,41 +89,41 @@ interface CurrentValue {
 /** Why a line has no value to compare: it gives nothing away, or the price rules cannot price it. */
 type NoValue = 'nothing' | 'unpriced';
 
-/** The Pending and Approved Price or Scope concessions on `lines` that no longer cover their line. Writes nothing. */
-export async function FindOutgrownLineConcessions(
+/** The Pending and Approved Price or Scope concessions on `lines` that no longer match their line. Writes nothing. */
+export async function FindOutdatedLineConcessions(
     orderHeaderID: string,
     lines: readonly EditedLine[],
     provider: IMetadataProvider,
     user: UserInfo,
-): Promise<OutgrownConcession[]> {
+): Promise<OutdatedConcession[]> {
     if (lines.length === 0) return [];
     const rows = await activeConcessions(lines.map((l) => l.ID), provider, user);
     if (rows.length === 0) return [];
 
     const held = await HeldManualDiscounts(orderHeaderID, provider, user);
-    const outgrown: OutgrownConcession[] = [];
+    const outdated: OutdatedConcession[] = [];
     for (const line of lines) {
         const onLine = rows.filter((r) => r.OrderLineID.toLowerCase() === line.ID.toLowerCase());
         if (onLine.length === 0) continue;
         const now = await valueNow(orderHeaderID, line, held.get(line.ID.toLowerCase()) ?? 0, provider, user);
         for (const row of onLine) {
-            const why = whyOutgrown(row, now);
-            if (why) outgrown.push({ ID: row.ID, LineNumber: line.LineNumber, Reason: `Withdrawn because line ${line.LineNumber ?? '?'} was edited: ${why}.` });
+            const why = whyOutdated(row, now);
+            if (why) outdated.push({ ID: row.ID, LineNumber: line.LineNumber, Reason: `Withdrawn because line ${line.LineNumber ?? '?'} was edited: ${why}.` });
         }
     }
-    return outgrown;
+    return outdated;
 }
 
-/** Withdraw each one, as the person whose edit outgrew it. Throws when one cannot be withdrawn. */
-export async function WithdrawOutgrownConcessions(
-    outgrown: readonly OutgrownConcession[],
+/** Withdraw each one, as the person whose edit put it out of date. Throws when one cannot be withdrawn. */
+export async function WithdrawOutdatedConcessions(
+    outdated: readonly OutdatedConcession[],
     provider: IMetadataProvider,
     user: UserInfo,
 ): Promise<void> {
-    for (const { ID, LineNumber, Reason } of outgrown) {
+    for (const { ID, LineNumber, Reason } of outdated) {
         const concession = await provider.GetEntityObject<OrderConcessionEntityServer>(ORDER_CONCESSION_ENTITY, user);
         const refuse = (why: string | undefined) =>
-            new Error(`The concession on line ${LineNumber ?? '?'} no longer covers it and could not be withdrawn: ${why ?? 'unknown error'}`);
+            new Error(`The concession on line ${LineNumber ?? '?'} no longer matches it and could not be withdrawn: ${why ?? 'unknown error'}`);
         if (!(await concession.Load(ID))) throw refuse('it could not be read');
         concession.LineEditWithdrawalReason = Reason;
         concession.Status = 'Withdrawn';
@@ -129,17 +131,17 @@ export async function WithdrawOutgrownConcessions(
     }
 }
 
-/** Why the concession no longer covers its line, or null while it does. */
-function whyOutgrown(row: ActiveConcessionRow, now: CurrentValue | NoValue): string | null {
+/** Why the concession is no longer the one its line carries, or null while it is. */
+function whyOutdated(row: ActiveConcessionRow, now: CurrentValue | NoValue): string | null {
     if (now === 'nothing') return 'it no longer gives anything away';
     if (now === 'unpriced') return 'no price applies to it now, so what it gives away cannot be measured';
     if (now.Form !== null && now.Form !== row.DeliveryForm) {
         return `what it gives away is now a ${now.Form} concession, not a ${row.DeliveryForm} one`;
     }
     const covered = Number(row.ComputedValue ?? 0);
-    if (covered + CONCESSION_MONEY_TOLERANCE >= now.Value) return null;
+    if (Math.abs(now.Value - covered) <= CONCESSION_MONEY_TOLERANCE) return null;
     const value = FormatConcessionMoney(now.Value);
-    return `${now.Form === null ? `its sale is now worth ${value}` : `it now gives away ${value}`}, more than the ${FormatConcessionMoney(covered)} this concession covers`;
+    return `${now.Form === null ? `its sale is now worth ${value}` : `it now gives away ${value}`}, ${now.Value > covered ? 'more' : 'less'} than the ${FormatConcessionMoney(covered)} this concession covers`;
 }
 
 async function valueNow(
@@ -198,7 +200,7 @@ async function activeConcessions(lineIDs: readonly string[], provider: IMetadata
     return res.Results ?? [];
 }
 
-/** An order line entity as {@link FindOutgrownLineConcessions} reads it. */
+/** An order line entity as {@link FindOutdatedLineConcessions} reads it. */
 export function AsEditedLine(line: EditedLine): EditedLine {
     return {
         ID: RequireUUID(line.ID, 'OrderLineID'),

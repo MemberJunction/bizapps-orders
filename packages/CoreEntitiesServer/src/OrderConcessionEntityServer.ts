@@ -483,8 +483,8 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     }
 
     /**
-     * Set only by `WithdrawOutgrownConcessions`, when an edit to a draft line leaves this Price or Scope
-     * concession no longer covering what the line gives away (golive #511): why, for the record and its task.
+     * Set only by `WithdrawOutdatedConcessions`, when an edit to a draft line leaves this Price or Scope
+     * concession no longer matching what the line gives away (golive #511): why, for the record and its task.
      */
     public LineEditWithdrawalReason: string | null = null;
 

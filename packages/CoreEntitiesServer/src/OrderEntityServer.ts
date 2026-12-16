@@ -107,7 +107,7 @@ import { OrderJournalEntryFactory, type CreditMemoForLine, type OrderLineDraft }
 import { EscapeSQLString, RequireUUID, RequireUUIDs } from './sql-guards.js';
 import { ExplainMissingAttendees, LoadLinesWithAttendee, LoadProductsRequiringAttendees } from './AttendeeRequirement.js';
 import { AssessConcessionGate, type ConcessionGateReport, type ConcessionLineFacts } from './ConcessionGate.js';
-import { AsEditedLine, CONCESSION_VALUE_FIELDS, FindOutgrownLineConcessions, WithdrawOutgrownConcessions, type EditedLine } from './LineConcessionWithdrawal.js';
+import { AsEditedLine, CONCESSION_VALUE_FIELDS, FindOutdatedLineConcessions, WithdrawOutdatedConcessions, type EditedLine } from './LineConcessionWithdrawal.js';
 import { RaisePriceBelowEngineExceptions } from './PriceBelowEngineExceptions.js';
 import { CheckNoDealConfirm, CheckOrderReviewAtConfirm, CheckOrderReviewOnChange, type ReviewOrderInput } from './OrderReview.js';
 import { IsSystemOriginWrite, OriginWriteRefusal } from './SystemOrderOrigin.js';
@@ -2283,24 +2283,36 @@ export class OrderEntityServer extends OrderHeaderEntity {
         if (charges) await this.writeChargeRecords(charges, persisted);
         // Last, because a manual discount held for approval is part of what a line gives away, and its row
         // was only just written. A throw rolls the order's save back.
-        await this.withdrawOutgrownConcessions(valueEdited);
+        await this.withdrawOutdatedConcessions(valueEdited);
     }
 
-    /** The saved lines this save changes the value of, on an order that is still a draft or a quote. */
+    /**
+     * The saved lines this save changes the value of, on an order that is still a draft or a quote: one with a
+     * value field edited, or given a manual discount. A discount can leave the line's `DiscountAmount` as it was
+     * (one that takes the place of a promotion's) and still raise what is held for approval. It is found in the
+     * pricing pass's result, by the line's position: `Adjustments` was emptied into that pass
+     * ({@link drainStagedPricingRequests}).
+     */
     private linesWithEditedValue(): EditedLine[] {
         if (!IsEditable(this.Status)) return [];
+        const discounted = new Set(
+            (this._pendingPromotions?.Applications ?? [])
+                .filter((a) => !a.PromotionID && a.OrderLineID != null)
+                .map((a) => Number(a.OrderLineID)),
+        );
         return this.Lines.Items.filter(
-            (line) => line.IsSaved && !line.JournalEntryID && anyFieldIsDirty(line, CONCESSION_VALUE_FIELDS),
+            (line, position) =>
+                line.IsSaved && !line.JournalEntryID && (discounted.has(position) || anyFieldIsDirty(line, CONCESSION_VALUE_FIELDS)),
         ) as unknown as EditedLine[];
     }
 
-    /** Withdraw each concession an edited line has outgrown (./LineConcessionWithdrawal.ts). */
-    private async withdrawOutgrownConcessions(lines: readonly EditedLine[]): Promise<void> {
+    /** Withdraw each concession an edited line has put out of date (./LineConcessionWithdrawal.ts). */
+    private async withdrawOutdatedConcessions(lines: readonly EditedLine[]): Promise<void> {
         const user = this.ContextCurrentUser;
         if (lines.length === 0 || !user) return;
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
-        const outgrown = await FindOutgrownLineConcessions(this.ID, lines.map(AsEditedLine), provider, user);
-        await WithdrawOutgrownConcessions(outgrown, provider, user);
+        const outdated = await FindOutdatedLineConcessions(this.ID, lines.map(AsEditedLine), provider, user);
+        await WithdrawOutdatedConcessions(outdated, provider, user);
     }
 
     /** Tell the line, and every parent leg of an IS-A line, that this save checks the concessions itself. */

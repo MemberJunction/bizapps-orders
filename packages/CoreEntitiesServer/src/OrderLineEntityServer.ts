@@ -64,9 +64,9 @@ import { ORDER_HEADER_ENTITY } from './entity-names.js';
 import {
     AsEditedLine,
     CONCESSION_VALUE_FIELDS,
-    FindOutgrownLineConcessions,
-    WithdrawOutgrownConcessions,
-    type OutgrownConcession,
+    FindOutdatedLineConcessions,
+    WithdrawOutdatedConcessions,
+    type OutdatedConcession,
 } from './LineConcessionWithdrawal.js';
 import { RequireUUID } from './sql-guards.js';
 
@@ -528,13 +528,13 @@ export class OrderLineEntityServer extends OrderLineEntity {
         if (!valueEdited) return this.saveRow(options);
 
         // Measured before anything is written, so a read that fails leaves the line unsaved and still dirty.
-        let outgrown: OutgrownConcession[];
+        let outdated: OutdatedConcession[];
         try {
-            outgrown = await this.outgrownConcessions();
+            outdated = await this.outdatedConcessions();
         } catch (err) {
             return this.refuseSave(err);
         }
-        return outgrown.length > 0 ? this.saveRowWithdrawing(outgrown, options) : this.saveRow(options);
+        return outdated.length > 0 ? this.saveRowWithdrawing(outdated, options) : this.saveRow(options);
     }
 
     private async saveRow(options?: EntitySaveOptions): Promise<boolean> {
@@ -553,13 +553,13 @@ export class OrderLineEntityServer extends OrderLineEntity {
         return true;
     }
 
-    /** The concessions this edit outgrows (./LineConcessionWithdrawal.ts); none on an order past draft. */
-    private async outgrownConcessions(): Promise<OutgrownConcession[]> {
+    /** The concessions this edit puts out of date (./LineConcessionWithdrawal.ts); none on an order past draft. */
+    private async outdatedConcessions(): Promise<OutdatedConcession[]> {
         const user = this.ContextCurrentUser;
         if (!this.ID || !this.OrderHeaderID || !user) return [];
         const status = await this.storedOrderStatus();
         if (!status || !IsEditable(status)) return [];
-        return FindOutgrownLineConcessions(
+        return FindOutdatedLineConcessions(
             this.OrderHeaderID,
             [AsEditedLine(this)],
             this.ProviderToUse as unknown as IMetadataProvider,
@@ -568,13 +568,13 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     /**
-     * Withdraw the outgrown concessions and write the line in one transaction, so a price nobody approved is
+     * Withdraw the outdated concessions and write the line in one transaction, so a price nobody approved is
      * never saved beside the old approval. The withdrawals go first: one that fails leaves the line unwritten.
      */
-    private async saveRowWithdrawing(outgrown: readonly OutgrownConcession[], options?: EntitySaveOptions): Promise<boolean> {
+    private async saveRowWithdrawing(outdated: readonly OutdatedConcession[], options?: EntitySaveOptions): Promise<boolean> {
         const scope = await (this.ProviderToUse as unknown as DatabaseProviderBase).BeginEntityTransaction();
         try {
-            await WithdrawOutgrownConcessions(outgrown, this.ProviderToUse as unknown as IMetadataProvider, this.ContextCurrentUser);
+            await WithdrawOutdatedConcessions(outdated, this.ProviderToUse as unknown as IMetadataProvider, this.ContextCurrentUser);
             if (!(await this.saveRow(options))) {
                 await scope.Rollback();
                 return false;

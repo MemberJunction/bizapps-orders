@@ -1,7 +1,7 @@
 /**
- * Withdrawing a Price or Scope concession its draft line has outgrown (golive #511).
+ * Withdrawing a Price or Scope concession that an edit to its draft line has put out of date (golive #511).
  *
- * Three parts: which concessions an edit outgrows (`FindOutgrownLineConcessions`), a line saved on its own
+ * Three parts: which concessions an edit puts out of date (`FindOutdatedLineConcessions`), a line saved on its own
  * (`OrderLineEntityServer.Save`), and an order saved with its lines (`OrderEntityServer.savePendingLines`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +35,7 @@ vi.mock('../ConcessionGate.js', async (importOriginal) => ({
 }));
 
 const { LinePriceConcessionFor } = await import('../ConcessionGate.js');
-const { AsEditedLine, FindOutgrownLineConcessions } = await import('../LineConcessionWithdrawal.js');
+const { AsEditedLine, FindOutdatedLineConcessions } = await import('../LineConcessionWithdrawal.js');
 const { OrderLineEntityServer } = await import('../OrderLineEntityServer.js');
 const { OrderEntityServer } = await import('../OrderEntityServer.js');
 
@@ -117,10 +117,10 @@ afterEach(() => {
     vi.mocked(LinePriceConcessionFor).mockClear();
 });
 
-describe('FindOutgrownLineConcessions', () => {
+describe('FindOutdatedLineConcessions', () => {
     async function reasonFor(row: ConcessionRow, line: Partial<typeof LINE_VALUES> = {}): Promise<string | null> {
         const { provider } = providerWith([row]);
-        const found = await FindOutgrownLineConcessions(
+        const found = await FindOutdatedLineConcessions(
             ORDER_ID,
             [AsEditedLine({ ...LINE_VALUES, ...line })],
             provider as unknown as IMetadataProvider,
@@ -128,22 +128,24 @@ describe('FindOutgrownLineConcessions', () => {
         );
         return found[0]?.Reason ?? null;
     }
-    const outgrown = async (...args: Parameters<typeof reasonFor>) => (await reasonFor(...args)) !== null;
+    const outdated = async (...args: Parameters<typeof reasonFor>) => (await reasonFor(...args)) !== null;
 
     it.each([
         ['gives away more', approvedAt(30000), givesAway(40000), true],
-        ['gives away less', approvedAt(30000), givesAway(10000), false],
+        ['gives away less', approvedAt(30000), givesAway(10000), true],
+        ['gives away a cent less', approvedAt(30000), givesAway(29999.99), true],
         ['gives away the same', approvedAt(30000), givesAway(30000), false],
         ['gives nothing away any more', approvedAt(30000), null, true],
         ['is now given away whole, approved as a price', approvedAt(30000), givesAway(30000, 'Scope'), true],
         ['is charged again, approved as given away', approvedAt(120000, 'Scope'), givesAway(10000), true],
     ])('a line that %s', async (_label, row, current, expected) => {
         mocks.current = current;
-        expect(await outgrown(row)).toBe(expected);
+        expect(await outdated(row)).toBe(expected);
     });
 
     it.each([
         ['gives away more', givesAway(40000), 'it now gives away $40,000.00, more than the $30,000.00 this concession covers'],
+        ['gives away less', givesAway(10000), 'it now gives away $10,000.00, less than the $30,000.00 this concession covers'],
         ['changes form', givesAway(90000, 'Scope'), 'what it gives away is now a Scope concession, not a Price one'],
         ['gives nothing away', null, 'it no longer gives anything away'],
         ['cannot be priced', new RevenueBandRequiredError(PRODUCT_ID, ['Small', 'Large']), 'no price applies to it now, so what it gives away cannot be measured'],
@@ -155,7 +157,7 @@ describe('FindOutgrownLineConcessions', () => {
     it('counts a manual discount held for approval', async () => {
         mocks.held = new Map([[LINE_ID, 5000]]);
         mocks.current = givesAway(35000);
-        expect(await outgrown(approvedAt(30000))).toBe(true);
+        expect(await outdated(approvedAt(30000))).toBe(true);
         expect(vi.mocked(LinePriceConcessionFor).mock.calls[0][0]).toMatchObject({ HeldDiscount: 5000, PriceStated: true });
     });
 
@@ -164,18 +166,18 @@ describe('FindOutgrownLineConcessions', () => {
         ['has no price rule that applies', new NoApplicablePriceRuleError(PRODUCT_ID, 'No rule applies.', [])],
     ])('withdraws when the line %s, so its concession cannot be measured', async (_label, error) => {
         mocks.current = error;
-        expect(await outgrown(approvedAt(30000))).toBe(true);
+        expect(await outdated(approvedAt(30000))).toBe(true);
     });
 
     it('throws when the line could not be measured for any other reason', async () => {
         mocks.current = new Error('Timeout: the request failed to complete');
-        await expect(outgrown(approvedAt(30000))).rejects.toThrow(/Timeout/);
+        await expect(outdated(approvedAt(30000))).rejects.toThrow(/Timeout/);
     });
 
     it('throws when the concessions cannot be read', async () => {
         const { provider } = providerWith([], { readFails: true });
         await expect(
-            FindOutgrownLineConcessions(ORDER_ID, [AsEditedLine(LINE_VALUES)], provider as unknown as IMetadataProvider, USER),
+            FindOutdatedLineConcessions(ORDER_ID, [AsEditedLine(LINE_VALUES)], provider as unknown as IMetadataProvider, USER),
         ).rejects.toThrow(/timeout/);
     });
 
@@ -184,8 +186,12 @@ describe('FindOutgrownLineConcessions', () => {
             mocks.saleApproval = new Set([PRODUCT_ID]);
         });
 
-        it('keeps an approval of the sale at a lower price', async () => {
-            expect(await outgrown(approvedAt(90000), { UnitPrice: 80000 })).toBe(false);
+        it('keeps an approval of the sale at the same price', async () => {
+            expect(await outdated(approvedAt(90000))).toBe(false);
+        });
+
+        it('withdraws it when the sale shrinks', async () => {
+            expect(await reasonFor(approvedAt(90000), { UnitPrice: 80000 })).toContain('its sale is now worth $80,000.00, less than the $90,000.00');
         });
 
         it('withdraws it when the sale grows', async () => {
@@ -193,11 +199,11 @@ describe('FindOutgrownLineConcessions', () => {
         });
 
         it('accepts either form', async () => {
-            expect(await outgrown(approvedAt(90000, 'Scope'))).toBe(false);
+            expect(await outdated(approvedAt(90000, 'Scope'))).toBe(false);
         });
 
         it('does not apply to a renewal, whose sale was approved when first sold', async () => {
-            expect(await outgrown(approvedAt(90000), { RenewsSubscriptionID: PRODUCT_ID })).toBe(true);
+            expect(await outdated(approvedAt(90000), { RenewsSubscriptionID: PRODUCT_ID })).toBe(true);
         });
     });
 });
@@ -239,7 +245,7 @@ describe('a line saved on its own', () => {
         return line;
     }
 
-    it('withdraws an outgrown concession and writes the line in one transaction', async () => {
+    it('withdraws an outdated concession and writes the line in one transaction', async () => {
         const { provider, withdrawn } = providerWith([approvedAt(30000)]);
         mocks.current = givesAway(40000);
 
@@ -248,9 +254,9 @@ describe('a line saved on its own', () => {
         expect(mocks.log).toEqual(['measure', 'begin', 'withdraw', 'save-line', 'commit']);
     });
 
-    it('keeps the approval when the concession shrinks', async () => {
+    it('keeps the approval when the line gives away the same', async () => {
         const { provider, withdrawn } = providerWith([approvedAt(30000)]);
-        mocks.current = givesAway(10000);
+        mocks.current = givesAway(30000);
 
         expect(await editedLine(provider).Save()).toBe(true);
         expect(withdrawn).toEqual([]);
@@ -320,7 +326,7 @@ describe('an order saved with its lines', () => {
         ISAParent: FakeLeg | null;
     }
 
-    function orderSaving(provider: unknown, opts: { booking?: boolean; status?: string; dirty?: string[] } = {}) {
+    function orderSaving(provider: unknown, opts: { booking?: boolean; status?: string; dirty?: string[]; applications?: object[] } = {}) {
         const dirty = new Set(opts.dirty ?? ['Quantity']);
         // An event line is saved through its own entity, whose parent leg is the OrderLine row.
         const parentLeg: FakeLeg = { ISAParent: null };
@@ -347,7 +353,7 @@ describe('an order saved with its lines', () => {
             ProviderToUse: provider,
             MoneyLocked: false,
             bookingInFlight: opts.booking ?? false,
-            _pendingPromotions: [],
+            _pendingPromotions: { Applications: opts.applications ?? [] },
             _pendingCharges: [],
             Lines: { Items: [line] },
             saveTaxReasons: async () => undefined,
@@ -369,6 +375,27 @@ describe('an order saved with its lines', () => {
         await orderSaving(provider, { dirty: ['DiscountAmount'] }).order.savePendingLines();
         expect(withdrawn).toEqual([WITHDRAWN]);
         expect(mocks.log).toEqual(['save-line', 'write-discounts', 'write-charges', 'measure', 'withdraw']);
+    });
+
+    describe('given a manual discount that leaves its DiscountAmount as it was', () => {
+        // The pricing pass names a line by its position on the order.
+        const manual = { PromotionID: null, OrderLineID: '0', Amount: 100 };
+        const save = async (applications: object[], over: object = {}) => {
+            const { provider, withdrawn } = providerWith([approvedAt(30000)]);
+            mocks.current = givesAway(30100);
+            await orderSaving(provider, { dirty: [], applications, ...over }).order.savePendingLines();
+            return withdrawn.length;
+        };
+
+        it('checks the line', async () => expect(await save([manual])).toBe(1));
+        it('checks nothing for a promotion, or a discount on another line', async () => {
+            expect(await save([{ ...manual, PromotionID: CONC_ID }])).toBe(0);
+            expect(await save([{ ...manual, OrderLineID: '1' }])).toBe(0);
+        });
+        it('checks nothing while confirming, or once confirmed', async () => {
+            expect(await save([manual], { booking: true })).toBe(0);
+            expect(await save([manual], { status: 'Confirmed' })).toBe(0);
+        });
     });
 
     it('withdraws nothing while confirming, when the prorated quantities are written', async () => {

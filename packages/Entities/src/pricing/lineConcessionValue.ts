@@ -2,7 +2,7 @@
  * What a line gives away, valued once for every caller — pure, with no database.
  *
  * The confirm gate (`ConcessionGate`), the recording of a concession (`OrderConcessionEntityServer`),
- * the check that withdraws a concession its line has outgrown (`LineConcessionWithdrawal`) and the
+ * the check that withdraws a concession an edit to its line has put out of date (`LineConcessionWithdrawal`) and the
  * order form's preview (`PreviewLineConcession`) all value a line here, so what the form shows a rep is
  * what the server records (golive #511).
  *
