@@ -2618,6 +2618,11 @@ export interface ReplacePaymentScheduleAllocation {
     Amount: number;
     /** The percent of the line the user entered, above 0 and up to 100. Kept for display; `Amount` is what is billed. */
     Percent?: number | null;
+    /**
+     * Optional invoice text for this allocated line on this instalment, up to 500 characters (golive #510).
+     * Null or empty falls back to the order line's invoice text, then the product name.
+     */
+    InvoiceText?: string | null;
 }
 
 /**
@@ -2707,6 +2712,8 @@ export interface ReplacedPaymentScheduleAllocation {
     OrderLineID: string;
     Amount: number;
     Percent?: number | null;
+    /** Optional invoice text for this allocated line on this instalment; null falls back to the order line or product name. */
+    InvoiceText?: string | null;
 }
 
 /** One instalment of the order's schedule after the call. */
@@ -3759,7 +3766,7 @@ export class OrdersReplacePaymentScheduleOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_1de7c7a9217a0414";
+    public readonly ContractFingerprint = "ro_fp_26e58896bb367f0c";
 }
 
 // ============================================================

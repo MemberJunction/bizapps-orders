@@ -260,7 +260,7 @@
                         (change)="SetInvoiceText(line, $event)"
                         data-testid="order-line-invoice-text"></textarea>
                     @if (InvoiceTextSetBySchedule && line.InvoiceText) {
-                        <small class="mjo-ol-desc__hint">Not printed: each installment's invoice text is set on the payment schedule.</small>
+                        <small class="mjo-ol-desc__hint">Used as fallback for installments allocated to this line; otherwise set on the payment schedule.</small>
                     }
                 </label>
             } @else if (OverrideReasonText(line) || line.Description || line.InvoiceText) {

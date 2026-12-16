@@ -40,6 +40,8 @@ export interface ReplacedPaymentScheduleAllocation {
     OrderLineID: string;
     Amount: number;
     Percent?: number | null;
+    /** Optional invoice text for this allocated line on this instalment; null falls back to the order line or product name. */
+    InvoiceText?: string | null;
 }
 
 /** One instalment of the order's schedule after the call. */

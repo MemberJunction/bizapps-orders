@@ -13,10 +13,12 @@ import {
     ScheduleDraftProblems,
     ScheduleGap,
     SetAllocationAmount,
+    SetAllocationInvoiceText,
     SetAllocationPercent,
     SetAmountToAllocated,
     ToReplaceScheduleInput,
     type PaymentScheduleDraft,
+    type ScheduleDraftAllocation,
     type ScheduleDraftLine,
     type ScheduleDraftRow,
 } from '@mj-biz-apps/orders-entities';
@@ -56,13 +58,16 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
                                         @for (part of SummaryParts(row); track $index) {
                                             <div>{{ part }}</div>
                                         }
+                                        @if (row.InvoiceText) {
+                                            <div class="mjo-pse__muted">Invoice memo: {{ row.InvoiceText }}</div>
+                                        }
                                     } @else {
                                         <div>Remaining balance</div>
-                                    }
-                                    @if (row.InvoiceText) {
-                                        <div class="mjo-pse__muted">Invoice text: {{ row.InvoiceText }}</div>
-                                    } @else {
-                                        <div class="mjo-pse__muted">Invoice text: {{ DefaultInvoiceText(row) }}</div>
+                                        @if (row.InvoiceText) {
+                                            <div class="mjo-pse__muted">Invoice text: {{ row.InvoiceText }}</div>
+                                        } @else {
+                                            <div class="mjo-pse__muted">Invoice text: {{ DefaultInvoiceText(row) }}</div>
+                                        }
                                     }
                                 </div>
                             </div>
@@ -163,7 +168,7 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
                                         <div class="mjo-pse__rowmsg">Internal note: {{ row.Description }}</div>
                                     }
                                     @if (row.InvoiceText && (row.Locked || !IsOpen(row))) {
-                                        <div class="mjo-pse__rowmsg">Invoice text: {{ row.InvoiceText }}</div>
+                                        <div class="mjo-pse__rowmsg">{{ row.Allocations.length > 0 ? 'Invoice memo' : 'Invoice text' }}: {{ row.InvoiceText }}</div>
                                     }
                                     @if (!row.Locked && IsOpen(row)) {
                                         <div class="mjo-pse__detail">
@@ -191,6 +196,17 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
                                                             [mjoMoneyValue]="AmountOf(row, line)" [disabled]="Saving" placeholder="$0.00"
                                                             [attr.aria-label]="'Amount of line ' + line.LineNumber" (input)="OnLineAmount(row, line, $event)" />
                                                     </div>
+                                                    @if (AllocationFor(row, line); as alloc) {
+                                                        <label class="mjo-pse__line-text">
+                                                            <span class="mjo-pse__line-text-label">Line {{ line.LineNumber }} invoice text</span>
+                                                            <input type="text" maxlength="500" class="mjo-pse__input"
+                                                                [value]="alloc.InvoiceText ?? ''"
+                                                                [attr.placeholder]="AllocationInvoiceTextPlaceholder(line)"
+                                                                [disabled]="Saving"
+                                                                [attr.aria-label]="'Invoice text for line ' + line.LineNumber + ' on installment ' + (i + 1)"
+                                                                (change)="OnAllocationInvoiceText(row, line, $event)" />
+                                                        </label>
+                                                    }
                                                 }
                                                 <div class="mjo-pse__line mjo-pse__line--foot">
                                                     <span class="mjo-pse__line-actions">
@@ -209,7 +225,7 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
                                                     [attr.aria-label]="'Internal note of installment ' + (i + 1)" (change)="OnDescription(row, $event)" />
                                             </label>
                                             <label class="mjo-pse__field">
-                                                <span class="mjo-pse__field-label">Invoice text</span>
+                                                <span class="mjo-pse__field-label">{{ row.Allocations.length > 0 && Draft.Rows.length > 1 ? 'Invoice memo' : 'Invoice text' }}</span>
                                                 <input type="text" maxlength="500" class="mjo-pse__input" [value]="row.InvoiceText ?? ''"
                                                     [attr.placeholder]="InvoiceTextPlaceholder(row)"
                                                     [disabled]="Saving || Draft.Rows.length === 1" [attr.aria-label]="'Invoice text of installment ' + (i + 1)"
@@ -311,6 +327,9 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
         .mjo-pse__line--head { padding-top: 0; font-size: var(--mj-text-xs); font-weight: var(--mj-font-semibold); color: var(--mj-text-secondary);
             text-transform: uppercase; letter-spacing: 0.04em; border-bottom-color: var(--mj-border-default); }
         .mjo-pse__line--foot { grid-template-columns: minmax(160px, 1fr) 150px; border-bottom: none; font-weight: var(--mj-font-semibold); padding-bottom: 0; }
+        .mjo-pse__line-text { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: var(--mj-space-3);
+            padding: 4px 0 8px 16px; border-bottom: 1px solid var(--mj-border-subtle); }
+        .mjo-pse__line-text-label { font-size: var(--mj-text-xs); color: var(--mj-text-muted); white-space: nowrap; }
         .mjo-pse__line-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .mjo-pse__line-actions { display: flex; align-items: center; gap: var(--mj-space-4); flex-wrap: wrap; }
         .mjo-pse__linkbtn { font: inherit; font-weight: var(--mj-font-normal); background: none; border: none; padding: 0; color: var(--mj-text-link); cursor: pointer; }
@@ -374,6 +393,7 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
                 min-width: 480px;
             }
             .mjo-pse__line--foot { grid-template-columns: minmax(120px, 1fr) auto; min-width: 0; }
+            .mjo-pse__line-text { grid-template-columns: 1fr; gap: 4px; padding-left: 8px; }
             .mjo-pse__line-actions { gap: var(--mj-space-2); }
             .mjo-pse__actions { flex-wrap: wrap; padding: var(--mj-space-3); }
             .mjo-pse__spacer { display: none; }
@@ -504,7 +524,8 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {
             .map(({ a, line }) => {
                 const name = line ? `${line.LineNumber}. ${line.Label}` : 'A line no longer on the order';
                 const percent = this.Draft ? AllocationPercent(this.Draft, a) : null;
-                return `${name}: ${FormatMoney(a.Amount)}${percent ? ` (${this.trim(percent)}%)` : ''}`;
+                const wording = a.InvoiceText ? ` — ${a.InvoiceText}` : '';
+                return `${name}: ${FormatMoney(a.Amount)}${percent ? ` (${this.trim(percent)}%)` : ''}${wording}`;
             });
     }
 
@@ -519,7 +540,17 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {
     public InvoiceTextPlaceholder(row: ScheduleDraftRow): string {
         const count = this.Draft?.Rows.length ?? 0;
         if (count === 1) return 'For orders with a single installment, add invoice text to the order lines.';
+        if (row.Allocations.length > 0) return 'Optional invoice memo (each allocated line is itemized separately)';
         return `Default: ${this.DefaultInvoiceText(row)}`;
+    }
+
+    /** What an allocated line row prints when its per-allocation invoice text is left blank. */
+    public AllocationInvoiceTextPlaceholder(line: ScheduleDraftLine): string {
+        return `Default: ${line.InvoiceText || line.Label}`;
+    }
+
+    public AllocationFor(row: ScheduleDraftRow, line: ScheduleDraftLine): ScheduleDraftAllocation | null {
+        return AllocationOf(row, line.ID);
     }
 
     /** The standard wording an installment's invoice prints when it has no invoice text of its own. */
@@ -611,6 +642,10 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {
 
     public OnLineAmount(row: ScheduleDraftRow, line: ScheduleDraftLine, event: Event): void {
         SetAllocationAmount(row, line.ID, this.money(event));
+    }
+
+    public OnAllocationInvoiceText(row: ScheduleDraftRow, line: ScheduleDraftLine, event: Event): void {
+        SetAllocationInvoiceText(row, line.ID, (event.target as HTMLInputElement).value);
     }
 
     public OnPercent(row: ScheduleDraftRow, line: ScheduleDraftLine, event: Event): void {

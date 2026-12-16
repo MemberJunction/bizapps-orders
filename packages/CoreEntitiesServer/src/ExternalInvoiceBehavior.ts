@@ -22,7 +22,7 @@
  * @module @mj-biz-apps/orders-core-entities-server
  */
 import { LocalDay, Today } from '@mj-biz-apps/orders-entities';
-import type { InvoiceDocument, InvoiceRow } from './InvoiceBehavior.js';
+import type { InvoiceDocument, InvoiceInstalmentAllocationFacts, InvoiceRow } from './InvoiceBehavior.js';
 import { BILLCOM_TRANSIENT } from './BillComInvoiceRail.js';
 import { FormatServicePeriod } from './InvoiceDisplay.js';
 
@@ -50,8 +50,10 @@ export interface ExternalInvoiceUnitFacts {
     Amount: number;
     /** Frozen by `Orders.IssueInstalmentInvoice`; null for a schedule-less unit, whose number is the document's. */
     DocumentNumber: string | null;
-    /** The schedule's invoice text for this instalment. When present it is the whole text of the line the rail sends. */
+    /** The schedule's invoice text for this instalment. When unallocated it is the whole text of the line; when itemized by allocations it is sent as the invoice-level memo. */
     InvoiceText?: string | null;
+    /** Explicit order-line allocations for this instalment (golive #505, #510). When non-empty on a multi-instalment schedule, the rail receives one row per allocated order line in line-number order. */
+    Allocations?: InvoiceInstalmentAllocationFacts[];
 }
 
 /**
@@ -95,9 +97,15 @@ const TIE_TOLERANCE = 0.005;
  * multiply back to the cent the row collapses to one unit at the row amount, with the quantity in
  * the description — the customer sees the right money either way.
  *
- * INSTALMENT: one line, for the instalment amount, under the frozen number. The full order value and
- * the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due. When the schedule
- * row has invoice text, that text is the line.
+ * INSTALMENT (unallocated): one line, for the instalment amount, under the frozen number. The full
+ * order value and the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due.
+ * When the schedule row has invoice text, that text is the line.
+ *
+ * INSTALMENT (allocated to order lines, golive #510): one line per allocated order line, sorted by
+ * `OrderLine.LineNumber` ascending, each at quantity 1 and the allocation's gross amount, tying to the
+ * instalment amount. Row wording falls back from `allocation.InvoiceText` → `orderLine.InvoiceText` →
+ * product name (with service period). When the instalment itself has `InvoiceText`, it is sent as the
+ * invoice-level `Memo` in place of `doc.Description`.
  *
  * INVOICE TEXT. A row or an instalment that has invoice text sends that text as its line, exactly
  * as written, in place of everything described here.
@@ -131,6 +139,52 @@ export function BuildExternalInvoicePayload(
             return {
                 OK: false,
                 Reason: `Installment ${unit.InstallmentNumber} of ${unit.InstallmentCount} on ${doc.OrderNumber} has no frozen document number; issue it (Orders.IssueInstalmentInvoice) before sending it to the rail.`,
+            };
+        }
+        const allocations = unit.Allocations ?? [];
+        if (allocations.length > 0) {
+            const rowsByID = indexRowsByLineID(doc.Rows);
+            const matched: Array<{ alloc: InvoiceInstalmentAllocationFacts; row: InvoiceRow }> = [];
+            for (const alloc of allocations) {
+                const row = rowsByID.get(String(alloc.OrderLineID).trim().toLowerCase());
+                if (!row) {
+                    return {
+                        OK: false,
+                        Reason: `${unit.DocumentNumber} allocates order line ${alloc.OrderLineID}, which is not on the document; refusing rather than sending an incomplete invoice.`,
+                    };
+                }
+                const allocAmount = money(alloc.Amount);
+                if (!(allocAmount > 0)) {
+                    return {
+                        OK: false,
+                        Reason: `${unit.DocumentNumber} has an allocation of ${allocAmount.toFixed(2)} for line ${row.LineNumber}, which does not tie to a billable amount.`,
+                    };
+                }
+                matched.push({ alloc, row });
+            }
+            matched.sort((a, b) => a.row.LineNumber - b.row.LineNumber || a.row.LineID.localeCompare(b.row.LineID));
+            const lines: ExternalInvoiceLine[] = matched.map(({ alloc, row }) => ({
+                Description: allocatedLineText(alloc, row),
+                Quantity: 1,
+                UnitPrice: money(alloc.Amount),
+            }));
+            const total = money(lines.reduce((s, l) => s + money(l.Quantity * l.UnitPrice), 0));
+            if (Math.abs(total - amount) > TIE_TOLERANCE) {
+                return {
+                    OK: false,
+                    Reason: `${unit.DocumentNumber} lines total ${total.toFixed(2)}, which does not tie to the unit amount ${amount.toFixed(2)}. Refusing rather than sending a customer an invoice for the wrong figure.`,
+                };
+            }
+            return {
+                OK: true,
+                Payload: {
+                    DocumentNumber: unit.DocumentNumber,
+                    InvoiceDate: invoiceDate,
+                    DueDate: unit.DueDate,
+                    Amount: amount,
+                    Lines: lines,
+                    Memo: unit.InvoiceText?.trim() || doc.Description,
+                },
             };
         }
         return {
@@ -209,6 +263,28 @@ function rowLines(row: InvoiceRow): ExternalInvoiceLine[] {
         return [{ Description: text ?? withPeriod(name, period), Quantity: qty, UnitPrice: unit }];
     }
     return [{ Description: text ?? withPeriod(`${name} (×${qty})`, period), Quantity: 1, UnitPrice: amount }];
+}
+
+function indexRowsByLineID(rows: InvoiceRow[]): Map<string, InvoiceRow> {
+    const byID = new Map<string, InvoiceRow>();
+    const visit = (row: InvoiceRow): void => {
+        byID.set(row.LineID.trim().toLowerCase(), row);
+        row.Children.forEach(visit);
+    };
+    rows.forEach(visit);
+    return byID;
+}
+
+/**
+ * The text of one itemized row on an allocated instalment invoice (golive #510):
+ * allocation InvoiceText → order line InvoiceText → product name (with description/service period).
+ */
+function allocatedLineText(alloc: InvoiceInstalmentAllocationFacts, row: InvoiceRow): string {
+    const text = alloc.InvoiceText?.trim() || row.InvoiceText?.trim() || null;
+    if (text) return text;
+    const name = row.Description ? `${row.ProductName} — ${row.Description}` : row.ProductName;
+    const period = FormatServicePeriod(row.ServicePeriodStart, row.ServicePeriodEnd);
+    return withPeriod(name, period);
 }
 
 /**
@@ -398,7 +474,7 @@ export function ClassifyIssueFailure(reason: string | null | undefined): 'Transi
 }
 
 /** The reasons `BuildExternalInvoicePayload` and the rail emit for facts about the unit itself. */
-const PERMANENT_REFUSAL = /does not tie|already has .* applied|has nothing owed|not an invoice|no frozen document number|requires a customer email|no bill-to party/i;
+const PERMANENT_REFUSAL = /does not tie|not on the document|already has .* applied|has nothing owed|not an invoice|no frozen document number|requires a customer email|no bill-to party/i;
 
 export type AdoptCode = 'OK' | 'ARCHIVED' | 'WRONG_DOCUMENT' | 'TIE_FAILED';
 

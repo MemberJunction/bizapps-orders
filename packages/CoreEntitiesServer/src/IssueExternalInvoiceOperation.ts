@@ -49,6 +49,7 @@ import {
     ADDRESS_ENTITY,
     EXTERNAL_CUSTOMER_ENTITY,
     EXTERNAL_INVOICE_ENTITY,
+    INSTALMENT_LINE_ALLOCATION_ENTITY,
     ORDER_HEADER_ENTITY,
     ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
     ORGANIZATION_ENTITY,
@@ -335,6 +336,29 @@ export async function IssueOneUnit(
         );
     }
 
+    let rowAllocations: Array<{ OrderLineID: string; Amount: number; InvoiceText: string | null }> = [];
+    if (row && (!provider.Entities || provider.Entities.some((e) => e.Name === INSTALMENT_LINE_ALLOCATION_ENTITY))) {
+        const allocResult = await rv.RunView<{ OrderLineID: string; Amount: number; InvoiceText?: string | null }>(
+            {
+                EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY,
+                ExtraFilter: `OrderHeaderPaymentScheduleID = '${RequireUUID(String(row.ID), 'OrderHeaderPaymentScheduleID')}'`,
+                Fields: ['OrderLineID', 'Amount', 'InvoiceText'],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        // A failed read is not "no allocations": falling back to a single summary line would hide the error.
+        if (!allocResult.Success) {
+            throw new Error(`Could not read the line allocations of installment ${row.InstallmentNumber} on order ${order.OrderNumber}, so nothing was sent: ${allocResult.ErrorMessage}`);
+        }
+        rowAllocations = (allocResult.Results ?? []).map((a) => ({
+            OrderLineID: String(a.OrderLineID),
+            Amount: Number(a.Amount),
+            InvoiceText: a.InvoiceText ?? null,
+        }));
+    }
+
     const unitFacts: ExternalInvoiceUnitFacts = row
         ? {
               CompanyID: companyID,
@@ -344,6 +368,7 @@ export async function IssueOneUnit(
               Amount: Number(row.Amount),
               DocumentNumber: row.DocumentNumber,
               InvoiceText: row.InvoiceText ?? null,
+              ...(rowAllocations.length > 0 ? { Allocations: rowAllocations } : {}),
           }
         : {
               CompanyID: companyID,
