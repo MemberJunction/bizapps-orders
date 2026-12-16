@@ -156,6 +156,9 @@
                 <!-- What the server's confirm gate would refuse on (golive #340), one item each. -->
                 @for (problem of ConcessionBlockers; track $index) {
                     <span class="mjo-oh-todo__hint">{{ problem }}</span>
+                    @if (ConcessionTargetFor(problem); as target) {
+                        <button type="button" (click)="OpenConcessionDialog(target)">Request concession</button>
+                    }
                 }
                 <!-- A schedule that does not add up to the order: the server's confirm refuses it, so say so here. -->
                 @if (ScheduleMismatch; as mismatch) {
@@ -738,6 +741,35 @@
             (Navigate)="OnFormNavigate($event)">
         </mjo-order-lines-editor>
     </mj-collapsible-panel>
+
+    @if (record.IsSaved && OrderConcessions.length > 0) {
+        <mj-collapsible-panel
+            SectionKey="mJBizAppsOrdersOrderConcessions"
+            SectionName="Concessions"
+            Icon="fa-solid fa-handshake"
+            [Form]="this"
+            [FormContext]="formContext"
+            [BadgeCount]="OrderConcessions.length"
+            [DefaultExpanded]="true">
+            <mjo-order-concessions-panel
+                [Concessions]="OrderConcessions"
+                [Lines]="record.Lines.Items"
+                [ProductNames]="ConcessionProductNames"
+                [SalesRules]="ConcessionSalesRules"
+                [CurrentUserID]="CurrentUserID"
+                [CurrentUserRoleIDs]="CurrentUserRoleIDs"
+                [SelfApprovalEscalationTargets]="ConcessionEscalationTargets"
+                (Changed)="OnConcessionChanged()"
+                (OpenRecord)="OpenConcessionRecord($event)">
+            </mjo-order-concessions-panel>
+        </mj-collapsible-panel>
+    }
+
+    <mjo-concession-request-dialog
+        [Target]="ConcessionDialogTarget"
+        (Closed)="CloseConcessionDialog()"
+        (Saved)="OnConcessionSaved()">
+    </mjo-concession-request-dialog>
 
     <mj-form-panel-slot Entity="{{record.EntityInfo.Name}}" Slot="after-related" [Record]="record" [FormComponent]="this" [FormContext]="formContext"></mj-form-panel-slot>
     <mj-form-panel-slot Entity="{{record.EntityInfo.Name}}" Slot="after-everything" [Record]="record" [FormComponent]="this" [FormContext]="formContext"></mj-form-panel-slot>

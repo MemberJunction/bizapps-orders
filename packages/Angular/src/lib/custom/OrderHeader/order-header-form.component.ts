@@ -1,5 +1,5 @@
 import { Component, inject, ChangeDetectorRef } from '@angular/core';
-import { CompositeKey, Metadata } from '@memberjunction/core';
+import { CompositeKey, Metadata, RunView } from '@memberjunction/core';
 import type { RunViewParams } from '@memberjunction/core';
 import { UserInfoEngine } from '@memberjunction/core-entities';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
@@ -13,11 +13,17 @@ import {
     DescribeClearedEmployers,
     DescribeDisplacedTermStart,
     LoadOrdersEngine,
+    LoadSalesRulesForConcessions,
     OrderHeaderEntity,
     OrdersConfirmReadinessOperation,
+    OrdersEngine,
     OrdersPollExternalPaymentsOperation,
+    ParseLineConcessionBlocker,
+    RequireUUID,
     ToISODate,
     type DateCell,
+    type PendingConcessionRuleFacts,
+    type mjBizAppsOrdersOrderConcessionEntity,
     type mjBizAppsOrdersOrderHeaderPaymentScheduleEntity,
     type mjBizAppsOrdersPaymentTypeEntity,
     type PartyOrganizationClear,
@@ -45,6 +51,7 @@ import { mjBizAppsOrdersOrderHeaderFormComponent } from '../../generated/Entitie
 import type { MJOPricingState } from '../../services/pricing-scheduler.service';
 import type { mjBizAppsAccountingJournalEntryEntity } from '@mj-biz-apps/accounting-entities';
 import { DispatchFormNavigation } from '../form-navigation-helper';
+import type { ConcessionDialogTarget } from './concession-request-dialog.component';
 import { InstalmentARLabel, NoScheduleARNote, ScheduleMismatchMessage, SortJournalEntryRows, type JournalSortKey } from './order-payment-schedule';
 import { OrderLoadFailureMessage } from './order-load';
 import {
@@ -193,7 +200,18 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     /** Set when the readiness check itself failed. Confirm stays offered: the server still checks. */
     public ConcessionCheckError: string | null = null;
     private readinessSeq = 0;
+    private concessionsSeq = 0;
     private recordEvents: { unsubscribe(): void } | null = null;
+
+    /** Concessions recorded on this order, shown directly on the order form (golive #511). */
+    public OrderConcessions: mjBizAppsOrdersOrderConcessionEntity[] = [];
+    public ConcessionSalesRules: Map<string, PendingConcessionRuleFacts> = new Map();
+    public ConcessionProductNames: Map<string, string> = new Map();
+    public ConcessionEscalationTargets: string[] = [];
+    public CurrentUserID: string | null = null;
+    public CurrentUserRoleIDs: Set<string> = new Set();
+    /** Non-null while the Request Concession modal is open for a line. */
+    public ConcessionDialogTarget: ConcessionDialogTarget | null = null;
 
     public get ContextTabs(): TabConfig[] {
         return OrderFormTabs(!!this.record?.IsSaved);
@@ -225,6 +243,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         this.Config = { ...(this.Config ?? {}), ShowRelatedEntities: false };
         this.initSections([
             { sectionKey: 'mJBizAppsOrdersOrderLines', sectionName: 'Lines', isExpanded: true },
+            { sectionKey: 'mJBizAppsOrdersOrderConcessions', sectionName: 'Concessions', isExpanded: true },
         ]);
         this.restorePrefs();
         this.clampPrefsToVisibleTabs();
@@ -244,6 +263,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         await this.loadInstalments();
         this.watchRecordForReadiness();
         void this.RefreshConfirmReadiness();
+        void this.loadOrderConcessions();
 
         this.cdr.detectChanges();
     }
@@ -279,6 +299,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                 await this.loadInstalments();
                 await this.refreshAccountingIfNeeded();
                 void this.RefreshConfirmReadiness();
+                void this.loadOrderConcessions();
             }
         } finally {
             this.LoadRetrying = false;
@@ -489,6 +510,132 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         this.cdr?.detectChanges();
     }
 
+    /** Resolve a line-level concession blocker to its saved line for the "Request concession" button (golive #511). */
+    public ConcessionTargetFor(problem: string): ConcessionDialogTarget | null {
+        const order = this.record;
+        if (!order?.IsSaved || !CanOfferConfirm(order.Status).Allowed) return null;
+        const parsed = ParseLineConcessionBlocker(problem);
+        if (!parsed) return null;
+        const line = (order.Lines?.Items ?? []).find(
+            (l) => l.IsSaved && !!l.ID && Number(l.LineNumber ?? 0) === parsed.LineNumber,
+        );
+        if (!line) return null;
+        const productName = line.ProductID
+            ? (this.ConcessionProductNames.get(line.ProductID.trim().toLowerCase()) ??
+                  OrdersEngine.Instance.ProductByID(line.ProductID)?.Name ??
+                  null)
+            : null;
+        return {
+            OrderHeaderID: order.ID,
+            OrderNumber: order.OrderNumber ?? null,
+            Line: line,
+            ProductName: productName,
+            DeliveryForm: parsed.DeliveryForm,
+        };
+    }
+
+    public OpenConcessionDialog(target: ConcessionDialogTarget): void {
+        this.ConcessionDialogTarget = target;
+        this.cdr?.detectChanges();
+    }
+
+    public CloseConcessionDialog(): void {
+        this.ConcessionDialogTarget = null;
+        this.cdr?.detectChanges();
+    }
+
+    public async OnConcessionSaved(): Promise<void> {
+        this.ConcessionDialogTarget = null;
+        await this.loadOrderConcessions();
+        await this.RefreshConfirmReadiness();
+        this.cdr?.detectChanges();
+    }
+
+    public async OnConcessionChanged(): Promise<void> {
+        await this.loadOrderConcessions();
+        await this.RefreshConfirmReadiness();
+        this.cdr?.detectChanges();
+    }
+
+    public OpenConcessionRecord(id: string): void {
+        this.OnFormNavigate({
+            Kind: 'record',
+            EntityName: 'MJ_BizApps_Orders: Order Concessions',
+            PrimaryKey: CompositeKey.FromID(id),
+        });
+    }
+
+    public get PendingConcessionCount(): number {
+        return this.OrderConcessions.filter((c) => c.Status === 'Pending').length;
+    }
+
+    private async loadOrderConcessions(): Promise<void> {
+        const order = this.record;
+        const seq = ++this.concessionsSeq;
+        if (!order?.IsSaved) {
+            this.OrderConcessions = [];
+            this.ConcessionSalesRules = new Map();
+            return;
+        }
+        try {
+            const md = new Metadata();
+            const user = md.CurrentUser;
+            const rv = new RunView();
+            const [concessionsRes, settingRes] = await Promise.all([
+                rv.RunView<mjBizAppsOrdersOrderConcessionEntity>({
+                    EntityName: 'MJ_BizApps_Orders: Order Concessions',
+                    ExtraFilter: `OrderHeaderID = '${RequireUUID(order.ID, 'OrderHeaderID')}'`,
+                    OrderBy: '__mj_CreatedAt DESC',
+                    ResultType: 'entity_object',
+                    BypassCache: true,
+                }),
+                rv
+                    .RunView<{ SettingValue: string | null }>({
+                        EntityName: 'MJ_BizApps_Orders: Orders Settings',
+                        ExtraFilter: `SettingKey = 'ConcessionSelfApprovalEscalation'`,
+                        Fields: ['SettingValue'],
+                        ResultType: 'simple',
+                        BypassCache: true,
+                    })
+                    .catch(() => ({ Success: false, Results: [] as Array<{ SettingValue: string | null }> })),
+            ]);
+            if (seq !== this.concessionsSeq || this.record !== order) return;
+
+            const rows = concessionsRes?.Success ? (concessionsRes.Results ?? []) : [];
+            const ruleIDs = rows.map((r) => r.SalesRuleID).filter((id): id is string => !!id);
+            const rules =
+                user && ruleIDs.length > 0
+                    ? await LoadSalesRulesForConcessions(ruleIDs, Metadata.Provider, user).catch(
+                          () => new Map<string, PendingConcessionRuleFacts>(),
+                      )
+                    : new Map<string, PendingConcessionRuleFacts>();
+            if (seq !== this.concessionsSeq || this.record !== order) return;
+
+            const productNames = new Map<string, string>();
+            for (const line of order.Lines?.Items ?? []) {
+                if (!line.ProductID) continue;
+                const prod = OrdersEngine.Instance.ProductByID(line.ProductID);
+                if (prod?.Name) productNames.set(line.ProductID.trim().toLowerCase(), prod.Name);
+            }
+
+            const rawEsc = settingRes?.Results?.[0]?.SettingValue ?? '';
+            this.OrderConcessions = rows;
+            this.ConcessionSalesRules = rules;
+            this.ConcessionProductNames = productNames;
+            this.ConcessionEscalationTargets = rawEsc
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+            this.CurrentUserID = user?.ID ?? null;
+            this.CurrentUserRoleIDs = new Set(
+                (user?.UserRoles ?? []).map((ur) => String(ur.RoleID ?? '').trim().toLowerCase()).filter(Boolean),
+            );
+            this.cdr?.detectChanges();
+        } catch {
+            // Non-blocking: the form still works even if concessions cannot be listed.
+        }
+    }
+
     /** Re-ask after every save (lines save with the header) and every reload of the record. */
     private watchRecordForReadiness(): void {
         this.recordEvents?.unsubscribe();
@@ -496,6 +643,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.record?.RegisterEventHandler((event) => {
                 if (event.type === 'save' || event.type === 'load_complete') {
                     void this.RefreshConfirmReadiness();
+                    void this.loadOrderConcessions();
                 }
             }) ?? null;
     }
@@ -1023,6 +1171,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         if (saved) {
             await this.loadInstalments();
             void this.RefreshConfirmReadiness();
+            void this.loadOrderConcessions();
             this.cdr?.detectChanges();
         }
         return saved;
@@ -1036,6 +1185,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         const refreshed = await super.RefreshRecord();
         if (refreshed) {
             await this.loadInstalments();
+            void this.loadOrderConcessions();
             this.cdr.detectChanges();
         }
         return refreshed;

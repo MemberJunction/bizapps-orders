@@ -46,6 +46,7 @@ import {
     DropStaleExtendedAmount,
     HostOrderLineEditVeto,
     IsBooked,
+    IsEditable,
     LineGross,
     NetAfterDiscount,
     ORDER_LINE_MONEY_FIELDS,
@@ -57,10 +58,14 @@ import {
     type mjBizAppsOrdersProductEntity,
     type OrderLineEditKind,
 } from '@mj-biz-apps/orders-entities';
-import { ORDER_HEADER_ENTITY } from './entity-names.js';
+import { HeldManualDiscounts, LinePriceConcessionFor } from './ConcessionGate.js';
+import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY } from './entity-names.js';
+import type { OrderConcessionEntityServer } from './OrderConcessionEntityServer.js';
 import { RequireUUID } from './sql-guards.js';
 
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
+const CONCESSION_VALUE_FIELDS = ['ProductID', 'Quantity', 'UnitPrice', 'ExtendedAmount', 'ProductPriceID', 'DiscountPct', 'DiscountAmount'] as const;
+const CONCESSION_TOLERANCE = 0.005;
 
 function money(value: number): number {
     return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -506,10 +511,16 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        const shouldCheckConcessions =
+            this.IsSaved && !this.JournalEntryID && this.FieldIsDirty(...CONCESSION_VALUE_FIELDS);
         await this.PrepareForSave();
         const ok = await super.Save(options);
         if (!ok) {
             return false;
+        }
+
+        if (shouldCheckConcessions) {
+            await this.invalidateStaleLineConcessions();
         }
 
         // When called as the parent leg of an IS-A leaf save (e.g. EventOrderLine._InnerSave
@@ -520,6 +531,89 @@ export class OrderLineEntityServer extends OrderLineEntity {
             await this.persistExtension(options);
         }
         return true;
+    }
+
+    /**
+     * When a draft/unconfirmed line's price, quantity, discount, or product changes, auto-withdraw
+     * any Pending or Approved Price/Scope concession on that line whose value or delivery form no
+     * longer matches — whether the concession grew larger, shrank, or was eliminated (golive #511).
+     * Withdrawing preserves the audit trail and closes open approval and acknowledgment tasks.
+     */
+    private async invalidateStaleLineConcessions(): Promise<void> {
+        const user = this.ContextCurrentUser;
+        const provider = this.ProviderToUse as unknown as IMetadataProvider | undefined;
+        if (!this.ID || !this.OrderHeaderID || !user || !provider) return;
+
+        const status = await this.storedOrderStatus();
+        if (!status || !IsEditable(status)) return;
+
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+        const existingRes = await rv.RunView<{ ID: string; DeliveryForm: string; ComputedValue: number }>(
+            {
+                EntityName: ORDER_CONCESSION_ENTITY,
+                ExtraFilter:
+                    `OrderLineID = '${RequireUUID(this.ID, 'OrderLineID')}' ` +
+                    `AND SubscriptionTermID IS NULL AND NewAmount IS NULL ` +
+                    `AND DeliveryForm IN ('Price', 'Scope') AND Status IN ('Pending', 'Approved')`,
+                Fields: ['ID', 'DeliveryForm', 'ComputedValue'],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        const rows = existingRes?.Results ?? [];
+        if (rows.length === 0) return;
+
+        let currentValue = 0;
+        let currentForm: 'Price' | 'Scope' | null = null;
+        if (this.ProductID) {
+            try {
+                const held = await HeldManualDiscounts(this.OrderHeaderID, provider, user);
+                const heldAmount = held.get(this.ID.toLowerCase()) ?? 0;
+                const current = await LinePriceConcessionFor(
+                    {
+                        ProductID: this.ProductID,
+                        OrderHeaderID: this.OrderHeaderID,
+                        Quantity: this.Quantity,
+                        UnitPrice: this.UnitPrice,
+                        ProductPriceID: this.ProductPriceID,
+                        DiscountPct: this.DiscountPct,
+                        RenewsSubscriptionID: this.RenewsSubscriptionID,
+                        PriceStated: true,
+                        HeldDiscount: heldAmount,
+                    },
+                    provider,
+                    user,
+                );
+                if (current) {
+                    currentValue = current.Valuation.Value;
+                    currentForm = current.Form;
+                }
+            } catch {
+                // E.g. RevenueBandRequiredError after clearing a band: cannot value, so any prior concession is stale.
+                currentValue = 0;
+                currentForm = null;
+            }
+        }
+
+        const stale = rows.filter(
+            (r) =>
+                r.DeliveryForm !== currentForm ||
+                Math.abs(Number(r.ComputedValue ?? 0) - currentValue) > CONCESSION_TOLERANCE,
+        );
+        for (const row of stale) {
+            const concession = await provider.GetEntityObject<OrderConcessionEntityServer>(ORDER_CONCESSION_ENTITY, user);
+            if (!(await concession.Load(row.ID))) continue;
+            concession.WithdrawnByLineEdit = true;
+            concession.Status = 'Withdrawn';
+            const saved = await concession.Save();
+            if (!saved) {
+                throw new Error(
+                    `Could not withdraw stale concession ${row.ID} after line ${this.LineNumber} price changed: ` +
+                        (concession.LatestResult?.CompleteMessage ?? 'unknown error'),
+                );
+            }
+        }
     }
 
     private async persistExtension(options?: EntitySaveOptions): Promise<void> {

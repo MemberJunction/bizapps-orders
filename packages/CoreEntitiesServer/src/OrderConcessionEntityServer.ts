@@ -485,12 +485,23 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     }
 
     /**
+     * Set only by `OrderLineEntityServer` when a draft line's price, quantity, discount or product
+     * changes and invalidates stale Pending/Approved Price or Scope concessions on that line (golive #511).
+     */
+    public WithdrawnByLineEdit = false;
+
+    /**
      * A concession's requester may withdraw it without the right to update concessions (golive #403), so a role
      * that records concessions but cannot edit them can still replace one. Only a withdrawal is let through:
      * `saveWithdrawal` refuses one that changes anything but the status, before this check runs.
      */
     public override CheckPermissions(type: EntityPermissionType, throwError: boolean): boolean {
-        if (type === EntityPermissionType.Update && this.EntityInfo.AllowUpdateAPI && this.IsWithdrawal && this.withdrawnByRequester) {
+        if (
+            type === EntityPermissionType.Update &&
+            this.EntityInfo.AllowUpdateAPI &&
+            this.IsWithdrawal &&
+            (this.withdrawnByRequester || this.WithdrawnByLineEdit)
+        ) {
             return true;
         }
         return super.CheckPermissions(type, throwError);
@@ -513,9 +524,15 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         this.WithdrawnAt = new Date();
         const id = this.ID;
         const orderHeaderID = this.OrderHeaderID;
+        // A line-edit invalidation runs inside the line/order's own save, so the order header is not saved again here.
+        const skipReleaseOrder = this.WithdrawnByLineEdit;
         return this.withApprovalTask('update', () => super.Save(options), async (ctx) => {
             // A Pending concession's approval task, or an approved one's acknowledgment task (golive #268).
-            await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
+            if (skipReleaseOrder) {
+                await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx, false);
+            } else {
+                await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
+            }
         });
     }
 
