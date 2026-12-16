@@ -42,9 +42,6 @@
     "authorization-roles",
     "user-views",
     "record-processes",
-    "ml-training-pipelines",
-    "ml-models",
-    "ml-model-scoring-bindings",
     "chief-of-staff-skills"
   ],
   "sqlLogging": {
