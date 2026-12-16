@@ -688,4 +688,87 @@ describe('MJCheckoutWidgetComponent', () => {
             expect(component.isLockedEmail(1, 'email')).toBe(false);
         });
     });
+
+    describe('event registration UX and 100% comp discounts', () => {
+        it('bypasses payment readiness when a 100% promo code reduces totalGross to 0', () => {
+            component.config = { unitPrice: 275, allowCoupons: true, allowQuantity: true } as CheckoutWidgetConfig;
+            component.email.set('speaker@example.com');
+            component.firstName.set('Alex');
+            component.lastName.set('Speaker');
+            component.syncUnits();
+            fillLocation(component);
+            component.isPaymentReady = false;
+
+            // Before promo code: payment is required
+            expect(component.isFree()).toBe(false);
+            expect(component.requiresPayment()).toBe(true);
+            expect(component.isFormValid()).toBe(false);
+
+            // Apply 100% comp code: total drops to 0, card no longer blocks submit
+            component.appliedPromotion = { code: 'SPEAKER100', discount: 275, total: 0, quantity: 1 };
+            expect(component.isFree()).toBe(false);
+            expect(component.allowsPromotionCodes()).toBe(true);
+            expect(component.totalGross()).toBe(0);
+            expect(component.requiresPayment()).toBe(false);
+            expect(component.isFormValid()).toBe(true);
+
+            const submitted = vi.spyOn(component.submitted, 'emit');
+            component.handleSubmit();
+            expect(submitted).toHaveBeenCalledTimes(1);
+            expect(submitted.mock.calls[0][0].totalGross).toBe(0);
+            expect(submitted.mock.calls[0][0].stripePaymentMethodId).toBeUndefined();
+
+            // Changing quantity invalidates the comp code and re-enables payment requirement
+            component.onQuantityChange(2);
+            expect(component.requiresPayment()).toBe(true);
+            expect(component.isFormValid()).toBe(false);
+        });
+
+        it('uses event-aware unit labels by default and honors explicit unitLabel', () => {
+            component.config = { unitPrice: 50 } as CheckoutWidgetConfig;
+            expect(component.isEventWidget()).toBe(false);
+            expect(component.unitLabel()).toBe('Item');
+            expect(component.singleUnitSectionTitle()).toBe('Details');
+
+            component.config = { unitPrice: 275, extensionEntityName: 'MJ_BizApps_Orders: Event Order Lines' } as CheckoutWidgetConfig;
+            expect(component.isEventWidget()).toBe(true);
+            expect(component.unitLabel()).toBe('Attendee');
+            expect(component.singleUnitSectionTitle()).toBe('Attendee Details');
+
+            component.config = { unitPrice: 275, isEvent: true, unitLabel: 'Participant' } as CheckoutWidgetConfig;
+            expect(component.unitLabel()).toBe('Participant');
+            expect(component.singleUnitSectionTitle()).toBe('Participant Details');
+        });
+
+        it('supports registering on behalf of someone else with a separate billing contact', () => {
+            component.config = { unitPrice: 0, isEvent: true, allowDifferentBuyer: true } as CheckoutWidgetConfig;
+            component.updateUnitField(0, 'firstName', 'Taylor');
+            component.updateUnitField(0, 'lastName', 'Exec');
+            component.updateUnitField(0, 'email', 'ceo@example.com');
+            fillLocation(component);
+
+            expect(component.isFormValid()).toBe(true);
+
+            // Toggle separate billing contact on: incomplete buyer fields block submission
+            component.onDifferentBuyerChange(true);
+            expect(component.isFormValid()).toBe(false);
+
+            component.buyerFirstName.set('Morgan');
+            component.buyerLastName.set('Assistant');
+            component.onBuyerEmailChange('ea@example.com');
+            expect(component.isFormValid()).toBe(true);
+
+            const submitted = vi.spyOn(component.submitted, 'emit');
+            component.handleSubmit();
+            expect(submitted).toHaveBeenCalledTimes(1);
+            const payload = submitted.mock.calls[0][0];
+            expect(payload.email).toBe('ea@example.com');
+            expect(payload.buyerContact).toEqual({
+                firstName: 'Morgan',
+                lastName: 'Assistant',
+                email: 'ea@example.com',
+            });
+            expect(payload.extensionData.units?.[0]?.['email']).toBe('ceo@example.com');
+        });
+    });
 });

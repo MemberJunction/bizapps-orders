@@ -349,6 +349,24 @@
     font-size: 0.85rem;
 }
 
+.mj-no-payment-notice {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 0.85rem;
+}
+
+.mj-buyer-contact-section {
+    padding-top: 4px;
+}
+
+.mj-buyer-contact-grid {
+    margin-top: 10px;
+}
+
 .mj-checkout-total-row {
     display: flex;
     justify-content: space-between;

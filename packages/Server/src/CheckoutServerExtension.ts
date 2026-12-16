@@ -741,6 +741,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
             Choices: req.body?.choices as CheckoutChoicesInput | undefined,
             PromotionCodes: req.body?.promotionCodes,
             MemberToken: typeof req.body?.memberToken === 'string' ? req.body.memberToken : undefined,
+            BuyerContact: req.body?.buyerContact,
         });
         res.status(result.Success ? 200 : 400).json(result);
     }
