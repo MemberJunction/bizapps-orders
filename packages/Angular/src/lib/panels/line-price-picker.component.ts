@@ -23,12 +23,13 @@ import { CommonModule } from '@angular/common';
 import { UUIDsEqual } from '@memberjunction/global';
 import {
     AttachBandToOverriddenLine,
-    HasStatedPriceWithoutRule,
     IsLinePriceOverridden,
+    KeepsPriceOnBandPick,
     LineNeedsOverrideReason,
     LineNeedsRevenueBand,
     LinePriceOverrideReason,
     NamedPricesBesideDefault,
+    OverriddenBandOnLine,
     PinLineToAmount,
     PinLineToNamedPrice,
     PRICE_PICK_CUSTOM,
@@ -316,8 +317,13 @@ export class MJOLinePricePickerComponent implements OnInit {
      * ACTUALLY APPLIED must as well (golive #194). The engine default names its own rule even while
      * the line is pinned; `PriceSource` says 'stated' for a pinned line, and 'stated' is not a rule
      * name — "Default (stated)" would present the user's own entry back to them as a resolution.
+     *
+     * On a price typed against a picked revenue band the row is the way back to the band's price, so it
+     * says that and how much (golive #509).
      */
     public DefaultLabel(): string {
+        const band = this.Line ? OverriddenBandOnLine(this.Line, this.EngineDefault, this.Applicable ?? []) : null;
+        if (band) return `Band price · ${FormatMoney(band.UnitPrice)}`;
         const unit = this.DefaultUnit;
         if (unit == null) return this.BandChoiceOpen ? 'Pick a revenue band' : 'Default price';
         const rule = this.EngineDefault?.PriceName ?? this.PriceSource;
@@ -332,7 +338,7 @@ export class MJOLinePricePickerComponent implements OnInit {
     }
 
     public CanRestoreDefault(line: mjBizAppsOrdersOrderLineEntity): boolean {
-        return CanRestoreLineDefault(line, this.EngineDefault);
+        return CanRestoreLineDefault(line, this.EngineDefault, this.Applicable);
     }
 
     /** The explanation is for a line that actually left its default. */
@@ -354,7 +360,11 @@ export class MJOLinePricePickerComponent implements OnInit {
         if (!(target instanceof HTMLSelectElement)) return;
         const id = target.value;
         if (id === PRICE_PICK_DEFAULT) {
-            this.applied(RestoreLineDefault(line, this.EngineDefault) ? 'restored' : null);
+            this.applied(RestoreLineDefault(line, this.EngineDefault, this.Applicable) ? 'restored' : null);
+            // A restore to a band's price leaves the band's option selected, as it already was, so its
+            // binding does not change and the select would stay on this row (golive #253, #509).
+            const band = this.PickedBand(line);
+            if (band) target.value = band.ID;
             return;
         }
         if (id === PRICE_PICK_CUSTOM) {
@@ -368,7 +378,7 @@ export class MJOLinePricePickerComponent implements OnInit {
         if (this.OverrideKind === 'none' && !hit.BandUndecided) return;
         this.customAmountOpen = false;
         // A user who may not type prices cannot save one against a band, so the band's own price is used.
-        const keepsPrice = this.CustomAmountOffered && HasStatedPriceWithoutRule(line, this.EngineDefault, this.Applicable);
+        const keepsPrice = this.CustomAmountOffered && KeepsPriceOnBandPick(line, this.EngineDefault, this.Applicable);
         if (hit.BandUndecided && !this.EngineDefault && keepsPrice) {
             this.applied(AttachBandToOverriddenLine(line, hit));
             return;

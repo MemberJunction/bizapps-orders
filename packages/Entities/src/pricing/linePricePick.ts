@@ -53,11 +53,15 @@ export function IsLinePriceOverridden(
     engine: LineEngineDefault | null | undefined,
     applicable?: readonly ApplicablePrice[],
 ): boolean {
-    const flag = line.GetFieldByName('PriceOverridden');
-    if (flag && (flag.Value === true || flag.Value === 1 || flag.Value === '1')) return true;
+    if (isFlaggedOverridden(line)) return true;
     if (!anyFieldIsDirty(line, ['UnitPrice', 'ProductPriceID'])) return false;
     if (engine) return !isEnginePrice(line, engine);
     return !IsLineOnUndecidedBand(line, engine, applicable ?? []);
+}
+
+function isFlaggedOverridden(line: mjBizAppsOrdersOrderLineEntity): boolean {
+    const flag = line.GetFieldByName('PriceOverridden');
+    return !!flag && (flag.Value === true || flag.Value === 1 || flag.Value === '1');
 }
 
 /**
@@ -161,18 +165,37 @@ export function NamedPricesBesideDefault(
  *
  * An unsaved line always can: its baseline is "unpriced" and the engine fills it at save. A saved
  * line's baseline is whatever was stored — possibly the override itself — so it can only be put
- * back on the default once the pricing pass has said what that default IS.
+ * back on the default once the pricing pass has said what that default IS. A price typed against a
+ * revenue band the rep picked has that band's price to go back to (golive #509), which is known
+ * whenever `applicable` still offers the band.
  */
 export function CanRestoreLineDefault(
     line: mjBizAppsOrdersOrderLineEntity,
     engine: LineEngineDefault | null | undefined,
+    applicable?: readonly ApplicablePrice[],
 ): boolean {
-    return !line.IsSaved || engine != null;
+    return !line.IsSaved || engine != null || OverriddenBandOnLine(line, engine, applicable ?? []) != null;
+}
+
+/**
+ * The undecided revenue band a line's overridden price is measured against, or null when the line is
+ * on no such band or sits at the band's own price. This is the list price "back to default" means for
+ * the line, since the rules could not choose one (golive #509).
+ */
+export function OverriddenBandOnLine(
+    line: mjBizAppsOrdersOrderLineEntity,
+    engine: LineEngineDefault | null | undefined,
+    applicable: readonly ApplicablePrice[],
+): ApplicablePrice | null {
+    return IsLinePriceOverridden(line, engine, applicable) ? UndecidedBandOnLine(line, engine, applicable) : null;
 }
 
 /**
  * Back to whatever the rules say. The override, its reason and any stated price all go; the flag
  * is cleared because the price is no longer a deviation, not merely hidden.
+ *
+ * A price typed against a picked revenue band goes back to that band's price and keeps the band
+ * (golive #509): the band was the rep's own choice, and the rules have no other answer for the line.
  *
  * Returns false, and leaves the line exactly as it is, for a saved line whose default is not known:
  * clearing the flag on a price that did not change would keep the concession and erase its audit
@@ -181,7 +204,13 @@ export function CanRestoreLineDefault(
 export function RestoreLineDefault(
     line: mjBizAppsOrdersOrderLineEntity,
     engine: LineEngineDefault | null | undefined,
+    applicable?: readonly ApplicablePrice[],
 ): boolean {
+    const band = OverriddenBandOnLine(line, engine, applicable ?? []);
+    if (band) {
+        PinLineToNamedPrice(line, band, engine);
+        return true;
+    }
     if (line.IsSaved) {
         if (!engine) return false;
         // A saved line's baseline is whatever was stored, which may itself be the override; the
@@ -227,17 +256,24 @@ export function PinLineToNamedPrice(
 }
 
 /**
- * The line carries a price of its own and names no rule for it: one typed as an override, or one
- * stated without the flag, as the renewal pass, an import or an API caller writes it. Attaching a
- * band to such a line must keep the price (golive #509).
+ * Picking a revenue band for this line must keep the price it carries (golive #509). The band says what
+ * list price the line is measured against; it does not change what the customer agreed to pay. So the
+ * price stays when it was typed as an override, whether the line names no band, another band, or one
+ * retired since, and when it was stated without the flag, as the renewal pass, an import or an API
+ * caller writes it.
+ *
+ * A line at its band's own price has no price of its own, so it moves to the new band's price. So does
+ * one that took an unflagged price from a rule no longer offered: that price was the rule's.
  */
-export function HasStatedPriceWithoutRule(
+export function KeepsPriceOnBandPick(
     line: mjBizAppsOrdersOrderLineEntity,
     engine: LineEngineDefault | null | undefined,
     applicable: readonly ApplicablePrice[],
 ): boolean {
-    if (line.ProductPriceID) return false;
-    return IsLinePriceOverridden(line, engine, applicable) || StatedLineUnitPrice(line) != null;
+    if (IsLineOnUndecidedBand(line, engine, applicable)) return false;
+    if (isFlaggedOverridden(line)) return true;
+    if (StatedLineUnitPrice(line) == null) return false;
+    return !line.ProductPriceID || UndecidedBandOnLine(line, engine, applicable) != null;
 }
 
 /**
@@ -264,9 +300,9 @@ export function LineNeedsRevenueBand(
 }
 
 /**
- * Attach an undecided revenue band to a line that already states a price with no band (see
- * {@link HasStatedPriceWithoutRule}), keeping the price and any reason given for it. The line is then
- * an override of that band, unless its price is the band's own, which makes it a plain band pick.
+ * Put a line that carries its own price (see {@link KeepsPriceOnBandPick}) on an undecided revenue band,
+ * replacing any band it was on and keeping the price and any reason given for it. The line is then an
+ * override of that band, unless its price is the band's own, which makes it a plain band pick.
  */
 export function AttachBandToOverriddenLine(
     line: mjBizAppsOrdersOrderLineEntity,

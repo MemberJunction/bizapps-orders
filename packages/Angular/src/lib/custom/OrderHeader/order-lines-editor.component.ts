@@ -33,12 +33,10 @@ import {
     LineNeedsRevenueBand,
     LinePriceOverrideReason,
     ListApplicablePrices,
-    PinLineToNamedPrice,
     ProductHasRevenueBands,
     LoadOrdersEngine,
     OrdersEngine,
     RestoreLineDefault,
-    UndecidedBandOnLine,
     UserCanRunAlongside,
     loadApplicabilityContext,
     priceOverrideCatalogInstalled,
@@ -1199,24 +1197,16 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
      * on a guess.
      */
     public CanRestoreDefault(line: mjBizAppsOrdersOrderLineEntity): boolean {
-        const engine = this.EngineDefault(line);
-        if (CanRestoreLineDefault(line, engine)) return true;
-        return this.IsOverridden(line) && UndecidedBandOnLine(line, engine, this.ApplicableFor(line)) != null;
+        return CanRestoreLineDefault(line, this.EngineDefault(line), this.ApplicableFor(line));
     }
 
     /**
      * Back to whatever the rules say. A saved line whose default is not known is left exactly as it
-     * is, flag included — see `RestoreLineDefault`. When a line carries an undecided revenue band
-     * with a typed override (golive #509), returning to default restores that band's list price.
+     * is, flag included; a price typed against a picked revenue band goes back to that band's price.
+     * See `RestoreLineDefault`.
      */
     private restoreDefault(line: mjBizAppsOrdersOrderLineEntity): void {
-        const engine = this.EngineDefault(line);
-        const band = UndecidedBandOnLine(line, engine, this.ApplicableFor(line));
-        if (band && this.IsOverridden(line)) {
-            PinLineToNamedPrice(line, band, engine);
-        } else if (!RestoreLineDefault(line, engine)) {
-            return;
-        }
+        if (!RestoreLineDefault(line, this.EngineDefault(line), this.ApplicableFor(line))) return;
         this.schedulePricing();
         this.cdr.detectChanges();
     }

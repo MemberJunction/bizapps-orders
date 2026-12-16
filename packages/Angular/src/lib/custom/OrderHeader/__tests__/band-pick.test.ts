@@ -224,6 +224,36 @@ describe('MJOLinePricePickerComponent — combining a picked band and a negotiat
         expect(p.NeedsOverrideReason(line)).toBe(true);
     });
 
+    it.each([
+        ['another band', B2],
+        ['a band retired since', 'dead0000-0000-4000-8000-000000000000'],
+    ])('keeps the negotiated price and reason when the line moves from %s to a new one', (_from, from) => {
+        const p = picker({ Applicable: bands, OverrideKind: 'any' });
+        const { line, fields } = lineOf({ UnitPrice: 12000, ProductPriceID: from, PriceOverridden: true, PriceOverrideReason: 'Contract rate' }, true);
+        p.PickNamedPrice(line, { target: new Select(B1) } as unknown as Event);
+        expect(fields.ProductPriceID.Value).toBe(B1);
+        expect(fields.UnitPrice.Value).toBe(12000);
+        expect(fields.PriceOverridden.Value).toBe(true);
+        expect(fields.PriceOverrideReason.Value).toBe('Contract rate');
+        expect(p.SelectedPriceID(line)).toBe(B1);
+    });
+
+    it('moves a line at its band’s own price to the new band’s price', () => {
+        const p = picker({ Applicable: bands, OverrideKind: 'any' });
+        const { line, fields } = lineOf({ UnitPrice: 14000, ProductPriceID: B2, PriceOverridden: false, PriceOverrideReason: null }, true);
+        p.PickNamedPrice(line, { target: new Select(B1) } as unknown as Event);
+        expect(fields.UnitPrice.Value).toBe(11000);
+        expect(fields.PriceOverridden.Value).toBe(false);
+    });
+
+    it('a user without OverrideAny who switches bands gets the new band’s price, the only one they can save', () => {
+        const p = picker({ Applicable: bands, OverrideKind: 'list' });
+        const { line, fields } = lineOf({ UnitPrice: 12000, ProductPriceID: B2, PriceOverridden: true, PriceOverrideReason: 'Contract rate' }, true);
+        p.PickNamedPrice(line, { target: new Select(B1) } as unknown as Event);
+        expect(fields.UnitPrice.Value).toBe(11000);
+        expect(fields.PriceOverridden.Value).toBe(false);
+    });
+
     it('replaces a trapped line with the band price when a user without OverrideAny picks a band', () => {
         const p = picker({ Applicable: bands, OverrideKind: 'none' });
         const { line, fields } = lineOf(
