@@ -65,7 +65,6 @@ describe('Order form ConcessionTargetFor (golive #511 item 1)', () => {
         return Object.assign(form as object, {
             record: { ID: ORDER_ID, OrderNumber: 'ORD-004925', IsSaved: true, Dirty: false, Status: 'Draft', Lines: { Items: [savedLine2] }, ...record },
             ConcessionProductNames: new Map([[PROD_SKIP, 'Skip Analyst']]),
-            ConcessionEscalationTargets: ['CompanyCFO'],
             OrderConcessions: [],
             ConcessionDialogTarget: null,
             ...over,
@@ -81,7 +80,6 @@ describe('Order form ConcessionTargetFor (golive #511 item 1)', () => {
             Line: savedLine2,
             ProductName: 'Skip Analyst',
             DeliveryForm: 'Price',
-            EscalationTargets: ['CompanyCFO'],
         });
 
         expect(form.ConcessionTargetFor('A price concession worth 30000.00 (other) is awaiting approval.')).toBeNull();
@@ -112,6 +110,8 @@ describe('Order form ConcessionTargetFor (golive #511 item 1)', () => {
         const html = readFileSync(resolve(__dirname, '../lib/custom/OrderHeader/order-header-form.component.html'), 'utf8');
         expect(html).toMatch(/\[disabled\]="ConcessionRequestNeedsSave"[^>]*\(click\)="OpenConcessionDialog\(target\)"/);
         expect(html).toMatch(/<mjo-order-concessions-panel[^>]*\[Escalations\]="ConcessionEscalations"[^>]*\[OrderIsEditable\]="OrderIsEditable"/);
+        // A failed read has to reach the screen when there is no row to list.
+        expect(html).toMatch(/OrderConcessions\.length > 0 \|\| ConcessionListError[\s\S]*<mjo-order-concessions-panel[^>]*\[LoadError\]="ConcessionListError"/);
         expect(orderForm().OrderIsEditable).toBe(true);
         expect(orderForm({}, { Status: 'Confirmed' }).OrderIsEditable).toBe(false);
     });

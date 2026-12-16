@@ -746,7 +746,7 @@
         </mjo-order-lines-editor>
     </mj-collapsible-panel>
 
-    @if (record.IsSaved && OrderConcessions.length > 0) {
+    @if (record.IsSaved && (OrderConcessions.length > 0 || ConcessionListError)) {
         <mj-collapsible-panel
             SectionKey="mJBizAppsOrdersOrderConcessions"
             SectionName="Concessions"
@@ -756,6 +756,7 @@
             [BadgeCount]="OrderConcessions.length"
             [DefaultExpanded]="true">
             <mjo-order-concessions-panel
+                [LoadError]="ConcessionListError"
                 [Concessions]="OrderConcessions"
                 [Lines]="record.Lines.Items"
                 [ProductNames]="ConcessionProductNames"

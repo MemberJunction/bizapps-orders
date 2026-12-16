@@ -50,7 +50,7 @@ const givesAway = (Value: number, Form: 'Price' | 'Scope' = 'Price') => ({ Form,
 
 /** A provider holding the line's concessions, logging each withdrawal and transaction step. */
 function providerWith(concessions: ConcessionRow[], opts: { readFails?: boolean; withdrawalFails?: boolean } = {}) {
-    const withdrawn: { ID: string; Status: string; WithdrawnByLineEdit: boolean }[] = [];
+    const withdrawn: { ID: string; Status: string; Reason: string | null }[] = [];
     const scope = {
         Commit: vi.fn(async () => void mocks.log.push('commit')),
         Rollback: vi.fn(async () => void mocks.log.push('rollback')),
@@ -64,7 +64,7 @@ function providerWith(concessions: ConcessionRow[], opts: { readFails?: boolean;
             const row = {
                 ID: '',
                 Status: 'Approved',
-                WithdrawnByLineEdit: false,
+                LineEditWithdrawalReason: null as string | null,
                 LatestResult: { CompleteMessage: 'the task could not be closed' },
                 Load: async (id: string) => {
                     row.ID = id;
@@ -73,7 +73,7 @@ function providerWith(concessions: ConcessionRow[], opts: { readFails?: boolean;
                 Save: async () => {
                     if (opts.withdrawalFails) return false;
                     mocks.log.push('withdraw');
-                    withdrawn.push({ ID: row.ID, Status: row.Status, WithdrawnByLineEdit: row.WithdrawnByLineEdit });
+                    withdrawn.push({ ID: row.ID, Status: row.Status, Reason: row.LineEditWithdrawalReason });
                     return true;
                 },
             };
@@ -87,7 +87,11 @@ function providerWith(concessions: ConcessionRow[], opts: { readFails?: boolean;
     return { provider, withdrawn, scope };
 }
 
-const WITHDRAWN = { ID: CONC_ID, Status: 'Withdrawn', WithdrawnByLineEdit: true };
+const WITHDRAWN = {
+    ID: CONC_ID,
+    Status: 'Withdrawn',
+    Reason: 'Withdrawn because line 2 was edited: it now gives away $40,000.00, more than the $30,000.00 this concession covers.',
+};
 
 const LINE_VALUES = {
     ID: LINE_ID,
@@ -114,7 +118,7 @@ afterEach(() => {
 });
 
 describe('FindOutgrownLineConcessions', () => {
-    async function outgrown(row: ConcessionRow, line: Partial<typeof LINE_VALUES> = {}): Promise<boolean> {
+    async function reasonFor(row: ConcessionRow, line: Partial<typeof LINE_VALUES> = {}): Promise<string | null> {
         const { provider } = providerWith([row]);
         const found = await FindOutgrownLineConcessions(
             ORDER_ID,
@@ -122,8 +126,9 @@ describe('FindOutgrownLineConcessions', () => {
             provider as unknown as IMetadataProvider,
             USER,
         );
-        return found.length > 0;
+        return found[0]?.Reason ?? null;
     }
+    const outgrown = async (...args: Parameters<typeof reasonFor>) => (await reasonFor(...args)) !== null;
 
     it.each([
         ['gives away more', approvedAt(30000), givesAway(40000), true],
@@ -135,6 +140,16 @@ describe('FindOutgrownLineConcessions', () => {
     ])('a line that %s', async (_label, row, current, expected) => {
         mocks.current = current;
         expect(await outgrown(row)).toBe(expected);
+    });
+
+    it.each([
+        ['gives away more', givesAway(40000), 'it now gives away $40,000.00, more than the $30,000.00 this concession covers'],
+        ['changes form', givesAway(90000, 'Scope'), 'what it gives away is now a Scope concession, not a Price one'],
+        ['gives nothing away', null, 'it no longer gives anything away'],
+        ['cannot be priced', new RevenueBandRequiredError(PRODUCT_ID, ['Small', 'Large']), 'no price applies to it now, so what it gives away cannot be measured'],
+    ])('says why when the line %s', async (_label, current, why) => {
+        mocks.current = current;
+        expect(await reasonFor(approvedAt(30000))).toBe(`Withdrawn because line 2 was edited: ${why}.`);
     });
 
     it('counts a manual discount held for approval', async () => {
@@ -174,7 +189,7 @@ describe('FindOutgrownLineConcessions', () => {
         });
 
         it('withdraws it when the sale grows', async () => {
-            expect(await outgrown(approvedAt(90000), { UnitPrice: 95000 })).toBe(true);
+            expect(await reasonFor(approvedAt(90000), { UnitPrice: 95000 })).toContain('its sale is now worth $95,000.00, more than the $90,000.00');
         });
 
         it('accepts either form', async () => {

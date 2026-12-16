@@ -18,6 +18,7 @@ import {
     type mjBizAppsOrdersOrderConcessionEntity,
     type mjBizAppsOrdersOrderLineEntity,
 } from '@mj-biz-apps/orders-entities';
+import { LoadConcessionEscalationTargets } from './concession-escalation-setting';
 
 export interface ConcessionDialogTarget {
     OrderHeaderID: string;
@@ -25,8 +26,6 @@ export interface ConcessionDialogTarget {
     Line: mjBizAppsOrdersOrderLineEntity;
     ProductName: string | null;
     DeliveryForm: LineConcessionForm;
-    /** The `ConcessionSelfApprovalEscalation` targets, so the preview names who decides the user's own request. */
-    EscalationTargets?: readonly string[];
 }
 
 export type OrderConcessionReasonCategory = 'Retention' | 'Referral' | 'Dispute' | 'Other';
@@ -460,6 +459,8 @@ export class MJOConcessionRequestDialogComponent implements OnChanges {
                 this.PreviewError = 'Could not identify the signed-in user to preview approval routing.';
                 return;
             }
+            // Read here, not handed in: without the setting the preview would promise an approval the server escalates.
+            const escalationTargets = await LoadConcessionEscalationTargets();
             const preview = await PreviewLineConcession(
                 {
                     OrderHeaderID: target.OrderHeaderID,
@@ -476,7 +477,7 @@ export class MJOConcessionRequestDialogComponent implements OnChanges {
                     LineTotalNet: target.Line.LineTotalNet ?? null,
                     RenewsSubscriptionID: target.Line.RenewsSubscriptionID ?? null,
                     FallbackDeliveryForm: target.DeliveryForm,
-                    SelfApprovalEscalationTargets: target.EscalationTargets,
+                    SelfApprovalEscalationTargets: escalationTargets,
                 },
                 Metadata.Provider,
                 user,

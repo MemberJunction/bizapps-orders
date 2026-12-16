@@ -113,6 +113,8 @@ export function OrderFormTabs(saved: boolean): TabConfig[] {
     return saved ? [...ORDER_FORM_NEW_TABS, ...ORDER_FORM_SAVED_TABS] : [...ORDER_FORM_NEW_TABS];
 }
 
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 /**
  * Custom Order Header form — one surface for composing and editing an order.
  *
@@ -211,7 +213,8 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public OrderConcessions: mjBizAppsOrdersOrderConcessionEntity[] = [];
     public ConcessionSalesRules: Map<string, PendingConcessionRuleFacts> = new Map();
     public ConcessionProductNames: Map<string, string> = new Map();
-    public ConcessionEscalationTargets: string[] = [];
+    /** Why the concessions, or who decides them, could not be read; null when they were. */
+    public ConcessionListError: string | null = null;
     /** Who decides a self-requested Pending concession instead of the role's holders, by lowercased concession ID. */
     public ConcessionEscalations: Map<string, SelfApprovalEscalationResult> = new Map();
     public CurrentUserID: string | null = null;
@@ -544,7 +547,6 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             Line: line,
             ProductName: productName,
             DeliveryForm: parsed.DeliveryForm,
-            EscalationTargets: this.ConcessionEscalationTargets,
         };
     }
 
@@ -593,8 +595,20 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         });
     }
 
-    public get PendingConcessionCount(): number {
-        return this.OrderConcessions.filter((c) => c.Status === 'Pending').length;
+    /** Non-null while a save or refresh runs: it reads the concessions once when it is done, not at each event. */
+    private concessionsReload: { Asked: boolean } | null = null;
+
+    private async withOneConcessionsReload(work: () => Promise<boolean>): Promise<boolean> {
+        const reload = { Asked: false };
+        this.concessionsReload = reload;
+        let done = false;
+        try {
+            done = await work();
+            return done;
+        } finally {
+            this.concessionsReload = null;
+            if (done || reload.Asked) void this.loadOrderConcessions();
+        }
     }
 
     private async loadOrderConcessions(): Promise<void> {
@@ -604,6 +618,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.OrderConcessions = [];
             this.ConcessionSalesRules = new Map();
             this.ConcessionEscalations = new Map();
+            this.ConcessionListError = null;
             return;
         }
         try {
@@ -622,13 +637,16 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             ]);
             if (seq !== this.concessionsSeq || this.record !== order) return;
 
-            const rows = concessionsRes?.Success ? (concessionsRes.Results ?? []) : [];
+            if (!concessionsRes?.Success) throw new Error(concessionsRes?.ErrorMessage || 'no answer');
+            const rows = concessionsRes.Results ?? [];
             const ruleIDs = rows.map((r) => r.SalesRuleID).filter((id): id is string => !!id);
+            let listError: string | null = null;
             const rules =
                 user && ruleIDs.length > 0
-                    ? await LoadSalesRulesForConcessions(ruleIDs, Metadata.Provider, user).catch(
-                          () => new Map<string, PendingConcessionRuleFacts>(),
-                      )
+                    ? await LoadSalesRulesForConcessions(ruleIDs, Metadata.Provider, user).catch((err: unknown) => {
+                          listError = `Who approves these concessions could not be read, so Approve and Decline are not shown: ${messageOf(err)}`;
+                          return new Map<string, PendingConcessionRuleFacts>();
+                      })
                     : new Map<string, PendingConcessionRuleFacts>();
             const escalations = user
                 ? await LoadConcessionEscalations(rows, rules, targets, Metadata.Provider, user)
@@ -645,15 +663,19 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.OrderConcessions = rows;
             this.ConcessionSalesRules = rules;
             this.ConcessionProductNames = productNames;
-            this.ConcessionEscalationTargets = targets;
+            this.ConcessionListError = listError;
             this.ConcessionEscalations = escalations;
             this.CurrentUserID = user?.ID ?? null;
             this.CurrentUserRoleIDs = new Set(
                 (user?.UserRoles ?? []).map((ur) => String(ur.RoleID ?? '').trim().toLowerCase()).filter(Boolean),
             );
             this.cdr?.detectChanges();
-        } catch {
-            // Non-blocking: the form still works even if concessions cannot be listed.
+        } catch (err) {
+            if (seq !== this.concessionsSeq || this.record !== order) return;
+            // The form still works, but an empty list would read as "no concessions on this order".
+            this.OrderConcessions = [];
+            this.ConcessionListError = `This order's concessions could not be read: ${messageOf(err)}`;
+            this.cdr?.detectChanges();
         }
     }
 
@@ -664,7 +686,8 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.record?.RegisterEventHandler((event) => {
                 if (event.type === 'save' || event.type === 'load_complete') {
                     void this.RefreshConfirmReadiness();
-                    void this.loadOrderConcessions();
+                    if (this.concessionsReload) this.concessionsReload.Asked = true;
+                    else void this.loadOrderConcessions();
                 }
             }) ?? null;
     }
@@ -1188,11 +1211,10 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
      * made then showed the schedule editor the old line totals until the page was reloaded.
      */
     override async SaveRecord(StopEditModeAfterSave: boolean): Promise<boolean> {
-        const saved = await super.SaveRecord(StopEditModeAfterSave);
+        const saved = await this.withOneConcessionsReload(() => super.SaveRecord(StopEditModeAfterSave));
         if (saved) {
             await this.loadInstalments();
             void this.RefreshConfirmReadiness();
-            void this.loadOrderConcessions();
             this.cdr?.detectChanges();
         }
         return saved;
@@ -1203,10 +1225,9 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
      * changed elsewhere (another screen, Data Explorer, Sales) appear without reopening the order.
      */
     override async RefreshRecord(): Promise<boolean> {
-        const refreshed = await super.RefreshRecord();
+        const refreshed = await this.withOneConcessionsReload(() => super.RefreshRecord());
         if (refreshed) {
             await this.loadInstalments();
-            void this.loadOrderConcessions();
             this.cdr.detectChanges();
         }
         return refreshed;

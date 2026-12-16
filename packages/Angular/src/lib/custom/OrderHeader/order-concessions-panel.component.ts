@@ -37,115 +37,142 @@ export interface OrderConcessionRowView {
     selector: 'mjo-order-concessions-panel',
     imports: [CommonModule, FormsModule],
     template: `
-        @if (Rows.length > 0) {
+        @if (Rows.length > 0 || LoadError) {
             <div class="mjo-ocp">
+                @if (LoadError) {
+                    <div class="mjo-ocp__err" role="alert">
+                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span>{{ LoadError }}</span>
+                    </div>
+                }
                 @if (ActionError) {
                     <div class="mjo-ocp__err" role="alert">
                         <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                         <span>{{ ActionError }}</span>
                     </div>
                 }
-                <table class="mjo-ocp__table">
-                    <thead>
-                        <tr>
-                            <th>Line</th>
-                            <th>Kind</th>
-                            <th class="is-num">Value</th>
-                            <th>Status</th>
-                            <th>Approval</th>
-                            <th class="is-act">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @for (row of Rows; track row.Entity.ID) {
+                @if (Rows.length > 0) {
+                    <table class="mjo-ocp__table">
+                        <thead>
                             <tr>
-                                <td>{{ row.LineLabel }}</td>
-                                <td>{{ row.Kind }}</td>
-                                <td class="is-num">{{ row.ValueLabel }}</td>
-                                <td>
-                                    <span
-                                        class="mjo-ocp__badge"
-                                        [class.is-approved]="row.Status === 'Approved'"
-                                        [class.is-pending]="row.Status === 'Pending'"
-                                        [class.is-rejected]="row.Status === 'Rejected'"
-                                        [class.is-withdrawn]="row.Status === 'Withdrawn'">
-                                        {{ row.Status }}
-                                    </span>
-                                </td>
-                                <td class="mjo-ocp__detail">
-                                    <div>{{ row.DetailText }}</div>
-                                    @if (row.Entity.Reason) {
-                                        <div class="mjo-ocp__reason">{{ row.Entity.ReasonCategory }}: {{ row.Entity.Reason }}</div>
-                                    }
-                                    @if (row.Entity.DecisionNotes) {
-                                        <div class="mjo-ocp__note">Note: {{ row.Entity.DecisionNotes }}</div>
-                                    }
-                                    @if (DecliningID === row.Entity.ID) {
-                                        <div class="mjo-ocp__decline-box">
-                                            <input
-                                                type="text"
-                                                [(ngModel)]="DeclineNotes"
-                                                [disabled]="BusyID === row.Entity.ID"
-                                                placeholder="Optional note explaining why this was declined"
-                                                aria-label="Decline note">
+                                <th>Line</th>
+                                <th>Kind</th>
+                                <th class="is-num">Value</th>
+                                <th>Status</th>
+                                <th>Approval</th>
+                                <th class="is-act">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (row of Rows; track row.Entity.ID) {
+                                <tr>
+                                    <td>{{ row.LineLabel }}</td>
+                                    <td>{{ row.Kind }}</td>
+                                    <td class="is-num">{{ row.ValueLabel }}</td>
+                                    <td>
+                                        <span
+                                            class="mjo-ocp__badge"
+                                            [class.is-approved]="row.Status === 'Approved'"
+                                            [class.is-pending]="row.Status === 'Pending'"
+                                            [class.is-rejected]="row.Status === 'Rejected'"
+                                            [class.is-withdrawn]="row.Status === 'Withdrawn'">
+                                            {{ row.Status }}
+                                        </span>
+                                    </td>
+                                    <td class="mjo-ocp__detail">
+                                        <div>{{ row.DetailText }}</div>
+                                        @if (row.Entity.Reason) {
+                                            <div class="mjo-ocp__reason">{{ row.Entity.ReasonCategory }}: {{ row.Entity.Reason }}</div>
+                                        }
+                                        @if (row.Entity.DecisionNotes) {
+                                            <div class="mjo-ocp__note">Note: {{ row.Entity.DecisionNotes }}</div>
+                                        }
+                                        @if (DecliningID === row.Entity.ID) {
+                                            <div class="mjo-ocp__decline-box">
+                                                <input
+                                                    type="text"
+                                                    [(ngModel)]="DeclineNotes"
+                                                    [disabled]="BusyID === row.Entity.ID"
+                                                    placeholder="Optional note explaining why this was declined"
+                                                    aria-label="Decline note">
+                                                <button
+                                                    type="button"
+                                                    class="mjo-ocp__btn mjo-ocp__btn--danger"
+                                                    [disabled]="BusyID === row.Entity.ID"
+                                                    (click)="ConfirmDecline(row.Entity)">
+                                                    {{ BusyID === row.Entity.ID ? 'Declining…' : 'Confirm decline' }}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="mjo-ocp__btn"
+                                                    [disabled]="BusyID === row.Entity.ID"
+                                                    (click)="CancelDecline()">
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        }
+                                        @if (WithdrawingID === row.Entity.ID) {
+                                            <div class="mjo-ocp__decline-box">
+                                                <span>{{ row.Status === 'Approved' ? 'Withdraw this approval? The line will need a new request.' : 'Withdraw this request?' }}</span>
+                                                <button
+                                                    type="button"
+                                                    class="mjo-ocp__btn mjo-ocp__btn--danger"
+                                                    [disabled]="BusyID === row.Entity.ID"
+                                                    (click)="ConfirmWithdraw(row.Entity)">
+                                                    {{ BusyID === row.Entity.ID ? 'Withdrawing…' : 'Confirm withdraw' }}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="mjo-ocp__btn"
+                                                    [disabled]="BusyID === row.Entity.ID"
+                                                    (click)="CancelWithdraw()">
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="is-act">
+                                        <div class="mjo-ocp__actions">
+                                            @if (row.CanDecide && DecliningID !== row.Entity.ID && WithdrawingID !== row.Entity.ID) {
+                                                <button
+                                                    type="button"
+                                                    class="mjo-ocp__btn mjo-ocp__btn--approve"
+                                                    [disabled]="BusyID !== null"
+                                                    (click)="Approve(row.Entity)">
+                                                    {{ BusyID === row.Entity.ID ? 'Approving…' : 'Approve' }}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="mjo-ocp__btn mjo-ocp__btn--danger"
+                                                    [disabled]="BusyID !== null"
+                                                    (click)="StartDecline(row.Entity)">
+                                                    Decline
+                                                </button>
+                                            }
+                                            @if (row.CanWithdraw && DecliningID !== row.Entity.ID && WithdrawingID !== row.Entity.ID) {
+                                                <button
+                                                    type="button"
+                                                    class="mjo-ocp__btn"
+                                                    [disabled]="BusyID !== null"
+                                                    (click)="StartWithdraw(row.Entity)">
+                                                    Withdraw
+                                                </button>
+                                            }
                                             <button
                                                 type="button"
-                                                class="mjo-ocp__btn mjo-ocp__btn--danger"
-                                                [disabled]="BusyID === row.Entity.ID"
-                                                (click)="ConfirmDecline(row.Entity)">
-                                                {{ BusyID === row.Entity.ID ? 'Declining…' : 'Confirm decline' }}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                class="mjo-ocp__btn"
-                                                [disabled]="BusyID === row.Entity.ID"
-                                                (click)="CancelDecline()">
-                                                Cancel
+                                                class="mjo-ocp__open"
+                                                title="Open concession record"
+                                                aria-label="Open concession record"
+                                                (click)="OpenRecord.emit(row.Entity.ID)">
+                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
                                             </button>
                                         </div>
-                                    }
-                                </td>
-                                <td class="is-act">
-                                    <div class="mjo-ocp__actions">
-                                        @if (row.CanDecide && DecliningID !== row.Entity.ID) {
-                                            <button
-                                                type="button"
-                                                class="mjo-ocp__btn mjo-ocp__btn--approve"
-                                                [disabled]="BusyID !== null"
-                                                (click)="Approve(row.Entity)">
-                                                {{ BusyID === row.Entity.ID ? 'Approving…' : 'Approve' }}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                class="mjo-ocp__btn mjo-ocp__btn--danger"
-                                                [disabled]="BusyID !== null"
-                                                (click)="StartDecline(row.Entity)">
-                                                Decline
-                                            </button>
-                                        }
-                                        @if (row.CanWithdraw && DecliningID !== row.Entity.ID) {
-                                            <button
-                                                type="button"
-                                                class="mjo-ocp__btn"
-                                                [disabled]="BusyID !== null"
-                                                (click)="Withdraw(row.Entity)">
-                                                {{ BusyID === row.Entity.ID ? 'Withdrawing…' : 'Withdraw' }}
-                                            </button>
-                                        }
-                                        <button
-                                            type="button"
-                                            class="mjo-ocp__open"
-                                            title="Open concession record"
-                                            aria-label="Open concession record"
-                                            (click)="OpenRecord.emit(row.Entity.ID)">
-                                            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
             </div>
         }
     `,
@@ -286,6 +313,8 @@ export interface OrderConcessionRowView {
     ],
 })
 export class MJOOrderConcessionsPanelComponent implements OnChanges {
+    /** Why the concessions, or who decides them, could not be read; null when they were. */
+    @Input() public LoadError: string | null = null;
     @Input() public Concessions: readonly mjBizAppsOrdersOrderConcessionEntity[] = [];
     @Input() public Lines: readonly mjBizAppsOrdersOrderLineEntity[] = [];
     @Input() public ProductNames: ReadonlyMap<string, string> = new Map();
@@ -304,6 +333,8 @@ export class MJOOrderConcessionsPanelComponent implements OnChanges {
     public BusyID: string | null = null;
     public DecliningID: string | null = null;
     public DeclineNotes = '';
+    /** The concession whose withdrawal is waiting to be confirmed: an approval taken back has to be asked for again. */
+    public WithdrawingID: string | null = null;
     public ActionError: string | null = null;
 
     private readonly cdr = inject(ChangeDetectorRef);
@@ -313,6 +344,7 @@ export class MJOOrderConcessionsPanelComponent implements OnChanges {
     }
 
     public StartDecline(concession: mjBizAppsOrdersOrderConcessionEntity): void {
+        this.WithdrawingID = null;
         this.DecliningID = concession.ID;
         this.DeclineNotes = '';
         this.ActionError = null;
@@ -336,8 +368,18 @@ export class MJOOrderConcessionsPanelComponent implements OnChanges {
         }
     }
 
-    public async Withdraw(concession: mjBizAppsOrdersOrderConcessionEntity): Promise<void> {
-        await this.applyStatus(concession, 'Withdrawn', null);
+    public StartWithdraw(concession: mjBizAppsOrdersOrderConcessionEntity): void {
+        this.CancelDecline();
+        this.WithdrawingID = concession.ID;
+        this.ActionError = null;
+    }
+
+    public CancelWithdraw(): void {
+        this.WithdrawingID = null;
+    }
+
+    public async ConfirmWithdraw(concession: mjBizAppsOrdersOrderConcessionEntity): Promise<void> {
+        if (await this.applyStatus(concession, 'Withdrawn', null)) this.WithdrawingID = null;
     }
 
     private async applyStatus(

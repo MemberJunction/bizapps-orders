@@ -484,9 +484,9 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
 
     /**
      * Set only by `WithdrawOutgrownConcessions`, when an edit to a draft line leaves this Price or Scope
-     * concession no longer covering what the line gives away (golive #511).
+     * concession no longer covering what the line gives away (golive #511): why, for the record and its task.
      */
-    public WithdrawnByLineEdit = false;
+    public LineEditWithdrawalReason: string | null = null;
 
     /**
      * A concession's requester may withdraw it without the right to update concessions (golive #403), so a role
@@ -498,7 +498,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
             type === EntityPermissionType.Update &&
             this.EntityInfo.AllowUpdateAPI &&
             this.IsWithdrawal &&
-            (this.withdrawnByRequester || this.WithdrawnByLineEdit)
+            (this.withdrawnByRequester || !!this.LineEditWithdrawalReason)
         ) {
             return true;
         }
@@ -522,15 +522,14 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         this.WithdrawnAt = new Date();
         const id = this.ID;
         const orderHeaderID = this.OrderHeaderID;
-        // A line-edit invalidation runs inside the line/order's own save, so the order header is not saved again here.
-        const skipReleaseOrder = this.WithdrawnByLineEdit;
+        const reason = this.LineEditWithdrawalReason;
+        // Kept beside the approver's own note: without it, an approval someone gave is gone with no explanation.
+        if (reason) this.DecisionNotes = [this.DecisionNotes?.trim(), reason].filter(Boolean).join('\n');
         return this.withApprovalTask('update', () => super.Save(options), async (ctx) => {
             // A Pending concession's approval task, or an approved one's acknowledgment task (golive #268).
-            if (skipReleaseOrder) {
-                await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx, false);
-            } else {
-                await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
-            }
+            // A line edit runs inside the line's or order's own save, so the order header is not saved again here.
+            if (reason) await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx, false, reason);
+            else await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
         });
     }
 

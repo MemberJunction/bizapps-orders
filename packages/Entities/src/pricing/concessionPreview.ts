@@ -23,7 +23,13 @@ import {
     type ConcessionValuation,
     type ShareLimitMixTier,
 } from './ConcessionBehavior.js';
-import { COMPANY_CFO_ESCALATION, EscalationReadsFor, ResolveSelfApprovalEscalation, type SelfApprovalEscalationResult } from './concessionEscalation.js';
+import {
+    COMPANY_CFO_ESCALATION,
+    EscalationReadsFor,
+    ReadActiveRoleHolderIDs,
+    ResolveSelfApprovalEscalation,
+    type SelfApprovalEscalationResult,
+} from './concessionEscalation.js';
 import { PriceLineForConcession, SaleApprovalValuation, ValueLinePrice } from './lineConcessionValue.js';
 import { Money } from './PricingBehavior.js';
 import { ResolveLinePriceStanding } from './linePriceContext.js';
@@ -117,6 +123,8 @@ export interface ConcessionPreviewOutcome {
      * Who decides it then takes reads this pure check does not make (`ResolveSelfApprovalEscalation`).
      */
     EscalatesFromRoleID?: string;
+    /** Set when the holders of this role decide it: one of them has to be someone other than the requester. */
+    DecidedByRoleID?: string;
 }
 
 export interface ConcessionTierRuleWithRole extends ConcessionTierRule {
@@ -203,7 +211,7 @@ export function EvaluateConcessionPreviewOutcome(input: EvaluateConcessionPrevie
             ApproverLabel: approver,
             CumulativeShare: share,
             Breaches: breaches,
-            ...(escalates ? { EscalatesFromRoleID: rule.ApprovalRequiredRoleID } : {}),
+            ...(escalates ? { EscalatesFromRoleID: rule.ApprovalRequiredRoleID } : { DecidedByRoleID: rule.ApprovalRequiredRoleID }),
         };
     };
 
@@ -287,6 +295,8 @@ interface PreviewConcessionRow {
     ComputedValue: number;
     OrderLineID: string | null;
     NewAmount: number | null;
+    RequestedByUserID: string | null;
+    RequestedByUser: string | null;
 }
 
 interface PreviewRows {
@@ -344,10 +354,10 @@ export async function PreviewLineConcession(
 
     const blocked = !concession && !requiresSaleApproval
         ? `Line ${input.LineNumber} is charged its engine price or another named price that applies, with no discount, so there is no concession on it to request.`
-        : activeConcessionMessage(rows.Concessions, lineID, input.LineNumber);
+        : activeConcessionMessage(rows.Concessions, lineID, input.LineNumber, user.ID);
     const evaluated: ConcessionPreviewOutcome = blocked
         ? { Outcome: 'blocked', Message: blocked, ApproverLabel: null, CumulativeShare: null, Breaches: [] }
-        : await resolveEscalation(
+        : await resolveApprover(
               EvaluateConcessionPreviewOutcome({
                   DeliveryForm: deliveryForm,
                   Valuation: valuation,
@@ -432,6 +442,8 @@ async function readPreviewRows(orderID: string, lineID: string, provider: IMetad
             'ComputedValue',
             'OrderLineID',
             'NewAmount',
+            'RequestedByUserID',
+            'RequestedByUser',
         ]),
         simple(SALES_AUTHORITY_ENTITY, `SalesRepUserID = '${RequireUUID(user.ID, 'UserID')}' AND IsActive = 1`, [
             'ID',
@@ -512,13 +524,24 @@ function isLinePriceConcession(row: PreviewConcessionRow, lineID: string): boole
     return UUIDsEqual(row.OrderLineID, lineID) && row.NewAmount == null && (row.DeliveryForm === 'Price' || row.DeliveryForm === 'Scope');
 }
 
-/** Why the server would refuse a second concession on this line, with where to clear it; null when there is none. */
-function activeConcessionMessage(rows: readonly PreviewConcessionRow[], lineID: string, lineNumber: number): string | null {
+/**
+ * Why the server would refuse a second concession on this line, with who clears it and where; null when there
+ * is none. The order form offers Withdraw to the requester only.
+ */
+function activeConcessionMessage(
+    rows: readonly PreviewConcessionRow[],
+    lineID: string,
+    lineNumber: number,
+    userID: string,
+): string | null {
     const existing = rows.find((r) => isLinePriceConcession(r, lineID));
     if (!existing) return null;
+    const withdraw = UUIDsEqual(existing.RequestedByUserID, userID)
+        ? 'Withdraw it under Concessions, then request a new one.'
+        : `Ask ${existing.RequestedByUser?.trim() || 'the person who requested it'} to withdraw it, then request a new one.`;
     return (
         `Line ${lineNumber} already has ${existing.Status === 'Approved' ? 'an approved' : 'a pending'} concession worth ` +
-        `${FormatConcessionMoney(Number(existing.ComputedValue ?? 0))}. Withdraw it under Concessions, then request a new one.`
+        `${FormatConcessionMoney(Number(existing.ComputedValue ?? 0))}. ${withdraw}`
     );
 }
 
@@ -574,13 +597,28 @@ async function authorityForOrder(
     };
 }
 
-/** Name the approver a self-requested concession escalates to, or say that nobody is there to decide it. */
-async function resolveEscalation(
+/**
+ * Name the approver a self-requested concession escalates to, and check that someone other than the requester
+ * is there to decide it. The server refuses to record one that nobody else could decide.
+ */
+async function resolveApprover(
     outcome: ConcessionPreviewOutcome,
     input: PreviewLineConcessionInput,
     provider: IMetadataProvider,
     user: UserInfo,
 ): Promise<ConcessionPreviewOutcome> {
+    if (outcome.DecidedByRoleID) {
+        const holders = await ReadActiveRoleHolderIDs(outcome.DecidedByRoleID, EscalationReadsFor(provider, user));
+        if (holders.some((id) => !UUIDsEqual(id, user.ID))) return outcome;
+        return {
+            ...outcome,
+            Outcome: 'blocked',
+            Message:
+                `This needs approval from ${outcome.ApproverLabel}, and no active user other than you holds that role, so ` +
+                `nobody could approve it. Ask your administrator to assign the role to another approver.`,
+            ApproverLabel: null,
+        };
+    }
     if (!outcome.EscalatesFromRoleID) return outcome;
     const decider = await ResolveSelfApprovalEscalation(
         outcome.EscalatesFromRoleID,
@@ -723,7 +761,7 @@ export async function LoadConcessionEscalations(
     return byConcession;
 }
 
-/** Load SalesRule approval metadata for a set of SalesRuleIDs, keyed by lowercased rule ID. */
+/** Load SalesRule approval metadata for a set of SalesRuleIDs, keyed by lowercased rule ID. Throws when they cannot be read. */
 export async function LoadSalesRulesForConcessions(
     salesRuleIDs: readonly string[],
     provider: IMetadataProvider,
@@ -748,7 +786,8 @@ export async function LoadSalesRulesForConcessions(
         },
         user,
     );
-    for (const r of res?.Results ?? []) {
+    if (!res?.Success) throw new Error(`Reading ${SALES_RULE_ENTITY} failed: ${res?.ErrorMessage || 'no answer'}`);
+    for (const r of res.Results ?? []) {
         map.set(r.ID.trim().toLowerCase(), {
             ApprovalRequiredRoleID: r.ApprovalRequiredRoleID ?? null,
             ApprovalRequiredRoleName: r.ApprovalRequiredRole ?? null,

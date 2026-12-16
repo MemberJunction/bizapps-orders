@@ -22,7 +22,7 @@ vi.mock('../pricing/OrdersEngine.js', () => ({
     },
 }));
 
-const { LoadConcessionEscalations, PreviewLineConcession } = await import('../pricing/concessionPreview.js');
+const { LoadConcessionEscalations, LoadSalesRulesForConcessions, PreviewLineConcession } = await import('../pricing/concessionPreview.js');
 
 const ORDER_ID = '11111111-1111-4111-8111-111111111111';
 const LINE_ID = '22222222-2222-4222-8222-222222222222';
@@ -32,6 +32,7 @@ const ROLE_DIRECTOR = '44444444-4444-4444-8444-444444444441';
 const ROLE_EXEC = '44444444-4444-4444-8444-444444444442';
 const REP = '55555555-5555-4555-8555-555555555551';
 const COMPANY_CFO = '55555555-5555-4555-8555-555555555552';
+const APPROVER = '55555555-5555-4555-8555-555555555553';
 
 const CONCESSIONS = 'MJ_BizApps_Orders: Order Concessions';
 const LINES = 'MJ_BizApps_Orders: Order Lines';
@@ -67,6 +68,8 @@ function providerWith(rows: Record<string, unknown[] | Error>) {
 }
 
 const orderRows = (): Record<string, unknown[] | Error> => ({
+    'MJ: User Roles': [{ ID: 'ur-2', UserID: APPROVER }],
+    'MJ: Users': [{ ID: APPROVER }],
     [LINES]: [{ ID: LINE_ID, ProductID: PRODUCT_ID, ParentOrderLineID: null, ReversesOrderLineID: null, Quantity: 1, UnitPrice: 90000, ProductPriceID: null }],
     [RULES]: [
         tier({ ID: 'r1', Name: 'Director', ApprovalRequiredRoleID: ROLE_DIRECTOR, ApprovalRequiredRole: 'Sales Director', ConcessionTier: 1, MinConcessionValue: null }),
@@ -107,6 +110,29 @@ describe('PreviewLineConcession', () => {
             ApproverLabel: 'CFO',
         });
         expect(calls.Batch).toHaveLength(1);
+        // Then who holds the role it names.
+        expect(calls.Single).toEqual(['MJ: User Roles', 'MJ: Users']);
+    });
+
+    it.each([
+        ['nobody holds the role', [], []],
+        ['only the requester holds it', [{ ID: 'ur-1', UserID: REP }], [{ ID: REP.toUpperCase() }]],
+    ])('is blocked when %s, as the server would refuse the request', async (_label, roles, users) => {
+        const { provider } = providerWith({ ...orderRows(), 'MJ: User Roles': roles, 'MJ: Users': users });
+        const preview = await PreviewLineConcession(line, provider, userHolding());
+        expect(preview).toMatchObject({ Outcome: 'blocked', ComputedValue: 30000, ApproverLabel: null });
+        expect(preview.Message).toContain('needs approval from CFO, and no active user other than you holds that role');
+    });
+
+    it('is blocked for a sole role holder whose product always needs approval', async () => {
+        mocks.requiresSaleApproval = true;
+        const { provider } = providerWith({ ...orderRows(), 'MJ: User Roles': [{ ID: 'ur-1', UserID: REP }], 'MJ: Users': [{ ID: REP }] });
+        expect((await PreviewLineConcession(line, provider, userHolding(ROLE_EXEC))).Outcome).toBe('blocked');
+    });
+
+    it("needs nobody else when the requester's own role approves it", async () => {
+        const { provider, calls } = providerWith({ ...orderRows(), 'MJ: User Roles': [] });
+        expect((await PreviewLineConcession(line, provider, userHolding(ROLE_EXEC))).Outcome).toBe('auto_approved_role');
         expect(calls.Single).toEqual([]);
     });
 
@@ -129,14 +155,21 @@ describe('PreviewLineConcession', () => {
         ['Approved', 'an approved'],
         ['Pending', 'a pending'],
     ])('says so when the line already has a %s concession, which the server would keep', async (Status, words) => {
-        const { provider } = providerWith({
-            ...orderRows(),
-            [CONCESSIONS]: [{ Status, DeliveryForm: 'Price', ComputedValue: 20000, OrderLineID: LINE_ID, NewAmount: null }],
-        });
-        const preview = await PreviewLineConcession(line, provider, userHolding());
+        const messageFor = async (requester: object) => {
+            const { provider } = providerWith({
+                ...orderRows(),
+                [CONCESSIONS]: [{ Status, DeliveryForm: 'Price', ComputedValue: 20000, OrderLineID: LINE_ID, NewAmount: null, ...requester }],
+            });
+            const preview = await PreviewLineConcession(line, provider, userHolding());
+            expect(preview.Outcome).toBe('blocked');
+            return preview.Message;
+        };
 
-        expect(preview.Outcome).toBe('blocked');
-        expect(preview.Message).toContain(`already has ${words} concession worth $20,000.00. Withdraw it`);
+        const already = `already has ${words} concession worth $20,000.00.`;
+        expect(await messageFor({ RequestedByUserID: REP.toUpperCase() })).toContain(`${already} Withdraw it under Concessions`);
+        // Only the requester is offered Withdraw on the order form.
+        expect(await messageFor({ RequestedByUserID: APPROVER, RequestedByUser: 'Andrew' })).toContain(`${already} Ask Andrew to withdraw it`);
+        expect(await messageFor({ RequestedByUserID: APPROVER, RequestedByUser: null })).toContain('Ask the person who requested it');
     });
 
     it('says so when the line gives nothing away', async () => {
@@ -146,7 +179,7 @@ describe('PreviewLineConcession', () => {
         expect(preview.Message).toContain('there is no concession on it to request');
     });
 
-    it.each([ADJUSTMENTS, LINES, CONCESSIONS, RULES])('throws rather than guess when %s cannot be read', async (entity) => {
+    it.each([ADJUSTMENTS, LINES, CONCESSIONS, RULES, 'MJ: User Roles'])('throws rather than guess when %s cannot be read', async (entity) => {
         const { provider } = providerWith({ ...orderRows(), [entity]: new Error('timeout') });
         await expect(PreviewLineConcession(line, provider, userHolding())).rejects.toThrow(/failed: timeout/);
     });
@@ -219,4 +252,14 @@ describe('LoadConcessionEscalations', () => {
             expect(map.get('c1')).toEqual({ Refusal: expect.stringContaining('could not be read') });
         },
     );
+});
+
+describe('LoadSalesRulesForConcessions', () => {
+    const load = (rules: unknown[] | Error) => LoadSalesRulesForConcessions([ROLE_EXEC], providerWith({ [RULES]: rules }).provider, userHolding());
+
+    it('gives each rule its approving role, and throws when the rules cannot be read', async () => {
+        const rules = await load([{ ID: ROLE_EXEC.toUpperCase(), ApprovalRequiredRoleID: ROLE_DIRECTOR, ApprovalRequiredRole: 'Sales Director' }]);
+        expect(rules.get(ROLE_EXEC)).toMatchObject({ ApprovalRequiredRoleID: ROLE_DIRECTOR, ApprovalRequiredRoleName: 'Sales Director' });
+        await expect(load(new Error('timeout'))).rejects.toThrow(/Sales Rules failed: timeout/);
+    });
 });

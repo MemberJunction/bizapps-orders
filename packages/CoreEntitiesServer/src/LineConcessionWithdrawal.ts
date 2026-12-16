@@ -22,11 +22,13 @@
  * CONNECTS TO:
  *   CALLER: OrderEntityServer (an order saved with its lines) · OrderLineEntityServer (a line saved alone)
  *   READS:  ConcessionGate (the line's value, held discounts, sale approval)
- *   WRITES: Order Concessions (Status = Withdrawn), which closes the concession's open tasks
+ *   WRITES: Order Concessions (Status = Withdrawn, with the reason in DecisionNotes), which closes the
+ *           concession's open tasks
  */
 import { RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import {
     CONCESSION_MONEY_TOLERANCE,
+    FormatConcessionMoney,
     NoApplicablePriceRuleError,
     RevenueBandRequiredError,
     SaleApprovalValuation,
@@ -65,6 +67,8 @@ export interface EditedLine {
 export interface OutgrownConcession {
     ID: string;
     LineNumber: number | null;
+    /** Why, in a sentence for the people who requested and approved it. */
+    Reason: string;
 }
 
 interface ActiveConcessionRow {
@@ -79,6 +83,9 @@ interface CurrentValue {
     Form: 'Price' | 'Scope' | null;
     Value: number;
 }
+
+/** Why a line has no value to compare: it gives nothing away, or the price rules cannot price it. */
+type NoValue = 'nothing' | 'unpriced';
 
 /** The Pending and Approved Price or Scope concessions on `lines` that no longer cover their line. Writes nothing. */
 export async function FindOutgrownLineConcessions(
@@ -98,7 +105,8 @@ export async function FindOutgrownLineConcessions(
         if (onLine.length === 0) continue;
         const now = await valueNow(orderHeaderID, line, held.get(line.ID.toLowerCase()) ?? 0, provider, user);
         for (const row of onLine) {
-            if (!stillCovers(row, now)) outgrown.push({ ID: row.ID, LineNumber: line.LineNumber });
+            const why = whyOutgrown(row, now);
+            if (why) outgrown.push({ ID: row.ID, LineNumber: line.LineNumber, Reason: `Withdrawn because line ${line.LineNumber ?? '?'} was edited: ${why}.` });
         }
     }
     return outgrown;
@@ -110,21 +118,28 @@ export async function WithdrawOutgrownConcessions(
     provider: IMetadataProvider,
     user: UserInfo,
 ): Promise<void> {
-    for (const { ID, LineNumber } of outgrown) {
+    for (const { ID, LineNumber, Reason } of outgrown) {
         const concession = await provider.GetEntityObject<OrderConcessionEntityServer>(ORDER_CONCESSION_ENTITY, user);
         const refuse = (why: string | undefined) =>
             new Error(`The concession on line ${LineNumber ?? '?'} no longer covers it and could not be withdrawn: ${why ?? 'unknown error'}`);
         if (!(await concession.Load(ID))) throw refuse('it could not be read');
-        concession.WithdrawnByLineEdit = true;
+        concession.LineEditWithdrawalReason = Reason;
         concession.Status = 'Withdrawn';
         if (!(await concession.Save())) throw refuse(concession.LatestResult?.CompleteMessage);
     }
 }
 
-function stillCovers(row: ActiveConcessionRow, now: CurrentValue | null): boolean {
-    if (!now) return false;
-    if (now.Form !== null && now.Form !== row.DeliveryForm) return false;
-    return Number(row.ComputedValue ?? 0) + CONCESSION_MONEY_TOLERANCE >= now.Value;
+/** Why the concession no longer covers its line, or null while it does. */
+function whyOutgrown(row: ActiveConcessionRow, now: CurrentValue | NoValue): string | null {
+    if (now === 'nothing') return 'it no longer gives anything away';
+    if (now === 'unpriced') return 'no price applies to it now, so what it gives away cannot be measured';
+    if (now.Form !== null && now.Form !== row.DeliveryForm) {
+        return `what it gives away is now a ${now.Form} concession, not a ${row.DeliveryForm} one`;
+    }
+    const covered = Number(row.ComputedValue ?? 0);
+    if (covered + CONCESSION_MONEY_TOLERANCE >= now.Value) return null;
+    const value = FormatConcessionMoney(now.Value);
+    return `${now.Form === null ? `its sale is now worth ${value}` : `it now gives away ${value}`}, more than the ${FormatConcessionMoney(covered)} this concession covers`;
 }
 
 async function valueNow(
@@ -133,8 +148,8 @@ async function valueNow(
     heldDiscount: number,
     provider: IMetadataProvider,
     user: UserInfo,
-): Promise<CurrentValue | null> {
-    if (!line.ProductID) return null;
+): Promise<CurrentValue | NoValue> {
+    if (!line.ProductID) return 'unpriced';
     try {
         const concession = await LinePriceConcessionFor(
             {
@@ -155,13 +170,13 @@ async function valueNow(
     } catch (err) {
         // The price rules cannot price the line (no band picked, no rule for this quantity), so what it
         // gives away cannot be measured and no earlier approval can be shown to cover it.
-        if (err instanceof RevenueBandRequiredError || err instanceof NoApplicablePriceRuleError) return null;
+        if (err instanceof RevenueBandRequiredError || err instanceof NoApplicablePriceRuleError) return 'unpriced';
         throw err;
     }
     // A renewal's sale was approved when it was first sold, as the gate has it.
-    if (line.RenewsSubscriptionID) return null;
+    if (line.RenewsSubscriptionID) return 'nothing';
     const required = await ProductsRequiringSaleApproval([line.ProductID], provider, user);
-    return required.has(line.ProductID.toLowerCase()) ? { Form: null, Value: SaleApprovalValuation(line).Value } : null;
+    return required.has(line.ProductID.toLowerCase()) ? { Form: null, Value: SaleApprovalValuation(line).Value } : 'nothing';
 }
 
 async function activeConcessions(lineIDs: readonly string[], provider: IMetadataProvider, user: UserInfo): Promise<ActiveConcessionRow[]> {

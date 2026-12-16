@@ -292,7 +292,7 @@ export async function RaiseConcessionApprovalAgain(
 
 /**
  * Close a concession's open approval task once it is decided on its own record, withdrawn, or escalated to
- * another approver (`note` says why): Completed when approved, Cancelled otherwise. The order moves on to its most recent other open task, unless
+ * another approver (`note` says why, on a withdrawal too): Completed when approved, Cancelled otherwise. The order moves on to its most recent other open task, unless
  * `releaseOrder` is false: a draft-line removal runs inside the order's own save, where a second save of
  * the same header would race it, so there the order keeps its pointer.
  */
@@ -312,7 +312,7 @@ export async function CloseConcessionTasks(
         task.Status = closing === 'Approved' ? 'Completed' : 'Cancelled';
         task.CompletionNotes =
             closing === 'Withdrawn'
-                ? 'The concession was withdrawn.'
+                ? (note ?? 'The concession was withdrawn.')
                 : closing === 'Escalated'
                   ? `Escalated to the ConcessionLimit approver: ${note ?? ''}`.trim()
                   : `The concession was ${closing.toLowerCase()} on its own record.`;
