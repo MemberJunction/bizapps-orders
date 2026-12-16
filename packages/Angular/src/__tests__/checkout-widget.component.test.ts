@@ -55,6 +55,39 @@ describe('MJCheckoutWidgetComponent', () => {
         });
     });
 
+    describe('presentation inputs from an MJ Pages block', () => {
+        it('relabels the paid button but keeps the priced total, and relabels the free one outright', () => {
+            component.config = { unitPrice: 49.5, currency: 'USD' } as CheckoutWidgetConfig;
+            expect(component.submitButtonLabel()).toBe('Pay $49.50');
+            component.buttonLabel = '  Register now  ';
+            expect(component.submitButtonLabel()).toBe('Register now · $49.50');
+            component.config = { unitPrice: 0 } as CheckoutWidgetConfig;
+            expect(component.submitButtonLabel()).toBe('Register now');
+            component.buttonLabel = '';
+            expect(component.submitButtonLabel()).toBe('Complete Free Registration');
+            component.buttonLabel = 'x'.repeat(200);
+            expect(component.buttonLabel).toHaveLength(80);
+        });
+
+        it('coerces compact from boolean-attribute forms', () => {
+            for (const [value, expected] of [[true, true], ['', true], ['true', true], [false, false], ['false', false], [null, false], [undefined, false]] as const) {
+                component.compact = value;
+                expect(component.isCompact()).toBe(expected);
+            }
+        });
+
+        it('sets only the theme properties the widget actually defines, so a Brand Kit is inherited otherwise', () => {
+            component.config = { unitPrice: 10 } as CheckoutWidgetConfig;
+            expect(component.themeStyles()).toEqual({
+                primaryColor: null, accentColor: null, borderRadius: null, backgroundColor: null, textColor: null, fontFamily: null,
+            });
+            component.config = { unitPrice: 10, customUI: { theme: { primaryColor: ' #112233 ', textColor: '', fontFamily: '   ' } } } as CheckoutWidgetConfig;
+            expect(component.themeStyles()).toEqual({
+                primaryColor: '#112233', accentColor: null, borderRadius: null, backgroundColor: null, textColor: null, fontFamily: null,
+            });
+        });
+    });
+
     describe('customUI configuration and theming', () => {
         it('prefers customUI.css and customUI.js over legacy top-level properties', () => {
             component.config = {
