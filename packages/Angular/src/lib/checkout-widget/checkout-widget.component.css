@@ -534,3 +534,26 @@
         flex: 1 1 160px;
     }
 }
+
+/* Compact mode (an MJ Pages block's CompactMode): tighter padding and section spacing. */
+.mj-checkout-widget-container.is-compact {
+    padding: 14px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-widget-header {
+    margin-bottom: 10px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-form-grid {
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-widget-actions {
+    margin-top: 8px;
+    gap: 6px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-btn-submit {
+    padding: 10px;
+}

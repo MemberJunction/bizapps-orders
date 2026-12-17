@@ -8,6 +8,10 @@
  * the distribution slug plus the session id + client session key (re-verified inside the
  * service on every mutating call) are the credentials.
  *
+ * `GET {RootPath}/page-island.js` is the MJ Pages / Web Studio island adapter (`checkout-page-island.ts`):
+ * public static code, like the element bundle, registered before `/:slug`. With `?embed=1` the host
+ * page below may be framed by that island on this same origin, and nowhere else.
+ *
  * `GET {RootPath}/:slug` is the first-party public page. It hosts the reusable
  * Angular `<mj-checkout-widget>` (as `<mj-orders-checkout>`) when the element
  * bundle is built; otherwise a vanilla fallback. Extension fields come from
@@ -87,6 +91,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isValidCheckoutSlug, originAllowed as originIsAllowed, resolveClientIp, resolveIpCountryHeader } from './checkout-edge-policy.js';
 import { checkoutHostSecurityHeaders, renderCheckoutHostErrorPage, renderCheckoutHostPage } from './checkout-host-page.js';
+import { renderCheckoutPageIslandScript } from './checkout-page-island.js';
 
 /** Checkout request bodies are small; anything larger is abuse, not commerce. */
 const MAX_BODY = '256kb';
@@ -292,10 +297,14 @@ export class CheckoutServerExtension extends BaseServerExtension {
         const renewPath = `${root}/renew/:token`;
         app.get(renewPath, (req: Request, res: Response) => this.handleGetRenewal(req, res));
 
+        // The MJ Pages island adapter. Before `/:slug`, which would otherwise take `page-island.js` as a slug.
+        const islandPath = `${root}/page-island.js`;
+        app.get(islandPath, (_req: Request, res: Response) => this.handleGetPageIsland(res));
+
         const hostPath = `${root}/:slug`;
         app.get(hostPath, (req: Request, res: Response) => this.handleGetHost(req, res));
 
-        LogStatus(`[Orders] Checkout edge registered at GET ${hostPath} and POST ${root}/{initialize,draft,payment-intent,complete,account,account/password,access-status}`);
+        LogStatus(`[Orders] Checkout edge registered at GET ${islandPath}, GET ${hostPath} and POST ${root}/{initialize,draft,payment-intent,complete,account,account/password,access-status}`);
         // Widgets can't be read here (the user cache may not be loaded yet), so this names the gap
         // for every widget: one that sets requireTurnstile answers 503 until the edge is configured.
         const turnstileGap = turnstileConfigGap(this.settings);
@@ -305,7 +314,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
         return {
             Success: true,
             Message: 'Orders anonymous checkout edge mounted (public GET host, rate-limited POSTs, origin-gated, optional Turnstile).',
-            RegisteredRoutes: [...routes.map(([path]) => `POST ${path}`), `GET ${renewPath}`, `GET ${hostPath}`],
+            RegisteredRoutes: [...routes.map(([path]) => `POST ${path}`), `GET ${renewPath}`, `GET ${islandPath}`, `GET ${hostPath}`],
         };
     }
 
@@ -522,39 +531,65 @@ export class CheckoutServerExtension extends BaseServerExtension {
         }
     }
 
+    // ─── MJ Pages island adapter ──────────────────────────────────────────────
+
+    /**
+     * `GET /checkout/page-island.js` — the ES module an MJ Pages `checkout` island imports. Public,
+     * static and credential-free (it names no widget until the page's config does), so it gets the
+     * element bundle's any-origin CORS grant and a short public cache. Whether the element bundle is
+     * built is checked per request, as `GET /:slug` does.
+     */
+    private handleGetPageIsland(res: Response): void {
+        setElementAssetCorsHeaders(res);
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.status(200).send(renderCheckoutPageIslandScript({
+            defaultRootPath: this.rootPath,
+            elementAvailable: Boolean(resolveCheckoutElementDir()),
+        }));
+    }
+
     // ─── Public host page ─────────────────────────────────────────────────────
 
     /**
      * `GET /checkout/:slug` — first-party HTML that talks to the POST edge.
      * Unknown/reserved slugs 404; missing service principal is a 503. The page
      * itself is cache-free; initialize still enforces Active widget + distribution.
+     *
+     * `?embed=1` is the MJ Pages island's framed fallback: framing is allowed for this same origin
+     * only, and the page reports its height and funnel to the parent. `?compact=1` tightens spacing.
+     * Only these fixed flags are read — no query value reaches the page.
      */
     private async handleGetHost(req: Request, res: Response): Promise<void> {
+        // Exactly the string '1': not 'true', not a repeated param (an array), nothing else.
+        const embed = req.query?.embed === '1';
+        const compact = embed && req.query?.compact === '1';
         try {
             const slug = typeof req.params?.slug === 'string' ? req.params.slug.trim() : '';
             if (!isValidCheckoutSlug(slug)) {
-                this.sendHostError(res, 404, 'This checkout link is not valid.');
+                this.sendHostError(res, 404, 'This checkout link is not valid.', { embed });
                 return;
             }
             const ip = this.clientIp(req);
             const globalMax = this.settings.RateLimitMaxGlobal ?? DEFAULT_RATE_MAX_GLOBAL;
             if (this.rateLimitExceeded(`${ip}|*`, globalMax) || this.rateLimitExceeded(`${ip}|get|${slug}`)) {
-                this.sendHostError(res, 429, 'Too many requests — slow down and try again shortly.');
+                this.sendHostError(res, 429, 'Too many requests — slow down and try again shortly.', { embed });
                 return;
             }
             const user = this.resolveActingUser();
             if (!user) {
-                this.sendHostError(res, 503, 'Checkout is not ready — please try again shortly.');
+                this.sendHostError(res, 503, 'Checkout is not ready — please try again shortly.', { embed });
                 return;
             }
             const exists = await this.activeDistributionExists(slug, user);
             if (!exists) {
-                this.sendHostError(res, 404, 'This checkout is not available.');
+                this.sendHostError(res, 404, 'This checkout is not available.', { embed });
                 return;
             }
             this.maybeReapExpiredSessions(user);
             const nonce = randomBytes(16).toString('base64url');
-            this.applyHostSecurityHeaders(res, nonce);
+            this.applyHostSecurityHeaders(res, nonce, { embed });
             res
                 .status(200)
                 .setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -563,12 +598,14 @@ export class CheckoutServerExtension extends BaseServerExtension {
                     apiRoot: this.rootPath,
                     cspNonce: nonce,
                     elementSrc: resolveCheckoutElementDir() ? `${this.rootPath}/element/main.js` : undefined,
+                    embed,
+                    compact,
                 }));
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             LogError(`[OrdersCheckoutEdge] Unhandled error on GET host: ${msg}`);
             if (!res.headersSent) {
-                this.sendHostError(res, 500, 'Checkout is temporarily unavailable.');
+                this.sendHostError(res, 500, 'Checkout is temporarily unavailable.', { embed });
             }
         }
     }
@@ -650,17 +687,17 @@ export class CheckoutServerExtension extends BaseServerExtension {
         return isValidCheckoutSlug(slug) ? slug : null;
     }
 
-    private sendHostError(res: Response, status: number, message: string): void {
+    private sendHostError(res: Response, status: number, message: string, options?: { embed?: boolean }): void {
         const nonce = randomBytes(16).toString('base64url');
-        this.applyHostSecurityHeaders(res, nonce);
+        this.applyHostSecurityHeaders(res, nonce, options);
         res
             .status(status)
             .setHeader('Content-Type', 'text/html; charset=utf-8')
             .send(renderCheckoutHostErrorPage({ message, cspNonce: nonce }));
     }
 
-    private applyHostSecurityHeaders(res: Response, nonce: string): void {
-        for (const [name, value] of Object.entries(checkoutHostSecurityHeaders(nonce))) {
+    private applyHostSecurityHeaders(res: Response, nonce: string, options?: { embed?: boolean }): void {
+        for (const [name, value] of Object.entries(checkoutHostSecurityHeaders(nonce, options))) {
             res.setHeader(name, value);
         }
     }
