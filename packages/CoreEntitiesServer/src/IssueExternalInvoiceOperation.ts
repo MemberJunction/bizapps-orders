@@ -390,12 +390,12 @@ export async function IssueOneUnit(
         await PaidOnBillingUnit(order.ID, row ? String(row.ID) : null, provider, user),
     );
     if (payload.OK === false) {
-        // Two refusals are permanent facts about the unit's MONEY (part-paid, does not tie): record
-        // them once as Failed so the sweep skips them and the queue shows them. The others (nothing
-        // owed, a credit memo, an instalment not yet issued) are states that resolve on their own and
-        // are simply refused.
+        // Three refusals are permanent facts about the unit's MONEY (part-paid, does not tie, allocates
+        // a line that is not on the document): record them once as Failed so the sweep skips them and
+        // the queue shows them. The others (nothing owed, a credit memo, an instalment not yet issued)
+        // are states that resolve on their own and are simply refused.
         const partPaid = /already has .* applied/.test(payload.Reason);
-        const tie = /does not tie/.test(payload.Reason);
+        const tie = /does not tie|not on the document/.test(payload.Reason);
         const code: OrdersIssueExternalInvoiceResultCode = partPaid ? 'PART_PAID' : tie ? 'TIE_FAILED' : 'NOT_INVOICEABLE';
         const failedID =
             opts.Preview || !(partPaid || tie)

@@ -74,7 +74,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_InstalmentLineAllocation_OrderLineI
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwEventOrderLines';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwEventOrderLines"
 AS SELECT
@@ -189,7 +189,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwInstalmentLineAllocations';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwInstalmentLineAllocations"
 AS SELECT
@@ -468,50 +468,29 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateInstalmentLineAllocation"
 RETURNS SETOF __mj_BizAppsOrders."vwInstalmentLineAllocations" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p_ActualID UUID := COALESCE(p_ID, gen_random_uuid());
 BEGIN
-IF p_ID IS NOT NULL THEN
-        -- User provided a value, use it
-        INSERT INTO __mj_BizAppsOrders."InstalmentLineAllocation"
-            (
-                "ID",
-                "OrderHeaderPaymentScheduleID",
+INSERT INTO
+    __mj_BizAppsOrders."InstalmentLineAllocation"
+        (
+            "OrderHeaderPaymentScheduleID",
                 "OrderLineID",
                 "Amount",
                 "Percent",
-                "InvoiceText"
-            )
-        VALUES
-            (
-                p_ID,
-                p_OrderHeaderPaymentScheduleID,
+                "InvoiceText",
+                "ID"
+        )
+    VALUES
+        (
+            p_OrderHeaderPaymentScheduleID,
                 p_OrderLineID,
                 p_Amount,
                 CASE WHEN p_Percent_Clear = TRUE THEN NULL ELSE COALESCE(p_Percent, NULL) END,
-                CASE WHEN p_InvoiceText_Clear = TRUE THEN NULL ELSE COALESCE(p_InvoiceText, NULL) END
-            );
-    ELSE
-        -- No value provided, let database use its default (e.g., gen_random_uuid())
-        INSERT INTO __mj_BizAppsOrders."InstalmentLineAllocation"
-            (
-                "OrderHeaderPaymentScheduleID",
-                "OrderLineID",
-                "Amount",
-                "Percent",
-                "InvoiceText"
-            )
-        VALUES
-            (
-                p_OrderHeaderPaymentScheduleID,
-                p_OrderLineID,
-                p_Amount,
-                CASE WHEN p_Percent_Clear = TRUE THEN NULL ELSE COALESCE(p_Percent, NULL) END,
-                CASE WHEN p_InvoiceText_Clear = TRUE THEN NULL ELSE COALESCE(p_InvoiceText, NULL) END
-            );
-    END IF;
+                CASE WHEN p_InvoiceText_Clear = TRUE THEN NULL ELSE COALESCE(p_InvoiceText, NULL) END,
+                p_ActualID
+        );
     -- return the new record from the base view, which might have some calculated fields
-    
-    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwInstalmentLineAllocations" WHERE "ID" = p___mj_InsertedID;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwInstalmentLineAllocations" WHERE "ID" = p_ActualID;
 END;
 $$ LANGUAGE plpgsql;
 
