@@ -3,16 +3,28 @@
  * Extracted so unit tests do not have to boot Express or the ClassFactory.
  */
 
-/** POST route suffixes that must never be treated as a distribution slug. */
+/**
+ * Path segments mounted on the checkout root that must never be treated as a distribution slug: the
+ * POST verbs, the update-card path (#289), the element bundle directory and the MJ Pages island
+ * adapter. The island (`checkout-page-island.ts`) and the Page Composer picker
+ * (`orders-checkout-page-widget-config.component.ts`) carry copies of this list and of
+ * {@link CHECKOUT_SLUG_PATTERN}; shared test vectors in all three suites keep them identical.
+ */
 export const CHECKOUT_RESERVED_SLUGS: ReadonlySet<string> = new Set([
     'initialize',
     'draft',
     'payment-intent',
     'complete',
+    'account',
+    'access-status',
+    'element',
     'renew',
+    // GET {RootPath}/page-island.js, the MJ Pages island adapter.
+    'page-island.js',
 ]);
 
-const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+/** Distribution slug shape: a letter or digit, then up to 127 letters, digits, `.`, `_` or `-`. */
+export const CHECKOUT_SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /**
  * Public distribution slugs: short, URL-safe, not colliding with the POST verbs
@@ -25,7 +37,7 @@ export function isValidCheckoutSlug(slug: string): boolean {
     if (CHECKOUT_RESERVED_SLUGS.has(slug.toLowerCase())) {
         return false;
     }
-    return SLUG_PATTERN.test(slug);
+    return CHECKOUT_SLUG_PATTERN.test(slug);
 }
 
 /**

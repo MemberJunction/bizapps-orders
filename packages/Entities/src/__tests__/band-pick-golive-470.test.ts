@@ -42,7 +42,7 @@ vi.mock('../PricingDriverResolver.js', async (importOriginal) => {
 const { DefaultPriceResolver, ListApplicablePrices, RevenueBandRequiredError, SortApplicablePrices } = await import(
     '../pricing/PriceResolver.js'
 );
-const { ResolveLinePriceStanding, PickedUndecidedBand } = await import('../pricing/linePriceContext.js');
+const { ResolveLinePriceStanding, PickedUndecidedBand, ReferencedUndecidedBand } = await import('../pricing/linePriceContext.js');
 const { OrderPricingService } = await import('../pricing/OrderPricingService.js');
 const { ORGANIZATION_REVENUE_SOURCE } = await import('../pricing/organizationRevenue.js');
 
@@ -140,17 +140,25 @@ describe('B. Confirm accepts a band picked on the line (golive #470)', () => {
         expect(standing).toEqual({ EngineUnitPrice: 52500, IsEnginePrice: true, IsNamedListPick: false });
     });
 
-    it('still refuses a band product line on a typed amount', async () => {
+    it('still refuses a band product line on a typed amount with no band', async () => {
         const typed = { ...picked, UnitPrice: 40000, ProductPriceID: null };
         await expect(ResolveLinePriceStanding(typed, providerOf(BANDS), user)).rejects.toBeInstanceOf(RevenueBandRequiredError);
     });
 
-    it('still refuses a band id carried at a price other than the band', async () => {
-        const off = { ...picked, UnitPrice: 40000 };
-        await expect(ResolveLinePriceStanding(off, providerOf(BANDS), user)).rejects.toBeInstanceOf(RevenueBandRequiredError);
+    // golive #509: a negotiated price against a picked band keeps the band as the list-price baseline.
+    it('measures a typed price below the picked band against that band’s list price (golive #509)', async () => {
+        const discounted = { ...picked, UnitPrice: 40000 };
+        const standing = await ResolveLinePriceStanding(discounted, providerOf(BANDS), user);
+        expect(standing).toEqual({ EngineUnitPrice: 52500, IsEnginePrice: false, IsNamedListPick: false });
     });
 
-    it('PickedUndecidedBand matches only an undecided band at its own price', () => {
+    it('measures a typed price above the picked band against that band’s list price (golive #509)', async () => {
+        const premium = { ...picked, UnitPrice: 60000 };
+        const standing = await ResolveLinePriceStanding(premium, providerOf(BANDS), user);
+        expect(standing).toEqual({ EngineUnitPrice: 52500, IsEnginePrice: false, IsNamedListPick: false });
+    });
+
+    it('PickedUndecidedBand matches only an undecided band at its own price (save-time gate)', () => {
         const applicable = [
             { ID: B200, UnitPrice: 52500, BandUndecided: true },
             { ID: 'named', UnitPrice: 9000 },
@@ -158,6 +166,16 @@ describe('B. Confirm accepts a band picked on the line (golive #470)', () => {
         expect(PickedUndecidedBand({ UnitPrice: 52500, ProductPriceID: B200.toUpperCase() }, applicable)?.ID).toBe(B200);
         expect(PickedUndecidedBand({ UnitPrice: 9000, ProductPriceID: 'named' }, applicable)).toBeNull();
         expect(PickedUndecidedBand({ UnitPrice: 1, ProductPriceID: B200 }, applicable)).toBeNull();
+    });
+
+    it('ReferencedUndecidedBand matches an undecided band regardless of UnitPrice (golive #509)', () => {
+        const applicable = [
+            { ID: B200, UnitPrice: 52500, BandUndecided: true },
+            { ID: 'named', UnitPrice: 9000 },
+        ];
+        expect(ReferencedUndecidedBand({ ProductPriceID: B200.toUpperCase() }, applicable)?.ID).toBe(B200);
+        expect(ReferencedUndecidedBand({ ProductPriceID: 'named' }, applicable)).toBeNull();
+        expect(ReferencedUndecidedBand({ ProductPriceID: null }, applicable)).toBeNull();
     });
 });
 

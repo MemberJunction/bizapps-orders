@@ -720,7 +720,7 @@ When Orders is installed as an Open App (`dynamicPackages.server[]` includes `@m
 | Event | When | `detail` |
 |---|---|---|
 | `checkout-state-change` | each change of state: `LOADING`, `CHECKOUT`, `PROCESSING`, `SUCCESS`, `PASSWORD`, `ERROR`. `PASSWORD` is sent while the account step's password form shows after a sale (after `SUCCESS`, or on a reload that returns to the form); `SUCCESS` follows once the password is set or skipped | `{ state }` |
-| `checkout-complete` | the order is confirmed, before any `redirectUrl` is followed | `{ sessionId, productName, productId, amount, currency, coupon }` — `amount` is the order's total in major units; `currency` is the widget's `currency` upper-cased, or `null` when the widget sets none; `coupon` is the promotion code the draft applied, or `null` when none was |
+| `checkout-complete` | the order is confirmed, before any `redirectUrl` is followed | `{ sessionId, productName, productId, amount, currency, coupon, orderId? }` — `orderId` is the booked order's id, present only when `/complete` returned one (an MJ Pages island uses it to attribute the revenue); `amount` is the order's total in major units; `currency` is the widget's `currency` upper-cased, or `null` when the widget sets none; `coupon` is the promotion code the draft applied, or `null` when none was |
 | `checkout-error` | the checkout could not load, or a step failed | `{ stage, message }` — `stage` is where it failed: `initialize`, `draft`, `payment`, `complete` or `card` (card entry did not load). `message` is the text shown to the buyer, which can include server or payment-gateway wording: show it, but track `stage` and do not forward `message` to analytics |
 | `checkout-cancel` | the buyer pressed Cancel; the form has been reset to blank | `{}` |
 | `checkout-close` | sent with `checkout-cancel`, for a container such as a modal to close itself | `{}` |
@@ -760,6 +760,70 @@ const el = document.querySelector('mj-orders-checkout');
 el.addEventListener('checkout-reset-refused', () => { /* keep the panel open */ });
 el.dispatchEvent(new CustomEvent('checkout-reset'));
 ```
+
+### Embedding in MJ Pages / Web Studio (`mj-orders-checkout` Page Widget Type)
+
+`metadata/page-widget-types/.mj-orders-checkout-widget.json` registers the checkout as an MJ Pages
+Page Widget Type (`Code` `mj-orders-checkout`, island kind `checkout`, `ConversionEventType`
+`Checkout Complete`). A page author drops the block in the Page Composer and picks a published
+checkout in its config driver, `MJOrdersCheckoutPageWidgetConfig` (`@mj-biz-apps/orders-ng`,
+`lib/page-widgets/`): it lists every Active widget reached through an Active distribution (name,
+slug, what it sells, status), with search, and edits the block props `WidgetSlug`, `Headline`,
+`Subheadline`, `ButtonLabel`, `CompactMode` and `CheckoutRootPath` (default `/checkout`). Product
+names come from the `OrdersEngine` catalog (`LoadOrdersEngine`); when it cannot load for the author
+the checkouts are still listed, unnamed. A widget whose `Configuration` is not a JSON object, or names
+no product (`productId`, `productSku`, `allowedProductIds` or `allowAnyProduct`), is listed with a
+"Not embeddable" badge and the reason, and cannot be selected.
+
+Slugs follow one rule on the edge (`isValidCheckoutSlug`), the island and the picker: a letter or
+digit, then up to 127 letters, digits, `.`, `_` or `-`, and not one of the path segments mounted on the
+root (`initialize`, `draft`, `payment-intent`, `complete`, `account`, `access-status`, `element`,
+`renew`, `page-island.js`). The island emits the edge's pattern and list verbatim; the picker keeps a
+copy, and shared test vectors in the three suites hold them together.
+
+On the published page the island imports `GET {RootPath}/page-island.js`
+(`packages/Server/src/checkout-page-island.ts`), a public ES module served before `/:slug` with the
+element bundle's any-origin CORS grant and a five-minute public cache. Its `mount(el, ctx)`:
+
+- validates the slug (`ctx.Config.WidgetSlug`, else the island key) and resolves the root path: a
+  root-relative `CheckoutRootPath` other than the stock `/checkout` wins; otherwise the path the
+  module was served from (same origin), so a deployment at `/shop/checkout` works with the default
+  props; then the configured value, then the edge's RootPath. It shows a `role="alert"` message when
+  the slug is missing or invalid;
+- maps the page's Brand Kit onto the element's theme hooks: `--mj-page-primary` → `--mj-primary-color`,
+  `--mj-page-surface`/`--mj-page-bg` → `--mj-bg-color`, `--mj-page-text` → `--mj-text-color`,
+  `--mj-page-font-body` → `--mj-font-family`, `--mj-page-radius` → `--mj-border-radius`. The element
+  has no hooks for the Brand Kit's border colour or button radius;
+- mounts `<mj-orders-checkout>` when its bundle is built (or already defined), waiting up to 6 s for
+  the definition, with `button-label` and `compact="true"` when the block sets them; otherwise it
+  frames `{RootPath}/{slug}?embed=1` (`&compact=1`) on the same origin and, on the frame's `load`,
+  sends the button label as a same-origin `postMessage` (`source: 'mj-orders-checkout-host'`,
+  `type: 'configure'`), never in the URL;
+- reports the funnel: `mj-page-checkout-start` `{ IslandID, WidgetSlug, CheckoutKey }` once, on the
+  first focus inside the checkout or on submit, and `mj-page-checkout-complete`
+  `{ IslandID, WidgetSlug, OrderID, OrderNumber, SessionID, Amount, Currency }` once per order (keyed
+  by order id, else session id), so a reset checkout that sells again reports again. `Currency` is
+  upper-case. Both are bubbling DOM events on the island, plus the `Checkout Start` /
+  `Checkout Complete` beacons through `ctx.EmitBeacon`, or the consented `<mj-pages-beacon>` when the
+  host gives none. No personal data;
+- returns a disposer and keeps one live mount per element. Mounting the same element again disposes
+  the previous mount; a mount superseded, disposed or removed from the DOM while the element bundle
+  loads attaches nothing; the island leaving the DOM disposes it; nothing is emitted after disposal.
+
+The element's `button-label` replaces the pay button's wording while keeping the priced total
+(`Register · $25.00`), and `Processing...` still shows while paying; `compact` tightens the widget's
+padding and spacing. Both are presentation only. The widget sets a theme custom property inline only
+when its own `customUI.theme` gives it a value, so an unthemed widget inherits the page's Brand Kit.
+
+`?embed=1` (exactly `1`: not `true`, not a repeated parameter) on `GET /checkout/:slug` (and its
+error pages) relaxes framing to this same origin only
+(`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`); every other header is unchanged. The page
+then carries a nonce-protected bridge (its height reporter tolerates a torn-down document) that posts
+`resize`, `checkout-started` and `checkout-completed` messages (`source: 'mj-orders-checkout'`) to `window.location.origin` only, and
+the island accepts a message only from that origin, from the frame it created, with that source tag.
+The vanilla fallback page dispatches the element's `checkout-state-change` (`PROCESSING`) and
+`checkout-complete` events from `#mj-co`, so both hosts speak one contract. Nothing new is sent to the
+edge: prices, amounts and providers stay server-side.
 
 ### 3. Headless & Custom Frontend Integration — the anonymous checkout edge
 
