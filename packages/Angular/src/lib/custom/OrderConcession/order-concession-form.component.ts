@@ -1,5 +1,5 @@
 import { Component, DoCheck } from '@angular/core';
-import { RunView } from '@memberjunction/core';
+import { CompositeKey, RunView } from '@memberjunction/core';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { BaseFormComponent } from '@memberjunction/ng-base-forms';
 import {
@@ -86,7 +86,7 @@ export class BizAppsOrderConcessionFormComponent extends mjBizAppsOrdersOrderCon
         this.OnFormNavigate({
             Kind: 'record',
             EntityName: ORDER_LINE_ENTITY,
-            PrimaryKey: { KeyValuePairs: [{ FieldName: 'ID', Value: id }] } as never,
+            PrimaryKey: CompositeKey.FromID(id),
         });
     }
 

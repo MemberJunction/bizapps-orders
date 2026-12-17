@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IMetadataProvider } from '@memberjunction/core';
+import { CompositeKey, type IMetadataProvider } from '@memberjunction/core';
 import type { mjBizAppsOrdersOrderConcessionEntity, mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
 
 const mocks = vi.hoisted(() => ({
@@ -260,5 +260,33 @@ describe('BizAppsOrderConcessionFormComponent (golive #511 item 5)', () => {
 
         form.OnLinePicked(LINE_2_ID);
         expect(record.OrderLineID).toBe(LINE_2_ID);
+    });
+
+    it('opens the picked line with a real CompositeKey, since Explorer calls ToURLSegment() on it', () => {
+        const form = Object.create(BizAppsOrderConcessionFormComponent.prototype) as BizAppsOrderConcessionFormComponent;
+        const navigate = vi.fn();
+        Object.assign(form as object, {
+            record: { OrderHeaderID: ORDER_ID, OrderLineID: LINE_2_ID },
+            OnFormNavigate: navigate,
+        });
+
+        form.OpenSelectedLine();
+
+        expect(navigate).toHaveBeenCalledTimes(1);
+        const event = navigate.mock.calls[0][0] as { Kind: string; EntityName: string; PrimaryKey: CompositeKey };
+        expect(event.Kind).toBe('record');
+        expect(event.EntityName).toBe('MJ_BizApps_Orders: Order Lines');
+        expect(event.PrimaryKey).toBeInstanceOf(CompositeKey);
+        expect(event.PrimaryKey.ToURLSegment()).toContain(LINE_2_ID);
+    });
+
+    it('does nothing when no line is picked', () => {
+        const form = Object.create(BizAppsOrderConcessionFormComponent.prototype) as BizAppsOrderConcessionFormComponent;
+        const navigate = vi.fn();
+        Object.assign(form as object, { record: { OrderHeaderID: ORDER_ID, OrderLineID: null }, OnFormNavigate: navigate });
+
+        form.OpenSelectedLine();
+
+        expect(navigate).not.toHaveBeenCalled();
     });
 });
