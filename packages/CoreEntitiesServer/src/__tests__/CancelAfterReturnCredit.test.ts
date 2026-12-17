@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     /** Payment lines on the origin, each tagged with whether it is its own return's credit. */
-    lines: [] as Array<{ Amount: number; FromOwnReturn: boolean }>,
+    lines: [] as Array<{ Amount: number; FromOwnReturn: boolean; FromMultiOrderLineReversal?: boolean }>,
     archived: [] as string[],
 }));
 
@@ -25,9 +25,21 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                     return { Success: true, Results: [{ ID: INVOICE, OrderHeaderID: ORIGIN, OrderHeaderPaymentScheduleID: null, PaymentProviderID: PROVIDER, Status: 'Sent', ExternalInvoiceRef: 'bill-ref', DocumentNumber: 'INV-1' }] };
                 }
                 if (params.EntityName.includes('Payment Lines')) {
-                    // The query decides what counts; the stub answers as SQL Server would for the two kinds of row.
-                    const leavesOutOwnReturn = /ReversesOrderHeaderID\s*=\s*'bbbbbbbb-0000-4000-8000-000000000002'/i.test(params.ExtraFilter ?? '');
-                    return { Success: true, Results: mocks.lines.filter((l) => !(leavesOutOwnReturn && l.FromOwnReturn)) };
+                    // The query decides what counts; the stub answers as SQL Server would for each kind of row.
+                    const filter = params.ExtraFilter ?? '';
+                    const leavesOutHeaderReturn = /ReversesOrderHeaderID\s*=\s*'bbbbbbbb-0000-4000-8000-000000000002'/i.test(filter);
+                    const leavesOutLineReturn =
+                        /EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+\[__mj_BizAppsOrders\]\.\[OrderLine\]\s+rl\s+JOIN\s+\[__mj_BizAppsOrders\]\.\[OrderLine\]\s+ol\s+ON\s+ol\.ID\s*=\s*rl\.ReversesOrderLineID\s+WHERE\s+rl\.OrderHeaderID\s*=\s*r\.ID\s+AND\s+ol\.OrderHeaderID\s*=\s*'bbbbbbbb-0000-4000-8000-000000000002'\)/i.test(
+                            filter,
+                        );
+                    return {
+                        Success: true,
+                        Results: mocks.lines.filter(
+                            (l) =>
+                                !(leavesOutHeaderReturn && l.FromOwnReturn) &&
+                                !(leavesOutLineReturn && l.FromMultiOrderLineReversal),
+                        ),
+                    };
                 }
                 return { Success: true, Results: [] };
             }
@@ -76,6 +88,15 @@ beforeEach(() => {
 describe('cancelling the origin’s invoice after its return’s credit was netted', () => {
     it('is allowed when the only money applied is the return’s own credit', async () => {
         mocks.lines = [{ Amount: 3000, FromOwnReturn: true }];
+
+        const out = await cancel();
+
+        expect(out).toMatchObject({ Success: true, ResultCode: 'CANCELED' });
+        expect(mocks.archived).toEqual(['bill-ref']);
+    });
+
+    it('is allowed when the only money applied is from a multi-order cancellation reversing this order’s line', async () => {
+        mocks.lines = [{ Amount: 1200, FromOwnReturn: false, FromMultiOrderLineReversal: true }];
 
         const out = await cancel();
 

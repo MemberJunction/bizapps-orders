@@ -957,8 +957,6 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         SanctionCancellationReversal(order);
         order.OrderDate = orderDate;
         order.CompanyID = subscription.CompanyID;
-        order.BillToOrganizationID = subscription.HolderOrganizationID;
-        order.BillToPersonID = subscription.BeneficiaryPersonID;
         order.Notes = reason ? `Subscription cancellation: ${reason}` : 'Subscription cancellation';
 
         for (const [index, slice] of slices.entries()) {
@@ -971,6 +969,16 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
             // class, and `Add()` stamps OrderHeaderID and the LineNumber for us.
             order.Lines.Add(line);
         }
+        // Bill the customer on the order being reversed, not the subscription's holder/beneficiary
+        // (matching GatewayRenewalCredit and the Returns page): a person-billed order often gave the
+        // subscription the person's affiliated organization as holder, and a gift/employer purchase
+        // bills the buyer rather than the recipient. Billing the origin's customer puts the credit on
+        // the right account and lets confirm net it against an unpaid origin.
+        const originBillTo = order.ReversesOrderHeaderID
+            ? await this.loadOrderBillTo(provider, user, order.ReversesOrderHeaderID)
+            : null;
+        order.BillToOrganizationID = originBillTo ? originBillTo.BillToOrganizationID : subscription.HolderOrganizationID;
+        order.BillToPersonID = originBillTo ? originBillTo.BillToPersonID : subscription.BeneficiaryPersonID;
         order.Status = 'Confirmed';
 
         if (!(await order.Save())) {
@@ -1064,6 +1072,28 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         line.ServicePeriodStart = decision.EffectiveDate;
         line.ServicePeriodEnd = new Date(term.EndDate);
         return { Line: line, OriginOrderHeaderID: original.OrderHeaderID };
+    }
+
+    private async loadOrderBillTo(
+        provider: IMetadataProvider,
+        user: UserInfo,
+        orderHeaderID: string,
+    ): Promise<{ BillToOrganizationID: string | null; BillToPersonID: string | null } | null> {
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+        const result = await rv.RunView<{ BillToOrganizationID: string | null; BillToPersonID: string | null }>(
+            {
+                EntityName: ORDER_HEADER_ENTITY,
+                ExtraFilter: `ID='${RequireUUID(orderHeaderID, 'OrderHeaderID')}'`,
+                Fields: ['BillToOrganizationID', 'BillToPersonID'],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        if (!result.Success) {
+            throw new Error(`Could not read the order ${orderHeaderID} to bill the cancellation reversal: ${result.ErrorMessage}`);
+        }
+        return result.Results?.[0] ?? null;
     }
 
     private async loadOriginalLine(

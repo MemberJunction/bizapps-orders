@@ -185,7 +185,10 @@ export async function PaidOnBillingUnit(
             `PaymentHeaderID NOT IN (SELECT ph.ID FROM [__mj_BizAppsOrders].[PaymentHeader] ph ` +
                 `JOIN [__mj_BizAppsOrders].[PaymentDetail] pd ON pd.ID = ph.PaymentDetailID ` +
                 `JOIN [__mj_BizAppsOrders].[OrderHeader] r ON r.ID = pd.SourceOrderHeaderID ` +
-                `WHERE r.ReversesOrderHeaderID = '${orderID}')`,
+                `WHERE r.ReversesOrderHeaderID = '${orderID}' ` +
+                `OR EXISTS (SELECT 1 FROM [__mj_BizAppsOrders].[OrderLine] rl ` +
+                `JOIN [__mj_BizAppsOrders].[OrderLine] ol ON ol.ID = rl.ReversesOrderLineID ` +
+                `WHERE rl.OrderHeaderID = r.ID AND ol.OrderHeaderID = '${orderID}'))`,
         );
     }
     const r = await rv.RunView<{ Amount: number }>({ EntityName: PAYMENT_LINE_ENTITY, ExtraFilter: filters.join(' AND '), Fields: ['Amount'], ResultType: 'simple' }, user);

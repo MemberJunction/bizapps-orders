@@ -26,7 +26,22 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
             async RunView(params: { EntityName: string; ExtraFilter?: string }) {
                 mocks.views.push(params);
                 const key = Object.keys(mocks.rows).find((k) => params.EntityName.includes(k));
-                return { Success: true, Results: key ? mocks.rows[key] : [] };
+                const rows = key ? mocks.rows[key] : [];
+                const filter = params.ExtraFilter ?? '';
+                if (rows.some((r) => typeof r.ID === 'string')) {
+                    const singleId = /(?:^|[^a-zA-Z])ID\s*=\s*'([^']+)'/i.exec(filter)?.[1]?.toLowerCase();
+                    if (singleId) {
+                        return { Success: true, Results: rows.filter((r) => String(r.ID).toLowerCase() === singleId) };
+                    }
+                    const inMatch = /(?:^|[^a-zA-Z])ID\s+IN\s*\(([^)]+)\)/i.exec(filter)?.[1];
+                    if (inMatch) {
+                        const ids = new Set(
+                            [...inMatch.matchAll(/'([^']+)'/g)].map((m) => m[1].toLowerCase()),
+                        );
+                        return { Success: true, Results: rows.filter((r) => ids.has(String(r.ID).toLowerCase())) };
+                    }
+                }
+                return { Success: true, Results: rows };
             }
         },
     };
@@ -34,6 +49,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
 
 import type { IMetadataProvider } from '@memberjunction/core';
 import { UserCache } from '@memberjunction/generic-database-provider';
+import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
+import { OrdersEngine } from '@mj-biz-apps/orders-entities';
 import { ApplyAccountCreditOperation } from '../ApplyAccountCreditOperation.js';
 import { OrderEntityServer } from '../OrderEntityServer.js';
 import { PaymentLineEntityServer } from '../PaymentLineEntityServer.js';
@@ -108,6 +125,9 @@ describe('the allocation guard lets a return’s credit be spent', () => {
 type NettingOrder = { netCreditAgainstOrigin(lines: unknown[], reversals: Map<string, unknown>): Promise<void> };
 
 const ORDER_B = '99999999-0000-4000-8000-00000000000b';
+const CUSTOMER_ORG = '11111111-0000-4000-8000-000000000011';
+const OTHER_ORG = '22222222-0000-4000-8000-000000000022';
+const CUSTOMER_PERSON = '33333333-0000-4000-8000-000000000033';
 const SYSTEM_USER = { ID: 'system-user', Name: 'System' };
 const CALLER = { ID: 'account-director', Name: 'Account Director' };
 
@@ -121,6 +141,8 @@ function reversal(
         ID: RETURN,
         OrderNumber: 'ORD-000002',
         ReversesOrderHeaderID: ORIGIN,
+        BillToOrganizationID: CUSTOMER_ORG,
+        BillToPersonID: null,
         ProviderToUse: {},
         ContextCurrentUser: CALLER,
         readBalanceFromRow: async () => ({ TotalGross: own, AmountPaid: 0, Balance: own, FulfillmentStatus: 'NotApplicable' }),
@@ -137,8 +159,17 @@ function reversal(
     return { order, run: () => order.netCreditAgainstOrigin(rows, reversals) };
 }
 
-function owes(balances: Record<string, number>) {
-    mocks.rows['Order Headers'] = Object.entries(balances).map(([ID, Balance]) => ({ ID, Balance }));
+function owes(
+    balances: Record<string, number>,
+    customers: Record<string, { BillToOrganizationID?: string | null; BillToPersonID?: string | null }> = {},
+) {
+    mocks.rows['Order Headers'] = Object.entries(balances).map(([ID, Balance]) => ({
+        ID,
+        OrderNumber: ID === ORIGIN ? 'ORD-SALE' : 'ORD-SALE-B',
+        Balance,
+        BillToOrganizationID: customers[ID] && 'BillToOrganizationID' in customers[ID] ? customers[ID].BillToOrganizationID : CUSTOMER_ORG,
+        BillToPersonID: customers[ID] && 'BillToPersonID' in customers[ID] ? customers[ID].BillToPersonID : null,
+    }));
 }
 
 function spyOnApply() {
@@ -297,6 +328,157 @@ describe('confirming a return settles the order it reverses', () => {
         expect(apply).not.toHaveBeenCalled();
         expect(mocks.views).toHaveLength(0);
     });
+
+    it('skips netting an origin billed to a different customer rather than rolling back the confirm', async () => {
+        // e.g. a Cancellation order billed to an inferred organization reversing a person-billed sale.
+        owes(
+            { [ORIGIN]: 1200 },
+            { [ORIGIN]: { BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON } },
+        );
+        const apply = spyOnApply();
+
+        await reversal(
+            [{ origin: ORIGIN, credit: 1200 }],
+            { BillToOrganizationID: OTHER_ORG, BillToPersonID: CUSTOMER_PERSON },
+        ).run();
+
+        expect(apply).not.toHaveBeenCalled();
+    });
+
+    it('on a multi-order reversal, settles the matching customer’s origin and skips an origin billed to someone else', async () => {
+        owes(
+            { [ORIGIN]: 600, [ORDER_B]: 1200 },
+            {
+                [ORIGIN]: { BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON },
+                [ORDER_B]: { BillToOrganizationID: OTHER_ORG, BillToPersonID: CUSTOMER_PERSON },
+            },
+        );
+        const apply = spyOnApply();
+
+        await reversal(
+            [
+                { origin: ORIGIN, credit: 600 },
+                { origin: ORDER_B, credit: 1200 },
+            ],
+            { BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON },
+        ).run();
+
+        expect(appliedTo(apply)).toEqual([[ORIGIN, 600]]);
+    });
+});
+
+// ── (c) Real ApplyAccountCreditOperation guards on the netting path ──────────────────────────────
+
+describe('netCreditAgainstOrigin through the real ApplyAccountCreditOperation', () => {
+    function realApplyProvider() {
+        const writtenLines: Array<{ OrderHeaderID: string; Amount: number }> = [];
+        const tx: string[] = [];
+        const provider = {
+            // The system user holds no finance authorization; only WithReturnSettlement lets netting past ReversalGate.
+            Authorizations: [{ Name: 'MJ.BizApps.Orders.Order.Reverse' }],
+            BeginTransaction: async () => void tx.push('begin'),
+            CommitTransaction: async () => void tx.push('commit'),
+            RollbackTransaction: async () => void tx.push('rollback'),
+            ExecuteSQL: async (sql: string) => (/UPDLOCK, ROWLOCK/.test(sql) ? [] : [{ Seq: 42 }]),
+            GetEntityObject: async () => {
+                const lines: Array<{ OrderHeaderID: string; Amount: number }> = [];
+                const entity: Record<string, unknown> = {
+                    ID: 'created-id',
+                    NewRecord: () => true,
+                    Lines: {
+                        Add: (l: { OrderHeaderID: string; Amount: number }) => {
+                            lines.push(l);
+                            writtenLines.push(l);
+                        },
+                    },
+                    Save: async () => true,
+                    LatestResult: null,
+                };
+                return entity;
+            },
+        } as unknown as IMetadataProvider;
+        return { provider, writtenLines, tx };
+    }
+
+    function stubEngines() {
+        vi.spyOn(UserCache.Instance, 'GetSystemUser').mockReturnValue(SYSTEM_USER as never);
+        vi.spyOn(BusinessTimeZoneEngine.Instance, 'Config').mockResolvedValue(undefined as never);
+        vi.spyOn(OrdersEngine.Instance, 'Config').mockResolvedValue(undefined as never);
+        vi.spyOn(OrdersEngine.Instance, 'PaymentTypeByCode').mockReturnValue({ ID: 'type-ac' } as never);
+    }
+
+    it('same person-billed customer: passes ReversalGate, SameCustomerRefusal and CreditOrderStatusRefusal and applies the credit', async () => {
+        stubEngines();
+        const { provider, writtenLines, tx } = realApplyProvider();
+        mocks.rows['Order Headers'] = [
+            { ID: RETURN, OrderNumber: 'ORD-CXL', Status: 'Confirmed', Balance: -1200, TotalGross: -1200, CompanyID: 'co-1', BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON },
+            { ID: ORIGIN, OrderNumber: 'ORD-SALE', Status: 'Confirmed', Balance: 1200, TotalGross: 1200, CompanyID: 'co-1', BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON },
+        ];
+
+        await reversal(
+            [{ origin: ORIGIN, credit: 1200 }],
+            { OrderNumber: 'ORD-CXL', BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON, ProviderToUse: provider },
+        ).run();
+
+        expect(tx).toEqual(['begin', 'commit']);
+        expect(writtenLines.map((l) => [l.OrderHeaderID, l.Amount])).toEqual([
+            [RETURN, -1200],
+            [ORIGIN, 1200],
+        ]);
+    });
+
+    it('different customers (org-billed reversal vs person-billed unpaid origin): skips netting instead of failing the confirm', async () => {
+        stubEngines();
+        const { provider, writtenLines, tx } = realApplyProvider();
+        mocks.rows['Order Headers'] = [
+            { ID: RETURN, OrderNumber: 'ORD-CXL', Status: 'Confirmed', Balance: -1200, TotalGross: -1200, CompanyID: 'co-1', BillToOrganizationID: OTHER_ORG, BillToPersonID: CUSTOMER_PERSON },
+            { ID: ORIGIN, OrderNumber: 'ORD-SALE', Status: 'Confirmed', Balance: 1200, TotalGross: 1200, CompanyID: 'co-1', BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON },
+        ];
+
+        await reversal(
+            [{ origin: ORIGIN, credit: 1200 }],
+            { OrderNumber: 'ORD-CXL', BillToOrganizationID: OTHER_ORG, BillToPersonID: CUSTOMER_PERSON, ProviderToUse: provider },
+        ).run();
+
+        expect(tx).toEqual([]);
+        expect(writtenLines).toEqual([]);
+    });
+
+    it('exercises the real SameCustomerRefusal inside ApplyAccountCreditOperation and rolls back when persisted rows disagree', async () => {
+        stubEngines();
+        const { provider, tx } = realApplyProvider();
+        // Simulate the persisted reversal row carrying an organization while the target is person-billed
+        // (so ApplyAccountCreditOperation's own SameCustomerRefusal fires and must abort the confirm).
+        mocks.rows['Order Headers'] = [
+            { ID: RETURN, OrderNumber: 'ORD-CXL', Status: 'Confirmed', Balance: -1200, TotalGross: -1200, CompanyID: 'co-1', BillToOrganizationID: OTHER_ORG, BillToPersonID: CUSTOMER_PERSON },
+            { ID: ORIGIN, OrderNumber: 'ORD-SALE', Status: 'Confirmed', Balance: 1200, TotalGross: 1200, CompanyID: 'co-1', BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON },
+        ];
+
+        await expect(
+            reversal(
+                [{ origin: ORIGIN, credit: 1200 }],
+                { OrderNumber: 'ORD-CXL', BillToOrganizationID: null, BillToPersonID: CUSTOMER_PERSON, ProviderToUse: provider },
+            ).run(),
+        ).rejects.toThrow(/ORD-CXL's credit belongs to its organization; order ORD-SALE is billed to someone else/);
+        expect(tx).toEqual([]);
+    });
+
+    it('exercises the real CreditOrderStatusRefusal inside ApplyAccountCreditOperation when the origin is not Confirmed', async () => {
+        stubEngines();
+        const { provider, tx } = realApplyProvider();
+        mocks.rows['Order Headers'] = [
+            { ID: RETURN, OrderNumber: 'ORD-CXL', Status: 'Confirmed', Balance: -1200, TotalGross: -1200, CompanyID: 'co-1', BillToOrganizationID: CUSTOMER_ORG, BillToPersonID: null },
+            { ID: ORIGIN, OrderNumber: 'ORD-SALE', Status: 'Voided', Balance: 1200, TotalGross: 1200, CompanyID: 'co-1', BillToOrganizationID: CUSTOMER_ORG, BillToPersonID: null },
+        ];
+
+        await expect(
+            reversal(
+                [{ origin: ORIGIN, credit: 1200 }],
+                { OrderNumber: 'ORD-CXL', BillToOrganizationID: CUSTOMER_ORG, BillToPersonID: null, ProviderToUse: provider },
+            ).run(),
+        ).rejects.toThrow(/ORD-SALE is Voided: a credit settles only a confirmed order/);
+        expect(tx).toEqual([]);
+    });
 });
 
 // ── (d) A full return cancels the subscription it sold ───────────────────────────────────────────
@@ -306,13 +488,15 @@ type StampingOrder = {
 };
 
 function stampingProvider() {
-    const saved: Array<{ entity: string; row: Record<string, unknown> }> = [];
+    const saved: Array<{ entity: string; id: string | undefined; row: Record<string, unknown> }> = [];
     const provider = {
-        GetEntityObject: async (entity: string) => {
+        GetEntityObject: async (entity: string, keyOrUser?: unknown) => {
+            const id = (keyOrUser as { KeyValuePairs?: Array<{ Value: string }> })?.KeyValuePairs?.[0]?.Value;
             const row: Record<string, unknown> = {};
             return Object.assign(row, {
+                NewRecord: () => true,
                 Save: async () => {
-                    saved.push({ entity, row: { ...row } });
+                    saved.push({ entity, id, row: { ...row } });
                     return true;
                 },
             });
@@ -324,6 +508,7 @@ function stampingProvider() {
 function returnOf(quantity: number | number[], originQuantity: number, alreadyReversed = 0, orderType = 'Sale') {
     const { provider, saved } = stampingProvider();
     const order = withFields(OrderEntityServer.prototype, {
+        ID: RETURN,
         OrderNumber: 'ORD-000002',
         OrderType: orderType,
         OrderDate: RETURN_DAY,
@@ -339,16 +524,28 @@ function returnOf(quantity: number | number[], originQuantity: number, alreadyRe
 }
 
 describe('a full return cancels the subscription the returned line sold', () => {
-    it('stamps the line’s term and the subscription Canceled, effective the return’s date', async () => {
+    it('stamps the line’s term and the subscription Canceled, effective the return’s date, and logs a Canceled event', async () => {
         mocks.rows['Subscription Terms'] = [{ ID: TERM, OrderLineID: ORIGIN_LINE }];
         const { run, saved } = returnOf(1, 1);
 
         await run();
 
-        const term = saved.find((s) => s.entity.includes('Subscription Terms'))!.row;
-        expect(term).toMatchObject({ Status: 'Canceled', CancellationEffectiveDate: RETURN_DAY });
-        const sub = saved.find((s) => s.entity.endsWith('Subscriptions'))!.row;
-        expect(sub).toMatchObject({ Status: 'Canceled', EndDate: RETURN_DAY, AutoRenew: false });
+        const term = saved.find((s) => s.entity.includes('Subscription Terms'))!;
+        expect(term.id).toBe(TERM);
+        expect(term.row).toMatchObject({ Status: 'Canceled', CancellationEffectiveDate: RETURN_DAY });
+        const sub = saved.find((s) => s.entity.endsWith('Subscriptions'))!;
+        expect(sub.id).toBe(SUB);
+        expect(sub.row).toMatchObject({ Status: 'Canceled', EndDate: RETURN_DAY, AutoRenew: false });
+        const event = saved.find((s) => s.entity.includes('Subscription Events'))!;
+        expect(event.row).toMatchObject({
+            SubscriptionID: SUB,
+            EventType: 'Canceled',
+            RelatedOrderHeaderID: RETURN,
+        });
+        expect(JSON.parse(String(event.row.EventData))).toMatchObject({
+            Source: 'Return',
+            OrderNumber: 'ORD-000002',
+        });
     });
 
     it('counts earlier returns of the same line toward a full return', async () => {
@@ -357,7 +554,11 @@ describe('a full return cancels the subscription the returned line sold', () => 
 
         await run();
 
-        expect(saved.map((s) => s.row.Status)).toEqual(['Canceled', 'Canceled']);
+        expect(saved.filter((s) => s.row.Status).map((s) => [s.id, s.row.Status])).toEqual([
+            [TERM, 'Canceled'],
+            [SUB, 'Canceled'],
+        ]);
+        expect(saved.find((s) => s.entity.includes('Subscription Events'))?.row.EventType).toBe('Canceled');
     });
 
     it('adds up sibling lines of the same return that together take the whole line back', async () => {
@@ -366,7 +567,10 @@ describe('a full return cancels the subscription the returned line sold', () => 
 
         await run();
 
-        expect(saved.map((s) => s.row.Status)).toEqual(['Canceled', 'Canceled']);
+        expect(saved.filter((s) => s.row.Status).map((s) => [s.id, s.row.Status])).toEqual([
+            [TERM, 'Canceled'],
+            [SUB, 'Canceled'],
+        ]);
     });
 
     it('treats a prorated quantity a hair short of the origin as the whole line', async () => {
@@ -375,7 +579,10 @@ describe('a full return cancels the subscription the returned line sold', () => 
 
         await run();
 
-        expect(saved.map((s) => s.row.Status)).toEqual(['Canceled', 'Canceled']);
+        expect(saved.filter((s) => s.row.Status).map((s) => [s.id, s.row.Status])).toEqual([
+            [TERM, 'Canceled'],
+            [SUB, 'Canceled'],
+        ]);
     });
 
     it('leaves the subscription alone on a partial return', async () => {
@@ -398,6 +605,7 @@ describe('a full return cancels the subscription the returned line sold', () => 
 
         expect(saved).toHaveLength(1);
         expect(saved[0].entity).toContain('Subscription Terms');
+        expect(saved[0].id).toBe(TERM);
     });
 
     it('leaves a subscription cancellation’s own reversal to the cancel operation, which stamps it', async () => {

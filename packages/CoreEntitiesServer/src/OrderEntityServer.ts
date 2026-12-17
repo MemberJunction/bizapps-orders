@@ -85,7 +85,7 @@ import {
     type MovedTermLine,
 } from '@mj-biz-apps/orders-entities';
 import { CalendarDayOrToday } from './calendar-day.js';
-import { ApplyAccountCreditOperation, PlanReturnNetting, type ReversalCredit } from './ApplyAccountCreditOperation.js';
+import { ApplyAccountCreditOperation, PlanReturnNetting, SameCustomerRefusal, type ReversalCredit } from './ApplyAccountCreditOperation.js';
 import { WithReturnSettlement } from './ReversalAuthority.js';
 import { StampSubscriptionCanceled, StampTerm } from './CancelSubscriptionOperation.js';
 import { PaymentHeaderEntityServer } from './PaymentHeaderEntityServer.js';
@@ -1118,7 +1118,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 // A FULLY RETURNED SUBSCRIPTION LINE ENDS ITS TERM, and the subscription once nothing
                 // else keeps it open (golive #379). Without this the subscription stayed Active after its
                 // order came back, and the customer's next order for the product became its next term.
-                await this.cancelReturnedSubscriptions(lines, reversals);
+                await this.cancelReturnedSubscriptions(lines, reversals, options);
 
                 // A RETURN SETTLES WHAT IT REVERSES (golive #379): its credit pays down the origin's
                 // open balance, so neither order is left showing money owed or held. Last, once every
@@ -3134,6 +3134,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     private async cancelReturnedSubscriptions(
         lines: mjBizAppsOrdersOrderLineEntity[],
         reversals: Map<string, ReversalContext>,
+        options?: EntitySaveOptions,
     ): Promise<void> {
         if (this.OrderType === 'Cancellation') return;
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
@@ -3175,6 +3176,12 @@ export class OrderEntityServer extends OrderHeaderEntity {
             }
             if (returned.length > 0 && returned.length === open.Results.length) {
                 await StampSubscriptionCanceled(provider, user, subscriptionID, { AccessThroughDate: effective });
+                await this.logSubscriptionEvent(subscriptionID, 'Canceled', options, {
+                    Source: 'Return',
+                    EffectiveDate: effective,
+                    AccessThroughDate: effective,
+                    OrderNumber: this.OrderNumber ?? null,
+                });
             }
         }
     }
@@ -3185,7 +3192,10 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * payment and its ledger entries are the ones a person applying it by hand would make. A paid
      * origin owes nothing and gets nothing; the credit stays on this order for the refund. A
      * subscription cancellation can reverse terms sold on several orders, so the credit is grouped by
-     * the order each line reverses: one order's refund never pays down another's balance.
+     * the order each line reverses: one order's refund never pays down another's balance. An origin
+     * billed to a different customer than this reversal is skipped (leaving its credit on this order
+     * rather than rolling back a reversal whose lines span differently-billed orders), since
+     * `Orders.ApplyAccountCredit` refuses moving credit across customers.
      *
      * AS THE SYSTEM USER, past the caller's own gate (the RecordProgress precedent). The caller has
      * already saved this order's header and lines under their own permissions; the payment rows are
@@ -3222,7 +3232,17 @@ export class OrderEntityServer extends OrderHeaderEntity {
         });
         if (available <= 0.005 || credits.length === 0) return;
 
-        const owed = await this.readOriginBalances([...new Set(credits.map((c) => c.OriginOrderID))]);
+        const origins = await this.readOriginsForNetting([...new Set(credits.map((c) => c.OriginOrderID))]);
+        const sourceCustomer = {
+            OrderNumber: this.OrderNumber ?? this.ID,
+            BillToOrganizationID: this.BillToOrganizationID ?? null,
+            BillToPersonID: this.BillToPersonID ?? null,
+        };
+        const owed = new Map<string, number>();
+        for (const [id, origin] of origins) {
+            if (SameCustomerRefusal(sourceCustomer, origin)) continue;
+            owed.set(id, Number(origin.Balance ?? 0));
+        }
         const plan = PlanReturnNetting(credits, available, owed);
         if (plan.length === 0) return;
 
@@ -3249,16 +3269,39 @@ export class OrderEntityServer extends OrderHeaderEntity {
         }
     }
 
-    /** What each origin order still owes, keyed by lower-cased ID. */
-    private async readOriginBalances(ids: string[]): Promise<Map<string, number>> {
+    /** Origin orders this reversal touches, keyed by lower-cased ID. */
+    private async readOriginsForNetting(ids: string[]): Promise<
+        Map<
+            string,
+            {
+                ID: string;
+                OrderNumber: string;
+                Balance: number | null;
+                BillToOrganizationID: string | null;
+                BillToPersonID: string | null;
+            }
+        >
+    > {
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
         const list = RequireUUIDs(ids, 'OriginOrderID').map((id) => `'${id}'`).join(',');
-        const res = await rv.RunView<{ ID: string; Balance: number | null }>(
-            { EntityName: ORDER_ENTITY, ExtraFilter: `ID IN (${list})`, Fields: ['ID', 'Balance'], ResultType: 'simple', BypassCache: true },
+        const res = await rv.RunView<{
+            ID: string;
+            OrderNumber: string;
+            Balance: number | null;
+            BillToOrganizationID: string | null;
+            BillToPersonID: string | null;
+        }>(
+            {
+                EntityName: ORDER_ENTITY,
+                ExtraFilter: `ID IN (${list})`,
+                Fields: ['ID', 'OrderNumber', 'Balance', 'BillToOrganizationID', 'BillToPersonID'],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
             this.ContextCurrentUser as UserInfo,
         );
         if (!res.Success) throw new Error(`The orders this reverses could not be read: ${res.ErrorMessage}`);
-        return new Map(res.Results.map((r) => [uuidKey(r.ID), Number(r.Balance ?? 0)]));
+        return new Map(res.Results.map((r) => [uuidKey(r.ID), r]));
     }
 
     /**
