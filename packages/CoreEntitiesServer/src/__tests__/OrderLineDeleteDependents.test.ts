@@ -33,6 +33,9 @@ const ORDER = 'a1b2c3d4-0000-4000-8000-000000000001';
 const LINE = 'a1b2c3d4-0000-4000-8000-000000000002';
 const DIMENSIONS = 'MJ_BizApps_Orders: Order Line Dimensions';
 const COMPONENTS = 'MJ_BizApps_Orders: Order Line Price Components';
+const CHOICES = 'MJ_BizApps_Orders: Order Line Choices';
+const ORDER_LINES = 'MJ_BizApps_Orders: Order Lines';
+const OTHER_LINE = 'a1b2c3d4-0000-4000-8000-000000000009';
 
 const { BaseEntity } = await import('@memberjunction/core');
 const { RegisterOrderLineEditVeto } = await import('@mj-biz-apps/orders-entities');
@@ -76,6 +79,7 @@ function line(opts: { log: string[]; isSaved?: boolean; canDelete?: boolean }) {
     for (const [k, v] of Object.entries({
         OrderHeaderID: ORDER,
         ID: LINE,
+        ParentOrderLineID: null,
         LineNumber: 1,
         IsSaved: opts.isSaved ?? true,
         ContextCurrentUser: USER,
@@ -91,9 +95,9 @@ function line(opts: { log: string[]; isSaved?: boolean; canDelete?: boolean }) {
 
 /** Answers the status read and the dependent reads by entity, and records who asked. */
 function database(opts: { status?: string; rows?: Record<string, unknown[]>; failRead?: string }) {
-    const asked: Array<{ entity: string; user: unknown; provider: unknown }> = [];
+    const asked: Array<{ entity: string; user: unknown; provider: unknown; filter?: string }> = [];
     mockRunView.mockImplementation(async (prov: unknown, params: RunViewParams, user: unknown) => {
-        asked.push({ entity: params.EntityName, user, provider: prov });
+        asked.push({ entity: params.EntityName, user, provider: prov, filter: params.ExtraFilter });
         if (params.EntityName === opts.failRead) return { Success: false, ErrorMessage: 'timeout', Results: [] };
         if (params.EntityName === 'MJ_BizApps_Orders: Order Headers') {
             return { Success: true, Results: [{ ID: ORDER, Status: opts.status ?? 'Draft' }] };
@@ -177,6 +181,82 @@ describe('a draft line deleted on its own', () => {
 
         expect(await entity.Delete()).toBe(false);
         expect(log).toEqual(['begin', 'dimension', 'line', 'rollback']);
+    });
+});
+
+describe('what else points at a draft line', () => {
+    it("deletes the buyer's choices with it (FK_OrderLineChoice_OrderLine)", async () => {
+        database({ rows: { [CHOICES]: [dependentRow('choice', log)] } });
+        const { entity } = line({ log });
+
+        expect(await entity.Delete()).toBe(true);
+        expect(log).toEqual(['begin', 'choice', 'line', 'commit']);
+    });
+
+    /** A component line as the order-lines read returns it. */
+    function componentLine(id: string, parent: string, label: string, ok = true) {
+        return {
+            ID: id,
+            ParentOrderLineID: parent,
+            OrderHeaderID: ORDER,
+            LineNumber: label,
+            DependentsCleared: false,
+            Delete: vi.fn(async function (this: { DependentsCleared: boolean }) {
+                log.push(`${label}${this.DependentsCleared ? '' : ' (not marked cleared)'}`);
+                return ok;
+            }),
+            LatestResult: { Message: ok ? '' : `${label} refused` },
+            ResultHistory: [],
+            Validate: () => ({ Success: true, Errors: [] }),
+        };
+    }
+
+    const CHILD = 'a1b2c3d4-0000-4000-8000-000000000003';
+    const GRANDCHILD = 'a1b2c3d4-0000-4000-8000-000000000004';
+    const ELSEWHERE = 'a1b2c3d4-0000-4000-8000-000000000005';
+
+    it("a bundle takes the lines beneath it, children first, each with its own rows, and nobody else's", async () => {
+        const asked = database({
+            rows: {
+                [ORDER_LINES]: [
+                    componentLine(CHILD, LINE.toUpperCase(), 'child'),
+                    componentLine(GRANDCHILD, CHILD, 'grandchild'),
+                    componentLine(ELSEWHERE, OTHER_LINE, 'another bundle component'),
+                ],
+            },
+        });
+        const { entity } = line({ log });
+
+        expect(await entity.Delete()).toBe(true);
+        expect(log).toEqual(['begin', 'grandchild', 'child', 'line', 'commit']);
+        const clearedFor = (id: string) => asked.some((a) => a.entity === DIMENSIONS && a.filter?.includes(id));
+        expect(clearedFor(GRANDCHILD) && clearedFor(CHILD) && clearedFor(LINE), "each line's own rows are cleared").toBe(true);
+        expect(clearedFor(ELSEWHERE)).toBe(false);
+        const lineRead = asked.find((a) => a.entity === ORDER_LINES);
+        expect(lineRead?.user, 'read as the system user').toBe(SYSTEM);
+        expect(lineRead?.filter).toContain(ORDER);
+    });
+
+    it('rolls the whole bundle back when a component refuses, and names it', async () => {
+        database({
+            rows: { [ORDER_LINES]: [componentLine(CHILD, LINE, 'child'), componentLine(GRANDCHILD, CHILD, 'grandchild', false)] },
+        });
+        const { entity } = line({ log });
+
+        expect(await entity.Delete()).toBe(false);
+        expect(log).toEqual(['begin', 'grandchild', 'rollback']);
+        expect(baseDelete).not.toHaveBeenCalled();
+        expect(entity.LatestResult?.Message).toContain('grandchild refused');
+    });
+
+    it('rolls back when the component lines cannot be read, rather than reading them as "none"', async () => {
+        database({ failRead: ORDER_LINES });
+        const { entity } = line({ log });
+
+        expect(await entity.Delete()).toBe(false);
+        expect(log).toEqual(['begin', 'rollback']);
+        expect(baseDelete).not.toHaveBeenCalled();
+        expect(entity.LatestResult?.Message).toContain('component lines');
     });
 });
 

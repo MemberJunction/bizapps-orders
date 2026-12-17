@@ -63,7 +63,7 @@ import {
 } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY } from './entity-names.js';
 import { RequireUUID } from './sql-guards.js';
-import { DeleteOrderLineDependents, DraftCleanupUser } from './OrderLineDependents.js';
+import { DeleteComponentLines, DeleteOrderLineDependents, DraftCleanupUser } from './OrderLineDependents.js';
 
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
 
@@ -345,6 +345,9 @@ export class OrderLineEntityServer extends OrderLineEntity {
      * `DraftCleanupUser` gives (golive #461: the business roles hold no Delete on those rows). The
      * line itself is deleted as the caller.
      *
+     * A bundle line takes the lines beneath it, children first, each with its own rows
+     * (`DeleteComponentLines`), as removing it in the editor does (#793).
+     *
      * Only a Draft or Quoted order's line, the rule `IsEditable` states and the order's own delete
      * applies. A booked line's dependents include what booking wrote, which this list does not cover
      * and must not: clearing a booked line's dimension tags would let a line with nothing else
@@ -369,6 +372,8 @@ export class OrderLineEntityServer extends OrderLineEntity {
         const provider = this.ProviderToUse as unknown as DatabaseProviderBase;
         const scope = await provider.BeginEntityTransaction();
         try {
+            // A bundle's components first (FK_OrderLine_ParentOrderLine), each with its own rows.
+            await DeleteComponentLines(this, provider as unknown as IRunViewProvider, DraftCleanupUser());
             await DeleteOrderLineDependents(this, provider as unknown as IRunViewProvider, DraftCleanupUser());
             // An Event Order Line leaf hands the row delete back up its IS-A chain, into this method
             // again; the rows are already gone, so that pass must not clear twice.

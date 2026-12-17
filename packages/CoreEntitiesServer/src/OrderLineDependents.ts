@@ -16,6 +16,7 @@
  */
 import { BaseEntity, RunView, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { UserCache } from '@memberjunction/generic-database-provider';
+import { ChildLinesFirst, DescendantLines } from '@mj-biz-apps/orders-entities';
 import { ExtractEntityErrorMessage } from './entity-error-message.js';
 import { RequireUUID } from './sql-guards.js';
 
@@ -23,10 +24,14 @@ import { RequireUUID } from './sql-guards.js';
  * What has to come out before a DRAFT line can be deleted — child before parent, because an
  * allocation points at its adjustment.
  *
- * The list is only what a draft line's own save path writes. Subscriptions, terms, entitlement
- * grants, payment lines and gift-card accounts are all written at BOOKING, and a booked line is
- * refused before this runs, so they cannot be reached from here. An `EventOrderLine` is an IS-A child
- * rather than a dependent row, and `BaseEntity.Delete()` already walks that chain itself.
+ * The list is what a draft line carries: what its own save path writes, and the buyer's choices
+ * (Order Line Choices), which checkout records on its draft lines and a renewal draft copies from the
+ * line it renews. Subscriptions, terms, entitlement grants, payment lines and gift-card accounts are
+ * all written at BOOKING, and a booked line is refused before this runs, so they cannot be reached from
+ * here. An `EventOrderLine` is an IS-A child rather than a dependent row, and `BaseEntity.Delete()`
+ * already walks that chain itself. A bundle's component lines point at it too
+ * (FK_OrderLine_ParentOrderLine); they are lines, not rows of the line, and go first through
+ * {@link DeleteComponentLines} or the order's own child-first loop.
  */
 export const ORDER_LINE_DEPENDENT_ENTITIES = [
     'MJ_BizApps_Orders: Order Concessions',
@@ -38,7 +43,12 @@ export const ORDER_LINE_DEPENDENT_ENTITIES = [
     // What instalments are allocated to the line (golive #505). The instalment is then short of its
     // amount, which the confirm refuses until the schedule is put right.
     'MJ_BizApps_Orders: Instalment Line Allocations',
+    // The options the buyer chose for the line (#291). They decide its entitlements once booked; on a
+    // draft they mean nothing without the line. FK_OrderLineChoice_OrderLine does not cascade.
+    'MJ_BizApps_Orders: Order Line Choices',
 ] as const;
+
+const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
 
 /** Per-table ceiling on one line's dependent rows. Reaching it is a refusal, not a page. */
 export const DEPENDENT_ROW_CAP = 1000;
@@ -109,6 +119,65 @@ export async function DeleteOrderLineDependents(line: LineToClear, provider: IRu
             }
         }
     }
+}
+
+/** A line as {@link DeleteComponentLines} needs it: which order, and where it sits in a bundle. */
+export interface BundleLineToClear extends LineToClear {
+    OrderHeaderID: string | null;
+    ParentOrderLineID: string | null;
+}
+
+/** A component line as read for the delete. */
+type ComponentLine = BaseEntity & BundleLineToClear;
+
+/**
+ * Delete every line beneath `line` — a bundle's components, theirs, and so on — children first, each
+ * with its own dependents ({@link DeleteOrderLineDependents}). Returns how many lines went.
+ *
+ * A bundle goes with every line beneath it (#793): `OrderHeaderEntity.RemoveLine` does that for the
+ * editor and `OrderEntityServer` for an order's save and delete, but a bundle line deleted on its own
+ * went straight to its own delete and failed on FK_OrderLine_ParentOrderLine. The caller has already
+ * checked the person's right to delete `line` and that its order is a draft, and owns the transaction.
+ *
+ * Each component is deleted through its entity, so the external edit veto is asked for it as for any
+ * line; it is marked cleared first ({@link MarkDependentsCleared}), so it does not check and clear
+ * again. Reads and deletes through `provider`, as `user`. Throws on the first failure, naming it.
+ */
+export async function DeleteComponentLines(line: BundleLineToClear, provider: IRunViewProvider, user: UserInfo): Promise<number> {
+    if (!line.OrderHeaderID) return 0;
+    const rv = new RunView(provider);
+    const result = await rv.RunView<ComponentLine>(
+        {
+            EntityName: ORDER_LINE_ENTITY,
+            ExtraFilter: `OrderHeaderID='${RequireUUID(line.OrderHeaderID, 'OrderHeaderID')}' AND ParentOrderLineID IS NOT NULL`,
+            ResultType: 'entity_object',
+            MaxRows: DEPENDENT_ROW_CAP,
+        },
+        user,
+    );
+    const label = `order line ${line.LineNumber ?? line.ID}`;
+    if (!result?.Success) {
+        throw new Error(`Failed to read the component lines of ${label}: ${result?.ErrorMessage ?? 'unknown error'}`);
+    }
+    const lines = result.Results ?? [];
+    if (lines.length >= DEPENDENT_ROW_CAP) {
+        throw new Error(
+            `The order of ${label} has ${DEPENDENT_ROW_CAP} or more component lines; refusing to delete it rather than ` +
+                `deleting only part of them.`,
+        );
+    }
+    const components = ChildLinesFirst(DescendantLines(line, lines));
+    for (const component of components) {
+        await DeleteOrderLineDependents(component, provider, user);
+        MarkDependentsCleared(component);
+        if (!(await component.Delete())) {
+            throw new Error(
+                `Failed to delete component line ${component.LineNumber ?? component.ID} of ${label}: ` +
+                    `${ExtractEntityErrorMessage(component)}`,
+            );
+        }
+    }
+    return components.length;
 }
 
 /**
