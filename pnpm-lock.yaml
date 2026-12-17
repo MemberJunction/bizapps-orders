@@ -273,6 +273,9 @@ importers:
       '@memberjunction/ng-base-forms':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(3f743cfc5455502363867651a9575cba)
+      '@memberjunction/ng-base-types':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4(@angular/common@21.1.3(@angular/core@21.1.3(@angular/compiler@21.1.3)(rxjs@7.8.2)(zone.js@0.16.2))(rxjs@7.8.2))(@angular/core@21.1.3(@angular/compiler@21.1.3)(rxjs@7.8.2)(zone.js@0.16.2))
       '@memberjunction/ng-dashboard-viewer':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(d9fcab13f769ffdec2391cbbdf839d6a)

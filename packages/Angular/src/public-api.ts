@@ -42,6 +42,8 @@ import {
     LoadOrdersFulfillmentExceptionsWidget,
     LoadOrdersRevenuePipelineWidget,
 } from './lib/widgets';
+// The MJ Pages / Web Studio Page Composer config driver for the `mj-orders-checkout` Page Widget Type.
+import { LoadOrdersCheckoutPageWidgetConfig } from './lib/page-widgets';
 
 // Re-export for consumers
 export { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest';
@@ -90,6 +92,7 @@ export {
     MJCheckoutWidgetComponent,
     type CheckoutWidgetConfig,
     type CheckoutWidgetTheme,
+    type CheckoutThemeStyles,
     type CheckoutAttendee,
     type CheckoutSubmissionEvent,
 } from './lib/checkout-widget/checkout-widget.component';
@@ -155,6 +158,9 @@ export * from './lib/pages/orders/return.page';
 /** Pluggable compiled Angular dashboard widgets. */
 export * from './lib/widgets';
 
+/** MJ Pages / Web Studio Page Widget config drivers. */
+export * from './lib/page-widgets';
+
 /** The information architecture, as data — testable, and injectable for badges. */
 export {
     BuildLeftNavSections,
@@ -180,4 +186,5 @@ export function LoadBizAppsOrdersClient(): void {
     LoadCustomForms();
     LoadOrdersRevenuePipelineWidget();
     LoadOrdersFulfillmentExceptionsWidget();
+    LoadOrdersCheckoutPageWidgetConfig();
 }
