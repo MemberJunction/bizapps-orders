@@ -63,6 +63,16 @@ import {
     type CheckoutChoicesInput
 } from '@mj-biz-apps/orders-entities/dist/checkout-choices.js';
 
+/** Inline theme custom properties; null leaves the property unset so it inherits. */
+export interface CheckoutThemeStyles {
+    primaryColor: string | null;
+    accentColor: string | null;
+    borderRadius: string | null;
+    backgroundColor: string | null;
+    textColor: string | null;
+    fontFamily: string | null;
+}
+
 export interface CheckoutWidgetTheme extends CustomUIThemeConfiguration {
     primaryColor?: string;
     accentColor?: string;
@@ -229,6 +239,30 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     @Input() public distributionSlug: string = '';
     @Input() public sessionKey: string = '';
     @Input() public isProcessing: boolean = false;
+
+    private _buttonLabel = signal<string>('');
+    /**
+     * Presentation only: the pay button's wording (an MJ Pages block's `ButtonLabel`). The total the
+     * server priced is still appended when the checkout is paid, and `Processing...` still wins.
+     */
+    @Input()
+    public set buttonLabel(val: string | null | undefined) {
+        this._buttonLabel.set(typeof val === 'string' ? val.trim().slice(0, 80) : '');
+    }
+    public get buttonLabel(): string {
+        return this._buttonLabel();
+    }
+
+    private _compact = signal<boolean>(false);
+    /** Presentation only: tighter padding and section spacing. Accepts `''` / `'true'` as a boolean attribute. */
+    @Input()
+    public set compact(val: boolean | string | null | undefined) {
+        this._compact.set(val === true || val === '' || val === 'true');
+    }
+    public get compact(): boolean {
+        return this._compact();
+    }
+    public isCompact = computed<boolean>(() => this._compact());
     
     private _errorMessage = signal<string | null>(null);
     @Input()
@@ -455,6 +489,38 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     public activeTheme = computed<CustomUIThemeConfiguration | null>(() => {
         const cfg = this._config();
         return cfg?.customUI?.theme || cfg?.theme || null;
+    });
+
+    /**
+     * The theme custom properties set inline on the container: only those the widget's theme names
+     * with a non-empty value. Unset ones stay null, so Angular leaves them off and the element
+     * inherits the embedding page's value (an MJ Pages Brand Kit) or falls back to the stylesheet
+     * default — a widget with no theme never overwrites the page's brand.
+     */
+    public themeStyles = computed<CheckoutThemeStyles>(() => {
+        const theme = this.activeTheme();
+        const pick = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+        return {
+            primaryColor: pick(theme?.primaryColor),
+            accentColor: pick(theme?.accentColor),
+            borderRadius: pick(theme?.borderRadius),
+            backgroundColor: pick(theme?.backgroundColor),
+            textColor: pick(theme?.textColor),
+            fontFamily: pick(theme?.fontFamily),
+        };
+    });
+
+    /**
+     * The primary button's text when not processing (the template shows `Processing...` then): the
+     * block's label with the priced total appended when paid, else the default wording.
+     */
+    public submitButtonLabel = computed<string>(() => {
+        const label = this._buttonLabel();
+        if (this.isFree()) {
+            return label || 'Complete Free Registration';
+        }
+        const amount = `${this.currencySymbol()}${this.totalGross().toFixed(2)}`;
+        return label ? `${label} · ${amount}` : `Pay ${amount}`;
     });
 
     public activeComponentOverrideKey = computed<string | null>(() => {

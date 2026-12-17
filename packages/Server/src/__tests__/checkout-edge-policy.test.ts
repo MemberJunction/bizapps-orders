@@ -27,10 +27,28 @@ describe('isValidCheckoutSlug', () => {
         expect(isValidCheckoutSlug('a'.repeat(129))).toBe(false);
     });
 
-    it('reserved set covers every POST suffix on the edge, and the update-card path (#289)', () => {
+    it('reserved set covers every POST suffix on the edge, the update-card path (#289), the element bundle and the page island', () => {
         expect([...CHECKOUT_RESERVED_SLUGS].sort()).toEqual(
-            ['complete', 'draft', 'initialize', 'payment-intent', 'renew'].sort()
+            ['access-status', 'account', 'complete', 'draft', 'element', 'initialize', 'page-island.js', 'payment-intent', 'renew'].sort()
         );
+    });
+
+    // Shared vectors: the same table is asserted by checkout-page-island.test.ts and
+    // orders-checkout-page-widget-config.component.test.ts, so the edge, the island and the picker agree.
+    it.each([
+        ['summer_26', true],
+        ['v2.0', true],
+        ['summit-27', true],
+        ['renew', false],
+        ['page-island.js', false],
+        ['account', false],
+        ['access-status', false],
+        ['element', false],
+        ['-lead', false],
+        ['a'.repeat(128), true],
+        ['a'.repeat(129), false],
+    ])('shared slug vector %s -> %s', (slug, valid) => {
+        expect(isValidCheckoutSlug(slug)).toBe(valid);
     });
 });
 

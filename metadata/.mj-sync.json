@@ -45,7 +45,8 @@
     "ml-training-pipelines",
     "ml-models",
     "ml-model-scoring-bindings",
-    "chief-of-staff-skills"
+    "chief-of-staff-skills",
+    "page-widget-types"
   ],
   "sqlLogging": {
     "enabled": true,
