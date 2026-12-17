@@ -230,6 +230,17 @@ describe("the order's own cleanup", () => {
         expect(log).toEqual(['line']);
     });
 
+    it('marks every parent leg when called on an IS-A leaf line', async () => {
+        const asked = database({ rows: { [DIMENSIONS]: [dependentRow('dimension', log)] } });
+        const { entity: parent } = line({ log });
+        const leaf = { ISAParent: parent };
+        MarkDependentsCleared(leaf);
+
+        expect(await parent.Delete()).toBe(true);
+        expect(asked, 'parent leg skips status and dependent reads too').toEqual([]);
+        expect(log).toEqual(['line']);
+    });
+
     it('an unsaved line has nothing pointing at it', async () => {
         const asked = database({});
         const { entity } = line({ log, isSaved: false });

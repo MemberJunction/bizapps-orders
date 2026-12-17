@@ -112,12 +112,16 @@ export async function DeleteOrderLineDependents(line: LineToClear, provider: IRu
 }
 
 /**
- * Tell a line its dependents are already gone, so its own `Delete()` does not clear them again.
+ * Tell a line (and every parent leg of an IS-A line) its dependents are already gone, so its own
+ * `Delete()` does not clear them again.
  *
  * Set by the order's cleanup after {@link DeleteOrderLineDependents} has run for the line. That path
  * has also already established the order is a draft, so the line skips its own status read too. A
  * FUNCTION, like `MarkAsOrdersOwnWrite`, so the cast to the server subclass lives in one place.
  */
 export function MarkDependentsCleared(line: unknown): void {
-    (line as { DependentsCleared?: boolean }).DependentsCleared = true;
+    type Leg = { DependentsCleared?: boolean; ISAParent?: Leg | null };
+    for (let leg = line as Leg | null | undefined; leg; leg = leg.ISAParent) {
+        leg.DependentsCleared = true;
+    }
 }
