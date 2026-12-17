@@ -125,6 +125,7 @@ export async function DeleteOrderLineDependents(line: LineToClear, provider: IRu
 export interface BundleLineToClear extends LineToClear {
     OrderHeaderID: string | null;
     ParentOrderLineID: string | null;
+    BypassExternalEditVeto?: boolean;
 }
 
 /** A component line as read for the delete. */
@@ -170,6 +171,12 @@ export async function DeleteComponentLines(line: BundleLineToClear, provider: IR
     for (const component of components) {
         await DeleteOrderLineDependents(component, provider, user);
         MarkDependentsCleared(component);
+        if (line.BypassExternalEditVeto) {
+            type Leg = { BypassExternalEditVeto?: boolean; ISAParent?: Leg | null };
+            for (let leg = component as unknown as Leg | null | undefined; leg; leg = leg.ISAParent) {
+                leg.BypassExternalEditVeto = true;
+            }
+        }
         if (!(await component.Delete())) {
             throw new Error(
                 `Failed to delete component line ${component.LineNumber ?? component.ID} of ${label}: ` +

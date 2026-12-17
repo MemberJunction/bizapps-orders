@@ -258,6 +258,28 @@ describe('what else points at a draft line', () => {
         expect(baseDelete).not.toHaveBeenCalled();
         expect(entity.LatestResult?.Message).toContain('component lines');
     });
+
+    it('carries BypassExternalEditVeto onto component lines only when the bundle line holds it', async () => {
+        const child = componentLine(CHILD, LINE, 'child') as ReturnType<typeof componentLine> & {
+            BypassExternalEditVeto?: boolean;
+        };
+        database({ rows: { [ORDER_LINES]: [child] } });
+        const { entity } = line({ log });
+        entity.BypassExternalEditVeto = true;
+
+        expect(await entity.Delete()).toBe(true);
+        expect(child.BypassExternalEditVeto).toBe(true);
+
+        log.length = 0;
+        const ordinaryChild = componentLine(CHILD, LINE, 'child') as ReturnType<typeof componentLine> & {
+            BypassExternalEditVeto?: boolean;
+        };
+        database({ rows: { [ORDER_LINES]: [ordinaryChild] } });
+        const { entity: ordinary } = line({ log });
+
+        expect(await ordinary.Delete()).toBe(true);
+        expect(ordinaryChild.BypassExternalEditVeto).toBeUndefined();
+    });
 });
 
 describe('what it refuses before anything runs as the system user', () => {

@@ -326,7 +326,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
      * Set by the order's cleanup once it has cleared this line's dependents (`MarkDependentsCleared`).
      *
      * That path has already cleared them and already knows the order is a draft, so the line goes
-     * straight to its own delete. Without it, deleting a fifty-line draft would read the seven
+     * straight to its own delete. Without it, deleting a fifty-line draft would read the eight
      * dependent tables a second time for every line, inside the order's transaction.
      */
     public DependentsCleared = false;

@@ -2149,7 +2149,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      */
     private async deleteLineDependents(line: mjBizAppsOrdersOrderLineEntity): Promise<void> {
         await DeleteOrderLineDependents(line, this.ProviderToUse as unknown as IRunViewProvider, this.cleanupUser());
-        // Its own Delete() would otherwise read all seven tables again, and this order already knows
+        // Its own Delete() would otherwise read all eight tables again, and this order already knows
         // it is a draft.
         MarkDependentsCleared(line);
     }
