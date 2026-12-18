@@ -51,6 +51,11 @@ jobs:
           node ./.github/scripts/check-form-details-panel.mjs --self-test
           node ./.github/scripts/check-form-details-panel.mjs
 
+      - name: PostgreSQL stored query and filter parity
+        run: |
+          node ./.github/scripts/check-pg-query-parity.mjs --self-test
+          node ./.github/scripts/check-pg-query-parity.mjs
+
       - name: Resolve current base branch tip
         id: base
         run: |
