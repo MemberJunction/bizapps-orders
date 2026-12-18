@@ -57,7 +57,7 @@ pairs AS (
                     AND a."SubscriptionTypeID" = b."SubscriptionTypeID"
                     AND (a."SubscriptionFamilyID" IS NULL OR b."SubscriptionFamilyID" IS NULL)))
 ),
-overlaps AS (
+overlapping_pairs AS (
     SELECT
         pr."EarlierID",
         pr."LaterID",
@@ -100,7 +100,7 @@ SELECT
     COALESCE(lol."AcknowledgesCoverageOverlap", false) AS "LaterOverlapAcknowledged",
     lol."CoverageOverlapReason"       AS "LaterOverlapReason",
     amt."LaterOverlappingTermsAmount"
-FROM overlaps ov
+FROM overlapping_pairs ov
 INNER JOIN live e ON e."ID" = ov."EarlierID"
 INNER JOIN live l ON l."ID" = ov."LaterID"
 -- Summed per later term, not per overlapping term pair: a later term that overlaps two earlier
