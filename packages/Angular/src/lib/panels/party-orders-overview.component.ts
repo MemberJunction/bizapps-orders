@@ -82,7 +82,7 @@ interface TimelineItem {
                 <mj-card-grid [(MaximizedCardId)]="MaximizedCardId" [Columns]="2" Gap="var(--mj-space-4, 16px)">
                     
                     <!-- 1. Spend & Revenue Trajectory Chart Card -->
-                    <mj-card CardId="trajectory"
+                    <mj-grid-card CardId="trajectory"
                              Title="Revenue &amp; Order Trajectory"
                              Subtitle="Last 6 Months"
                              Icon="fa-solid fa-chart-area"
@@ -126,10 +126,10 @@ interface TimelineItem {
                                 <span class="mjo-chart__metric-val">Net 30 ACH</span>
                             </div>
                         </div>
-                    </mj-card>
+                    </mj-grid-card>
 
                     <!-- 2. Active Subscriptions & Licenses Deck -->
-                    <mj-card CardId="subscriptions"
+                    <mj-grid-card CardId="subscriptions"
                              Title="Active Subscriptions &amp; Licenses"
                              Icon="fa-solid fa-rotate"
                              [AllowMaximize]="true">
@@ -181,10 +181,10 @@ interface TimelineItem {
                                 <span class="mjo-chart__metric-val">{{ Subscriptions.length > 0 && Subscriptions[0].AutoRenew ? 'Auto-Renew' : 'Manual' }}</span>
                             </div>
                         </div>
-                    </mj-card>
+                    </mj-grid-card>
 
                     <!-- 3. Recent Orders & Invoices Table -->
-                    <mj-card CardId="recent-orders"
+                    <mj-grid-card CardId="recent-orders"
                              Title="Recent Orders &amp; Invoices"
                              Icon="fa-solid fa-receipt"
                              [AllowMaximize]="true">
@@ -238,10 +238,10 @@ interface TimelineItem {
                                 Icon="fa-solid fa-shopping-cart"
                                 [Message]="'No orders on file yet for this ' + Mode + '.'" />
                         }
-                    </mj-card>
+                    </mj-grid-card>
 
                     <!-- 4. Touchpoints Timeline Feed -->
-                    <mj-card CardId="touchpoints"
+                    <mj-grid-card CardId="touchpoints"
                              Title="Recent Touchpoints"
                              Icon="fa-solid fa-bolt-lightning"
                              [AllowMaximize]="true">
@@ -279,7 +279,7 @@ interface TimelineItem {
                                     Message="No recent touchpoints recorded." />
                             }
                         </div>
-                    </mj-card>
+                    </mj-grid-card>
 
                 </mj-card-grid>
             }
