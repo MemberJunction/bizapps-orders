@@ -151,6 +151,7 @@ describe('OrderEntityServer.deleteRemovedLines', () => {
             'MJ_BizApps_Orders: Order Adjustments',
             'MJ_BizApps_Orders: Order Line Dimensions',
             'MJ_BizApps_Orders: Instalment Line Allocations',
+            'MJ_BizApps_Orders: Order Line Choices',
         ]);
     });
 
