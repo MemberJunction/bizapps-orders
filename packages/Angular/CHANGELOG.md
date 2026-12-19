@@ -1,5 +1,42 @@
 # @mj-biz-apps/orders-ng
 
+## 7.2.0
+
+### Minor Changes
+
+- 83ce1eb: Event registration checkout widget improvements:
+
+  - Allow 100% comp promotion codes (where `totalGross <= 0`) to complete checkout without requiring Stripe card entry while keeping the Stripe Element mounted.
+  - Add configurable `unitLabel` (defaulting to `Attendee` for Event Order Lines) and `allowDifferentBuyer` so a billing contact can register on behalf of attendees with separate payer and attendee `Person` records.
+  - Wire `ProductTypeConfiguration.fieldOverrides` (`hidden`, `label`, `placeholder`, `required`, `options`, `order`) into checkout auto-discovery and write allowlisting, and preserve auto-discovered `company`/`title` values onto `EventOrderLine.BadgeCompany`/`BadgeTitle`.
+
+- f414228: Expose four additional compiled Angular Home / dashboard widgets for Orders and register them as `MJ: Components` records in `metadata/applications/.orders-application.json`:
+
+  - `OrdersReviewQueueWidget` (`OrdersReviewQueue`) — pending review orders and embedded approval inbox
+  - `OrdersPaymentsSummaryWidget` (`OrdersPaymentsSummary`) — cash received, pending capture, fees, tender mix, and recent payments
+  - `OrdersExternalInvoicingQueueWidget` (`OrdersExternalInvoicingQueue`) — failed/in-flight external invoices and external payment exceptions
+  - `OrdersRecentOrdersWidget` (`OrdersRecentOrders`) — latest commercial orders with status filters and open balances
+
+  Adds `ExternalInvoice` and `ExternalPayment` entries to `MJO_ENTITIES`, exports all widget retention helpers from `public-api.ts`, and adds unit/DOM/hygiene coverage.
+
+- 86dc8cc: MJ Pages / Web Studio checkout widget. A new `mj-orders-checkout` Page Widget Type (seeded under `metadata/page-widget-types/`) embeds a published Checkout Widget in an MJ Pages block through the island adapter at `GET {RootPath}/page-island.js`, which mounts `<mj-orders-checkout>` or frames the host page with `?embed=1`, reports `Checkout Start` / `Checkout Complete` to Web Studio, and passes the block's `ButtonLabel` and `CompactMode` to the checkout. The Page Composer config picker (`MJOrdersCheckoutPageWidgetConfig`) lists published checkouts with product names from the `OrdersEngine` catalog, and shows widgets with malformed or productless configuration but does not let them be selected. `account`, `access-status` and `element` are now reserved and can no longer be distribution slugs.
+
+### Patch Changes
+
+- b5b7302: Request and decide concessions directly from the order form without selecting line GUIDs (golive #511):
+
+  - Adds a "Request concession" action beside each line-level concession blocker under "Before this can be confirmed", opening a pre-filled dialog that shows the line summary, delivery form, computed value, and whether the user's authority covers it, who must approve it, or that nobody else could, before saving.
+  - Shows a compact Concessions list directly on the order form with status, approver details, Approve / Decline buttons for the people who decide each one (the escalated approver when `ConcessionSelfApprovalEscalation` applies), and Withdraw for the requester, an approved one included while the order is a draft or quote, after a confirmation. Says so when the list cannot be read.
+  - Replaces the raw GUID `OrderLineID` field on the Order Concessions form with a human-readable line dropdown limited to the chosen order's lines.
+  - Withdraws a Pending or Approved Price or Scope concession (and closes its open tasks) when an edit to an unconfirmed order line or a new manual discount leaves the line giving away more or less than the concession's value, in a different form, or nothing at all. The concession and the closed task say why. Confirming an order never withdraws one, and a read that fails refuses the save instead.
+
+- 304d4d5: Allow combining a picked revenue band with a negotiated price override when the bill-to organization has no revenue on record (golive #509). The band stays on `ProductPriceID` as the list-price baseline so confirm can evaluate the override through the normal concession and review checks, and lines already saved with a typed price and no band prompt for a band on the order screen. Switching to another band keeps the negotiated price and its reason, and the picker's first row puts the line back on the band's price. A subscription sold at a price typed against a picked band renews, with the band's price as its prior list price. The picker always shows what the line is charged, including after the buyer's revenue becomes known or the band is repriced, and its band prompt says whether picking a band keeps or replaces the price.
+- Updated dependencies [83ce1eb]
+- Updated dependencies [9b76ddc]
+- Updated dependencies [b5b7302]
+- Updated dependencies [304d4d5]
+  - @mj-biz-apps/orders-entities@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes
@@ -1368,8 +1405,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                            The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                            "FK_EntityFieldValue_EntityField"
+                                                                                                              The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                              "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
