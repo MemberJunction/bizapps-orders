@@ -33,10 +33,14 @@
 import {
     BaseEntity,
     BaseEntityResult,
+    DatabaseProviderBase,
+    EntityPermissionType,
     EntitySaveOptions,
     IMetadataProvider,
     IRunViewProvider,
+    LogError,
     RunView,
+    type DatabaseProviderBase,
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
@@ -46,6 +50,7 @@ import {
     DropStaleExtendedAmount,
     HostOrderLineEditVeto,
     IsBooked,
+    IsEditable,
     LineGross,
     NetAfterDiscount,
     ORDER_LINE_MONEY_FIELDS,
@@ -58,7 +63,15 @@ import {
     type OrderLineEditKind,
 } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY } from './entity-names.js';
+import {
+    AsEditedLine,
+    CONCESSION_VALUE_FIELDS,
+    FindOutdatedLineConcessions,
+    WithdrawOutdatedConcessions,
+    type OutdatedConcession,
+} from './LineConcessionWithdrawal.js';
 import { RequireUUID } from './sql-guards.js';
+import { DeleteComponentLines, DeleteOrderLineDependents, DraftCleanupUser } from './OrderLineDependents.js';
 
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
 
@@ -269,6 +282,8 @@ export class OrderLineEntityServer extends OrderLineEntity {
                 // The vetoer reads something to answer, and on the server that read needs a user.
                 // `refuseNewLineOnBookedOrder` passes the same one to its own RunView.
                 ContextUser: this.ContextCurrentUser ?? null,
+                // And reads through this provider, so it joins any transaction this save runs in.
+                Provider: this.ProviderToUse as unknown as IRunViewProvider,
             },
             'The edit was not applied.',
         );
@@ -287,6 +302,10 @@ export class OrderLineEntityServer extends OrderLineEntity {
      * calls `ValidateAsync`, so without this the grid's delete button would remain the one way through
      * a lock that refuses everything else — and deleting the line a contract was derived from is the
      * most damaging of the three, not the least.
+     *
+     * A saved line then takes the rows that point at it with it, in one transaction — see
+     * {@link deleteWithDependents}. Unless the order's own cleanup already cleared them
+     * ({@link DependentsCleared}).
      */
     public override async Delete(options?: Parameters<BaseEntity['Delete']>[0]): Promise<boolean> {
         const veto = HostOrderLineEditVeto();
@@ -298,38 +317,115 @@ export class OrderLineEntityServer extends OrderLineEntity {
                     OrderLineID: this.ID ?? null,
                     Kind: 'delete',
                     ContextUser: this.ContextCurrentUser ?? null,
+                    // Inside a deal's or an order's delete this runs in the caller's transaction, and
+                    // a vetoer reading on another connection would wait for that transaction's own
+                    // writes. See `OrderLineEditContext.Provider`.
+                    Provider: this.ProviderToUse as unknown as IRunViewProvider,
                 },
                 'Nothing was deleted.',
             );
-            if (refusal) {
-                /**
-                 * REGISTERED, NOT ASSIGNED ONTO `LatestResult`.
-                 *
-                 * An earlier version set `this.LatestResult.Success` directly, and that threw. Core
-                 * returns `null` from that getter when the result history is empty — while TYPING it
-                 * as non-null, so nothing caught it — and the history is empty on exactly the entity
-                 * this path gets: the delete resolver loads a line and deletes it without ever saving.
-                 *
-                 * So the refusal arrived as a TypeError instead of as the message explaining the
-                 * freeze. The delete was still stopped, but by the unhandled error this whole approach
-                 * exists to avoid.
-                 *
-                 * `RegisterResultHistoryEntry` is what core itself uses to record a failed delete, and
-                 * it is also what makes the message readable when an Event Order Line delete cascades
-                 * up to its parent line.
-                 */
-                const failed = new BaseEntityResult();
-                failed.Success = false;
-                failed.Type = 'delete';
-                failed.Message = refusal;
-                failed.StartedAt = new Date();
-                failed.EndedAt = new Date();
-                failed.OriginalValues = this.Fields.map((f) => ({ FieldName: f.CodeName, Value: f.OldValue }));
-                this.RegisterResultHistoryEntry(failed);
+            if (refusal) return this.refuseDelete(refusal);
+        }
+        if (!this.IsSaved || this.DependentsCleared) return super.Delete(options);
+        return this.deleteWithDependents(options);
+    }
+
+    /**
+     * Set by the order's cleanup once it has cleared this line's dependents (`MarkDependentsCleared`).
+     *
+     * That path has already cleared them and already knows the order is a draft, so the line goes
+     * straight to its own delete. Without it, deleting a fifty-line draft would read the eight
+     * dependent tables a second time for every line, inside the order's transaction.
+     */
+    public DependentsCleared = false;
+
+    /**
+     * Delete a saved line on its own: the rows that point at it first, then the line, all or none.
+     *
+     * The single-line path. The browser reaches it whenever a line is deleted as a record rather than
+     * removed through its order's save — a grid's delete, or (before `OrderHeaderEntity.BuildDeletePlan`
+     * left the lines out) every line of an order deleted from the Orders form. It used to go straight
+     * to `spDeleteOrderLine`, which fails on the first foreign key: every saved draft line has dimension
+     * tags (FK_OrderLineDimension_OrderLine), price components and often allocations.
+     *
+     * What runs as whom. The caller's own right to delete the line is checked first, and the veto has
+     * already answered; the dependents then go as the system user, for the reason
+     * `DraftCleanupUser` gives (golive #461: the business roles hold no Delete on those rows). The
+     * line itself is deleted as the caller.
+     *
+     * A bundle line takes the lines beneath it, children first, each with its own rows
+     * (`DeleteComponentLines`), as removing it in the editor does (#793).
+     *
+     * Only a Draft or Quoted order's line, the rule `IsEditable` states and the order's own delete
+     * applies. A booked line's dependents include what booking wrote, which this list does not cover
+     * and must not: clearing a booked line's dimension tags would let a line with nothing else
+     * pointing at it vanish from a booked order.
+     */
+    private async deleteWithDependents(options?: Parameters<BaseEntity['Delete']>[0]): Promise<boolean> {
+        const label = `Order line ${this.LineNumber ?? ''}`.trimEnd();
+        if (!this.CheckPermissions(EntityPermissionType.Delete, false)) {
+            return this.refuseDelete(`You do not have permission to delete ${label.toLowerCase()}. Nothing was deleted.`);
+        }
+        const status = await this.storedOrderStatus();
+        if (!status) {
+            return this.refuseDelete(`${label} was not deleted, because its order's status could not be read. Nothing was deleted.`);
+        }
+        if (!IsEditable(status)) {
+            return this.refuseDelete(
+                `${label} is on a ${status} order, so it cannot be deleted. Only a Draft or Quoted order's lines ` +
+                    `can be deleted; a confirmed order is corrected with a reversal order.`,
+            );
+        }
+
+        const provider = this.ProviderToUse as unknown as DatabaseProviderBase;
+        const scope = await provider.BeginEntityTransaction();
+        try {
+            // A bundle's components first (FK_OrderLine_ParentOrderLine), each with its own rows.
+            await DeleteComponentLines(this, provider as unknown as IRunViewProvider, DraftCleanupUser());
+            await DeleteOrderLineDependents(this, provider as unknown as IRunViewProvider, DraftCleanupUser());
+            // An Event Order Line leaf hands the row delete back up its IS-A chain, into this method
+            // again; the rows are already gone, so that pass must not clear twice.
+            this.DependentsCleared = true;
+            if (!(await super.Delete(options))) {
+                await scope.Rollback();
+                this.DependentsCleared = false; // rolled back: the rows are there again
                 return false;
             }
+            await scope.Commit();
+            return true;
+        } catch (err) {
+            this.DependentsCleared = false;
+            try {
+                await scope.Rollback();
+            } catch (rollbackErr) {
+                LogError(`OrderLineEntityServer.Delete: rollback failed after a dependent-row error: ${rollbackErr}`);
+            }
+            return this.refuseDelete(`${label} was not deleted: ${err instanceof Error ? err.message : String(err)}`);
         }
-        return super.Delete(options);
+    }
+
+    /**
+     * Record a refused delete and return false.
+     *
+     * REGISTERED, NOT ASSIGNED ONTO `LatestResult`. An earlier version set `this.LatestResult.Success`
+     * directly, and that threw. Core returns `null` from that getter when the result history is empty —
+     * while TYPING it as non-null, so nothing caught it — and the history is empty on exactly the entity
+     * this path gets: the delete resolver loads a line and deletes it without ever saving. So the
+     * refusal arrived as a TypeError instead of as the message explaining it.
+     *
+     * `RegisterResultHistoryEntry` is what core itself uses to record a failed delete, and it is also
+     * what makes the message readable when an Event Order Line delete cascades up to its parent line.
+     */
+    private refuseDelete(message: string): false {
+        const failed = new BaseEntityResult();
+        failed.Success = false;
+        failed.Type = 'delete';
+        failed.Message = message;
+        failed.StartedAt = new Date();
+        failed.EndedAt = new Date();
+        failed.OriginalValues = this.Fields.map((f) => ({ FieldName: f.CodeName, Value: f.OldValue }));
+        this.RegisterResultHistoryEntry(failed);
+        return false;
     }
 
     /** Set by OrderEntityServer when saving lines as part of an order graph save/booking. */
@@ -505,8 +601,29 @@ export class OrderLineEntityServer extends OrderLineEntity {
         this.computeTotals();
     }
 
+    /**
+     * Set by `OrderEntityServer` around its own write of this line: it checks the order's concessions itself,
+     * once the discount rows are written too, and not at all while confirming (golive #511).
+     */
+    public ConcessionsCheckedByOrder = false;
+
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        const valueEdited =
+            !this.ConcessionsCheckedByOrder && this.IsSaved && !this.JournalEntryID && this.FieldIsDirty(...CONCESSION_VALUE_FIELDS);
         await this.PrepareForSave();
+        if (!valueEdited) return this.saveRow(options);
+
+        // Measured before anything is written, so a read that fails leaves the line unsaved and still dirty.
+        let outdated: OutdatedConcession[];
+        try {
+            outdated = await this.outdatedConcessions();
+        } catch (err) {
+            return this.refuseSave(err);
+        }
+        return outdated.length > 0 ? this.saveRowWithdrawing(outdated, options) : this.saveRow(options);
+    }
+
+    private async saveRow(options?: EntitySaveOptions): Promise<boolean> {
         const ok = await super.Save(options);
         if (!ok) {
             return false;
@@ -520,6 +637,57 @@ export class OrderLineEntityServer extends OrderLineEntity {
             await this.persistExtension(options);
         }
         return true;
+    }
+
+    /** The concessions this edit puts out of date (./LineConcessionWithdrawal.ts); none on an order past draft. */
+    private async outdatedConcessions(): Promise<OutdatedConcession[]> {
+        const user = this.ContextCurrentUser;
+        if (!this.ID || !this.OrderHeaderID || !user) return [];
+        const status = await this.storedOrderStatus();
+        if (!status || !IsEditable(status)) return [];
+        return FindOutdatedLineConcessions(
+            this.OrderHeaderID,
+            [AsEditedLine(this)],
+            this.ProviderToUse as unknown as IMetadataProvider,
+            user,
+        );
+    }
+
+    /**
+     * Withdraw the outdated concessions and write the line in one transaction, so a price nobody approved is
+     * never saved beside the old approval. The withdrawals go first: one that fails leaves the line unwritten.
+     */
+    private async saveRowWithdrawing(outdated: readonly OutdatedConcession[], options?: EntitySaveOptions): Promise<boolean> {
+        const scope = await (this.ProviderToUse as unknown as DatabaseProviderBase).BeginEntityTransaction();
+        try {
+            await WithdrawOutdatedConcessions(outdated, this.ProviderToUse as unknown as IMetadataProvider, this.ContextCurrentUser);
+            if (!(await this.saveRow(options))) {
+                await scope.Rollback();
+                return false;
+            }
+            await scope.Commit();
+            return true;
+        } catch (err) {
+            try {
+                await scope.Rollback();
+            } catch (rollbackErr) {
+                LogError(`OrderLineEntityServer: rollback failed after a concession withdrawal error: ${rollbackErr}`);
+            }
+            return this.refuseSave(err);
+        }
+    }
+
+    /** Fail the save with its reason on `LatestResult`, as every other refusal reads. */
+    private refuseSave(err: unknown): false {
+        const failed = new BaseEntityResult();
+        failed.Success = false;
+        failed.Type = 'update';
+        failed.Message = err instanceof Error ? err.message : String(err);
+        failed.StartedAt = new Date();
+        failed.EndedAt = new Date();
+        failed.OriginalValues = this.Fields.map((f) => ({ FieldName: f.CodeName, Value: f.OldValue }));
+        this.RegisterResultHistoryEntry(failed);
+        return false;
     }
 
     private async persistExtension(options?: EntitySaveOptions): Promise<void> {

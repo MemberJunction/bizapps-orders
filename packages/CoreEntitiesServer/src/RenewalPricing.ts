@@ -25,15 +25,18 @@ import { LogError, RunView, type IMetadataProvider, type IRunViewProvider, type 
 import {
     AsDateValue,
     BuildLinePriceContext,
+    ListApplicablePrices,
     LoadOrdersEngine,
     OrdersEngine,
     PriceRenewal,
     PriorLineScaling,
     type PriorLineScale,
+    ReferencedUndecidedBand,
     RenewalCrossesAnniversary,
     RenewalPriceStart,
     ResolvePrice,
     ResolveRenewalIncrease,
+    RevenueBandRequiredError,
     type PricedLineFacts,
     type RenewalPrice,
 } from '@mj-biz-apps/orders-entities';
@@ -589,13 +592,24 @@ export class RenewalPricer {
     /**
      * What the pricing engine charges for `line`'s product, for the customer on `line`'s order. As of
      * that order's date, or as of `asOf` when given. Null when no rule prices the product.
+     *
+     * A price typed against a revenue band the rep picked, for a buyer with no revenue on record, has
+     * that band's price as its list price, as at confirm (golive #509). A band retired since the sale
+     * gives no list price, so null: the subscription renews at the price the customer agreed to. A line
+     * naming no band still throws, as does a successor product, which nobody has picked a band on.
      */
     private async listPrice(line: PricedLineFacts, asOf: Date | null): Promise<number | null> {
         const ctx = await BuildLinePriceContext(line, this.provider, this.user);
         if (!ctx) return null;
         if (asOf) ctx.AsOf = AsDateValue(asOf) ?? ctx.AsOf;
-        const resolved = await ResolvePrice(ctx, this.provider, this.user);
-        return resolved ? Number(resolved.UnitPrice) : null;
+        try {
+            const resolved = await ResolvePrice(ctx, this.provider, this.user);
+            return resolved ? Number(resolved.UnitPrice) : null;
+        } catch (err) {
+            if (!(err instanceof RevenueBandRequiredError) || !line.ProductPriceID) throw err;
+            const band = ReferencedUndecidedBand(line, await ListApplicablePrices(ctx, this.provider, this.user));
+            return band ? Number(band.UnitPrice) : null;
+        }
     }
 
     private sql(statement: string): Promise<unknown> {

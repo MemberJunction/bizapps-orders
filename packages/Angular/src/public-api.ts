@@ -39,8 +39,12 @@ import {
     SubscriptionsSectionResource,
 } from './lib/sections/orders-sections.component';
 import {
+    LoadOrdersExternalInvoicingQueueWidget,
     LoadOrdersFulfillmentExceptionsWidget,
+    LoadOrdersPaymentsSummaryWidget,
+    LoadOrdersRecentOrdersWidget,
     LoadOrdersRevenuePipelineWidget,
+    LoadOrdersReviewQueueWidget,
 } from './lib/widgets';
 // The MJ Pages / Web Studio Page Composer config driver for the `mj-orders-checkout` Page Widget Type.
 import { LoadOrdersCheckoutPageWidgetConfig } from './lib/page-widgets';
@@ -64,6 +68,12 @@ export { BizAppsProductAccountingWidgetComponent } from './lib/custom/Product/wi
 export { BizAppsProductFulfillmentWidgetComponent } from './lib/custom/Product/widgets/product-fulfillment-widget.component';
 export { BizAppsProductSubscriptionWidgetComponent } from './lib/custom/Product/widgets/product-subscription-widget.component';
 export { BizAppsOrderHeaderFormComponent } from './lib/custom/OrderHeader/order-header-form.component';
+export {
+    MJOConcessionRequestDialogComponent,
+    type ConcessionDialogTarget,
+} from './lib/custom/OrderHeader/concession-request-dialog.component';
+export { MJOOrderConcessionsPanelComponent } from './lib/custom/OrderHeader/order-concessions-panel.component';
+export { BizAppsOrderConcessionFormComponent } from './lib/custom/OrderConcession/order-concession-form.component';
 /**
  * The order lines editor, for other apps that edit an order's lines inside their own form (golive #331:
  * the sales deal form). Standalone: bind `Order`, `EditMode` and optionally `Provider`; it prices the
@@ -180,5 +190,9 @@ export function LoadBizAppsOrdersClient(): void {
     LoadCustomForms();
     LoadOrdersRevenuePipelineWidget();
     LoadOrdersFulfillmentExceptionsWidget();
+    LoadOrdersReviewQueueWidget();
+    LoadOrdersPaymentsSummaryWidget();
+    LoadOrdersExternalInvoicingQueueWidget();
+    LoadOrdersRecentOrdersWidget();
     LoadOrdersCheckoutPageWidgetConfig();
 }
