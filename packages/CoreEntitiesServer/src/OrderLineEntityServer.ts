@@ -40,6 +40,7 @@ import {
     IRunViewProvider,
     LogError,
     RunView,
+    type DatabaseProviderBase,
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
@@ -62,6 +63,13 @@ import {
     type OrderLineEditKind,
 } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY } from './entity-names.js';
+import {
+    AsEditedLine,
+    CONCESSION_VALUE_FIELDS,
+    FindOutdatedLineConcessions,
+    WithdrawOutdatedConcessions,
+    type OutdatedConcession,
+} from './LineConcessionWithdrawal.js';
 import { RequireUUID } from './sql-guards.js';
 import { DeleteComponentLines, DeleteOrderLineDependents, DraftCleanupUser } from './OrderLineDependents.js';
 
@@ -593,8 +601,29 @@ export class OrderLineEntityServer extends OrderLineEntity {
         this.computeTotals();
     }
 
+    /**
+     * Set by `OrderEntityServer` around its own write of this line: it checks the order's concessions itself,
+     * once the discount rows are written too, and not at all while confirming (golive #511).
+     */
+    public ConcessionsCheckedByOrder = false;
+
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        const valueEdited =
+            !this.ConcessionsCheckedByOrder && this.IsSaved && !this.JournalEntryID && this.FieldIsDirty(...CONCESSION_VALUE_FIELDS);
         await this.PrepareForSave();
+        if (!valueEdited) return this.saveRow(options);
+
+        // Measured before anything is written, so a read that fails leaves the line unsaved and still dirty.
+        let outdated: OutdatedConcession[];
+        try {
+            outdated = await this.outdatedConcessions();
+        } catch (err) {
+            return this.refuseSave(err);
+        }
+        return outdated.length > 0 ? this.saveRowWithdrawing(outdated, options) : this.saveRow(options);
+    }
+
+    private async saveRow(options?: EntitySaveOptions): Promise<boolean> {
         const ok = await super.Save(options);
         if (!ok) {
             return false;
@@ -608,6 +637,57 @@ export class OrderLineEntityServer extends OrderLineEntity {
             await this.persistExtension(options);
         }
         return true;
+    }
+
+    /** The concessions this edit puts out of date (./LineConcessionWithdrawal.ts); none on an order past draft. */
+    private async outdatedConcessions(): Promise<OutdatedConcession[]> {
+        const user = this.ContextCurrentUser;
+        if (!this.ID || !this.OrderHeaderID || !user) return [];
+        const status = await this.storedOrderStatus();
+        if (!status || !IsEditable(status)) return [];
+        return FindOutdatedLineConcessions(
+            this.OrderHeaderID,
+            [AsEditedLine(this)],
+            this.ProviderToUse as unknown as IMetadataProvider,
+            user,
+        );
+    }
+
+    /**
+     * Withdraw the outdated concessions and write the line in one transaction, so a price nobody approved is
+     * never saved beside the old approval. The withdrawals go first: one that fails leaves the line unwritten.
+     */
+    private async saveRowWithdrawing(outdated: readonly OutdatedConcession[], options?: EntitySaveOptions): Promise<boolean> {
+        const scope = await (this.ProviderToUse as unknown as DatabaseProviderBase).BeginEntityTransaction();
+        try {
+            await WithdrawOutdatedConcessions(outdated, this.ProviderToUse as unknown as IMetadataProvider, this.ContextCurrentUser);
+            if (!(await this.saveRow(options))) {
+                await scope.Rollback();
+                return false;
+            }
+            await scope.Commit();
+            return true;
+        } catch (err) {
+            try {
+                await scope.Rollback();
+            } catch (rollbackErr) {
+                LogError(`OrderLineEntityServer: rollback failed after a concession withdrawal error: ${rollbackErr}`);
+            }
+            return this.refuseSave(err);
+        }
+    }
+
+    /** Fail the save with its reason on `LatestResult`, as every other refusal reads. */
+    private refuseSave(err: unknown): false {
+        const failed = new BaseEntityResult();
+        failed.Success = false;
+        failed.Type = 'update';
+        failed.Message = err instanceof Error ? err.message : String(err);
+        failed.StartedAt = new Date();
+        failed.EndedAt = new Date();
+        failed.OriginalValues = this.Fields.map((f) => ({ FieldName: f.CodeName, Value: f.OldValue }));
+        this.RegisterResultHistoryEntry(failed);
+        return false;
     }
 
     private async persistExtension(options?: EntitySaveOptions): Promise<void> {

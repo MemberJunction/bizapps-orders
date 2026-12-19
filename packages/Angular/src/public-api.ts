@@ -68,6 +68,12 @@ export { BizAppsProductAccountingWidgetComponent } from './lib/custom/Product/wi
 export { BizAppsProductFulfillmentWidgetComponent } from './lib/custom/Product/widgets/product-fulfillment-widget.component';
 export { BizAppsProductSubscriptionWidgetComponent } from './lib/custom/Product/widgets/product-subscription-widget.component';
 export { BizAppsOrderHeaderFormComponent } from './lib/custom/OrderHeader/order-header-form.component';
+export {
+    MJOConcessionRequestDialogComponent,
+    type ConcessionDialogTarget,
+} from './lib/custom/OrderHeader/concession-request-dialog.component';
+export { MJOOrderConcessionsPanelComponent } from './lib/custom/OrderHeader/order-concessions-panel.component';
+export { BizAppsOrderConcessionFormComponent } from './lib/custom/OrderConcession/order-concession-form.component';
 /**
  * The order lines editor, for other apps that edit an order's lines inside their own form (golive #331:
  * the sales deal form). Standalone: bind `Order`, `EditMode` and optionally `Provider`; it prices the
