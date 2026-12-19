@@ -39,8 +39,12 @@ import {
     SubscriptionsSectionResource,
 } from './lib/sections/orders-sections.component';
 import {
+    LoadOrdersExternalInvoicingQueueWidget,
     LoadOrdersFulfillmentExceptionsWidget,
+    LoadOrdersPaymentsSummaryWidget,
+    LoadOrdersRecentOrdersWidget,
     LoadOrdersRevenuePipelineWidget,
+    LoadOrdersReviewQueueWidget,
 } from './lib/widgets';
 // The MJ Pages / Web Studio Page Composer config driver for the `mj-orders-checkout` Page Widget Type.
 import { LoadOrdersCheckoutPageWidgetConfig } from './lib/page-widgets';
@@ -186,5 +190,9 @@ export function LoadBizAppsOrdersClient(): void {
     LoadCustomForms();
     LoadOrdersRevenuePipelineWidget();
     LoadOrdersFulfillmentExceptionsWidget();
+    LoadOrdersReviewQueueWidget();
+    LoadOrdersPaymentsSummaryWidget();
+    LoadOrdersExternalInvoicingQueueWidget();
+    LoadOrdersRecentOrdersWidget();
     LoadOrdersCheckoutPageWidgetConfig();
 }

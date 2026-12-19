@@ -61,7 +61,7 @@
     <section class="mj-widget-form-section">
         @if (isSingleUnit()) {
             <!-- Single Unit / Primary Form -->
-            <h3 class="mj-section-title">Details</h3>
+            <h3 class="mj-section-title">{{ singleUnitSectionTitle() }}</h3>
             <div class="mj-form-grid">
                 @for (field of activeFieldDefs(); track field.name) {
                     <div class="mj-form-group" [class.full-width]="field.type === 'textarea' || field.name === 'email' || field.name === 'Email'">
@@ -140,14 +140,14 @@
         } @else {
             <!-- Multi-Unit Matrix (Repeating Fieldsets for Quantity > 1) -->
             <div class="mj-multi-attendee-header">
-                <h3 class="mj-section-title">Item Details ({{ quantity() }})</h3>
+                <h3 class="mj-section-title">{{ unitLabel() }} Details ({{ quantity() }})</h3>
                 <button type="button" class="mj-btn-link" (click)="copyPrimaryToAll()">Copy Primary Info to All</button>
             </div>
 
             <div class="mj-attendee-matrix">
                 @for (unit of units(); track $index) {
                     <div class="mj-attendee-card">
-                        <div class="mj-attendee-card-title">Item {{ $index + 1 }}</div>
+                        <div class="mj-attendee-card-title">{{ unitLabel() }} {{ $index + 1 }}</div>
                         <div class="mj-form-grid">
                             @for (field of activeFieldDefs(); track field.name) {
                                 <div class="mj-form-group" [class.full-width]="field.type === 'textarea' || field.name === 'email' || field.name === 'Email'">
@@ -228,6 +228,63 @@
             </div>
         }
     </section>
+
+    <!-- Optional Separate Billing Contact ("Registering on behalf of someone else") -->
+    @if (allowsDifferentBuyer()) {
+        <section class="mj-widget-form-section mj-buyer-contact-section">
+            <label class="mj-checkbox-label">
+                <input
+                    type="checkbox"
+                    [checked]="differentBuyer()"
+                    (change)="onDifferentBuyerChange($any($event.target).checked)"
+                    [disabled]="isProcessing" />
+                <span>Registering on behalf of someone else (use a different billing contact)</span>
+            </label>
+            @if (differentBuyer()) {
+                <div class="mj-form-grid mj-buyer-contact-grid">
+                    <div class="mj-form-group">
+                        <label class="mj-label" [attr.for]="widgetInstanceId + '-buyer-first-name'">
+                            Billing First Name <span class="mj-required">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            class="mj-input"
+                            [id]="widgetInstanceId + '-buyer-first-name'"
+                            autocomplete="given-name"
+                            [ngModel]="buyerFirstName()"
+                            (ngModelChange)="buyerFirstName.set($event)"
+                            required />
+                    </div>
+                    <div class="mj-form-group">
+                        <label class="mj-label" [attr.for]="widgetInstanceId + '-buyer-last-name'">
+                            Billing Last Name <span class="mj-required">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            class="mj-input"
+                            [id]="widgetInstanceId + '-buyer-last-name'"
+                            autocomplete="family-name"
+                            [ngModel]="buyerLastName()"
+                            (ngModelChange)="buyerLastName.set($event)"
+                            required />
+                    </div>
+                    <div class="mj-form-group full-width">
+                        <label class="mj-label" [attr.for]="widgetInstanceId + '-buyer-email'">
+                            Billing Email Address <span class="mj-required">*</span>
+                        </label>
+                        <input
+                            type="email"
+                            class="mj-input"
+                            [id]="widgetInstanceId + '-buyer-email'"
+                            autocomplete="email"
+                            [ngModel]="buyerEmail()"
+                            (ngModelChange)="onBuyerEmailChange($event)"
+                            required />
+                    </div>
+                </div>
+            }
+        </section>
+    }
 
     <!-- Billing Location — required so the sale can be placed in a tax jurisdiction -->
     <section class="mj-widget-form-section">
@@ -373,7 +430,7 @@
     @if (!isFree()) {
         <section class="mj-widget-payment-section">
             <h3 class="mj-section-title">Payment</h3>
-            <div class="mj-stripe-container">
+            <div class="mj-stripe-container" [hidden]="!requiresPayment()">
                 <div id="stripe-card-element" class="mj-stripe-mount-point">
                     <!-- Stripe.js mounts secure hosted Elements iframe here -->
                 </div>
@@ -382,6 +439,11 @@
                     <span>Secured by Stripe • PCI-DSS Level 1 Certified • End-to-end Encrypted</span>
                 </div>
             </div>
+            @if (!requiresPayment()) {
+                <p class="mj-no-payment-notice" role="status">
+                    No payment required — your discount covers the full total.
+                </p>
+            }
         </section>
 
         @if (allowsPromotionCodes()) {

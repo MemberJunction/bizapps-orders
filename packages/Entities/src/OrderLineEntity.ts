@@ -5,6 +5,7 @@
  */
 import {
     BaseEntity,
+    EntitySavePlan,
     Metadata,
     ValidationErrorInfo,
     ValidationErrorType,
@@ -32,6 +33,26 @@ export class OrderLineEntity extends mjBizAppsOrdersOrderLineEntity {
      * Extension entity (e.g. `EventOrderLine`) companion riding with this line.
      */
     public readonly Extension = this.RegisterCompanion(new OrderLineExtensionCompanion(this));
+
+    /**
+     * A line is deleted as ONE record; the server's line delete takes its choices.
+     *
+     * The generated class declares `Choices` with `OnRemove: 'delete'`, so MJ's plan puts every LOADED
+     * choice ahead of the line: in the browser one mutation per choice, not atomically. On the server
+     * every delete of a saved line clears its Order Line Choices by query first (`OrderLineDependents.ts`,
+     * the same list for a line deleted on its own, removed from its order, or deleted with it), so a
+     * loaded collection would then delete those rows a second time. The plan leaves them out on both
+     * tiers, as `OrderHeaderEntity.BuildDeletePlan` does for the order's children; the extension leg
+     * (an `EventOrderLine`) stays where MJ put it.
+     */
+    protected override BuildDeletePlan(): EntitySavePlan {
+        const ownedByServerDelete = new Set<unknown>([...this.Choices.Items, ...this.Choices.Removed]);
+        const plan = new EntitySavePlan(this);
+        for (const node of super.BuildDeletePlan().Nodes) {
+            if (!ownedByServerDelete.has(node.Entity)) plan.Add(node);
+        }
+        return plan;
+    }
 
     /**
      * True when any of the named fields has unsaved changes. See {@link anyFieldIsDirty}.

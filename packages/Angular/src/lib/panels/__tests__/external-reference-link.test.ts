@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@memberjunction/core-entities', () => ({
+    DefineTypedQuery: <T>(definition: T): T => definition,
     ApplicationSettingEngine: {
         Instance: {
             Config: async () => {
