@@ -206,6 +206,15 @@ export interface LadderRow {
     Kind: 'Subtotal' | 'Discount' | 'Charge' | 'Tax' | 'Total' | 'Instalment' | 'Payment' | 'Due';
 }
 
+/** One order line an instalment is explicitly allocated to bill (golive #505, #510). */
+export interface InvoiceInstalmentAllocationFacts {
+    OrderLineID: string;
+    /** Gross amount this instalment bills of the order line, tax and charges included. */
+    Amount: number;
+    /** Optional per-allocation invoice text; falls back to OrderLine.InvoiceText, then the product name. */
+    InvoiceText?: string | null;
+}
+
 /**
  * The instalment a document demands (plan §6, D87).
  *
@@ -224,8 +233,13 @@ export interface InvoiceInstalmentFacts {
     AmountPaid: number;
     /** Frozen at invoicing; null while Scheduled, when the number is derived from position instead. */
     DocumentNumber: string | null;
-    /** The schedule's invoice text for this instalment. Printed exactly, in place of "Installment 2 of 4", when present. */
+    /** The schedule's invoice text for this instalment. Printed in place of "Installment 2 of 4" when unallocated, or as the document description/memo when itemized by allocations. */
     InvoiceText?: string | null;
+    /**
+     * Explicit order-line allocations for this instalment (golive #505, #510). When non-empty on a
+     * multi-instalment schedule, the document itemizes one row per allocated order line in line-number order.
+     */
+    Allocations?: InvoiceInstalmentAllocationFacts[];
     /**
      * What credit memos took off this instalment (#684). The instalment keeps its amount, since the customer
      * holds that invoice, and what is due falls by the credit.
@@ -972,41 +986,119 @@ export function BuildDocuments(input: {
             }
         }
 
-        const ladder = BuildLadder({
-            ListSubtotal: listSubtotal,
-            Discounts: myAdjustments.map(({ Adjustment, Amount }) => {
-                const label = Adjustment.PromotionName ?? Adjustment.Reason ?? 'Discount';
-                return {
-                    Label: label,
-                    // The code is shown BESIDE the promotion's name, not repeated after it. Many
-                    // promotions are named after their code, and "SPRING10 (SPRING10)" reads as a
-                    // rendering fault rather than as the reference it is meant to be.
-                    Note: Adjustment.PromotionCode && Adjustment.PromotionCode !== label ? Adjustment.PromotionCode : null,
-                    Amount,
-                };
-            }),
-            DiscountTotal: discountTotal,
-            Charges: [...ladderCharges, ...taxRows],
-            Gross: gross,
-            Payments: instalment.Payments,
-            AmountDue: amountDue,
-            DueLabel: kind === 'Credit Memo' ? 'Credit due you' : 'Amount due',
-            Instalment: instalment,
-        });
+        const instalmentAllocations =
+            instalment.InstallmentCount > 1 && (instalment.Allocations?.length ?? 0) > 0
+                ? instalment.Allocations!
+                : [];
+        const isItemizedInstalment = kind !== 'Credit Memo' && instalmentAllocations.length > 0;
 
-        // The one invariant worth stating on the document itself: the ladder must reach the total.
-        const laddered = Money(
-            listSubtotal -
-                discountTotal +
-                chargeTotal +
-                taxTotal,
-        );
-        if (laddered !== gross) {
-            note(
-                companyID,
-                `Ladder reaches ${laddered.toFixed(2)} but the lines total ${gross.toFixed(2)} — this document does not add up.`,
+        let rows: InvoiceRow[];
+        let ladder: LadderRow[];
+        if (isItemizedInstalment) {
+            const matched: Array<{ line: InvoiceLineFacts; alloc: InvoiceInstalmentAllocationFacts }> = [];
+            for (const alloc of instalmentAllocations) {
+                const line = myLines.find((l) => UUIDsEqual(l.ID, alloc.OrderLineID));
+                if (!line) {
+                    note(companyID, `Installment ${instalment.InstallmentNumber} allocates line ${alloc.OrderLineID}, which is not on this document.`);
+                    continue;
+                }
+                matched.push({ line, alloc });
+            }
+            matched.sort((a, b) => a.line.LineNumber - b.line.LineNumber);
+            rows = matched.map(({ line, alloc }) => {
+                const amount = Money(alloc.Amount);
+                return {
+                    LineID: line.ID,
+                    LineNumber: line.LineNumber,
+                    ProductName: line.ProductName,
+                    ProductSKU: line.ProductSKU,
+                    Description: line.Description,
+                    InvoiceText: alloc.InvoiceText?.trim() || line.InvoiceText?.trim() || null,
+                    Quantity: 1,
+                    UnitPrice: amount,
+                    DiscountAmount: 0,
+                    Amount: amount,
+                    IncludedInParent: false,
+                    ServicePeriodStart: line.ServicePeriodStart,
+                    ServicePeriodEnd: line.ServicePeriodEnd,
+                    ReversesOrderLineID: line.ReversesOrderLineID,
+                    Children: [],
+                };
+            });
+            const allocatedTotal = Money(rows.reduce((s, r) => s + r.Amount, 0));
+            const instalmentAmount = Money(instalment.Amount);
+            if (allocatedTotal !== instalmentAmount) {
+                note(
+                    companyID,
+                    `Allocated lines total ${allocatedTotal.toFixed(2)} but installment ${instalment.InstallmentNumber} is ${instalmentAmount.toFixed(2)} — this document does not add up.`,
+                );
+            }
+            ladder = [
+                {
+                    Label: `Installment ${instalment.InstallmentNumber} of ${instalment.InstallmentCount}`,
+                    Note: instalment.DueDate ? `due ${instalment.DueDate}` : null,
+                    Amount: instalmentAmount,
+                    Kind: 'Total',
+                },
+                ...instalment.Payments.filter((p) => Money(p.Amount) !== 0).map((p) => ({
+                    Label: p.Label,
+                    Note: null as string | null,
+                    Amount: -Money(p.Amount),
+                    Kind: 'Payment' as const,
+                })),
+                {
+                    Label: 'Amount due',
+                    Note: null,
+                    Amount: amountDue,
+                    Kind: 'Due',
+                },
+            ];
+        } else {
+            ladder = BuildLadder({
+                ListSubtotal: listSubtotal,
+                Discounts: myAdjustments.map(({ Adjustment, Amount }) => {
+                    const label = Adjustment.PromotionName ?? Adjustment.Reason ?? 'Discount';
+                    return {
+                        Label: label,
+                        // The code is shown BESIDE the promotion's name, not repeated after it. Many
+                        // promotions are named after their code, and "SPRING10 (SPRING10)" reads as a
+                        // rendering fault rather than as the reference it is meant to be.
+                        Note: Adjustment.PromotionCode && Adjustment.PromotionCode !== label ? Adjustment.PromotionCode : null,
+                        Amount,
+                    };
+                }),
+                DiscountTotal: discountTotal,
+                Charges: [...ladderCharges, ...taxRows],
+                Gross: gross,
+                Payments: instalment.Payments,
+                AmountDue: amountDue,
+                DueLabel: kind === 'Credit Memo' ? 'Credit due you' : 'Amount due',
+                Instalment: instalment,
+            });
+
+            // The one invariant worth stating on the document itself: the ladder must reach the total.
+            const laddered = Money(
+                listSubtotal -
+                    discountTotal +
+                    chargeTotal +
+                    taxTotal,
             );
+            if (laddered !== gross) {
+                note(
+                    companyID,
+                    `Ladder reaches ${laddered.toFixed(2)} but the lines total ${gross.toFixed(2)} — this document does not add up.`,
+                );
+            }
+
+            // On an unallocated multi-installment order each installment carries its own invoice
+            // text, and the order form locks the lines' text for that reason, so a line's text is not
+            // printed on an installment's document. Its rows read as the product, as they would with none.
+            rows = BuildRows(instalment.InstallmentCount > 1 ? myLines.map((line) => ({ ...line, InvoiceText: null })) : myLines);
         }
+
+        const documentDescription = isItemizedInstalment
+            ? instalment.InvoiceText?.trim() || order.Description
+            : order.Description;
 
         documents.push({
             Kind: kind,
@@ -1043,13 +1135,10 @@ export function BuildDocuments(input: {
             ExternalDocumentNumber: order.ExternalDocumentNumber,
             ReversesOrderNumber: order.ReversesOrderNumber,
             ReversalReason: order.ReversalReason,
-            Description: order.Description,
+            Description: documentDescription,
             Revisions: revisions,
 
-            // On an order billed in more than one installment each installment carries its own invoice
-            // text, and the order form locks the lines' text for that reason, so a line's text is not
-            // printed on an installment's document. Its rows read as the product, as they would with none.
-            Rows: BuildRows(instalment.InstallmentCount > 1 ? myLines.map((line) => ({ ...line, InvoiceText: null })) : myLines),
+            Rows: rows,
             Ladder: ladder,
 
             ListSubtotal: listSubtotal,

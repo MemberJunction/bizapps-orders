@@ -3761,6 +3761,10 @@ export class mjBizAppsOrdersInstalmentLineAllocation_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "What the invoice prints for this allocated order line on this instalment, exactly as written, in place of the order line's invoice text or the product name and service period. Empty falls back to OrderLine.InvoiceText, then the product name. Cannot change once the instalment is invoiced."}) 
+    @MaxLength(500)
+    InvoiceText?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(40)
     OrderHeaderPaymentSchedule?: string;
@@ -3790,6 +3794,9 @@ export class CreatemjBizAppsOrdersInstalmentLineAllocationInput {
     @Field(() => Float, { nullable: true })
     Percent: number | null;
 
+    @Field({ nullable: true })
+    InvoiceText: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -3814,6 +3821,9 @@ export class UpdatemjBizAppsOrdersInstalmentLineAllocationInput {
 
     @Field(() => Float, { nullable: true })
     Percent?: number | null;
+
+    @Field({ nullable: true })
+    InvoiceText?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -5466,7 +5476,7 @@ export class mjBizAppsOrdersOrderHeaderPaymentSchedule_ {
     @Field(() => Float, {nullable: true, description: "What credit memos have credited on this instalment's invoice. Balance is Amount less AmountCredited less AmountPaid."}) 
     AmountCredited?: number;
         
-    @Field({nullable: true, description: "What the invoice for this instalment prints in place of the standard \"Installment 2 of 4\" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced."}) 
+    @Field({nullable: true, description: "What the invoice for this instalment prints in place of the standard \"Installment 2 of 4\" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail when unallocated, or the invoice-level memo when itemized by line allocations. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced."}) 
     @MaxLength(500)
     InvoiceText?: string;
         
