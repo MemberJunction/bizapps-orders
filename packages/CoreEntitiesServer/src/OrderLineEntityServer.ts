@@ -33,7 +33,6 @@
 import {
     BaseEntity,
     BaseEntityResult,
-    DatabaseProviderBase,
     EntityPermissionType,
     EntitySaveOptions,
     IMetadataProvider,
