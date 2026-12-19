@@ -616,6 +616,9 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
             sessionId: this.sessionId,
             clientSessionKey: this.sessionKey,
             email: event.email,
+            ...(event.buyerContact
+                ? { buyerContact: { FirstName: event.buyerContact.firstName, LastName: event.buyerContact.lastName } }
+                : {}),
             lines: [buildCheckoutDraftLine(productId, event)],
             billingAddress: event.billingAddress,
             answers: event.answers,
