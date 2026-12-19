@@ -63,6 +63,16 @@ import {
     type CheckoutChoicesInput
 } from '@mj-biz-apps/orders-entities/dist/checkout-choices.js';
 
+/** Inline theme custom properties; null leaves the property unset so it inherits. */
+export interface CheckoutThemeStyles {
+    primaryColor: string | null;
+    accentColor: string | null;
+    borderRadius: string | null;
+    backgroundColor: string | null;
+    textColor: string | null;
+    fontFamily: string | null;
+}
+
 export interface CheckoutWidgetTheme extends CustomUIThemeConfiguration {
     primaryColor?: string;
     accentColor?: string;
@@ -141,8 +151,17 @@ export interface CheckoutBillingAddress {
     PostalCode?: string;
 }
 
+/** Billing contact details when the buyer is registering on behalf of someone else. */
+export interface CheckoutBuyerContact {
+    firstName: string;
+    lastName: string;
+    email: string;
+}
+
 export interface CheckoutSubmissionEvent {
     email: string;
+    /** Present when the buyer checked "registering on behalf of someone else" (`allowDifferentBuyer`). */
+    buyerContact?: CheckoutBuyerContact;
     quantity: number;
     billingAddress: CheckoutBillingAddress;
     attendees: CheckoutAttendee[];
@@ -229,6 +248,30 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     @Input() public distributionSlug: string = '';
     @Input() public sessionKey: string = '';
     @Input() public isProcessing: boolean = false;
+
+    private _buttonLabel = signal<string>('');
+    /**
+     * Presentation only: the pay button's wording (an MJ Pages block's `ButtonLabel`). The total the
+     * server priced is still appended when the checkout is paid, and `Processing...` still wins.
+     */
+    @Input()
+    public set buttonLabel(val: string | null | undefined) {
+        this._buttonLabel.set(typeof val === 'string' ? val.trim().slice(0, 80) : '');
+    }
+    public get buttonLabel(): string {
+        return this._buttonLabel();
+    }
+
+    private _compact = signal<boolean>(false);
+    /** Presentation only: tighter padding and section spacing. Accepts `''` / `'true'` as a boolean attribute. */
+    @Input()
+    public set compact(val: boolean | string | null | undefined) {
+        this._compact.set(val === true || val === '' || val === 'true');
+    }
+    public get compact(): boolean {
+        return this._compact();
+    }
+    public isCompact = computed<boolean>(() => this._compact());
     
     private _errorMessage = signal<string | null>(null);
     @Input()
@@ -407,6 +450,11 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
     public company = signal<string>('');
     public title = signal<string>('');
     public quantity = signal<number>(1);
+    /** Separate billing contact (when `allowDifferentBuyer` is enabled and toggled on). */
+    public differentBuyer = signal<boolean>(false);
+    public buyerFirstName = signal<string>('');
+    public buyerLastName = signal<string>('');
+    public buyerEmail = signal<string>('');
     /** The buyer's tick on the automatic-renewal agreement, when the widget asks for one. */
     public autoRenewConsent = signal<boolean>(false);
     /** What the buyer has typed in the promotion-code field. */
@@ -457,6 +505,41 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         return cfg?.customUI?.theme || cfg?.theme || null;
     });
 
+    /**
+     * The theme custom properties set inline on the container: only those the widget's theme names
+     * with a non-empty value. Unset ones stay null, so Angular leaves them off and the element
+     * inherits the embedding page's value (an MJ Pages Brand Kit) or falls back to the stylesheet
+     * default — a widget with no theme never overwrites the page's brand.
+     */
+    public themeStyles = computed<CheckoutThemeStyles>(() => {
+        const theme = this.activeTheme();
+        const pick = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+        return {
+            primaryColor: pick(theme?.primaryColor),
+            accentColor: pick(theme?.accentColor),
+            borderRadius: pick(theme?.borderRadius),
+            backgroundColor: pick(theme?.backgroundColor),
+            textColor: pick(theme?.textColor),
+            fontFamily: pick(theme?.fontFamily),
+        };
+    });
+
+    /**
+     * The primary button's text when not processing (the template shows `Processing...` then): the
+     * block's label with the priced total appended when paid, else the default wording.
+     */
+    public submitButtonLabel = computed<string>(() => {
+        const label = this._buttonLabel();
+        if (this.isFree()) {
+            return label || 'Complete Free Registration';
+        }
+        if (!this.requiresPayment()) {
+            return label || 'Complete Registration';
+        }
+        const amount = `${this.currencySymbol()}${this.totalGross().toFixed(2)}`;
+        return label ? `${label} · ${amount}` : `Pay ${amount}`;
+    });
+
     public activeComponentOverrideKey = computed<string | null>(() => {
         const cfg = this._config();
         return cfg?.customUI?.componentOverrideKey || null;
@@ -480,6 +563,25 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
 
     // Computed properties
     public isFree = computed(() => (this._config()?.unitPrice ?? 0) <= 0);
+    /** True when the current priced total requires a card payment (false for list-free items and 100% discounts). */
+    public requiresPayment = computed(() => !this.isFree() && this.totalGross() > 0);
+    /** True when this widget sells an Event product (explicit `isEvent` flag or Event Order Lines extension). */
+    public isEventWidget = computed(() => {
+        const cfg = this._config();
+        return Boolean(cfg?.isEvent) || cfg?.extensionEntityName === 'MJ_BizApps_Orders: Event Order Lines';
+    });
+    /** Singular unit label shown in headings and cards (e.g. 'Attendee' for events, 'Item' otherwise). */
+    public unitLabel = computed(() => {
+        const custom = this._config()?.unitLabel?.trim();
+        if (custom) return custom;
+        return this.isEventWidget() ? 'Attendee' : 'Item';
+    });
+    /** Heading shown above the single-unit details section. */
+    public singleUnitSectionTitle = computed(() =>
+        this.isEventWidget() || Boolean(this._config()?.unitLabel?.trim()) ? `${this.unitLabel()} Details` : 'Details'
+    );
+    /** True when the widget allows entering a separate billing contact ("registering on behalf of someone else"). */
+    public allowsDifferentBuyer = computed(() => this._config()?.allowDifferentBuyer === true);
     /** The agreement text, when this widget sells something that renews on its own and must say so. */
     public autoRenewConsentText = computed<string | null>(() => {
         const text = this._config()?.autoRenewConsentText;
@@ -729,9 +831,23 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         this.requestQuote();
     }
 
+    public onDifferentBuyerChange(checked: boolean): void {
+        this.differentBuyer.set(Boolean(checked));
+        if (this._memberDiscount()) this.quoteInvalidated.emit();
+        this.requestQuote();
+    }
+
+    public onBuyerEmailChange(email: string): void {
+        this.buyerEmail.set(email ?? '');
+        if (this._memberDiscount()) this.quoteInvalidated.emit();
+        this.requestQuote();
+    }
+
     /** The buyer's e-mail looks complete: the same check `isFormValid` makes. */
     private hasValidEmail(): boolean {
-        const em = String(this.units()[0]?.['email'] || this.email()).trim();
+        const em = this.allowsDifferentBuyer() && this.differentBuyer()
+            ? this.buyerEmail().trim()
+            : String(this.units()[0]?.['email'] || this.email()).trim();
         return em.includes('@');
     }
 
@@ -837,6 +953,15 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
             return false;
         }
 
+        if (this.allowsDifferentBuyer() && this.differentBuyer()) {
+            const bFirst = this.buyerFirstName().trim();
+            const bLast = this.buyerLastName().trim();
+            const bEmail = this.buyerEmail().trim();
+            if (!bFirst || !bLast || !bEmail || !bEmail.includes('@')) {
+                return false;
+            }
+        }
+
         if (!currentUnits || currentUnits.length === 0) {
             const em = this.email().trim();
             const fn = this.firstName().trim();
@@ -844,7 +969,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
             if (!em || !em.includes('@') || !fn || !ln) return false;
             if (!this.answersAreComplete()) return false;
             if (!this.choicesAreComplete()) return false;
-            if (!this.isFree() && !this.isPaymentReady) return false;
+            if (this.requiresPayment() && !this.isPaymentReady) return false;
             return true;
         }
 
@@ -881,7 +1006,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
             return false;
         }
 
-        if (!this.isFree() && !this.isPaymentReady) {
+        if (this.requiresPayment() && !this.isPaymentReady) {
             return false;
         }
 
@@ -925,8 +1050,22 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
         const finalSessionKey = this.sessionKey || this._fallbackSessionKey;
         const typedCode = this.promotionCodeInput().trim();
 
+        const usingDifferentBuyer = this.allowsDifferentBuyer() && this.differentBuyer();
+        const buyerEmail = usingDifferentBuyer
+            ? this.buyerEmail().trim().toLowerCase()
+            : String(currentUnits[0]?.['email'] || this.email()).trim().toLowerCase();
+
         return {
-            email: String(currentUnits[0]?.['email'] || this.email()).trim().toLowerCase(),
+            email: buyerEmail,
+            ...(usingDifferentBuyer
+                ? {
+                    buyerContact: {
+                        firstName: this.buyerFirstName().trim(),
+                        lastName: this.buyerLastName().trim(),
+                        email: buyerEmail,
+                    }
+                }
+                : {}),
             quantity: this.quantity(),
             billingAddress: this.billingAddress(),
             attendees: isPerUnit ? this.attendees() : [],
@@ -938,7 +1077,7 @@ export class MJCheckoutWidgetComponent implements OnInit, OnChanges, OnDestroy {
             totalGross: this.totalGross(),
             answers: this.answers(),
             choices: this.choices(),
-            stripePaymentMethodId: this.isFree() ? undefined : (this.stripePaymentMethodId ?? undefined),
+            stripePaymentMethodId: this.requiresPayment() ? (this.stripePaymentMethodId ?? undefined) : undefined,
             sessionKey: finalSessionKey,
             autoRenewConsent: this.autoRenewConsentText() ? this.autoRenewConsent() : undefined,
             // allowsPromotionCodes is false while a member discount applies: the box is hidden, so a

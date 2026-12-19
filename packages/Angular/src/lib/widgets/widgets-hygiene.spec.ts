@@ -7,16 +7,26 @@ import { MJGlobal } from '@memberjunction/global';
 import { BaseDashboardPart, DiscoverCompiledWidgets } from '@memberjunction/ng-dashboard-viewer';
 import {
     LoadBizAppsOrdersClient,
+    ORDERS_EXTERNAL_INVOICING_QUEUE_WIDGET_METADATA,
     ORDERS_FULFILLMENT_EXCEPTIONS_WIDGET_METADATA,
+    ORDERS_PAYMENTS_SUMMARY_WIDGET_METADATA,
+    ORDERS_RECENT_ORDERS_WIDGET_METADATA,
     ORDERS_REVENUE_PIPELINE_WIDGET_METADATA,
+    ORDERS_REVIEW_QUEUE_WIDGET_METADATA,
+    OrdersExternalInvoicingQueueWidgetComponent,
     OrdersFulfillmentExceptionsWidgetComponent,
+    OrdersPaymentsSummaryWidgetComponent,
+    OrdersRecentOrdersWidgetComponent,
     OrdersRevenuePipelineWidgetComponent,
+    OrdersReviewQueueWidgetComponent,
 } from '../../public-api';
 
 const WIDGETS_DIR = fileURLToPath(new URL('.', import.meta.url));
 const ANGULAR_PKG_DIR = fileURLToPath(new URL('../../..', import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL('../../../../..', import.meta.url));
 const PUBLIC_API_PATH = join(ANGULAR_PKG_DIR, 'src/public-api.ts');
 const PACKAGE_JSON_PATH = join(ANGULAR_PKG_DIR, 'package.json');
+const APP_METADATA_PATH = join(REPO_ROOT, 'metadata/applications/.orders-application.json');
 
 function walkWidgetFiles(dir: string): string[] {
     const files: string[] = [];
@@ -55,40 +65,104 @@ describe('Orders Pluggable Widgets Hygiene & Package Guard', () => {
     const componentFiles = [
         join(WIDGETS_DIR, 'orders-revenue-pipeline-widget.component.ts'),
         join(WIDGETS_DIR, 'orders-fulfillment-exceptions-widget.component.ts'),
+        join(WIDGETS_DIR, 'orders-review-queue-widget.component.ts'),
+        join(WIDGETS_DIR, 'orders-payments-summary-widget.component.ts'),
+        join(WIDGETS_DIR, 'orders-external-invoicing-queue-widget.component.ts'),
+        join(WIDGETS_DIR, 'orders-recent-orders-widget.component.ts'),
     ];
     const sourceFiles = allFiles.filter(
         (f) => !f.endsWith('.spec.ts') && !f.endsWith('.test.ts'),
     );
     const filesToLint = allFiles.filter((f) => !f.endsWith('widgets-hygiene.spec.ts'));
 
-    it('AC-1 & AC-2: exports both widgets from public-api.ts and retains ClassFactory registrations via LoadBizAppsOrdersClient()', () => {
+    it('AC-1 & AC-2: exports all widgets from public-api.ts and retains ClassFactory registrations via LoadBizAppsOrdersClient()', () => {
         LoadBizAppsOrdersClient();
 
-        const revReg = MJGlobal.Instance.ClassFactory.GetRegistration(
-            BaseDashboardPart,
-            'OrdersRevenuePipelineWidget',
-        );
-        expect(revReg).toBeDefined();
-        expect(revReg?.SubClass).toBe(OrdersRevenuePipelineWidgetComponent);
-
-        const fulReg = MJGlobal.Instance.ClassFactory.GetRegistration(
-            BaseDashboardPart,
-            'OrdersFulfillmentExceptionsWidget',
-        );
-        expect(fulReg).toBeDefined();
-        expect(fulReg?.SubClass).toBe(OrdersFulfillmentExceptionsWidgetComponent);
+        const expectedWidgets = [
+            {
+                key: 'OrdersRevenuePipelineWidget',
+                name: 'OrdersRevenuePipeline',
+                subClass: OrdersRevenuePipelineWidgetComponent,
+                meta: ORDERS_REVENUE_PIPELINE_WIDGET_METADATA,
+            },
+            {
+                key: 'OrdersFulfillmentExceptionsWidget',
+                name: 'OrdersFulfillmentExceptions',
+                subClass: OrdersFulfillmentExceptionsWidgetComponent,
+                meta: ORDERS_FULFILLMENT_EXCEPTIONS_WIDGET_METADATA,
+            },
+            {
+                key: 'OrdersReviewQueueWidget',
+                name: 'OrdersReviewQueue',
+                subClass: OrdersReviewQueueWidgetComponent,
+                meta: ORDERS_REVIEW_QUEUE_WIDGET_METADATA,
+            },
+            {
+                key: 'OrdersPaymentsSummaryWidget',
+                name: 'OrdersPaymentsSummary',
+                subClass: OrdersPaymentsSummaryWidgetComponent,
+                meta: ORDERS_PAYMENTS_SUMMARY_WIDGET_METADATA,
+            },
+            {
+                key: 'OrdersExternalInvoicingQueueWidget',
+                name: 'OrdersExternalInvoicingQueue',
+                subClass: OrdersExternalInvoicingQueueWidgetComponent,
+                meta: ORDERS_EXTERNAL_INVOICING_QUEUE_WIDGET_METADATA,
+            },
+            {
+                key: 'OrdersRecentOrdersWidget',
+                name: 'OrdersRecentOrders',
+                subClass: OrdersRecentOrdersWidgetComponent,
+                meta: ORDERS_RECENT_ORDERS_WIDGET_METADATA,
+            },
+        ];
 
         const discovered = DiscoverCompiledWidgets(BaseDashboardPart);
-        const revMeta = discovered.find(
-            (w) => w.CompiledWidgetClassName === 'OrdersRevenuePipelineWidget',
-        );
-        const fulMeta = discovered.find(
-            (w) => w.CompiledWidgetClassName === 'OrdersFulfillmentExceptionsWidget',
-        );
-        expect(revMeta).toBeDefined();
-        expect(fulMeta).toBeDefined();
-        expect(ORDERS_REVENUE_PIPELINE_WIDGET_METADATA.sourceApp).toBe('Orders');
-        expect(ORDERS_FULFILLMENT_EXCEPTIONS_WIDGET_METADATA.sourceApp).toBe('Orders');
+        const appMetadata = JSON.parse(readFileSync(APP_METADATA_PATH, 'utf8')) as Array<{
+            relatedEntities?: {
+                'MJ: Components'?: Array<{
+                    fields: {
+                        Name: string;
+                        Type: string;
+                        Status: string;
+                        ApprovalStatus: string;
+                        ExecutionMode: string;
+                        DriverClass: string;
+                        SupportedSurfaces: string;
+                        Specification: { driverClass: string; supportedSurfaces: string[] };
+                    };
+                    primaryKey: { ID: string };
+                }>;
+            };
+        }>;
+        const componentRecords = appMetadata[0]?.relatedEntities?.['MJ: Components'] ?? [];
+        const seenIds = new Set<string>();
+
+        for (const w of expectedWidgets) {
+            const reg = MJGlobal.Instance.ClassFactory.GetRegistration(BaseDashboardPart, w.key);
+            expect(reg, `${w.key} must be registered`).toBeDefined();
+            expect(reg?.SubClass).toBe(w.subClass);
+
+            const found = discovered.find((d) => d.CompiledWidgetClassName === w.key);
+            expect(found, `${w.key} must be discoverable`).toBeDefined();
+            expect(w.meta.sourceApp).toBe('Orders');
+
+            const metaRow = componentRecords.find((r) => r.fields.DriverClass === w.key);
+            expect(metaRow, `${w.key} must be registered in .orders-application.json`).toBeDefined();
+            expect(metaRow?.fields.Name).toBe(w.name);
+            expect(metaRow?.fields.Type).toBe('Widget');
+            expect(metaRow?.fields.Status).toBe('Published');
+            expect(metaRow?.fields.ApprovalStatus).toBe('Approved');
+            expect(metaRow?.fields.ExecutionMode).toBe('Compiled');
+            expect(metaRow?.fields.Specification.driverClass).toBe(w.key);
+            expect(metaRow?.fields.SupportedSurfaces).toBe(w.meta.supportedSurfaces.join(','));
+            expect(metaRow?.fields.Specification.supportedSurfaces).toEqual([
+                ...w.meta.supportedSurfaces,
+            ]);
+            expect(metaRow?.primaryKey.ID).toBeTruthy();
+            expect(seenIds.has(metaRow!.primaryKey.ID)).toBe(false);
+            seenIds.add(metaRow!.primaryKey.ID);
+        }
     });
 
     it('AC-3: renders widget templates with ui-primitives-core/angular and bare frameless padding-none mj-surface', () => {
@@ -165,6 +239,10 @@ describe('Orders Pluggable Widgets Hygiene & Package Guard', () => {
         expect(publicApi).toContain("export * from './lib/widgets';");
         expect(publicApi).toContain('LoadOrdersRevenuePipelineWidget()');
         expect(publicApi).toContain('LoadOrdersFulfillmentExceptionsWidget()');
+        expect(publicApi).toContain('LoadOrdersReviewQueueWidget()');
+        expect(publicApi).toContain('LoadOrdersPaymentsSummaryWidget()');
+        expect(publicApi).toContain('LoadOrdersExternalInvoicingQueueWidget()');
+        expect(publicApi).toContain('LoadOrdersRecentOrdersWidget()');
         for (const file of sourceFiles) {
             const raw = readFileSync(file, 'utf8');
             expect(raw).not.toMatch(/export\s+\*\s+from\s+['"]@/);

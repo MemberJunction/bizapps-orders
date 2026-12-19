@@ -1,4 +1,4 @@
-<div class="mj-checkout-public">
+<div class="mj-checkout-public" [class.is-compact]="compact">
     @if (loadError) {
         <div class="mj-widget-error-banner" role="alert">{{ loadError }}</div>
     } @else if (successMessage) {
@@ -125,6 +125,8 @@
             [memberDiscount]="memberDiscount"
             [lockEmail]="emailLocked"
             [promotionError]="promotionError"
+            [buttonLabel]="buttonLabel"
+            [compact]="compact"
             (promotionCodeApplied)="onPromotionCodeApplied($event)"
             [quotedTotal]="quotedTotal"
             [quotedTax]="quotedTax"

@@ -129,9 +129,6 @@ import {
     ConcessionShare,
     ConcessionValue,
     InclusiveDays,
-    LineGross,
-    Money,
-    NetAfterDiscount,
     ShiftNeedsFinanceReview,
     SplitTermDateChange,
     TermLengthChangeDays,
@@ -142,6 +139,7 @@ import {
     type ConcessionTierRule,
     type ConcessionValuation,
     type TermDateChange,
+    SaleApprovalValuation,
 } from '@mj-biz-apps/orders-entities';
 import {
     ActiveRoleHolderIDs,
@@ -485,12 +483,23 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     }
 
     /**
+     * Set only by `WithdrawOutdatedConcessions`, when an edit to a draft line leaves this Price or Scope
+     * concession no longer matching what the line gives away (golive #511): why, for the record and its task.
+     */
+    public LineEditWithdrawalReason: string | null = null;
+
+    /**
      * A concession's requester may withdraw it without the right to update concessions (golive #403), so a role
      * that records concessions but cannot edit them can still replace one. Only a withdrawal is let through:
      * `saveWithdrawal` refuses one that changes anything but the status, before this check runs.
      */
     public override CheckPermissions(type: EntityPermissionType, throwError: boolean): boolean {
-        if (type === EntityPermissionType.Update && this.EntityInfo.AllowUpdateAPI && this.IsWithdrawal && this.withdrawnByRequester) {
+        if (
+            type === EntityPermissionType.Update &&
+            this.EntityInfo.AllowUpdateAPI &&
+            this.IsWithdrawal &&
+            (this.withdrawnByRequester || !!this.LineEditWithdrawalReason)
+        ) {
             return true;
         }
         return super.CheckPermissions(type, throwError);
@@ -513,9 +522,14 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         this.WithdrawnAt = new Date();
         const id = this.ID;
         const orderHeaderID = this.OrderHeaderID;
+        const reason = this.LineEditWithdrawalReason;
+        // Kept beside the approver's own note: without it, an approval someone gave is gone with no explanation.
+        if (reason) this.DecisionNotes = [this.DecisionNotes?.trim(), reason].filter(Boolean).join('\n');
         return this.withApprovalTask('update', () => super.Save(options), async (ctx) => {
             // A Pending concession's approval task, or an approved one's acknowledgment task (golive #268).
-            await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
+            // A line edit runs inside the line's or order's own save, so the order header is not saved again here.
+            if (reason) await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx, false, reason);
+            else await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
         });
     }
 
@@ -1073,9 +1087,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
             // Nothing given away against an engine price, often because the product has none: the approval is
             // of the sale itself, so it is valued at the line's net amount for tier routing (#714).
             this.OrderHeaderID = line.OrderHeaderID;
-            const gross = LineGross(Number(line.Quantity ?? 0), Number(line.UnitPrice ?? 0), line.ExtendedAmount);
-            const net = NetAfterDiscount(gross, line.DiscountPct, line.DiscountAmount);
-            valuation = { Value: Money(Math.max(0, net)), Percent: null };
+            valuation = SaleApprovalValuation(line);
         } else if (!concession) {
             return (
                 `Line ${line.LineNumber} is charged its engine price or another named price that applies, with no ` +

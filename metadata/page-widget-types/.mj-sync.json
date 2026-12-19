@@ -1,0 +1,8 @@
+{
+  "entity": "MJ: Page Widget Types",
+  "filePattern": "**/.*.json",
+  "ignoreFiles": [".mj-sync.json"],
+  "pull": {
+    "filter": "Code = 'mj-orders-checkout'"
+  }
+}
