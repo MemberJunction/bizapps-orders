@@ -5,12 +5,13 @@ import { NavigationService } from '@memberjunction/ng-shared';
 import { BaseFormComponent, BaseFormsModule } from '@memberjunction/ng-base-forms';
 import {
     MJCardGridComponent,
-    MJCardComponent,
-    MJCardActionsDirective,
-    MJCardToolsDirective,
-    MJCardFooterDirective,
     MJEmptyStateComponent,
 } from '@memberjunction/ng-ui-components';
+import {
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { MJO_ENTITIES } from '../data/entity-names';
 import { FormatDate, FormatMoney } from './money-format';
@@ -69,7 +70,8 @@ interface TimelineItem {
         MJEmptyStateComponent,
         MJCardGridComponent,
         MJCardComponent,
-        MJCardToolsDirective,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
@@ -82,204 +84,290 @@ interface TimelineItem {
                 <mj-card-grid [(MaximizedCardId)]="MaximizedCardId" [Columns]="2" Gap="var(--mj-space-4, 16px)">
                     
                     <!-- 1. Spend & Revenue Trajectory Chart Card -->
-                    <mj-grid-card CardId="trajectory"
-                             Title="Revenue &amp; Order Trajectory"
-                             Subtitle="Last 6 Months"
-                             Icon="fa-solid fa-chart-area"
-                             [AllowMaximize]="true">
-                        
-                        <div class="mjo-chart">
-                            @if (SpendMonths.length > 0) {
-                                <div class="mjo-chart__bars">
-                                    @for (m of SpendMonths; track m.MonthShort) {
-                                        <div class="mjo-chart__bar-group">
-                                            <div class="mjo-chart__tooltip">
-                                                {{ FormatCurrency(m.Amount) }} ({{ m.MonthLabel }})
+                    <mj-card class="mjo-card"
+                             [class.mjo-card--maximized]="MaximizedCardId === 'trajectory'"
+                             [class.mjo-card--hidden]="!!MaximizedCardId && MaximizedCardId !== 'trajectory'"
+                             Level="elevated"
+                             Elevation="sm"
+                             Padding="md"
+                             Gap="sm"
+                             AriaLabel="Revenue & Order Trajectory">
+                        <header mjCardHeader class="mjo-card__head">
+                            <div class="mjo-card__title-group">
+                                <h3 class="mjo-card__title">
+                                    <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
+                                    <span>Revenue &amp; Order Trajectory</span>
+                                </h3>
+                                <p class="mjo-card__subtitle">Last 6 Months</p>
+                            </div>
+                            <div class="mjo-card__actions">
+                                <button type="button"
+                                        class="mjo-card__toggle-btn"
+                                        [title]="MaximizedCardId === 'trajectory' ? 'Restore view' : 'Expand card'"
+                                        [attr.aria-label]="MaximizedCardId === 'trajectory' ? 'Restore Revenue & Order Trajectory' : 'Expand Revenue & Order Trajectory'"
+                                        (click)="ToggleCardMaximize('trajectory', $event)">
+                                    <i [class]="MaximizedCardId === 'trajectory' ? 'fa-solid fa-compress' : 'fa-solid fa-expand'" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </header>
+
+                        <div mjCardBody class="mjo-card__body">
+                            <div class="mjo-chart">
+                                @if (SpendMonths.length > 0) {
+                                    <div class="mjo-chart__bars">
+                                        @for (m of SpendMonths; track m.MonthShort) {
+                                            <div class="mjo-chart__bar-group">
+                                                <div class="mjo-chart__tooltip">
+                                                    {{ FormatCurrency(m.Amount) }} ({{ m.MonthLabel }})
+                                                </div>
+                                                <div class="mjo-chart__bar"
+                                                     [class.mjo-chart__bar--highlight]="m.IsPeak"
+                                                     [style.height.%]="m.HeightPct">
+                                                </div>
+                                                <span class="mjo-chart__label">{{ m.MonthShort }}</span>
                                             </div>
-                                            <div class="mjo-chart__bar"
-                                                 [class.mjo-chart__bar--highlight]="m.IsPeak"
-                                                 [style.height.%]="m.HeightPct">
+                                        }
+                                    </div>
+                                } @else {
+                                    <mj-empty-state
+                                        Size="compact"
+                                        Icon="fa-solid fa-chart-line"
+                                        Message="No completed orders in the last 6 months" />
+                                }
+                            </div>
+
+                            <div class="mjo-chart__footer">
+                                <div class="mjo-chart__metric">
+                                    <span class="mjo-chart__metric-label">Avg Order Value</span>
+                                    <span class="mjo-chart__metric-val">{{ FormatCurrency(AvgOrderValue) }}</span>
+                                </div>
+                                <div class="mjo-chart__metric">
+                                    <span class="mjo-chart__metric-label">Lifetime Value</span>
+                                    <span class="mjo-chart__metric-val mjo-chart__metric-val--success">{{ FormatCurrency(LifetimeValue) }}</span>
+                                </div>
+                                <div class="mjo-chart__metric">
+                                    <span class="mjo-chart__metric-label">Payment Terms</span>
+                                    <span class="mjo-chart__metric-val">Net 30 ACH</span>
+                                </div>
+                            </div>
+                        </div>
+                    </mj-card>
+
+                    <!-- 2. Active Subscriptions & Licenses Deck -->
+                    <mj-card class="mjo-card"
+                             [class.mjo-card--maximized]="MaximizedCardId === 'subscriptions'"
+                             [class.mjo-card--hidden]="!!MaximizedCardId && MaximizedCardId !== 'subscriptions'"
+                             Level="elevated"
+                             Elevation="sm"
+                             Padding="md"
+                             Gap="sm"
+                             AriaLabel="Active Subscriptions & Licenses">
+                        <header mjCardHeader class="mjo-card__head">
+                            <div class="mjo-card__title-group">
+                                <h3 class="mjo-card__title">
+                                    <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                                    <span>Active Subscriptions &amp; Licenses</span>
+                                </h3>
+                            </div>
+                            <div class="mjo-card__actions">
+                                <span class="mjo-badge mjo-badge--green">{{ Subscriptions.length }} Active</span>
+                                <button type="button"
+                                        class="mjo-card__toggle-btn"
+                                        [title]="MaximizedCardId === 'subscriptions' ? 'Restore view' : 'Expand card'"
+                                        [attr.aria-label]="MaximizedCardId === 'subscriptions' ? 'Restore Active Subscriptions & Licenses' : 'Expand Active Subscriptions & Licenses'"
+                                        (click)="ToggleCardMaximize('subscriptions', $event)">
+                                    <i [class]="MaximizedCardId === 'subscriptions' ? 'fa-solid fa-compress' : 'fa-solid fa-expand'" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </header>
+
+                        <div mjCardBody class="mjo-card__body">
+                            <div class="mjo-sub-list">
+                                @if (Subscriptions.length > 0) {
+                                    @for (sub of Subscriptions; track sub.ID) {
+                                        <div class="mjo-sub-item" mjRecordLink [EntityName]="SubscriptionEntity" [RecordID]="sub.ID" [DisplayName]="sub.Product || sub.SubscriptionType || ('Subscription #' + sub.SubscriptionNumber)" [HandleClick]="false" (click)="OnSubClick(sub.ID)">
+                                            <div class="mjo-sub-item__info">
+                                                <h4>{{ sub.Product || sub.SubscriptionType || ('Subscription #' + sub.SubscriptionNumber) }}</h4>
+                                                <p>
+                                                    @if (sub.EndDate) {
+                                                        Renews {{ FormatDate(sub.EndDate) }} &bull;
+                                                    }
+                                                    {{ sub.SubscriptionType || 'Active Subscription' }}
+                                                </p>
                                             </div>
-                                            <span class="mjo-chart__label">{{ m.MonthShort }}</span>
+                                            <div class="mjo-sub-item__badge">
+                                                <span class="mjo-badge mjo-badge--pill">
+                                                    <i class="fa-solid fa-circle-check"></i>
+                                                    {{ sub.AutoRenew ? 'Auto-Renew' : 'Active' }}
+                                                </span>
+                                            </div>
                                         </div>
                                     }
+                                } @else {
+                                    <mj-empty-state
+                                        Size="inline"
+                                        Icon="fa-solid fa-rotate"
+                                        [Message]="'No active subscriptions on file for this ' + Mode + '.'" />
+                                }
+                            </div>
+
+                            <div class="mjo-chart__footer">
+                                <div class="mjo-chart__metric">
+                                    <span class="mjo-chart__metric-label">Active Licenses</span>
+                                    <span class="mjo-chart__metric-val mjo-chart__metric-val--success">{{ Subscriptions.length }} Active</span>
+                                </div>
+                                <div class="mjo-chart__metric">
+                                    <span class="mjo-chart__metric-label">Billing Cycle</span>
+                                    <span class="mjo-chart__metric-val">{{ Subscriptions.length > 0 ? (Subscriptions[0].SubscriptionType || 'Annual') : '—' }}</span>
+                                </div>
+                                <div class="mjo-chart__metric">
+                                    <span class="mjo-chart__metric-label">Renewal</span>
+                                    <span class="mjo-chart__metric-val">{{ Subscriptions.length > 0 && Subscriptions[0].AutoRenew ? 'Auto-Renew' : 'Manual' }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </mj-card>
+
+                    <!-- 3. Recent Orders & Invoices Table -->
+                    <mj-card class="mjo-card"
+                             [class.mjo-card--maximized]="MaximizedCardId === 'recent-orders'"
+                             [class.mjo-card--hidden]="!!MaximizedCardId && MaximizedCardId !== 'recent-orders'"
+                             Level="elevated"
+                             Elevation="sm"
+                             Padding="md"
+                             Gap="sm"
+                             AriaLabel="Recent Orders & Invoices">
+                        <header mjCardHeader class="mjo-card__head">
+                            <div class="mjo-card__title-group">
+                                <h3 class="mjo-card__title">
+                                    <i class="fa-solid fa-receipt" aria-hidden="true"></i>
+                                    <span>Recent Orders &amp; Invoices</span>
+                                </h3>
+                            </div>
+                            <div class="mjo-card__actions">
+                                @if (Orders.length > 0) {
+                                    <span class="mjo-card__count">{{ Orders.length }} Total</span>
+                                }
+                                <button type="button"
+                                        class="mjo-card__toggle-btn"
+                                        [title]="MaximizedCardId === 'recent-orders' ? 'Restore view' : 'Expand card'"
+                                        [attr.aria-label]="MaximizedCardId === 'recent-orders' ? 'Restore Recent Orders & Invoices' : 'Expand Recent Orders & Invoices'"
+                                        (click)="ToggleCardMaximize('recent-orders', $event)">
+                                    <i [class]="MaximizedCardId === 'recent-orders' ? 'fa-solid fa-compress' : 'fa-solid fa-expand'" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </header>
+
+                        <div mjCardBody class="mjo-card__body">
+                            @if (Orders.length > 0) {
+                                <div class="mjo-table-wrap">
+                                    <table class="mjo-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Order #</th>
+                                                <th>Date</th>
+                                                <th>Amount</th>
+                                                <th>Payment</th>
+                                                <th>Status</th>
+                                                <th></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @for (ord of Orders; track ord.ID) {
+                                                <tr mjRecordLink [EntityName]="OrderHeaderEntity" [RecordID]="ord.ID" [DisplayName]="ord.OrderNumber" [HandleClick]="false" (click)="OnOrderClick(ord.ID)">
+                                                    <td class="mjo-table__order-num" [title]="ord.OrderNumber">{{ ord.OrderNumber }}</td>
+                                                    <td>{{ FormatDate(ord.OrderDate) }}</td>
+                                                    <td class="mjo-table__amount">{{ FormatCurrency(ord.TotalGross) }}</td>
+                                                    <td>
+                                                        <span [class]="GetPaymentBadgeClass(GetPaymentStatus(ord))">
+                                                            {{ GetPaymentStatus(ord) }}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <span [class]="GetStatusBadgeClass(ord.Status)">
+                                                            {{ ord.Status || 'Completed' }}
+                                                        </span>
+                                                    </td>
+                                                    <td class="mjo-table__action">
+                                                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
                                 </div>
                             } @else {
                                 <mj-empty-state
                                     Size="compact"
-                                    Icon="fa-solid fa-chart-line"
-                                    Message="No completed orders in the last 6 months" />
+                                    Icon="fa-solid fa-shopping-cart"
+                                    [Message]="'No orders on file yet for this ' + Mode + '.'" />
                             }
                         </div>
-
-                        <div class="mjo-chart__footer">
-                            <div class="mjo-chart__metric">
-                                <span class="mjo-chart__metric-label">Avg Order Value</span>
-                                <span class="mjo-chart__metric-val">{{ FormatCurrency(AvgOrderValue) }}</span>
-                            </div>
-                            <div class="mjo-chart__metric">
-                                <span class="mjo-chart__metric-label">Lifetime Value</span>
-                                <span class="mjo-chart__metric-val mjo-chart__metric-val--success">{{ FormatCurrency(LifetimeValue) }}</span>
-                            </div>
-                            <div class="mjo-chart__metric">
-                                <span class="mjo-chart__metric-label">Payment Terms</span>
-                                <span class="mjo-chart__metric-val">Net 30 ACH</span>
-                            </div>
-                        </div>
-                    </mj-grid-card>
-
-                    <!-- 2. Active Subscriptions & Licenses Deck -->
-                    <mj-grid-card CardId="subscriptions"
-                             Title="Active Subscriptions &amp; Licenses"
-                             Icon="fa-solid fa-rotate"
-                             [AllowMaximize]="true">
-                        
-                        <ng-template mjCardTools>
-                            <span class="mjo-badge mjo-badge--green">{{ Subscriptions.length }} Active</span>
-                        </ng-template>
-
-                        <div class="mjo-sub-list">
-                            @if (Subscriptions.length > 0) {
-                                @for (sub of Subscriptions; track sub.ID) {
-                                    <div class="mjo-sub-item" mjRecordLink [EntityName]="SubscriptionEntity" [RecordID]="sub.ID" [DisplayName]="sub.Product || sub.SubscriptionType || ('Subscription #' + sub.SubscriptionNumber)" [HandleClick]="false" (click)="OnSubClick(sub.ID)">
-                                        <div class="mjo-sub-item__info">
-                                            <h4>{{ sub.Product || sub.SubscriptionType || ('Subscription #' + sub.SubscriptionNumber) }}</h4>
-                                            <p>
-                                                @if (sub.EndDate) {
-                                                    Renews {{ FormatDate(sub.EndDate) }} &bull;
-                                                }
-                                                {{ sub.SubscriptionType || 'Active Subscription' }}
-                                            </p>
-                                        </div>
-                                        <div class="mjo-sub-item__badge">
-                                            <span class="mjo-badge mjo-badge--pill">
-                                                <i class="fa-solid fa-circle-check"></i>
-                                                {{ sub.AutoRenew ? 'Auto-Renew' : 'Active' }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                }
-                            } @else {
-                                <mj-empty-state
-                                    Size="inline"
-                                    Icon="fa-solid fa-rotate"
-                                    [Message]="'No active subscriptions on file for this ' + Mode + '.'" />
-                            }
-                        </div>
-
-                        <div class="mjo-chart__footer">
-                            <div class="mjo-chart__metric">
-                                <span class="mjo-chart__metric-label">Active Licenses</span>
-                                <span class="mjo-chart__metric-val mjo-chart__metric-val--success">{{ Subscriptions.length }} Active</span>
-                            </div>
-                            <div class="mjo-chart__metric">
-                                <span class="mjo-chart__metric-label">Billing Cycle</span>
-                                <span class="mjo-chart__metric-val">{{ Subscriptions.length > 0 ? (Subscriptions[0].SubscriptionType || 'Annual') : '—' }}</span>
-                            </div>
-                            <div class="mjo-chart__metric">
-                                <span class="mjo-chart__metric-label">Renewal</span>
-                                <span class="mjo-chart__metric-val">{{ Subscriptions.length > 0 && Subscriptions[0].AutoRenew ? 'Auto-Renew' : 'Manual' }}</span>
-                            </div>
-                        </div>
-                    </mj-grid-card>
-
-                    <!-- 3. Recent Orders & Invoices Table -->
-                    <mj-grid-card CardId="recent-orders"
-                             Title="Recent Orders &amp; Invoices"
-                             Icon="fa-solid fa-receipt"
-                             [AllowMaximize]="true">
-                        
-                        <ng-template mjCardTools>
-                            @if (Orders.length > 0) {
-                                <span class="mjo-card__count">{{ Orders.length }} Total</span>
-                            }
-                        </ng-template>
-
-                        @if (Orders.length > 0) {
-                            <div class="mjo-table-wrap">
-                                <table class="mjo-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Order #</th>
-                                            <th>Date</th>
-                                            <th>Amount</th>
-                                            <th>Payment</th>
-                                            <th>Status</th>
-                                            <th></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @for (ord of Orders; track ord.ID) {
-                                            <tr mjRecordLink [EntityName]="OrderHeaderEntity" [RecordID]="ord.ID" [DisplayName]="ord.OrderNumber" [HandleClick]="false" (click)="OnOrderClick(ord.ID)">
-                                                <td class="mjo-table__order-num" [title]="ord.OrderNumber">{{ ord.OrderNumber }}</td>
-                                                <td>{{ FormatDate(ord.OrderDate) }}</td>
-                                                <td class="mjo-table__amount">{{ FormatCurrency(ord.TotalGross) }}</td>
-                                                <td>
-                                                    <span [class]="GetPaymentBadgeClass(GetPaymentStatus(ord))">
-                                                        {{ GetPaymentStatus(ord) }}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <span [class]="GetStatusBadgeClass(ord.Status)">
-                                                        {{ ord.Status || 'Completed' }}
-                                                    </span>
-                                                </td>
-                                                <td class="mjo-table__action">
-                                                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        } @else {
-                            <mj-empty-state
-                                Size="compact"
-                                Icon="fa-solid fa-shopping-cart"
-                                [Message]="'No orders on file yet for this ' + Mode + '.'" />
-                        }
-                    </mj-grid-card>
+                    </mj-card>
 
                     <!-- 4. Touchpoints Timeline Feed -->
-                    <mj-grid-card CardId="touchpoints"
-                             Title="Recent Touchpoints"
-                             Icon="fa-solid fa-bolt-lightning"
-                             [AllowMaximize]="true">
-                        
-                        <div class="mjo-timeline">
-                            @if (Timeline.length > 0) {
-                                @for (item of Timeline; track item.Title + item.TimeAgo) {
-                                    <div class="mjo-timeline__item"
-                                         [class.mjo-timeline__item--clickable]="!!item.EntityName && !!item.RecordID"
-                                         mjRecordLink
-                                         [EntityName]="item.EntityName ?? ''"
-                                         [RecordID]="item.RecordID ?? ''"
-                                         [DisplayName]="item.Title"
-                                         [HandleClick]="false"
-                                         (click)="OnTimelineItemClick(item)">
-                                        <div class="mjo-timeline__icon mjo-timeline__icon--{{ item.Tone }}">
-                                            <i [class]="item.Icon"></i>
-                                        </div>
-                                        <div class="mjo-timeline__content">
-                                            <h5>{{ item.Title }}</h5>
-                                            <p>{{ item.Subtitle }}</p>
-                                            <span class="mjo-timeline__time">{{ item.TimeAgo }}</span>
-                                        </div>
-                                        @if (item.EntityName && item.RecordID) {
-                                            <div class="mjo-timeline__arrow">
-                                                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    <mj-card class="mjo-card"
+                             [class.mjo-card--maximized]="MaximizedCardId === 'touchpoints'"
+                             [class.mjo-card--hidden]="!!MaximizedCardId && MaximizedCardId !== 'touchpoints'"
+                             Level="elevated"
+                             Elevation="sm"
+                             Padding="md"
+                             Gap="sm"
+                             AriaLabel="Recent Touchpoints">
+                        <header mjCardHeader class="mjo-card__head">
+                            <div class="mjo-card__title-group">
+                                <h3 class="mjo-card__title">
+                                    <i class="fa-solid fa-bolt-lightning" aria-hidden="true"></i>
+                                    <span>Recent Touchpoints</span>
+                                </h3>
+                            </div>
+                            <div class="mjo-card__actions">
+                                <button type="button"
+                                        class="mjo-card__toggle-btn"
+                                        [title]="MaximizedCardId === 'touchpoints' ? 'Restore view' : 'Expand card'"
+                                        [attr.aria-label]="MaximizedCardId === 'touchpoints' ? 'Restore Recent Touchpoints' : 'Expand Recent Touchpoints'"
+                                        (click)="ToggleCardMaximize('touchpoints', $event)">
+                                    <i [class]="MaximizedCardId === 'touchpoints' ? 'fa-solid fa-compress' : 'fa-solid fa-expand'" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </header>
+
+                        <div mjCardBody class="mjo-card__body">
+                            <div class="mjo-timeline">
+                                @if (Timeline.length > 0) {
+                                    @for (item of Timeline; track item.Title + item.TimeAgo) {
+                                        <div class="mjo-timeline__item"
+                                             [class.mjo-timeline__item--clickable]="!!item.EntityName && !!item.RecordID"
+                                             mjRecordLink
+                                             [EntityName]="item.EntityName ?? ''"
+                                             [RecordID]="item.RecordID ?? ''"
+                                             [DisplayName]="item.Title"
+                                             [HandleClick]="false"
+                                             (click)="OnTimelineItemClick(item)">
+                                            <div class="mjo-timeline__icon mjo-timeline__icon--{{ item.Tone }}">
+                                                <i [class]="item.Icon"></i>
                                             </div>
-                                        }
-                                    </div>
+                                            <div class="mjo-timeline__content">
+                                                <h5>{{ item.Title }}</h5>
+                                                <p>{{ item.Subtitle }}</p>
+                                                <span class="mjo-timeline__time">{{ item.TimeAgo }}</span>
+                                            </div>
+                                            @if (item.EntityName && item.RecordID) {
+                                                <div class="mjo-timeline__arrow">
+                                                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                } @else {
+                                    <mj-empty-state
+                                        Size="compact"
+                                        Icon="fa-solid fa-bolt-lightning"
+                                        Message="No recent touchpoints recorded." />
                                 }
-                            } @else {
-                                <mj-empty-state
-                                    Size="compact"
-                                    Icon="fa-solid fa-bolt-lightning"
-                                    Message="No recent touchpoints recorded." />
-                            }
+                            </div>
                         </div>
-                    </mj-grid-card>
+                    </mj-card>
 
                 </mj-card-grid>
             }
@@ -306,6 +394,91 @@ interface TimelineItem {
             padding: 48px 24px;
             color: var(--mj-text-secondary);
             font-size: 13px;
+        }
+
+        .mjo-card {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            height: 100%;
+        }
+
+        .mjo-card--maximized {
+            grid-column: 1 / -1;
+        }
+
+        .mjo-card--hidden {
+            display: none;
+        }
+
+        .mjo-card__head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: var(--mj-space-3, 12px);
+            width: 100%;
+        }
+
+        .mjo-card__title-group {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .mjo-card__title {
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: var(--mj-space-2, 8px);
+            font-size: var(--mj-text-sm, 14px);
+            font-weight: var(--mj-font-semibold, 600);
+            color: var(--mj-text-primary);
+        }
+
+        .mjo-card__title i {
+            color: var(--mj-brand-primary);
+        }
+
+        .mjo-card__subtitle {
+            margin: 0;
+            font-size: var(--mj-text-xs, 12px);
+            color: var(--mj-text-muted);
+        }
+
+        .mjo-card__actions {
+            display: flex;
+            align-items: center;
+            gap: var(--mj-space-2, 8px);
+            flex-shrink: 0;
+        }
+
+        .mjo-card__body {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .mjo-card__toggle-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            padding: 0;
+            border: 1px solid transparent;
+            border-radius: var(--mj-radius-md, 6px);
+            background: transparent;
+            color: var(--mj-text-muted);
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .mjo-card__toggle-btn:hover {
+            background: var(--mj-bg-surface-hover);
+            border-color: var(--mj-border-default);
+            color: var(--mj-text-primary);
         }
 
         .mjo-card__count {
@@ -980,6 +1153,12 @@ export class PartyOrdersOverviewComponent implements OnInit {
         }
 
         this.Timeline = list;
+    }
+
+    public ToggleCardMaximize(cardId: string, event?: MouseEvent): void {
+        event?.stopPropagation();
+        this.MaximizedCardId = this.MaximizedCardId === cardId ? null : cardId;
+        this.cdr.markForCheck();
     }
 
     public OnTimelineItemClick(item: TimelineItem): void {

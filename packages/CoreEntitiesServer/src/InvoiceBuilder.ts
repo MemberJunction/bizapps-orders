@@ -36,7 +36,7 @@ import {
     type InvoicePartyFacts,
     type InvoicePaymentFacts,
 } from './InvoiceBehavior.js';
-import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
+import { INSTALMENT_LINE_ALLOCATION_ENTITY, ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { RequireUUID } from './sql-guards.js';
 import { LoadOrdersEngine, OrdersEngine, ParseAddressSnapshot, ToISODate, type OrderAddressSnapshot } from '@mj-biz-apps/orders-entities';
 import { CalendarDayOrToday } from './calendar-day.js';
@@ -642,20 +642,34 @@ async function readInstalment(
     orderHeaderID: string,
     scheduleID: string,
 ): Promise<{ instalment: InvoiceInstalmentFacts; credited: number } | { error: string }> {
-    const rows = await view<Row>(
-        provider,
-        user,
-        ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
-        `OrderHeaderID = '${orderHeaderID}' AND Status <> 'Canceled'`,
-        'InstallmentNumber',
-    );
+    const allocationsSupported =
+        !provider.Entities || provider.Entities.some((e) => e.Name === INSTALMENT_LINE_ALLOCATION_ENTITY);
+    const [rows, allocRows] = await viewBatch(provider, user, [
+        {
+            EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+            ExtraFilter: `OrderHeaderID = '${orderHeaderID}' AND Status <> 'Canceled'`,
+            OrderBy: 'InstallmentNumber',
+        },
+        allocationsSupported
+            ? {
+                  EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY,
+                  ExtraFilter: `OrderHeaderPaymentScheduleID = '${RequireUUID(scheduleID, 'PaymentScheduleID')}'`,
+              }
+            : null,
+    ]);
     if (rows.error) return { error: `Could not read the payment schedule — ${rows.error}` };
+    if (allocRows.error) return { error: `Could not read the installment's line allocations — ${allocRows.error}` };
     const row = rows.rows.find((r) => String(r.ID).toLowerCase() === scheduleID.toLowerCase());
     if (!row) return { error: `Installment ${scheduleID} is not on order ${orderHeaderID}, or has been cancelled.` };
 
     const companyID = String(row.CompanyID);
     const siblings = rows.rows.filter((r) => String(r.CompanyID).toLowerCase() === companyID.toLowerCase());
     const paid = num(row.AmountPaid);
+    const allocations = allocRows.rows.map((a) => ({
+        OrderLineID: String(a.OrderLineID),
+        Amount: num(a.Amount),
+        InvoiceText: str(a.InvoiceText),
+    }));
     return {
         instalment: {
             CompanyID: companyID,
@@ -666,6 +680,7 @@ async function readInstalment(
             AmountPaid: paid,
             DocumentNumber: str(row.DocumentNumber),
             InvoiceText: str(row.InvoiceText),
+            ...(allocations.length > 0 ? { Allocations: allocations } : {}),
             Payments: paid !== 0 ? [{ Label: 'Paid on this installment', Amount: paid }] : [],
         },
         credited: num(row.AmountCredited),

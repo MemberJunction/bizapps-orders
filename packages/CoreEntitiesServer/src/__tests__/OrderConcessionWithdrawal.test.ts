@@ -27,6 +27,8 @@ type WithdrawableConcession = {
     Status: string;
     WithdrawnByUserID: string | null;
     WithdrawnAt: Date | null;
+    DecisionNotes: string | null;
+    LineEditWithdrawalReason: string | null;
     Save(): Promise<boolean>;
     CheckPermissions(type: EntityPermissionType, throwError: boolean): boolean;
     RegisterResultHistoryEntry: ReturnType<typeof vi.fn>;
@@ -38,6 +40,7 @@ interface ConcessionOptions {
     termID?: string | null;
     user?: { ID: string };
     alsoDirty?: string[];
+    notes?: string | null;
 }
 
 /** A saved concession whose Status is being moved from `previous` to Withdrawn. */
@@ -47,6 +50,7 @@ function withdrawing(opts: ConcessionOptions) {
     Object.defineProperty(instance, 'Status', { value: 'Withdrawn', writable: true });
     Object.defineProperty(instance, 'WithdrawnByUserID', { value: null, writable: true });
     Object.defineProperty(instance, 'WithdrawnAt', { value: null, writable: true });
+    Object.defineProperty(instance, 'DecisionNotes', { value: opts.notes ?? null, writable: true });
     Object.defineProperty(instance, 'ID', { value: CONCESSION_ID });
     Object.defineProperty(instance, 'OrderHeaderID', { value: ORDER_ID });
     Object.defineProperty(instance, 'SubscriptionTermID', { value: opts.termID ?? null });
@@ -137,6 +141,41 @@ describe('OrderConcessionEntityServer withdrawal', () => {
         expect(await row.Save()).toBe(false);
         expect(scope.Rollback).toHaveBeenCalledTimes(1);
         expect(scope.Commit).not.toHaveBeenCalled();
+    });
+});
+
+describe('a withdrawal made by an edit to the line (golive #511)', () => {
+    const REASON = 'Withdrawn because line 2 was edited: it no longer gives anything away.';
+
+    it.each([
+        [null, REASON],
+        ['Fine for this renewal only.', `Fine for this renewal only.\n${REASON}`],
+    ])('records why beside the approver\'s note (%s), and on the closed task', async (notes, expected) => {
+        vi.spyOn(BaseEntity.prototype, 'Save').mockResolvedValue(true);
+        const { row } = withdrawing({ previous: 'Approved', user: OTHER_USER, notes });
+        row.LineEditWithdrawalReason = REASON;
+
+        expect(await row.Save()).toBe(true);
+        expect(row.DecisionNotes).toBe(expected);
+        // False: the order is being saved around this, so it is not saved again here.
+        expect(approval.CloseConcessionTasks).toHaveBeenCalledWith(CONCESSION_ID, ORDER_ID, 'Withdrawn', expect.anything(), false, REASON);
+    });
+
+    it('needs no right to update concessions, whoever edits the line', () => {
+        const base = vi.spyOn(BaseEntity.prototype, 'CheckPermissions').mockReturnValue(false);
+        const { row } = withdrawing({ previous: 'Approved', user: OTHER_USER });
+        row.LineEditWithdrawalReason = REASON;
+
+        expect(row.CheckPermissions(EntityPermissionType.Update, true)).toBe(true);
+        expect(base).not.toHaveBeenCalled();
+    });
+
+    it('leaves the note alone on any other withdrawal', async () => {
+        vi.spyOn(BaseEntity.prototype, 'Save').mockResolvedValue(true);
+        const { row } = withdrawing({ previous: 'Pending', notes: 'Kept' });
+
+        expect(await row.Save()).toBe(true);
+        expect(row.DecisionNotes).toBe('Kept');
     });
 });
 

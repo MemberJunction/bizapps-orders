@@ -14,23 +14,20 @@ const mocks = vi.hoisted(() => ({
     types: {} as Record<string, { Code: string }>,
 }));
 
-vi.mock('@memberjunction/core-entities', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@memberjunction/core-entities')>();
-    return {
-        ...actual,
-        ApplicationSettingEngine: {
-            Instance: {
-                Config: async () => {
-                    if (mocks.settingsFail) throw new Error('No read permission on MJ: Application Settings');
-                },
-                GetSetting: (name: string, applicationID?: string) => {
-                    mocks.askedApplicationIDs.push(applicationID);
-                    return mocks.settings[name];
-                },
+vi.mock('@memberjunction/core-entities', () => ({
+    DefineTypedQuery: <T>(definition: T): T => definition,
+    ApplicationSettingEngine: {
+        Instance: {
+            Config: async () => {
+                if (mocks.settingsFail) throw new Error('No read permission on MJ: Application Settings');
+            },
+            GetSetting: (name: string, applicationID?: string) => {
+                mocks.askedApplicationIDs.push(applicationID);
+                return mocks.settings[name];
             },
         },
-    };
-});
+    },
+}));
 
 vi.mock('@mj-biz-apps/orders-entities', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@mj-biz-apps/orders-entities')>();

@@ -258,6 +258,79 @@ describe('BuildExternalInvoicePayload', () => {
         expect(r.OK && r.Payload.Lines[0].Description).toBe('First quarter');
     });
 
+    it('allocated installment: sends one row per allocated order line in LineNumber order, with wording fallback and Option A Memo (golive #510)', () => {
+        const rows = [
+            row(1, 10000, 1, { ProductName: 'Software License', InvoiceText: 'Annual Platform License', ServicePeriodStart: '2026-01-01', ServicePeriodEnd: '2026-12-31' }),
+            row(2, 6000, 1, { ProductName: 'Advisory Services', ServicePeriodStart: '2026-01-01', ServicePeriodEnd: '2026-03-31' }),
+            row(3, 4000, 1, { ProductName: 'Training Workshop', InvoiceText: 'On-site Workshop' }),
+        ];
+        const unit = whole({
+            InstallmentNumber: 1,
+            InstallmentCount: 4,
+            Amount: 8000,
+            DocumentNumber: 'ORD-1-1',
+            DueDate: '2026-01-15',
+            InvoiceText: '  Q1 Milestone Billing  ',
+            // Intentionally out of LineNumber order to prove sorting by OrderLine.LineNumber ascending.
+            Allocations: [
+                { OrderLineID: 'l3', Amount: 1000, InvoiceText: '   ' },
+                { OrderLineID: 'l1', Amount: 5000, InvoiceText: 'Platform License — 50% deposit' },
+                { OrderLineID: 'l2', Amount: 2000, InvoiceText: null },
+            ],
+        });
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows, Description: 'Original order description' }), unit, '2026-01-01');
+        expect(r.OK).toBe(true);
+        if (!r.OK) return;
+        expect(r.Payload).toEqual({
+            DocumentNumber: 'ORD-1-1',
+            InvoiceDate: '2026-01-01',
+            DueDate: '2026-01-15',
+            Amount: 8000,
+            Lines: [
+                { Description: 'Platform License — 50% deposit', Quantity: 1, UnitPrice: 5000 },
+                { Description: 'Advisory Services (Jan 1, 2026 – Mar 31, 2026)', Quantity: 1, UnitPrice: 2000 },
+                { Description: 'On-site Workshop', Quantity: 1, UnitPrice: 1000 },
+            ],
+            Memo: 'Q1 Milestone Billing',
+        });
+    });
+
+    it('allocated installment: falls back to doc.Description for Memo when installment InvoiceText is blank', () => {
+        const rows = [row(1, 500, 1, { ProductName: 'License' }), row(2, 300, 1, { ProductName: 'Support' })];
+        const unit = whole({
+            InstallmentNumber: 1,
+            InstallmentCount: 2,
+            Amount: 400,
+            DocumentNumber: 'ORD-1-1',
+            InvoiceText: '   ',
+            Allocations: [
+                { OrderLineID: 'l1', Amount: 250 },
+                { OrderLineID: 'l2', Amount: 150 },
+            ],
+        });
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows, Description: 'Order memo' }), unit, '2026-01-01');
+        expect(r.OK && r.Payload.Memo).toBe('Order memo');
+    });
+
+    it('allocated installment: refuses when allocations do not tie to unit amount or name a missing line', () => {
+        const rows = [row(1, 500, 1, { ProductName: 'License' })];
+        const badSum = BuildExternalInvoicePayload(
+            doc({ Rows: rows }),
+            whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 400, DocumentNumber: 'ORD-1-1', Allocations: [{ OrderLineID: 'l1', Amount: 350 }] }),
+            '2026-01-01',
+        );
+        expect(badSum.OK).toBe(false);
+        expect(!badSum.OK && badSum.Reason).toMatch(/does not tie/);
+
+        const missingLine = BuildExternalInvoicePayload(
+            doc({ Rows: rows }),
+            whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 400, DocumentNumber: 'ORD-1-1', Allocations: [{ OrderLineID: 'missing-503', Amount: 400 }] }),
+            '2026-01-01',
+        );
+        expect(missingLine.OK).toBe(false);
+        expect(!missingLine.OK && ClassifyIssueFailure(missingLine.Reason)).toBe('Permanent');
+    });
+
     it('an installment with no frozen number is refused — issue it first', () => {
         const r = BuildExternalInvoicePayload(doc(), whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31 }), '2026-09-22');
         expect(r.OK).toBe(false);

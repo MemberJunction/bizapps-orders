@@ -43,7 +43,7 @@
  * @module @mj-biz-apps/orders-entities
  */
 
-import type { UserInfo } from '@memberjunction/core';
+import type { IRunViewProvider, UserInfo } from '@memberjunction/core';
 import { GetGlobalObjectStore } from '@memberjunction/global';
 
 /** What is being attempted, so a vetoer can allow some edits and refuse others. */
@@ -70,6 +70,22 @@ export interface OrderLineEditContext {
      * Null when the caller genuinely has none — the browser path, where the provider supplies it.
      */
     ContextUser: UserInfo | null;
+    /**
+     * The provider the edit runs on. A vetoer must read through it (`new RunView(context.Provider)`).
+     *
+     * On the server an edit often runs inside a transaction the caller opened — a draft order's
+     * delete, a deal's delete that takes its order with it. That transaction belongs to the request's
+     * provider. A vetoer reading through any other provider (a bare `new RunView()` resolves the
+     * process-wide one) reads on a different pooled connection, and with READ_COMMITTED_SNAPSHOT off,
+     * as AIDP's production database runs, that read waits for the caller's own uncommitted writes
+     * while the caller waits for the read. SQL Server cannot see that as a deadlock. Deleting a deal
+     * with a draft order hung until the 30-second request timeout, the browser got a 504, and the
+     * delete rolled back.
+     *
+     * Optional, so a host or a vetoer built before it existed keeps working: absent or null means the
+     * caller did not say, and a vetoer falls back to its own provider as before.
+     */
+    Provider?: IRunViewProvider | null;
 }
 
 /**
