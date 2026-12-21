@@ -2,7 +2,8 @@
 -- Finance exception review, golive #279 type 5.
 --
 -- Grain: subscription pair ordered by creation so the later subscription is the one that created
--- the overlap. Coverage is SubscriptionTerm (excluding Canceled and Lapsed terms) over
+-- the overlap. Subscriptions created at the same instant are ordered by SubscriptionNumber, which
+-- is assigned in creation order. Coverage is SubscriptionTerm (excluding Canceled and Lapsed terms) over
 -- subscriptions that are not Migrated. MatchBasis is SameProduct, SameFamily, or SameCategory.
 -- LaterOverlappingTermsAmount is an upper bound: the full amount of each overlapping later term.
 -- Optional parameters: CompanyID, PeriodStart, PeriodEnd.
@@ -45,7 +46,7 @@ pairs AS (
     INNER JOIN live b
             ON b."ID" <> a."ID"
            AND (a."__mj_CreatedAt" < b."__mj_CreatedAt"
-                OR (a."__mj_CreatedAt" = b."__mj_CreatedAt" AND a."ID" < b."ID"))
+                OR (a."__mj_CreatedAt" = b."__mj_CreatedAt" AND a."SubscriptionNumber" < b."SubscriptionNumber"))
            AND (   (a."HolderOrganizationID" IS NOT NULL AND a."HolderOrganizationID" = b."HolderOrganizationID"
                     AND (a."BeneficiaryPersonID" IS NULL OR b."BeneficiaryPersonID" IS NULL
                          OR a."BeneficiaryPersonID" = b."BeneficiaryPersonID"))
@@ -129,5 +130,6 @@ WHERE 1 = 1
   {% if PeriodEnd %}
   AND ov."OverlapStart" <= CAST({{ PeriodEnd | sqlString }} AS DATE)
   {% endif %}
+-- NULLS FIRST matches the SQL Server sort order: a pair with no holder organization lists first.
 ORDER BY
-    e."Company", e."HolderOrganization", e."BeneficiaryPerson", ov."OverlapStart";
+    e."Company" NULLS FIRST, e."HolderOrganization" NULLS FIRST, e."BeneficiaryPerson" NULLS FIRST, ov."OverlapStart";
