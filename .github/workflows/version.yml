@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   version:
-    uses: MemberJunction/mj-ci/.github/workflows/reusable-version.yml@874c2aee7cb0080c2ed515b7be81b96e88be6198 # v1.0.1
+    uses: MemberJunction/mj-ci/.github/workflows/reusable-version.yml@eaeb98ceb5e39e116225bdacbbc6a7a2006f9b71 # v1.0.3
     with:
       node_version: '24'
       pnpm_version: '10.33.0'
