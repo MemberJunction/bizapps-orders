@@ -1,0 +1,550 @@
+# Standalone Metadata Sync preparation workflow.
+#
+# Automatically generates an idempotent `Metadata_Sync.sql` migration and its PostgreSQL
+# `.pg.sql` counterpart (via `mj migrate convert` + `scripts/pg-finalize.mjs`) for `next` or an
+# open `lts/*` release line, verifies T-SQL replay + 0-delta `mj sync push` no-op against a
+# second clean-room SQL Server 2022 database, and opens a PR targeting `next` labelled for
+# automatic backport to any currently open `lts/*` lines.
+#
+# Separate from `Cut the Release` (`release.yml`): generating and reviewing a Metadata_Sync
+# migration is a distinct human-reviewed step before cutting a release.
+name: Prepare Metadata Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: 'Release line (e.g. 6.2) or "next". Leave empty for "next".'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Generate and verify .sql + .pg.sql and upload as artifacts without opening a PR.'
+        required: false
+        type: boolean
+        default: false
+      include_folders:
+        description: 'Optional comma-separated metadata/ folders for mj sync push --include (default: auto-detect changed folders).'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-metadata-sync-${{ github.event.inputs.line || 'next' }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository != 'MemberJunction/open-app-template'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'yourStrong(!)Password123'
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'yourStrong(!)Password123' -C -Q 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: next
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Resolve line and timestamp band
+        id: line
+        env:
+          INPUT_LINE: ${{ github.event.inputs.line }}
+          INCLUDE_FOLDERS: ${{ github.event.inputs.include_folders }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --tags origin next
+          OPEN_LINES=$(node .github/scripts/release-lines.mjs open-lines --file release-lines.json | jq -r '.[] | select(.branch != "next") | .branch' | tr '\n' ',' | sed 's/,$//')
+
+          if [ -z "$INPUT_LINE" ] || [ "$INPUT_LINE" = "next" ]; then
+            KEY="next"
+            BRANCH="next"
+            MJ_VERSION=$(node -e "
+              const range = require('./mj-app.json').mjVersionRange || '';
+              const m = range.match(/>=\s*([0-9][^\s]*)/);
+              if (!m) { console.error('Cannot parse mjVersionRange: ' + JSON.stringify(range)); process.exit(1); }
+              console.log(m[1]);
+            ")
+            # Prerelease ranges on next (e.g. 6.3.0-edge.1) migrate MJ Core from the `next` branch,
+            # matching clean-room-gate.yml; stable versions use the published tag `v<version>`.
+            if [[ "$MJ_VERSION" == *-* ]]; then
+              MJ_CORE_TAG="next"
+            else
+              MJ_CORE_TAG="v${MJ_VERSION}"
+            fi
+            APP_MAJOR=$(node -p "require('./package.json').version.split('.')[0]")
+          else
+            if ! [[ "$INPUT_LINE" =~ ^[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::line must be empty, 'next', or look like 6.2 (got '$INPUT_LINE')."
+              exit 1
+            fi
+            RECORD=$(node .github/scripts/release-lines.mjs resolve "lts/$INPUT_LINE" --file release-lines.json)
+            if [ "$RECORD" = "{}" ]; then
+              MAIN_LINE=$(node .github/scripts/release-lines.mjs main-line --file release-lines.json)
+              if [ "$(jq -r '.key // empty' <<< "$MAIN_LINE")" = "$INPUT_LINE" ]; then
+                RECORD="$MAIN_LINE"
+              fi
+            fi
+            if [ "$RECORD" = "{}" ]; then
+              echo "::error::No such line in release-lines.json on next ('$INPUT_LINE')."
+              exit 1
+            fi
+            STATUS=$(jq -r .status <<< "$RECORD")
+            KEY=$(jq -r .key <<< "$RECORD")
+            BRANCH=$(jq -r .branch <<< "$RECORD")
+            MJ_VERSION=$(jq -r .mjVersion <<< "$RECORD")
+            MJ_CORE_TAG="v${MJ_VERSION}"
+            APP_MAJOR=$(jq -r .appMajor <<< "$RECORD")
+
+            if [ "$STATUS" != "open" ]; then
+              echo "::error::Line $KEY ($BRANCH) has status '$STATUS' — frozen LTS lines cannot take new Metadata_Sync migrations."
+              exit 1
+            fi
+            git fetch --no-tags origin "$BRANCH"
+          fi
+
+          LAST_TAG=$(git tag -l "v${APP_MAJOR}.*" --sort=-v:refname | head -1 || true)
+          DIFF_BASE="$LAST_TAG"
+          if [ -z "$DIFF_BASE" ]; then
+            DIFF_BASE=$(git describe --tags --abbrev=0 "origin/$BRANCH" 2>/dev/null || true)
+          fi
+          if [ -n "$INCLUDE_FOLDERS" ]; then
+            FOLDERS="$INCLUDE_FOLDERS"
+          elif [ -n "$DIFF_BASE" ]; then
+            FOLDERS=$(git diff --name-only "$DIFF_BASE" "origin/$BRANCH" -- metadata/ | awk -F/ 'NF>=2 {print $2}' | sort -u | paste -sd, - || true)
+          else
+            FOLDERS=$(find metadata -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort -u | paste -sd, - || true)
+          fi
+
+          if [ -z "$FOLDERS" ]; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No unshipped metadata/ changes on $BRANCH since ${DIFF_BASE:-beginning}. No Metadata_Sync needed."
+            exit 0
+          fi
+
+          # Compute next valid migration timestamp in Central Time (America/Chicago) respecting
+          # the open/edge timestamp bands in release-lines.json.
+          # - KEY="next" always stamps > maxAll (edge band, after any edge-only migrations).
+          # - An lts/* line stamps inside (maxNonEdge, minEdge) when edge-only migrations exist.
+          STAMP=$(node - "$KEY" <<'EOF'
+          import { readdirSync, readFileSync } from 'node:fs';
+          const key = process.argv[2];
+          const rl = JSON.parse(readFileSync('release-lines.json', 'utf8'));
+          const edge = new Set(rl.next?.edgeOnlyMigrations ?? []);
+          const files = readdirSync('migrations').filter((f) => /^V\d{12}__.*\.sql$/.test(f));
+          const tsOf = (f) => /^V(\d{12})/.exec(f)[1];
+          let maxAll = '0', maxNonEdge = '0', minEdge = null;
+          for (const f of files) {
+            const ts = tsOf(f);
+            if (ts > maxAll) maxAll = ts;
+            if (edge.has(f)) {
+              if (minEdge === null || ts < minEdge) minEdge = ts;
+            } else if (ts > maxNonEdge) {
+              maxNonEdge = ts;
+            }
+          }
+          const addMinute = (s) => {
+            const d = new Date(Date.UTC(+s.slice(0,4), +s.slice(4,6)-1, +s.slice(6,8), +s.slice(8,10), +s.slice(10,12) + 1));
+            const p = (n, w = 2) => String(n).padStart(w, '0');
+            return `${p(d.getUTCFullYear(),4)}${p(d.getUTCMonth()+1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+          };
+          const parts = Object.fromEntries(
+            new Intl.DateTimeFormat('en-US', {
+              timeZone: 'America/Chicago',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+              hourCycle: 'h23',
+            })
+              .formatToParts(new Date())
+              .map((p) => [p.type, p.value]),
+          );
+          const nowTs = `${parts.year}${parts.month}${parts.day}${parts.hour}${parts.minute}`;
+          if (key !== 'next' && minEdge !== null) {
+            const candidate = nowTs > maxNonEdge && nowTs < minEdge ? nowTs : addMinute(maxNonEdge);
+            if (candidate >= minEdge) {
+              console.error(`No remaining timestamp slot in open band (${maxNonEdge}, ${minEdge}).`);
+              process.exit(1);
+            }
+            console.log(candidate);
+          } else {
+            console.log(nowTs > maxAll ? nowTs : addMinute(maxAll));
+          }
+          EOF
+          )
+
+          # Derive next minor version tag for the migration filename
+          NEXT_MINOR="v${APP_MAJOR}.0.x"
+          if [ -n "$LAST_TAG" ]; then
+            MINOR_NUM=$(echo "$LAST_TAG" | sed -E 's/^v[0-9]+\.([0-9]+)\..*/\1/')
+            NEXT_MINOR="v${APP_MAJOR}.$((MINOR_NUM + 1)).x"
+          fi
+
+          MIG_STEM="V${STAMP}__${NEXT_MINOR}__Metadata_Sync"
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "mj_version=$MJ_VERSION" >> "$GITHUB_OUTPUT"
+          echo "mj_core_tag=$MJ_CORE_TAG" >> "$GITHUB_OUTPUT"
+          echo "app_major=$APP_MAJOR" >> "$GITHUB_OUTPUT"
+          echo "open_lines=$OPEN_LINES" >> "$GITHUB_OUTPUT"
+          echo "folders=$FOLDERS" >> "$GITHUB_OUTPUT"
+          echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
+          echo "mig_stem=$MIG_STEM" >> "$GITHUB_OUTPUT"
+          echo "Preparing $MIG_STEM for $KEY ($BRANCH, MJ $MJ_VERSION, core tag $MJ_CORE_TAG) — folders: $FOLDERS"
+
+      - name: Install sqlcmd
+        if: steps.line.outputs.needed == 'true'
+        run: |
+          set -o pipefail
+          if ! command -v sqlcmd &> /dev/null && [ ! -x /opt/mssql-tools18/bin/sqlcmd ]; then
+            curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+            curl -fsSL https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+            sudo apt-get update -qq
+            sudo ACCEPT_EULA=Y apt-get install -y -qq mssql-tools18 unixodbc-dev
+            echo "/opt/mssql-tools18/bin" >> $GITHUB_PATH
+          fi
+
+      - name: Generate and verify Metadata_Sync (.sql and .pg.sql)
+        if: steps.line.outputs.needed == 'true'
+        id: gen
+        env:
+          LINE_BRANCH: ${{ steps.line.outputs.branch }}
+          MJ_VERSION: ${{ steps.line.outputs.mj_version }}
+          MJ_CORE_TAG: ${{ steps.line.outputs.mj_core_tag }}
+          FOLDERS: ${{ steps.line.outputs.folders }}
+          MIG_STEM: ${{ steps.line.outputs.mig_stem }}
+          DB_HOST: localhost
+          DB_PORT: 1433
+          DB_USERNAME: sa
+          DB_PASSWORD: 'yourStrong(!)Password123'
+        run: |
+          set -euo pipefail
+          # Checkout the target branch's metadata and migrations into a clean working scratch dir
+          WORK_DIR=$(mktemp -d)
+          git archive "origin/$LINE_BRANCH" | tar -x -C "$WORK_DIR"
+          cd "$WORK_DIR"
+
+          APP_SCHEMA=$(jq -r '.schema.name' mj-app.json)
+          SQLCMD=$(command -v sqlcmd || echo /opt/mssql-tools18/bin/sqlcmd)
+          MIG_USER="mj_rls_codegen"
+          MIG_PASS="MjCodegen!Str0ngP@ss1"
+
+          provision_db() {
+            local db_name="$1"
+            "$SQLCMD" -S localhost,1433 -U sa -P "$DB_PASSWORD" -C -b -Q \
+              "CREATE DATABASE [${db_name}]; ALTER AUTHORIZATION ON DATABASE::[${db_name}] TO [sa];"
+          }
+
+          provision_rls_login() {
+            local db_name="$1"
+            "$SQLCMD" -S localhost,1433 -U sa -P "$DB_PASSWORD" -C -b -Q "
+              IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'${MIG_USER}')
+                CREATE LOGIN [${MIG_USER}] WITH PASSWORD = N'${MIG_PASS}', CHECK_POLICY = OFF;
+              USE [${db_name}];
+              IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'${MIG_USER}')
+                CREATE USER [${MIG_USER}] FOR LOGIN [${MIG_USER}];
+              ALTER ROLE [db_owner] ADD MEMBER [${MIG_USER}];
+              IF DATABASE_PRINCIPAL_ID(N'mj_rls_bypass') IS NOT NULL
+                ALTER ROLE [mj_rls_bypass] ADD MEMBER [${MIG_USER}];
+            "
+          }
+
+          # Install line-pinned MJ CLI in an isolated tool prefix
+          TOOL_DIR=$(mktemp -d)
+          npm --prefix "$TOOL_DIR" install --no-save "@memberjunction/cli@${MJ_VERSION}"
+          MJ_BIN="$TOOL_DIR/node_modules/.bin/mj"
+
+          # Resolve upstream Open App dependencies from mj-app.json in topological order
+          # (supports both object-map and array dependency declarations; no-op when none exist).
+          DEPS_DIR=$(mktemp -d)
+          DEP_LIST=$(mktemp)
+          node - "$WORK_DIR" "$DEPS_DIR" "$LINE_BRANCH" > "$DEP_LIST" <<'DEPS_EOF'
+          import { execFileSync } from 'node:child_process';
+          import { existsSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const [workDir, depsDir, lineBranch] = process.argv.slice(2);
+          const visited = new Set();
+          const ordered = [];
+
+          function listDeps(manifest) {
+            const raw = manifest?.dependencies;
+            if (!raw) return [];
+            const entries = Array.isArray(raw) ? raw : Object.values(raw);
+            return entries.filter((d) => d && typeof d.repository === 'string' && d.repository.trim());
+          }
+
+          function repoSlug(url) {
+            return url.replace(/\.git$/, '').replace(/\/+$/, '').split('/').pop();
+          }
+
+          function cloneDep(repoUrl, targetDir) {
+            const candidates = lineBranch && lineBranch !== 'next' ? [lineBranch, 'next'] : ['next'];
+            for (const branch of candidates) {
+              try {
+                execFileSync('git', ['clone', '--depth', '1', '--branch', branch, repoUrl, targetDir], { stdio: 'pipe' });
+                return;
+              } catch {}
+            }
+            execFileSync('git', ['clone', '--depth', '1', repoUrl, targetDir], { stdio: 'inherit' });
+          }
+
+          function visit(appDir, isRoot) {
+            const manifestPath = join(appDir, 'mj-app.json');
+            if (!existsSync(manifestPath)) return;
+            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            for (const dep of listDeps(manifest)) {
+              const slug = repoSlug(dep.repository);
+              const key = slug.toLowerCase();
+              if (visited.has(key)) continue;
+              visited.add(key);
+              const targetDir = join(depsDir, slug);
+              cloneDep(dep.repository, targetDir);
+              visit(targetDir, false);
+            }
+            if (!isRoot) {
+              const schema = manifest?.schema?.name;
+              const migDir = manifest?.migrations?.directory || 'migrations';
+              const fullMigDir = join(appDir, migDir);
+              if (schema && existsSync(fullMigDir)) {
+                ordered.push(schema + '\t' + fullMigDir);
+              }
+            }
+          }
+
+          visit(workDir, true);
+          for (const line of ordered) console.log(line);
+          DEPS_EOF
+
+          migrate_stack() {
+            local db_name="$1"
+            export DB_DATABASE="$db_name"
+            "$MJ_BIN" migrate --tag "$MJ_CORE_TAG" --verbose
+            provision_rls_login "$db_name"
+            while IFS=$'\t' read -r dep_schema dep_dir; do
+              [ -n "$dep_schema" ] || continue
+              echo "Migrating upstream dependency schema ${dep_schema} from ${dep_dir}..."
+              DB_USERNAME="$MIG_USER" DB_PASSWORD="$MIG_PASS" \
+                CODEGEN_DB_USERNAME="$MIG_USER" CODEGEN_DB_PASSWORD="$MIG_PASS" \
+                "$MJ_BIN" migrate --schema "$dep_schema" --dir "$dep_dir" --verbose
+            done < "$DEP_LIST"
+            DB_USERNAME="$MIG_USER" DB_PASSWORD="$MIG_PASS" \
+              CODEGEN_DB_USERNAME="$MIG_USER" CODEGEN_DB_PASSWORD="$MIG_PASS" \
+              "$MJ_BIN" migrate --schema "$APP_SCHEMA" --dir ./migrations --verbose
+          }
+
+          # 1. Provision MJ_Sync, apply MJ Core, upstream app dependencies, and app migrations
+          provision_db "MJ_Sync"
+          migrate_stack "MJ_Sync"
+
+          # 2. Run mj sync push and capture SQL from metadata/sql_logging/ (configured in metadata/.mj-sync.json)
+          SQL_LOG_DIR="$WORK_DIR/metadata/sql_logging"
+          rm -rf "$SQL_LOG_DIR"
+          mkdir -p "$SQL_LOG_DIR"
+          SYNC_OUT=$(mktemp)
+
+          DB_USERNAME="$MIG_USER" DB_PASSWORD="$MIG_PASS" \
+            CODEGEN_DB_USERNAME="$MIG_USER" CODEGEN_DB_PASSWORD="$MIG_PASS" \
+            "$MJ_BIN" sync push --dir metadata --include="$FOLDERS" --ci 2>&1 | tee "$SYNC_OUT"
+
+          CAPTURED_SQL=$(find "$SQL_LOG_DIR" -name '*.sql' -type f | sort | tail -1 || true)
+          if [ -z "$CAPTURED_SQL" ] || [ ! -s "$CAPTURED_SQL" ]; then
+            if grep -qE 'Created:[[:space:]]*[1-9]|Updated:[[:space:]]*[1-9]|Deleted:[[:space:]]*[1-9]' "$SYNC_OUT"; then
+              echo "::error::mj sync push modified records but produced no SQL log in $SQL_LOG_DIR. Check metadata/.mj-sync.json sqlLogging configuration."
+              exit 1
+            fi
+            echo "::notice::mj sync push produced no SQL delta — metadata is already in sync."
+            echo "empty=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 3. Wrap captured SQL with required Flyway/Skyway schema placeholder substitutions
+          #    (see migrations/README.md: formatAsMigration emits [${flyway:defaultSchema}] for
+          #    core SPs and [<APP_SCHEMA>] for app SPs; order matters).
+          TSQL_OUT="${GITHUB_WORKSPACE}/migrations/${MIG_STEM}.sql"
+          PG_OUT="${GITHUB_WORKSPACE}/migrations-pg/${MIG_STEM}.pg.sql"
+          {
+            echo "-- ============================================================================="
+            echo "-- Migration: ${MIG_STEM}.sql"
+            echo "-- Auto-generated by Prepare Metadata Sync for ${LINE_BRANCH} (MJ ${MJ_VERSION})"
+            echo "-- Included metadata folders: ${FOLDERS}"
+            echo "-- ============================================================================="
+            echo ""
+            sed \
+              -e 's/\[\${flyway:defaultSchema}\]/[${mjSchema}]/g' \
+              -e "s/\\[${APP_SCHEMA}\\]/[\${flyway:defaultSchema}]/g" \
+              -e 's/\[__mj\]/[${mjSchema}]/g' \
+              "$CAPTURED_SQL"
+          } > "$TSQL_OUT"
+
+          # 4. Clean-room verification on a second empty database (MJ_Sync_Verify):
+          #    replay full chain including the new migration, assert 0-delta sync push, and
+          #    re-execute expanded SQL directly via sqlcmd -b to confirm idempotency.
+          cp "$TSQL_OUT" "$WORK_DIR/migrations/${MIG_STEM}.sql"
+          provision_db "MJ_Sync_Verify"
+          migrate_stack "MJ_Sync_Verify"
+
+          rm -rf "$SQL_LOG_DIR"
+          mkdir -p "$SQL_LOG_DIR"
+          VERIFY_OUT=$(mktemp)
+          DB_USERNAME="$MIG_USER" DB_PASSWORD="$MIG_PASS" \
+            CODEGEN_DB_USERNAME="$MIG_USER" CODEGEN_DB_PASSWORD="$MIG_PASS" \
+            "$MJ_BIN" sync push --dir metadata --include="$FOLDERS" --ci 2>&1 | tee "$VERIFY_OUT"
+
+          LEFTOVER_SQL=$(find "$SQL_LOG_DIR" -name '*.sql' -type f | sort | tail -1 || true)
+          if [ -n "$LEFTOVER_SQL" ] && [ -s "$LEFTOVER_SQL" ]; then
+            echo "::error::Clean-room verification failed: mj sync push still produced SQL delta after applying ${MIG_STEM}.sql."
+            exit 1
+          fi
+          if grep -qE 'Created:[[:space:]]*[1-9]|Updated:[[:space:]]*[1-9]|Deleted:[[:space:]]*[1-9]' "$VERIFY_OUT"; then
+            echo "::error::Clean-room verification failed: mj sync push reported non-zero mutations after applying ${MIG_STEM}.sql."
+            exit 1
+          fi
+
+          EXPANDED_SQL=$(mktemp --suffix=.sql)
+          sed \
+            -e 's/\${mjSchema}/__mj/g' \
+            -e "s/\\\${flyway:defaultSchema}/${APP_SCHEMA}/g" \
+            "$TSQL_OUT" > "$EXPANDED_SQL"
+          "$SQLCMD" -S localhost,1433 -U "$MIG_USER" -P "$MIG_PASS" -C -b -d MJ_Sync_Verify -i "$EXPANDED_SQL"
+
+          # 5. Convert T-SQL to PostgreSQL counterpart via MJ CLI + deterministic pg-finalize pass
+          mkdir -p "${GITHUB_WORKSPACE}/migrations-pg"
+          "$MJ_BIN" migrate convert \
+            --source-dir "${GITHUB_WORKSPACE}/migrations" \
+            --output-dir "${GITHUB_WORKSPACE}/migrations-pg" \
+            --schema "$APP_SCHEMA" \
+            --file "${MIG_STEM}.sql"
+          if [ -f "${GITHUB_WORKSPACE}/scripts/pg-finalize.mjs" ]; then
+            PG_FINALIZE_DIR="${GITHUB_WORKSPACE}/migrations-pg" node "${GITHUB_WORKSPACE}/scripts/pg-finalize.mjs"
+          fi
+          if [ ! -s "$PG_OUT" ]; then
+            echo "::error::PostgreSQL conversion did not produce ${PG_OUT}."
+            exit 1
+          fi
+
+          echo "empty=false" >> "$GITHUB_OUTPUT"
+          echo "tsql_file=migrations/${MIG_STEM}.sql" >> "$GITHUB_OUTPUT"
+          echo "pg_file=migrations-pg/${MIG_STEM}.pg.sql" >> "$GITHUB_OUTPUT"
+
+      - name: Upload dry-run artifacts
+        if: steps.line.outputs.needed == 'true' && steps.gen.outputs.empty != 'true' && github.event.inputs.dry_run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: metadata-sync-${{ steps.line.outputs.mig_stem }}
+          path: |
+            ${{ steps.gen.outputs.tsql_file }}
+            ${{ steps.gen.outputs.pg_file }}
+
+      - name: Create GitHub App token
+        if: steps.line.outputs.needed == 'true' && steps.gen.outputs.empty != 'true' && github.event.inputs.dry_run != 'true'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        id: app-token
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Open PR against next with backport labels
+        if: steps.line.outputs.needed == 'true' && steps.gen.outputs.empty != 'true' && github.event.inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          LINE_KEY: ${{ steps.line.outputs.key }}
+          LINE_BRANCH: ${{ steps.line.outputs.branch }}
+          OPEN_LINES: ${{ steps.line.outputs.open_lines }}
+          MIG_STEM: ${{ steps.line.outputs.mig_stem }}
+          TSQL_FILE: ${{ steps.gen.outputs.tsql_file }}
+          PG_FILE: ${{ steps.gen.outputs.pg_file }}
+          FOLDERS: ${{ steps.line.outputs.folders }}
+        run: |
+          set -euo pipefail
+          PR_BRANCH="chore/metadata-sync-${LINE_KEY}-${{ steps.line.outputs.stamp }}"
+          git config user.name "memberjunction-release-bot[bot]"
+          git config user.email "memberjunction-release-bot[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+
+          git checkout -b "$PR_BRANCH" origin/next
+
+          # Add a minor changeset as required by migration-changeset gate
+          PRIMARY_PKG=$(node -e "import { readdirSync, readFileSync } from 'node:fs'; for (const d of readdirSync('packages')) { try { const p = JSON.parse(readFileSync('packages/' + d + '/package.json', 'utf8')); if (!p.private && p.name) { console.log(p.name); break; } } catch {} }")
+          CHANGESET_FILE=".changeset/metadata-sync-${LINE_KEY}-${{ steps.line.outputs.stamp }}.md"
+          cat > "$CHANGESET_FILE" <<EOF
+          ---
+          "${PRIMARY_PKG}": minor
+          ---
+
+          Add ${MIG_STEM} metadata sync migration for ${LINE_KEY}.
+          EOF
+
+          # For a `next` dispatch while an open `lts/*` line still exists, register the new
+          # migration in `release-lines.json` `next.edgeOnlyMigrations` and do NOT attach
+          # `backport lts/*` labels (so next-only metadata is never backported onto an older line).
+          LABEL_ARGS=()
+          EXTRA_STAGE=()
+          if [ "$LINE_KEY" = "next" ]; then
+            if [ -n "$OPEN_LINES" ]; then
+              node - "${MIG_STEM}.sql" <<'EOF'
+              import { readFileSync, writeFileSync } from 'node:fs';
+              const mig = process.argv[2];
+              const rl = JSON.parse(readFileSync('release-lines.json', 'utf8'));
+              rl.next = rl.next ?? {};
+              rl.next.edgeOnlyMigrations = rl.next.edgeOnlyMigrations ?? [];
+              if (!rl.next.edgeOnlyMigrations.includes(mig)) {
+                rl.next.edgeOnlyMigrations.push(mig);
+              }
+              writeFileSync('release-lines.json', JSON.stringify(rl, null, 2) + '\n');
+          EOF
+              EXTRA_STAGE+=("release-lines.json")
+              BACKPORT_NOTE="Registered as edge-only on \`next\` (not backported to open line(s): \`${OPEN_LINES}\`)."
+            else
+              BACKPORT_NOTE="No open \`lts/*\` release lines — ships directly from \`next\`."
+            fi
+          elif [ -n "$OPEN_LINES" ]; then
+            IFS=',' read -ra BRANCHES <<< "$OPEN_LINES"
+            for b in "${BRANCHES[@]}"; do
+              [ -n "$b" ] && LABEL_ARGS+=(--label "backport $b")
+            done
+            BACKPORT_NOTE="Merging into \`next\` will trigger automatic backporting to: \`${OPEN_LINES}\`."
+          else
+            BACKPORT_NOTE="No open \`lts/*\` release lines — ships directly from \`next\`."
+          fi
+
+          git add "$TSQL_FILE" "$PG_FILE" "$CHANGESET_FILE" "${EXTRA_STAGE[@]}"
+          git commit -m "chore(migrations): add ${MIG_STEM} for ${LINE_KEY}"
+          git push -u origin "$PR_BRANCH"
+
+          gh pr create \
+            --base next \
+            --head "$PR_BRANCH" \
+            --title "chore(migrations): ${MIG_STEM} (${LINE_KEY})" \
+            --body "Auto-generated by **Prepare Metadata Sync** for \`${LINE_KEY}\` (\`${LINE_BRANCH}\`).
+
+          - T-SQL: \`${TSQL_FILE}\`
+          - PostgreSQL: \`${PG_FILE}\`
+          - Folders synced: \`${FOLDERS}\`
+
+          ${BACKPORT_NOTE}" \
+            ${LABEL_ARGS[@]+"${LABEL_ARGS[@]}"}
