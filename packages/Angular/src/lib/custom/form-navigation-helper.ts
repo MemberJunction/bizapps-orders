@@ -1,15 +1,94 @@
 import type { FormNavigationEvent } from '@memberjunction/ng-base-forms';
 import { NavigationService, SharedService } from '@memberjunction/ng-shared';
 
+const ALLOWED_EXTERNAL_PROTOCOLS: ReadonlySet<string> = new Set(['https:', 'http:']);
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+const SAFE_EMAIL_PATTERN = /^[^\s@:<>?#]+@[^\s@:<>?#]+$/;
+
+/**
+ * Validates that a URL is an absolute `http:` or `https:` URL free of control characters.
+ * Returns the normalized URL string, or `null` if unsafe or invalid.
+ */
+export function ValidateExternalUrl(rawUrl: string | null | undefined): string | null {
+    if (typeof rawUrl !== 'string' || CONTROL_CHAR_PATTERN.test(rawUrl)) {
+        return null;
+    }
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+        return null;
+    }
+    try {
+        const parsed = new URL(trimmed);
+        if (!ALLOWED_EXTERNAL_PROTOCOLS.has(parsed.protocol)) {
+            return null;
+        }
+        return parsed.href;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Validates an email address (rejecting control characters, whitespace, and header/scheme injection)
+ * and builds a safe `mailto:` href, or returns `null` if invalid.
+ */
+export function BuildSafeMailtoHref(rawEmail: string | null | undefined): string | null {
+    if (typeof rawEmail !== 'string' || CONTROL_CHAR_PATTERN.test(rawEmail)) {
+        return null;
+    }
+    const trimmed = rawEmail.trim();
+    if (!trimmed || !SAFE_EMAIL_PATTERN.test(trimmed)) {
+        return null;
+    }
+    const href = `mailto:${trimmed}`;
+    try {
+        const parsed = new URL(href);
+        return parsed.protocol === 'mailto:' ? href : null;
+    } catch {
+        return null;
+    }
+}
+
+function openExternalUrl(rawUrl: string): void {
+    const safeUrl = ValidateExternalUrl(rawUrl);
+    if (!safeUrl) {
+        console.warn('Blocked unsafe or invalid external URL:', rawUrl);
+        return;
+    }
+    if (typeof window !== 'undefined') {
+        // Always open external URLs in a new window/OS browser with noopener,noreferrer;
+        // never use '_self' so Explorer/Electron's main frame is never replaced.
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    }
+}
+
+function openMailtoLink(rawEmail: string): void {
+    const safeHref = BuildSafeMailtoHref(rawEmail);
+    if (!safeHref) {
+        console.warn('Blocked invalid email address for mailto link:', rawEmail);
+        return;
+    }
+    if (typeof document !== 'undefined') {
+        // Dispatch via a detached anchor click rather than window.open(..., '_self')
+        // so Electron never disrupts the main frame.
+        const anchor = document.createElement('a');
+        anchor.href = safeHref;
+        anchor.rel = 'noopener noreferrer';
+        anchor.click();
+    }
+}
+
+export type FormNavigationServiceHost = Pick<NavigationService, 'OpenEntityRecord' | 'OpenNewEntityRecord'>;
+
 /**
  * Dispatches a FormNavigationEvent to NavigationService or SharedService.
  *
  * Ensures all hyperlinks, entity lookups, and grid record clicks in custom forms
- * properly navigate to records in Explorer tabs or open external links.
+ * properly navigate to records in Explorer tabs or open external links safely.
  */
 export function DispatchFormNavigation(
     event: FormNavigationEvent,
-    navigationService?: NavigationService | null
+    navigationService?: FormNavigationServiceHost | null
 ): void {
     if (!event) return;
 
@@ -42,8 +121,8 @@ export function DispatchFormNavigation(
             }
         }
     } else if (event.Kind === 'external-link') {
-        window.open(event.Url, event.OpenInNewTab !== false ? '_blank' : '_self');
+        openExternalUrl(event.Url);
     } else if (event.Kind === 'email') {
-        window.open(`mailto:${event.EmailAddress}`, '_self');
+        openMailtoLink(event.EmailAddress);
     }
 }
