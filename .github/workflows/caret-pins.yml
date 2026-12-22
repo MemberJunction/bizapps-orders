@@ -20,6 +20,6 @@ concurrency:
 
 jobs:
   caret-pins:
-    uses: MemberJunction/mj-ci/.github/workflows/reusable-caret-pins.yml@eaeb98ceb5e39e116225bdacbbc6a7a2006f9b71 # v1.0.3
+    uses: MemberJunction/mj-ci/.github/workflows/reusable-caret-pins.yml@29ed3f1325207d093b78e07543eaa086c2297a4b # v1.0.4
     with:
       node_version: '24'
