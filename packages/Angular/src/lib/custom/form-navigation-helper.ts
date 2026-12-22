@@ -2,8 +2,13 @@ import type { FormNavigationEvent } from '@memberjunction/ng-base-forms';
 import { NavigationService, SharedService } from '@memberjunction/ng-shared';
 
 const ALLOWED_EXTERNAL_PROTOCOLS: ReadonlySet<string> = new Set(['https:', 'http:']);
-const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
-const SAFE_EMAIL_PATTERN = /^[^\s@:<>?#]+@[^\s@:<>?#]+$/;
+// Reject C0 controls (U+0000-U+001F), DEL (U+007F), and C1 controls (U+0080-U+009F).
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
+// Strict single-address allowlist: RFC-safe unquoted local-part + dotted hostname domain.
+// Explicitly excludes URI/header delimiters such as %, ,, ;, &, /, \, ", ', ?, #, :, <, >.
+const SAFE_EMAIL_PATTERN =
+    /^[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
+const MAX_EMAIL_LENGTH = 254;
 
 /**
  * Validates that a URL is an absolute `http:` or `https:` URL free of control characters.
@@ -37,7 +42,7 @@ export function BuildSafeMailtoHref(rawEmail: string | null | undefined): string
         return null;
     }
     const trimmed = rawEmail.trim();
-    if (!trimmed || !SAFE_EMAIL_PATTERN.test(trimmed)) {
+    if (!trimmed || trimmed.length > MAX_EMAIL_LENGTH || !SAFE_EMAIL_PATTERN.test(trimmed)) {
         return null;
     }
     const href = `mailto:${trimmed}`;

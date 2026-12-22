@@ -43,6 +43,8 @@ describe('ValidateExternalUrl', () => {
         expect(ValidateExternalUrl('//example.com/protocol-relative')).toBeNull();
         expect(ValidateExternalUrl('https://example.com/\r\ninjected')).toBeNull();
         expect(ValidateExternalUrl('https://example.com/\u0000null')).toBeNull();
+        expect(ValidateExternalUrl('https://example.com/\u0085nel')).toBeNull();
+        expect(ValidateExternalUrl('https://example.com/\u009bcsi')).toBeNull();
         expect(ValidateExternalUrl('')).toBeNull();
         expect(ValidateExternalUrl('   ')).toBeNull();
         expect(ValidateExternalUrl(null)).toBeNull();
@@ -51,18 +53,34 @@ describe('ValidateExternalUrl', () => {
 });
 
 describe('BuildSafeMailtoHref', () => {
-    it('builds a mailto href for valid email addresses', () => {
+    it('builds a mailto href for valid single email addresses', () => {
         expect(BuildSafeMailtoHref('billing@example.com')).toBe('mailto:billing@example.com');
         expect(BuildSafeMailtoHref('  ar+orders@sub.example.co.uk  ')).toBe('mailto:ar+orders@sub.example.co.uk');
+        expect(BuildSafeMailtoHref('first.last_1-a@my-company.org')).toBe('mailto:first.last_1-a@my-company.org');
     });
 
-    it('rejects control characters, whitespace, scheme/header injection, and malformed addresses', () => {
+    it('rejects control characters (including C1), percent-encoded/header injection, multi-recipient delimiters, and malformed addresses', () => {
         expect(BuildSafeMailtoHref('billing@example.com\r\nBcc:evil@attacker.com')).toBeNull();
         expect(BuildSafeMailtoHref('billing@example.com\n')).toBeNull();
         expect(BuildSafeMailtoHref('billing@example.com\u0000')).toBeNull();
+        expect(BuildSafeMailtoHref('billing@example.com\u0080')).toBeNull();
+        expect(BuildSafeMailtoHref('billing@example.com\u0085')).toBeNull();
+        expect(BuildSafeMailtoHref('billing@example.com\u009f')).toBeNull();
+        expect(BuildSafeMailtoHref('a@b.com%0d%0aBcc:evil@attacker.com')).toBeNull();
+        expect(BuildSafeMailtoHref('billing%0d%0a@example.com')).toBeNull();
+        expect(BuildSafeMailtoHref('a@b.com%3fbcc=evil@attacker.com')).toBeNull();
+        expect(BuildSafeMailtoHref('%3fbcc=evil@attacker.com')).toBeNull();
+        expect(BuildSafeMailtoHref('a@b.com,evil@attacker.com')).toBeNull();
+        expect(BuildSafeMailtoHref('a@b.com;evil@attacker.com')).toBeNull();
+        expect(BuildSafeMailtoHref('a@b.com&subject=pwned')).toBeNull();
+        expect(BuildSafeMailtoHref('a/b@example.com')).toBeNull();
+        expect(BuildSafeMailtoHref('a\\b@example.com')).toBeNull();
+        expect(BuildSafeMailtoHref('"a"@example.com')).toBeNull();
+        expect(BuildSafeMailtoHref("o'brien@example.com")).toBeNull();
         expect(BuildSafeMailtoHref('billing@example.com?bcc=evil@attacker.com')).toBeNull();
         expect(BuildSafeMailtoHref('mailto:billing@example.com')).toBeNull();
         expect(BuildSafeMailtoHref('javascript:alert(1)')).toBeNull();
+        expect(BuildSafeMailtoHref('user@localhost')).toBeNull();
         expect(BuildSafeMailtoHref('not-an-email')).toBeNull();
         expect(BuildSafeMailtoHref('a b@example.com')).toBeNull();
         expect(BuildSafeMailtoHref('')).toBeNull();
@@ -144,17 +162,29 @@ describe('DispatchFormNavigation', () => {
         expect(clickSpies[0]).toHaveBeenCalledTimes(1);
     });
 
-    it('blocks invalid mailto addresses with control characters and does not click or open', () => {
+    it('blocks invalid mailto addresses (control chars, percent-encoding, delimiters) and does not click or open', () => {
         const createElementSpy = vi.spyOn(document, 'createElement');
 
-        DispatchFormNavigation({
-            Kind: 'email',
-            EmailAddress: 'billing@example.com\r\nBcc:evil@attacker.com',
-        });
+        const maliciousPayloads = [
+            'billing@example.com\r\nBcc:evil@attacker.com',
+            'billing@example.com\u0085',
+            '%3fbcc=evil@attacker.com',
+            'a@b.com%0d%0aBcc:evil@attacker.com',
+            'a@b.com,evil@attacker.com',
+            'a@b.com;evil@attacker.com',
+            'a@b.com&subject=pwned',
+        ];
+
+        for (const payload of maliciousPayloads) {
+            DispatchFormNavigation({
+                Kind: 'email',
+                EmailAddress: payload,
+            });
+        }
 
         expect(windowOpenSpy).not.toHaveBeenCalled();
         expect(createElementSpy).not.toHaveBeenCalled();
-        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalledTimes(maliciousPayloads.length);
     });
 
     it('dispatches record, new-record, and entity-hierarchy events to NavigationService', () => {
