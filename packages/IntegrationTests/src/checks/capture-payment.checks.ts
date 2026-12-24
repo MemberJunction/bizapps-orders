@@ -539,8 +539,21 @@ export const CapturePaymentChecks: NamedCheck[] = [
           run.OrderIDs.push(orderID);
           const input = { ...base(ctx, amount, orderID), IdempotencyKey: `it-cp13-ot-${orderID.slice(0, 8)}` };
 
-          // Another transaction writes the order and stays open.
-          const other = await (ctx.Provider as unknown as DatabaseProviderBase).CreateIndependentInstance();
+          // Another transaction writes the order and stays open. Run the doomed capture on its own
+          // isolated provider and attach pool error listeners so KILL does not raise an unhandled
+          // ConnectionPool 'error' event that terminates Node (#1166).
+          const db = ctx.Provider as unknown as DatabaseProviderBase;
+          const other = await db.CreateIndependentInstance();
+          const victim = await db.CreateIndependentInstance();
+          type PoolLike = { on?: (ev: string, fn: (err: unknown) => void) => void; off?: (ev: string, fn: (err: unknown) => void) => void; removeListener?: (ev: string, fn: (err: unknown) => void) => void };
+          const extractPool = (p: unknown): PoolLike | null => {
+            const rec = p as { pool?: PoolLike; _pool?: PoolLike; ConnectionPool?: PoolLike } | null;
+            return rec?.pool ?? rec?._pool ?? rec?.ConnectionPool ?? null;
+          };
+          const swallowPoolError = (): void => undefined;
+          const pools = [extractPool(victim), extractPool(ctx.Provider), extractPool(other)].filter((p): p is PoolLike => p != null && typeof p.on === 'function');
+          for (const pool of pools) pool.on!('error', swallowPoolError);
+          const victimCtx: IntegrationCheckContext = { ...ctx, Provider: victim as unknown as IntegrationCheckContext['Provider'] };
           let open = false;
           try {
             await other.BeginTransaction();
@@ -551,7 +564,7 @@ export const CapturePaymentChecks: NamedCheck[] = [
             const spid = Number(((await other.ExecuteSQL(`SELECT @@SPID AS Spid`)) as Array<{ Spid: number }>)[0]?.Spid);
             Assert(spid > 0, "the other transaction's session id");
 
-            const pending = capture(ctx, input).then(
+            const pending = capture(victimCtx, input).then(
               (out) => ({ out, error: null as Error | null }),
               (error: Error) => ({ out: null as CaptureOutput | null, error }),
             );
@@ -574,7 +587,12 @@ export const CapturePaymentChecks: NamedCheck[] = [
             AssertEqual(none.length, 0, "and nothing was booked");
           } finally {
             if (open) await other.RollbackTransaction().catch(() => undefined);
-            await other.ReleaseIndependentInstance();
+            await victim.ReleaseIndependentInstance().catch(() => undefined);
+            await other.ReleaseIndependentInstance().catch(() => undefined);
+            for (const pool of pools) {
+              if (typeof pool.off === 'function') pool.off('error', swallowPoolError);
+              else if (typeof pool.removeListener === 'function') pool.removeListener('error', swallowPoolError);
+            }
           }
 
           // The other transaction has ended: the same capture, retried, books the payment once.

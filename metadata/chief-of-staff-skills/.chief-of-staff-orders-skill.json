@@ -28,7 +28,6 @@
           "fields": {
             "SkillID": "@parent:ID",
             "ActionID": "@lookup:MJ: Actions.Name=Generate Invoice",
-            "Role": "Tool",
             "ExposeToModel": true
           },
           "primaryKey": {
@@ -39,7 +38,6 @@
           "fields": {
             "SkillID": "@parent:ID",
             "ActionID": "@lookup:MJ: Actions.Name=Get Records",
-            "Role": "Tool",
             "ExposeToModel": true
           },
           "primaryKey": {
@@ -50,7 +48,6 @@
           "fields": {
             "SkillID": "@parent:ID",
             "ActionID": "@lookup:MJ: Actions.Name=Get Record",
-            "Role": "Tool",
             "ExposeToModel": true
           },
           "primaryKey": {

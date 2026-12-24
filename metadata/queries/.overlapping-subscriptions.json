@@ -13,6 +13,35 @@
       "UsesTemplate": true
     },
     "relatedEntities": {
+      "MJ: Query Permissions": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "RoleID": "@lookup:MJ: Roles.Name=Finance"
+          },
+          "primaryKey": {
+            "ID": "B5E2D301-7D24-4B8F-91A2-4E6B8D3F1228"
+          }
+        },
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "RoleID": "@lookup:MJ: Roles.Name=Developer"
+          },
+          "primaryKey": {
+            "ID": "B5E2D302-7D24-4B8F-91A2-4E6B8D3F1228"
+          }
+        },
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "RoleID": "@lookup:MJ: Roles.Name=Integration"
+          },
+          "primaryKey": {
+            "ID": "B5E2D303-7D24-4B8F-91A2-4E6B8D3F1228"
+          }
+        }
+      ],
       "MJ: Query SQLs": [
         {
           "fields": {

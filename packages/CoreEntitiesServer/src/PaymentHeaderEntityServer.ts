@@ -84,7 +84,8 @@ import {
 import { CalendarDayOrToday } from './calendar-day.js';
 import { ResolvePaymentProvider } from './PaymentProviderResolver.js';
 import { ShouldHoldForLateSettlement, SplitCapturedAmount } from './PaymentProviderBehavior.js';
-import { PaymentJournalEntryFactory, type PaymentJEDraft } from './PaymentJournalEntryFactory.js';
+import { PaymentJournalEntryFactory, type PaymentFeeDimensionSplit, type PaymentJEDraft } from './PaymentJournalEntryFactory.js';
+import { GL_ROLE } from './GLAccountResolver.js';
 import { AllocateByCompany, PaymentAllocationFactory } from './PaymentAllocationFactory.js';
 import { LoadGiftCardAccountID, LoadGiftCardSale, LoadInstalmentCashFacts, LoadIsAccountCredit, LoadOrderLineShares } from './PaymentAllocationInputs.js';
 import {
@@ -254,12 +255,12 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
 
             if (capturing) {
                 // Book journal entries for all unbooked allocations of this payment in one atomic batch.
-                await this.bookAllocations(scheduleFactsByOrder, options);
+                const cashDimensionSplits = await this.bookAllocations(scheduleFactsByOrder, options);
                 await this.assertAllocationInvariant();
                 // Only reach the fee builder when there IS a fee AND this tender books one inline.
                 // OFF BY DEFAULT (D82).
                 if (Number(this.ProcessingFeeAmount ?? 0) > 0 && (await this.feeBooksInline())) {
-                    await this.bookProcessingFee(options);
+                    await this.bookProcessingFee(options, cashDimensionSplits);
                 }
                 await this.reconcileAccess(options);
             }
@@ -579,7 +580,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
     private async bookAllocations(
         scheduleFactsByOrder: Map<string, InstalmentCashFacts[]>,
         options?: EntitySaveOptions,
-    ): Promise<void> {
+    ): Promise<PaymentFeeDimensionSplit[]> {
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
         const user = this.ContextCurrentUser as UserInfo;
 
@@ -612,7 +613,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
             }
         }
 
-        if (unbookedLines.length === 0) return;
+        if (unbookedLines.length === 0) return [];
         // Reversing lines that name an instalment plan first, so each claims the deposit released from
         // its own row before an unnamed line draws on what is left (#812). Lines that put cash in keep
         // their order (the sort is stable), since the capture split depends on it.
@@ -737,6 +738,32 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 );
             }
         }
+
+        // Collect the receiving company's cash-leg dimension weights so the inline processing-fee
+        // entry tags its fee and cash-withholding lines with the same pro-rata dimensions (#1184).
+        const cashSplits: PaymentFeeDimensionSplit[] = [];
+        if (allDrafts.length > 0) {
+            const asOf = await CalendarDayOrToday(this.PaymentDate, provider, user);
+            let cashAccountID: string | null = null;
+            try {
+                cashAccountID = await resolver.Resolve(GL_ROLE.Cash, null, null, this.ReceivingCompanyID, asOf);
+            } catch {
+                cashAccountID = null;
+            }
+            if (cashAccountID) {
+                const target = cashAccountID.toLowerCase();
+                for (const draft of allDrafts) {
+                    for (const l of draft.Lines) {
+                        if (String(l.GLAccountID).toLowerCase() !== target) continue;
+                        const weight = Math.abs(l.DebitAmount ?? l.CreditAmount ?? 0);
+                        if (weight > 0) {
+                            cashSplits.push({ Weight: weight, Dimensions: l.Dimensions });
+                        }
+                    }
+                }
+            }
+        }
+        return cashSplits;
     }
 
 
@@ -974,7 +1001,10 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
         return tender.BookProcessingFeeInline === true;
     }
 
-    private async bookProcessingFee(options?: EntitySaveOptions): Promise<void> {
+    private async bookProcessingFee(
+        options?: EntitySaveOptions,
+        dimensionSplits?: PaymentFeeDimensionSplit[],
+    ): Promise<void> {
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
         const user = this.ContextCurrentUser as UserInfo;
 
@@ -992,6 +1022,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
             // As in `bookAllocations`: the fee entry's `EffectiveDate` is this day (#209).
             PaymentDate: await CalendarDayOrToday(this.PaymentDate, provider, user),
             IsReversal: this.Status === 'Refunded',
+            DimensionSplits: dimensionSplits,
         });
 
         if (UnbookedFeeAmount) {

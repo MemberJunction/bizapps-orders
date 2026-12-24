@@ -75,16 +75,18 @@ describe('IsRuleApplicable', () => {
     });
 
     it('compares the absolute window by DAY, not by instant', () => {
-        // EffectiveFrom/To are SQL DATE columns, which arrive as midnight UTC — and JS parses a bare
-        // '2026-07-15' as UTC while parsing '2026-07-15T12:00' as LOCAL. Reading the bound with local
-        // getters would shift it a day back for anyone west of UTC and expire rules a day early, so
-        // the bound is read in UTC terms and the moment in local terms. These two assertions are what
-        // catch that, and they only bite in a non-UTC timezone.
-        const justAfterMidnight = { Quantity: 1, AsOf: d('2026-07-15T00:01:00') };
-        expect(IsRuleApplicable(rule({ EffectiveFrom: d('2026-07-15') }), justAfterMidnight)).toBeNull();
+        // EffectiveFrom/To and server AsOf values are SQL DATE / calendar-day values pinned to
+        // midnight UTC. Both sides are read with UTC calendar-day parts so a host west of UTC
+        // does not shift a midnight-UTC as-of date to yesterday (#1114).
+        const midnightUtc = { Quantity: 1, AsOf: d('2026-07-15T00:00:00.000Z') };
+        expect(IsRuleApplicable(rule({ EffectiveFrom: d('2026-07-15') }), midnightUtc)).toBeNull();
+        expect(IsRuleApplicable(rule({ EffectiveTo: d('2026-07-15') }), midnightUtc)).toBeNull();
 
-        const lateEvening = { Quantity: 1, AsOf: d('2026-07-15T23:59:00') };
-        expect(IsRuleApplicable(rule({ EffectiveTo: d('2026-07-15') }), lateEvening)).toBeNull();
+        const justAfterMidnightUtc = { Quantity: 1, AsOf: d('2026-07-15T00:01:00.000Z') };
+        expect(IsRuleApplicable(rule({ EffectiveFrom: d('2026-07-15') }), justAfterMidnightUtc)).toBeNull();
+
+        const lateEveningUtc = { Quantity: 1, AsOf: d('2026-07-15T23:59:00.000Z') };
+        expect(IsRuleApplicable(rule({ EffectiveTo: d('2026-07-15') }), lateEveningUtc)).toBeNull();
     });
 
     it('honours a seasonal month list', () => {

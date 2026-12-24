@@ -78,6 +78,7 @@ import {
 } from './CheckoutMemberDiscountResolver.js';
 import { CapturePaymentOperation } from './CapturePaymentOperation.js';
 import { WithIsolatedProvider } from './isolatedProvider.js';
+import { WithPaymentIntentRowLock } from './paymentIntentRowLock.js';
 import { ToIsoCountryCode, type CheckoutLocationEvidence } from './VatLocationEvidence.js';
 import type { RetrieveIntentResult } from './BasePaymentProvider.js';
 import { raiseCheckoutCaptureTerminalAlert, raiseCheckoutSettledNotBookedAlert } from './checkoutCaptureAlert.js';
@@ -3786,37 +3787,49 @@ export class CheckoutSessionService {
         if (retrieved.Status === intent.Status && retrieved.Amount == null) {
             return retrieved;
         }
-        if (!(await intent.Load(intent.ID))) {
-            // Deliberate: this call then refuses (the status stays unsettled), and the caller can retry
-            // while the webhook still books the payment. Setting `Status` from `retrieved` on this copy
-            // instead would let a later save in capture write the stale copy back, the overwrite #939 fixes.
-            LogError(`[CheckoutSessionService] Could not re-read intent ${intent.ID} to stamp retrieved status ${retrieved.Status}`);
-            return retrieved;
-        }
-        if (SETTLED_INTENT_STATUSES.includes(intent.Status) && !SETTLED_INTENT_STATUSES.includes(retrieved.Status)) {
-            return { ...retrieved, Status: intent.Status };
-        }
-        const amount = typeof retrieved.Amount === 'number' && retrieved.Amount > 0 ? retrieved.Amount : null;
-        if (retrieved.Status === intent.Status && (amount === null || amount === intent.Amount)) {
-            return retrieved;
-        }
-        intent.Status = retrieved.Status;
-        // The gateway's state as of this read, so any webhook event created before now is older
-        // than this status and is not allowed to move it backwards (#475).
-        intent.LastEventAt = new Date();
-        if (amount !== null) {
-            intent.Amount = amount;
-        }
-        try {
+        // Serialize the short DB read-modify-write against concurrent webhook writes (#943).
+        // Never hold the row lock across the gateway HTTP call above.
+        const writeProvider = (intent.ProviderToUse ?? Metadata.Provider) as IMetadataProvider | undefined;
+        let effectiveStatus = retrieved.Status;
+        const persistUnderLock = async (): Promise<void> => {
+            if (!(await intent.Load(intent.ID))) {
+                // Deliberate: this call then refuses (the status stays unsettled), and the caller can retry
+                // while the webhook still books the payment. Setting `Status` from `retrieved` on this copy
+                // instead would let a later save in capture write the stale copy back, the overwrite #939 fixes.
+                LogError(`[CheckoutSessionService] Could not re-read intent ${intent.ID} to stamp retrieved status ${retrieved.Status}`);
+                return;
+            }
+            if (SETTLED_INTENT_STATUSES.includes(intent.Status) && !SETTLED_INTENT_STATUSES.includes(retrieved.Status!)) {
+                effectiveStatus = intent.Status;
+                return;
+            }
+            const amount = typeof retrieved.Amount === 'number' && retrieved.Amount > 0 ? retrieved.Amount : null;
+            if (retrieved.Status === intent.Status && (amount === null || amount === intent.Amount)) {
+                return;
+            }
+            intent.Status = retrieved.Status!;
+            // The gateway's state as of this read, so any webhook event created before now is older
+            // than this status and is not allowed to move it backwards (#475).
+            intent.LastEventAt = new Date();
+            if (amount !== null) {
+                intent.Amount = amount;
+            }
             if (!(await intent.Save())) {
                 LogError(`[CheckoutSessionService] Could not stamp retrieved intent status ${retrieved.Status} on ${intent.ID}`);
+            }
+        };
+        try {
+            if (writeProvider && intent.ID) {
+                await WithPaymentIntentRowLock(intent.ID, writeProvider, contextUser, persistUnderLock);
+            } else {
+                await persistUnderLock();
             }
         } catch (err) {
             LogError(
                 `[CheckoutSessionService] Stamping retrieved status on intent ${intent.ID} failed: ${err instanceof Error ? err.message : String(err)}`
             );
         }
-        return retrieved;
+        return effectiveStatus === retrieved.Status ? retrieved : { ...retrieved, Status: effectiveStatus };
     }
 
     /**
