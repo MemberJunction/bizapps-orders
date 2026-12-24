@@ -156,24 +156,19 @@ function minutesOfDay(d: Date): number {
     return d.getHours() * 60 + d.getMinutes();
 }
 
-/** ISO weekday: Monday = 1 … Sunday = 7. JS gives Sunday = 0, which is a classic off-by-one. */
+/** ISO weekday (UTC calendar day): Monday = 1 … Sunday = 7. JS gives Sunday = 0. */
 function isoDayOfWeek(d: Date): number {
-    const js = d.getDay();
+    const js = d.getUTCDay();
     return js === 0 ? 7 : js;
 }
 
-/** The LOCAL calendar day of a moment, as a comparable number (yyyymmdd). */
-function localDayNumber(d: Date): number {
-    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-}
-
 /**
- * The calendar day of an EffectiveFrom/EffectiveTo bound, as a comparable number.
+ * The calendar day of a DATE value or as-of day, as a comparable number (yyyymmdd).
  *
- * These come from SQL `DATE` columns, which arrive as midnight UTC — and JS parses a bare
- * '2026-07-15' as UTC while parsing '2026-07-15T12:00' as LOCAL. Reading a bound with local getters
- * therefore shifts it a day backwards for anyone west of UTC, which silently expires rules a day
- * early. A DATE means a calendar day with no timezone, so its UTC parts are the honest reading.
+ * SQL `DATE` columns and `CalendarDayOrToday` / `AsDateValue` arrive as midnight UTC (`YYYY-MM-DDT00:00:00.000Z`).
+ * Reading them with local-time getters shifts them one day backward on hosts west of UTC, refusing
+ * prices starting today (#1114) and expiring rules a day early. Using UTC parts for both the as-of
+ * day and the rule bounds keeps calendar-day comparisons timezone-independent.
  */
 function boundDayNumber(d: Date): number {
     return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
@@ -193,17 +188,17 @@ export function IsRuleApplicable(rule: PriceRule, ctx: PriceContext): Inapplicab
     if (rule.MaxQuantity != null && ctx.Quantity > rule.MaxQuantity + EPSILON) return 'QuantityAboveMax';
 
     // Absolute window is DATE-grained: a rule effective from the 1st applies for all of the 1st.
-    const day = localDayNumber(ctx.AsOf);
+    const day = boundDayNumber(ctx.AsOf);
     if (day < boundDayNumber(new Date(rule.EffectiveFrom))) return 'NotYetEffective';
     if (rule.EffectiveTo != null && day > boundDayNumber(new Date(rule.EffectiveTo))) return 'Expired';
 
     const months = parseNumberList(rule.RecurrenceMonths);
-    if (months && !months.has(ctx.AsOf.getMonth() + 1)) return 'MonthExcluded';
+    if (months && !months.has(ctx.AsOf.getUTCMonth() + 1)) return 'MonthExcluded';
 
     const days = parseNumberList(rule.RecurrenceDaysOfWeek);
     if (days && !days.has(isoDayOfWeek(ctx.AsOf))) return 'DayOfWeekExcluded';
 
-    const dom = ctx.AsOf.getDate();
+    const dom = ctx.AsOf.getUTCDate();
     if (rule.RecurrenceDayOfMonthMin != null && dom < rule.RecurrenceDayOfMonthMin) return 'DayOfMonthExcluded';
     if (rule.RecurrenceDayOfMonthMax != null && dom > rule.RecurrenceDayOfMonthMax) return 'DayOfMonthExcluded';
 

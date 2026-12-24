@@ -63,10 +63,19 @@ export interface PaymentJELine {
      * single-receivable/single-payable chart of accounts does. The counterparty tag is what keeps
      * them apart.
      *
-     * The fee entry below sets no dimensions: a processing fee is a header fact with no order line
-     * behind it, so there is no source to read a value from and inventing one would be a claim the
-     * underlying fact does not support.
+    /**
+     * Analytical tags carried onto the journal entry line. For the processing-fee entry (#1184),
+     * both `Dr Processing Fee` and `Cr Cash` inherit the payment's cash-debit dimension split
+     * pro rata so cash and fee expense net accurately per Venture/Product.
      */
+    Dimensions?: PaymentJELineDimension[];
+}
+
+/** One weight bucket from the payment's cash-debit lines, used to split the fee pro rata (#1184). */
+export interface PaymentFeeDimensionSplit {
+    /** Positive weight (the cash-debit amount carrying this dimension set). */
+    Weight: number;
+    /** Analytical tags for this bucket; omitted/empty when the cash line carried none. */
     Dimensions?: PaymentJELineDimension[];
 }
 
@@ -91,6 +100,11 @@ export interface PaymentCaptureContext {
     PaymentDate: Date;
     /** True when this reverses an earlier capture — the same entry, mirrored. */
     IsReversal: boolean;
+    /**
+     * Pro-rata dimension weights from the payment's cash-debit allocation lines (#1184).
+     * When omitted or empty, the fee entry posts without dimensions.
+     */
+    DimensionSplits?: PaymentFeeDimensionSplit[];
 }
 
 export interface PaymentCaptureResult {
@@ -117,6 +131,70 @@ const isoDate = (d: Date): string => new Date(d).toISOString().slice(0, 10);
 function mirrorIf(reverse: boolean, lines: PaymentJELine[]): PaymentJELine[] {
     if (!reverse) return lines;
     return lines.map((l) => ({ ...l, DebitAmount: l.CreditAmount, CreditAmount: l.DebitAmount }));
+}
+
+/**
+ * Split a positive fee amount pro rata across dimension buckets in cents, placing any rounding
+ * residual on the largest bucket so the pieces sum exactly to `fee` (#1184).
+ */
+export function SplitFeeByDimensionWeights(
+    fee: number,
+    splits: PaymentFeeDimensionSplit[] | undefined,
+): Array<{ Amount: number; Dimensions?: PaymentJELineDimension[] }> {
+    const valid = (splits ?? []).filter((s) => s.Weight > 0);
+    const totalWeight = valid.reduce((sum, s) => sum + s.Weight, 0);
+    if (valid.length === 0 || totalWeight <= 0) {
+        return [{ Amount: fee }];
+    }
+
+    // Aggregate duplicate dimension sets so each distinct tag combination gets one pair of lines.
+    const merged = new Map<string, { Weight: number; Dimensions?: PaymentJELineDimension[] }>();
+    for (const s of valid) {
+        const dims = s.Dimensions && s.Dimensions.length > 0 ? s.Dimensions : undefined;
+        const key = dims
+            ? [...dims]
+                  .sort((a, b) => a.DimensionID.localeCompare(b.DimensionID) || a.DimensionValueID.localeCompare(b.DimensionValueID))
+                  .map((d) => `${d.DimensionID}=${d.DimensionValueID}`)
+                  .join('|')
+            : '';
+        const existing = merged.get(key);
+        if (existing) {
+            existing.Weight += s.Weight;
+        } else {
+            merged.set(key, { Weight: s.Weight, Dimensions: dims });
+        }
+    }
+
+    const buckets = Array.from(merged.values());
+    if (buckets.length === 1) {
+        return [{ Amount: fee, ...(buckets[0].Dimensions ? { Dimensions: buckets[0].Dimensions } : {}) }];
+    }
+
+    const totalCents = Math.round((fee + Number.EPSILON) * 100);
+    const rawCents = buckets.map((b) => Math.floor((totalCents * b.Weight) / totalWeight));
+    let remainder = totalCents - rawCents.reduce((s, c) => s + c, 0);
+    // Assign rounding pennies to buckets with the largest fractional parts (tie-break by weight).
+    const order = buckets
+        .map((b, i) => ({
+            index: i,
+            frac: (totalCents * b.Weight) / totalWeight - rawCents[i],
+            weight: b.Weight,
+        }))
+        .sort((a, b) => b.frac - a.frac || b.weight - a.weight);
+    for (let k = 0; k < remainder; k++) {
+        rawCents[order[k % order.length].index] += 1;
+    }
+
+    const out: Array<{ Amount: number; Dimensions?: PaymentJELineDimension[] }> = [];
+    for (let i = 0; i < buckets.length; i++) {
+        if (rawCents[i] <= 0) continue;
+        const amount = money(rawCents[i] / 100);
+        out.push({
+            Amount: amount,
+            ...(buckets[i].Dimensions ? { Dimensions: buckets[i].Dimensions } : {}),
+        });
+    }
+    return out.length > 0 ? out : [{ Amount: fee }];
 }
 
 export class PaymentJournalEntryFactory {
@@ -160,19 +238,26 @@ export class PaymentJournalEntryFactory {
         const cashAccount = await this._resolver.Resolve(GL_ROLE.Cash, null, null, ctx.CompanyID, asOf);
         const label = ctx.IsReversal ? 'Refund' : 'Payment';
 
-        const lines: PaymentJELine[] = [
-            {
-                GLAccountID: feeAccount,
-                DebitAmount: fee,
-                Description: `${label} ${ctx.PaymentNumber} — processing fee`,
-            },
-            {
-                // The processor kept this; it never reached the bank.
-                GLAccountID: cashAccount,
-                CreditAmount: fee,
-                Description: `${label} ${ctx.PaymentNumber} — fee withheld from deposit`,
-            },
-        ];
+        const slices = SplitFeeByDimensionWeights(fee, ctx.DimensionSplits);
+        const lines: PaymentJELine[] = [];
+        for (const slice of slices) {
+            const dimProp = slice.Dimensions && slice.Dimensions.length > 0 ? { Dimensions: slice.Dimensions } : {};
+            lines.push(
+                {
+                    GLAccountID: feeAccount,
+                    DebitAmount: slice.Amount,
+                    Description: `${label} ${ctx.PaymentNumber} — processing fee`,
+                    ...dimProp,
+                },
+                {
+                    // The processor kept this; it never reached the bank.
+                    GLAccountID: cashAccount,
+                    CreditAmount: slice.Amount,
+                    Description: `${label} ${ctx.PaymentNumber} — fee withheld from deposit`,
+                    ...dimProp,
+                },
+            );
+        }
 
         const finalLines = mirrorIf(ctx.IsReversal, lines);
         this.assertBalanced(finalLines, ctx);

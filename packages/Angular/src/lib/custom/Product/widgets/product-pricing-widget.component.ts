@@ -1681,7 +1681,9 @@ export class BizAppsProductPricingWidgetComponent implements OnInit, OnChanges {
             BillToOrganizationRevenue: revenue == null ? null : { AnnualRevenue: revenue },
         };
         const quantity = Number(this.SimQuantity) || 1;
-        const now = new Date();
+        const localNow = new Date();
+        // Pin to the browser's local calendar day as midnight UTC to match SQL DATE bounds (#1114).
+        const now = new Date(Date.UTC(localNow.getFullYear(), localNow.getMonth(), localNow.getDate()));
         const onList = this.SelectedChannelID !== null;
         type Candidate = { Record: ProductPriceEntity; Inherited: boolean; EffectivePriority: number };
         const withPriority = (c: { Record: ProductPriceEntity; Inherited: boolean }, bump: number): Candidate => ({

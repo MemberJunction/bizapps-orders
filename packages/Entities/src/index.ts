@@ -43,6 +43,7 @@ export * from './order-review';
  */
 export * from './OrderHeaderEntity';
 export * from './OrderLineEntity';
+export * from './OrderConcessionEntity';
 export * from './SubscriptionTermEntity';
 export * from './SubscriptionEntity';
 export * from './provider-billed';
