@@ -71,6 +71,29 @@
                 "allowMultipleExpanded": true,
                 "panels": [
                   {
+                    "id": "ord-fulfillment-360-dashboard",
+                    "type": "dashboard",
+                    "kind": "dashboard",
+                    "title": "Order Fulfillment 360",
+                    "icon": "fa-solid fa-gauge-high",
+                    "dashboardId": "F15BF70D-3F0D-496D-83FC-AE7D5D9FC19D",
+                    "dashboardName": "Order Fulfillment & Financial 360 — Record Dashboard",
+                    "boundEntityName": "MJ_BizApps_Orders: Order Headers",
+                    "showOpenFullButton": true
+                  },
+                  {
+                    "id": "ord-customer-analytics-dashboard",
+                    "type": "dashboard",
+                    "kind": "dashboard",
+                    "title": "Customer Order Analytics",
+                    "icon": "fa-solid fa-chart-line",
+                    "dashboardId": "85651D05-5CAD-4D34-9274-09DB548FF053",
+                    "dashboardName": "Customer Order Analytics — Record Dashboard",
+                    "boundEntityName": "MJ_BizApps_Common: People",
+                    "sourceForeignKeyField": "BillToPersonID",
+                    "showOpenFullButton": true
+                  },
+                  {
                     "id": "ord-overview",
                     "type": "record-overview",
                     "title": "Order Summary",
