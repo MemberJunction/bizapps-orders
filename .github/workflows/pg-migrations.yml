@@ -17,9 +17,11 @@ name: PostgreSQL migration parity
 on:
   workflow_dispatch:
     inputs:
+      # Newer than the floor of mjVersionRange (v6.3.0-edge.4). Against that core, the metadata
+      # refresh at the end of `mj migrate --schema` fails on PostgreSQL with "value too long".
       mj_tag:
-        description: 'MJ core tag to install (the floor of mjVersionRange in mj-app.json)'
-        default: 'v6.1.6'
+        description: 'MJ core tag to install (compatible with mjVersionRange in mj-app.json)'
+        default: 'v6.3.0-edge.6'
       common_ref:
         description: 'bizapps-common ref whose migrations-pg/ is applied (blank = latest v* tag)'
         default: ''
@@ -91,6 +93,11 @@ jobs:
       - name: Validate PG migration filenames
         run: ./.github/scripts/validate-migration-filenames.sh migrations-pg
 
+      - name: Check PostgreSQL stored query and filter parity
+        run: |
+          node ./.github/scripts/check-pg-query-parity.mjs --self-test
+          node ./.github/scripts/check-pg-query-parity.mjs
+
       # ─── Skip the heavy bits when there are no migrations yet ──────
       - name: Detect migrations
         id: detect
@@ -149,11 +156,13 @@ jobs:
       - name: Install MJ core
         if: steps.detect.outputs.pg_count != '0'
         env:
-          MJ_TAG: ${{ inputs.mj_tag || 'v6.1.6' }}
+          MJ_TAG: ${{ inputs.mj_tag || 'v6.3.0-edge.6' }}
         run: pnpm exec mj migrate --tag "$MJ_TAG"
 
       # Install order follows each app's mj-app.json dependencies:
       # Tasks depends on Common; Accounting depends on Common and Tasks.
+      # The schema name is passed in lowercase, as an Open App install does on PostgreSQL, so a
+      # quoted "${flyway:defaultSchema}" and the unquoted DDL name the same schema.
       - name: Install BizApps dependencies
         if: steps.detect.outputs.pg_count != '0'
         env:
@@ -169,7 +178,7 @@ jobs:
             fi
             git clone --quiet --depth 1 --branch "$ref" "https://github.com/MemberJunction/bizapps-$app" "$dir"
             local schema
-            schema=$(node -p "require('$dir/mj-app.json').schema.name")
+            schema=$(node -p "require('$dir/mj-app.json').schema.name.toLowerCase()")
             echo "::group::bizapps-$app @ $ref -> $schema"
             pnpm exec mj migrate --schema "$schema" --dir "$dir/migrations-pg"
             echo "::endgroup::"
@@ -180,16 +189,15 @@ jobs:
 
       - name: Apply this app's PG migrations
         if: steps.detect.outputs.pg_count != '0'
-        run: pnpm exec mj migrate --verbose --schema __mj_BizAppsOrders --dir ./migrations-pg
+        run: pnpm exec mj migrate --verbose --schema __mj_bizappsorders --dir ./migrations-pg
 
       # ─── Smoke checks ──────────────────────────────────────────────
-      # Skyway keeps its history table in the schema as named, while the
-      # migrations' unquoted DDL folds to lowercase, so match case-insensitively
-      # and leave the history table out of the count.
+      # The tables and the Skyway history table are in the lowercase schema.
+      # Leave the history table out of the count.
       - name: Verify schema exists
         if: steps.detect.outputs.pg_count != '0'
         env:
           PGPASSWORD: testpass
         run: |
           psql -h localhost -U postgres -d bizapps_orders_ci -c \
-            "SELECT count(*) AS tables FROM information_schema.tables WHERE lower(table_schema) = lower('__mj_BizAppsOrders') AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history';"
+            "SELECT count(*) AS tables FROM information_schema.tables WHERE table_schema = '__mj_bizappsorders' AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history';"

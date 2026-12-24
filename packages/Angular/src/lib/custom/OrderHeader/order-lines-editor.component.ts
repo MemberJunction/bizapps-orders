@@ -29,7 +29,9 @@ import {
     DefaultTermStart,
     KeptStatedEnd,
     IsLinePriceOverridden,
+    KeepsPriceOnBandPick,
     LineNeedsOverrideReason,
+    LineNeedsRevenueBand,
     LinePriceOverrideReason,
     ListApplicablePrices,
     ProductHasRevenueBands,
@@ -1108,6 +1110,26 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         return this.EditMode && this.ApplicableFor(line).some((p) => p.BandUndecided);
     }
 
+    /**
+     * Shown on the line card when a revenue-band product whose buyer has no revenue carries a
+     * stated price without a band (golive #509). Pricing skips stated lines, so `PricedLine.Error`
+     * is empty; without this prompt the missing band is only caught at confirm. Lines confirm does
+     * not price are never prompted (`LineNeedsRevenueBand`). The prompt says what picking a band does to
+     * the price: one that came from another price rule is replaced (`KeepsPriceOnBandPick`), and only a
+     * user with `OverrideAny` can keep any other.
+     */
+    public BandPrompt(line: mjBizAppsOrdersOrderLineEntity): string | null {
+        if (this.PricedLine(line)?.Error) return null;
+        if (!this.EditMode || !LineNeedsRevenueBand(line, this.EngineDefault(line), this.ApplicableFor(line))) return null;
+        if (!KeepsPriceOnBandPick(line, this.EngineDefault(line), this.ApplicableFor(line))) {
+            return 'Needs a revenue band before it can be confirmed. This price came from another price rule, so the band’s price replaces it.';
+        }
+        return this.OverrideKind === 'any'
+            ? 'Needs a revenue band: pick the customer’s band on this line so its price can be confirmed.'
+            : 'Needs a revenue band before it can be confirmed. Picking one replaces this price with the band’s price; ' +
+                  'to keep the price, ask someone who can override prices to pick the band.';
+    }
+
     public DisplayUnit(line: mjBizAppsOrdersOrderLineEntity): number | null {
         if (this.IsOverridden(line)) return Number(line.UnitPrice ?? 0);
         return this.PricedLine(line)?.UnitPrice ?? null;
@@ -1180,15 +1202,16 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
      * on a guess.
      */
     public CanRestoreDefault(line: mjBizAppsOrdersOrderLineEntity): boolean {
-        return CanRestoreLineDefault(line, this.EngineDefault(line));
+        return CanRestoreLineDefault(line, this.EngineDefault(line), this.ApplicableFor(line));
     }
 
     /**
      * Back to whatever the rules say. A saved line whose default is not known is left exactly as it
-     * is, flag included — see `RestoreLineDefault`.
+     * is, flag included; a price typed against a picked revenue band goes back to that band's price.
+     * See `RestoreLineDefault`.
      */
     private restoreDefault(line: mjBizAppsOrdersOrderLineEntity): void {
-        if (!RestoreLineDefault(line, this.EngineDefault(line))) return;
+        if (!RestoreLineDefault(line, this.EngineDefault(line), this.ApplicableFor(line))) return;
         this.schedulePricing();
         this.cdr.detectChanges();
     }

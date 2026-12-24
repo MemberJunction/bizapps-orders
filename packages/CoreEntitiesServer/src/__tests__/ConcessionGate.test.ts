@@ -4,6 +4,7 @@
  * without the flag gave away value no approval ever saw.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ParseLineConcessionBlocker } from '@mj-biz-apps/orders-entities';
 
 const { mockRunView, mockStanding } = vi.hoisted(() => ({ mockRunView: vi.fn(), mockStanding: vi.fn() }));
 
@@ -766,5 +767,42 @@ describe('the order judged as a whole on price (golive #499)', () => {
         const problems = await FindUnapprovedConcessions(ORDER_ID, [], true, provider, user);
 
         expect(problems).toEqual([expect.stringMatching(/10\.9% of its catalog total, at or above the 10\.0% limit \(1200\.00 on a catalog total of 11000\.00\)/)]);
+    });
+});
+
+/**
+ * The order form offers "Request concession" beside the problems `ParseLineConcessionBlocker` recognises
+ * (golive #511). It reads them by their words, so these are the gate's own, not copies: rewording one here
+ * has to keep the button.
+ */
+describe('the problems the order form offers a concession request for', () => {
+    const approvedOnAuthority = { Status: 'Approved', DeliveryForm: 'Price', ReasonCategory: 'Other', ComputedValue: 80, OrderLineID: LINE_ID, SalesRuleID: null };
+    const line7 = { ...apiLine, ProductID: '3f2504e0-4f89-41d3-9a0c-0305e82c3303', LineNumber: 7 };
+    const alwaysApproved = [{ ID: line7.ProductID, ProductTypeID: null, ProductCategoryID: null, RequiresSaleApproval: true }];
+
+    async function parsed(setUp: () => void, orderID: string | null = ORDER_ID, inMemory: never[] = []) {
+        setUp();
+        const problems = await FindUnapprovedConcessions(orderID, inMemory, true, provider, user);
+        expect(problems).toHaveLength(1);
+        return ParseLineConcessionBlocker(problems[0]);
+    }
+
+    it.each([
+        ['a price below the engine', { UnitPrice: 60 }, 'Price'],
+        ['a discount', { UnitPrice: 100, DiscountPct: 0.1 }, 'Price'],
+        ['a line given away', { UnitPrice: 0 }, 'Scope'],
+    ])('reads %s', async (_label, over, DeliveryForm) => {
+        expect(await parsed(() => database([], [{ ...line7, ...over }]))).toEqual({ LineNumber: 7, DeliveryForm });
+    });
+
+    it('reads a product that always needs approval', async () => {
+        mockStanding.mockResolvedValue({ EngineUnitPrice: 60, IsEnginePrice: true, IsNamedListPick: false });
+        expect(await parsed(() => database([], [line7], [], [], [], alwaysApproved))).toEqual({ LineNumber: 7, DeliveryForm: 'Price' });
+    });
+
+    it('leaves out a line not saved yet, and a request awaiting approval', async () => {
+        const unsaved = { ...line7, ID: null, PriceStated: true } as never;
+        expect(await parsed(() => database([], []), ORDER_ID, [unsaved])).toBeNull();
+        expect(await parsed(() => database([{ ...approvedOnAuthority, Status: 'Pending' }], []))).toBeNull();
     });
 });

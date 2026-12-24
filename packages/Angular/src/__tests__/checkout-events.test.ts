@@ -460,6 +460,26 @@ describe('CheckoutPublicHostComponent events', () => {
             expect(drafts[0].attribution).toEqual({ source: 'voice_agent', reference: 'conv-9' });
         });
 
+        it('reads the presentation-only button-label and compact attributes', async () => {
+            attrs = { 'button-label': '  Reserve my seat  ', compact: '' };
+            const c = create();
+            await c.ngOnInit();
+            expect(c.buttonLabel).toBe('Reserve my seat');
+            expect(c.compact).toBe(true);
+
+            attrs = { 'data-button-label': 'Join', 'data-compact': '1' };
+            const d = create();
+            await d.ngOnInit();
+            expect(d.buttonLabel).toBe('Join');
+            expect(d.compact).toBe(true);
+
+            attrs = { compact: 'false' };
+            const e = create();
+            await e.ngOnInit();
+            expect(e.buttonLabel).toBe('');
+            expect(e.compact).toBe(false);
+        });
+
         it('sends no attribution when the host names no source', async () => {
             const c = create();
             await c.ngOnInit();

@@ -1,0 +1,529 @@
+[
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "Name": "Order 360 — Line Items by Product & Fulfillment",
+      "Description": "Stacked horizontal bar chart of gross line value by product and fulfillment status for a bound Order Header.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"LineNumber\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Chart",
+      "GridState": {
+        "sortSettings": [
+          { "field": "LineNumber", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "LineNumber", "DisplayName": "#", "orderIndex": 0, "width": 60, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "Product", "DisplayName": "Product", "orderIndex": 1, "width": 220 },
+          { "Name": "Quantity", "DisplayName": "Qty", "orderIndex": 2, "width": 75, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "UnitPrice", "DisplayName": "Unit Price", "orderIndex": 3, "width": 110, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "LineTotalGross", "DisplayName": "Gross Total", "orderIndex": 4, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "FulfillmentStatus", "DisplayName": "Fulfillment", "orderIndex": 5, "width": 120 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "enabledViewTypeIds": [
+          "@lookup:MJ: View Types.Name=Chart",
+          "@lookup:MJ: View Types.Name=Grid"
+        ],
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Chart",
+            "config": {
+              "chartType": "bar",
+              "orientation": "horizontal",
+              "categoryField": "Product",
+              "valueField": "LineTotalGross",
+              "seriesField": "FulfillmentStatus",
+              "op": "sum",
+              "stacked": true,
+              "sortBy": "value_desc",
+              "valueFormat": "currency",
+              "legendPosition": "bottom"
+            }
+          }
+        ]
+      },
+      "Properties": [
+        {
+          "Name": "OrderHeaderID",
+          "Type": "uuid",
+          "Description": "Primary key of the bound MJ_BizApps_Orders: Order Headers record.",
+          "IsRequired": false,
+          "Target": {
+            "Field": "OrderHeaderID",
+            "Operator": "="
+          }
+        }
+      ],
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "50D31710-976E-4BBC-A226-6A2EC6F9F595"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "Name": "Order 360 — Billing & Recognition Matrix",
+      "Description": "Pivot data-bars matrix summarizing Gross Total, Billed-to-Date, Recognized-to-Date, and Quantity by Product and Fulfillment Status for a bound Order Header.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"LineNumber\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Pivot",
+      "GridState": {
+        "sortSettings": [
+          { "field": "LineNumber", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Product", "DisplayName": "Product", "orderIndex": 0, "width": 210 },
+          { "Name": "FulfillmentStatus", "DisplayName": "Fulfillment", "orderIndex": 1, "width": 120 },
+          { "Name": "Quantity", "DisplayName": "Qty", "orderIndex": 2, "width": 75, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "LineTotalGross", "DisplayName": "Gross", "orderIndex": 3, "width": 115, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "BilledToDate", "DisplayName": "Billed", "orderIndex": 4, "width": 115, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "RecognizedToDate", "DisplayName": "Recognized", "orderIndex": 5, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "enabledViewTypeIds": [
+          "@lookup:MJ: View Types.Name=Pivot",
+          "@lookup:MJ: View Types.Name=Grid"
+        ],
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Pivot",
+            "config": {
+              "rowFields": ["Product"],
+              "columnFields": ["FulfillmentStatus"],
+              "values": [
+                { "field": "LineTotalGross", "op": "sum", "label": "Gross", "format": "currency", "currencyCode": "USD", "decimals": 0 },
+                { "field": "BilledToDate", "op": "sum", "label": "Billed", "format": "currency", "currencyCode": "USD", "decimals": 0 },
+                { "field": "RecognizedToDate", "op": "sum", "label": "Recognized", "format": "currency", "currencyCode": "USD", "decimals": 0 },
+                { "field": "Quantity", "op": "sum", "label": "Qty", "format": "integer" }
+              ],
+              "showGrandTotals": true,
+              "showSubtotals": false,
+              "cellVisualization": "databars",
+              "colorScale": "cool-blue"
+            }
+          }
+        ]
+      },
+      "Properties": [
+        {
+          "Name": "OrderHeaderID",
+          "Type": "uuid",
+          "Description": "Primary key of the bound MJ_BizApps_Orders: Order Headers record.",
+          "IsRequired": false,
+          "Target": {
+            "Field": "OrderHeaderID",
+            "Operator": "="
+          }
+        }
+      ],
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "1AA6253E-FB1A-4210-8E3B-9A769B8E4715"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules",
+      "Name": "Order 360 — Payment Schedules & Invoices",
+      "Description": "Installment invoices, due dates, paid amounts, and open balances for a bound Order Header.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"InstallmentNumber\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Grid",
+      "GridState": {
+        "sortSettings": [
+          { "field": "InstallmentNumber", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "InstallmentNumber", "DisplayName": "#", "orderIndex": 0, "width": 55, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "DocumentNumber", "DisplayName": "Invoice #", "orderIndex": 1, "width": 130 },
+          { "Name": "DueDate", "DisplayName": "Due Date", "orderIndex": 2, "width": 115, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 100 },
+          { "Name": "Amount", "DisplayName": "Amount", "orderIndex": 4, "width": 110, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "AmountPaid", "DisplayName": "Paid", "orderIndex": 5, "width": 110, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "Balance", "DisplayName": "Balance", "orderIndex": 6, "width": 110, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "enabledViewTypeIds": [
+          "@lookup:MJ: View Types.Name=Grid"
+        ],
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "compact",
+              "showColumnFilters": false,
+              "showTotalsFooter": true,
+              "columnSummaries": {
+                "Amount": "sum",
+                "AmountPaid": "sum",
+                "Balance": "sum"
+              },
+              "conditionalFormatRules": [
+                { "id": "o360-ps-paid", "field": "Status", "style": "badge", "op": "eq", "value": "Paid", "tone": "success" },
+                { "id": "o360-ps-invoiced", "field": "Status", "style": "badge", "op": "eq", "value": "Invoiced", "tone": "info" },
+                { "id": "o360-ps-sched", "field": "Status", "style": "badge", "op": "eq", "value": "Scheduled", "tone": "neutral" },
+                { "id": "o360-ps-wo", "field": "Status", "style": "badge", "op": "eq", "value": "WrittenOff", "tone": "error" }
+              ]
+            }
+          }
+        ]
+      },
+      "Properties": [
+        {
+          "Name": "OrderHeaderID",
+          "Type": "uuid",
+          "Description": "Primary key of the bound MJ_BizApps_Orders: Order Headers record.",
+          "IsRequired": false,
+          "Target": {
+            "Field": "OrderHeaderID",
+            "Operator": "="
+          }
+        }
+      ],
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "EAA8AAFC-E241-4455-858D-A610C6504F07"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Lines",
+      "Name": "Order 360 — Payment Allocations Ledger",
+      "Description": "Captured payment allocations applied against a bound Order Header with sticky total allocated amount.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"AllocatedAt\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Grid",
+      "GridState": {
+        "sortSettings": [
+          { "field": "AllocatedAt", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "PaymentHeader", "DisplayName": "Payment #", "orderIndex": 0, "width": 140 },
+          { "Name": "Amount", "DisplayName": "Allocated", "orderIndex": 1, "width": 115, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "AllocatedAt", "DisplayName": "Allocated At", "orderIndex": 2, "width": 145, "format": { "type": "datetime", "dateFormat": "medium" } },
+          { "Name": "BookedAt", "DisplayName": "Booked At", "orderIndex": 3, "width": 145, "format": { "type": "datetime", "dateFormat": "medium" } },
+          { "Name": "AllocatedByUser", "DisplayName": "Allocated By", "orderIndex": 4, "width": 140 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "enabledViewTypeIds": [
+          "@lookup:MJ: View Types.Name=Grid"
+        ],
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "compact",
+              "showColumnFilters": false,
+              "showTotalsFooter": true,
+              "columnSummaries": {
+                "Amount": "sum"
+              }
+            }
+          }
+        ]
+      },
+      "Properties": [
+        {
+          "Name": "OrderHeaderID",
+          "Type": "uuid",
+          "Description": "Primary key of the bound MJ_BizApps_Orders: Order Headers record.",
+          "IsRequired": false,
+          "Target": {
+            "Field": "OrderHeaderID",
+            "Operator": "="
+          }
+        }
+      ],
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "69895BEE-0C09-4FE3-8C72-B53C5A598E6D"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "Name": "Customer Analytics — Monthly Order Revenue & Avg Ticket",
+      "Description": "Dual-axis Combo Bar+Line chart tracking monthly order gross revenue and average ticket size for a bound Bill-To Person.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Voided" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Chart",
+      "GridState": {
+        "sortSettings": [
+          { "field": "OrderDate", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 135 },
+          { "Name": "OrderDate", "DisplayName": "Order Date", "orderIndex": 1, "width": 120, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "OrderType", "DisplayName": "Type", "orderIndex": 2, "width": 115 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 105 },
+          { "Name": "TotalGross", "DisplayName": "Gross", "orderIndex": 4, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 5, "width": 115, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "enabledViewTypeIds": [
+          "@lookup:MJ: View Types.Name=Chart",
+          "@lookup:MJ: View Types.Name=Grid"
+        ],
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Chart",
+            "config": {
+              "chartType": "combo",
+              "categoryField": "OrderDate",
+              "dateBucket": "month",
+              "valueField": "TotalGross",
+              "op": "sum",
+              "secondaryValueField": "TotalGross",
+              "secondaryOp": "avg",
+              "secondaryLabel": "Avg Order Value",
+              "sortBy": "category",
+              "valueFormat": "currency",
+              "legendPosition": "bottom",
+              "showDataLabels": false
+            }
+          }
+        ]
+      },
+      "Properties": [
+        {
+          "Name": "BillToPersonID",
+          "Type": "uuid",
+          "Description": "Primary key of the bound Bill-To Person (MJ_BizApps_Common: People).",
+          "IsRequired": false,
+          "Target": {
+            "Field": "BillToPersonID",
+            "Operator": "="
+          }
+        }
+      ],
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "C294E0DD-F18D-41FE-A8CD-8594A80FDF85"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "Name": "Customer Analytics — Spend by Order Type & Status",
+      "Description": "Pivot heatmap cross-tabulating a bound customer's gross spend, open AR balance, and order count by Order Type and Status.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Voided" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Pivot",
+      "GridState": {
+        "sortSettings": [
+          { "field": "OrderDate", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 135 },
+          { "Name": "OrderType", "DisplayName": "Order Type", "orderIndex": 1, "width": 120 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 2, "width": 105 },
+          { "Name": "TotalGross", "DisplayName": "Gross", "orderIndex": 3, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 4, "width": 115, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "enabledViewTypeIds": [
+          "@lookup:MJ: View Types.Name=Pivot",
+          "@lookup:MJ: View Types.Name=Grid"
+        ],
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Pivot",
+            "config": {
+              "rowFields": ["OrderType"],
+              "columnFields": ["Status"],
+              "values": [
+                { "field": "TotalGross", "op": "sum", "label": "Gross Spend", "format": "currency", "currencyCode": "USD", "decimals": 0 },
+                { "field": "Balance", "op": "sum", "label": "Open AR", "format": "currency", "currencyCode": "USD", "decimals": 0 },
+                { "field": "ID", "op": "count", "label": "Orders", "format": "integer" }
+              ],
+              "showGrandTotals": true,
+              "showSubtotals": false,
+              "cellVisualization": "heatmap",
+              "colorScale": "cool-blue"
+            }
+          }
+        ]
+      },
+      "Properties": [
+        {
+          "Name": "BillToPersonID",
+          "Type": "uuid",
+          "Description": "Primary key of the bound Bill-To Person (MJ_BizApps_Common: People).",
+          "IsRequired": false,
+          "Target": {
+            "Field": "BillToPersonID",
+            "Operator": "="
+          }
+        }
+      ],
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "0C195C29-FA96-4187-A1B1-0821AAE76277"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Headers",
+      "Name": "Customer Analytics — Payment Ledger",
+      "Description": "Historical payments received from a bound Bill-To Person showing status, payment method, provider, gross amount, and net settled amount.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"PaymentDate\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Grid",
+      "GridState": {
+        "sortSettings": [
+          { "field": "PaymentDate", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "PaymentNumber", "DisplayName": "Payment #", "orderIndex": 0, "width": 140 },
+          { "Name": "PaymentDate", "DisplayName": "Date", "orderIndex": 1, "width": 120, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "PaymentType", "DisplayName": "Method", "orderIndex": 2, "width": 130 },
+          { "Name": "PaymentProvider", "DisplayName": "Provider", "orderIndex": 3, "width": 130 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 4, "width": 105 },
+          { "Name": "Amount", "DisplayName": "Amount", "orderIndex": 5, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "NetAmount", "DisplayName": "Net", "orderIndex": 6, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "enabledViewTypeIds": [
+          "@lookup:MJ: View Types.Name=Grid"
+        ],
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "compact",
+              "showColumnFilters": false,
+              "showTotalsFooter": true,
+              "columnSummaries": {
+                "Amount": "sum",
+                "NetAmount": "sum"
+              },
+              "conditionalFormatRules": [
+                { "id": "ca-pay-captured", "field": "Status", "style": "badge", "op": "eq", "value": "Captured", "tone": "success" },
+                { "id": "ca-pay-pending", "field": "Status", "style": "badge", "op": "eq", "value": "Pending", "tone": "info" },
+                { "id": "ca-pay-refunded", "field": "Status", "style": "badge", "op": "eq", "value": "Refunded", "tone": "warning" },
+                { "id": "ca-pay-failed", "field": "Status", "style": "badge", "op": "eq", "value": "Failed", "tone": "error" }
+              ]
+            }
+          }
+        ]
+      },
+      "Properties": [
+        {
+          "Name": "BillToPersonID",
+          "Type": "uuid",
+          "Description": "Primary key of the bound Bill-To Person (MJ_BizApps_Common: People).",
+          "IsRequired": false,
+          "Target": {
+            "Field": "BillToPersonID",
+            "Operator": "="
+          }
+        }
+      ],
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "B11CAFF8-B0C6-417F-8C91-7C657563C4FC"
+    }
+  }
+]

@@ -44,6 +44,8 @@ export interface ScheduleDraftLine {
     LineNumber: number;
     /** The product name. The line's Description is an internal note and is not part of it. */
     Label: string;
+    /** The order line's own invoice text, used as the fallback when an allocation has none of its own (golive #510). */
+    InvoiceText?: string | null;
     /** The line's total, tax and charges included. */
     Gross: number;
     /** What instalments already invoiced billed of it. */
@@ -56,6 +58,8 @@ export interface ScheduleDraftAllocation {
     Amount: number;
     /** The percent as typed, or null when the amount was typed. Shown and sent through {@link AllocationPercent}. */
     Percent: number | null;
+    /** Optional invoice text for this allocated line on this instalment (golive #510). */
+    InvoiceText?: string | null;
 }
 
 /** One instalment in the editor. */
@@ -179,13 +183,28 @@ export function AllocationPercent(draft: PaymentScheduleDraft, allocation: Sched
     return derived > 0 && derived <= 100 ? derived : null;
 }
 
+/** Set the optional invoice text for a line already allocated to this instalment (golive #510). */
+export function SetAllocationInvoiceText(row: ScheduleDraftRow, lineID: string, text: string | null): void {
+    const existing = AllocationOf(row, lineID);
+    if (!existing) return;
+    const cleaned = text == null ? null : text.replace(/\s+/g, ' ').trim() || null;
+    if (cleaned === null) delete existing.InvoiceText;
+    else existing.InvoiceText = cleaned;
+}
+
 function setAllocation(row: ScheduleDraftRow, lineID: string, amount: number | null, percent: number | null): void {
     const at = row.Allocations.findIndex((a) => lower(a.OrderLineID) === lower(lineID));
     if (amount == null || !(cents(amount) > 0)) {
         if (at >= 0) row.Allocations.splice(at, 1);
         return;
     }
-    const value = { OrderLineID: lineID, Amount: money(cents(amount)), Percent: percent };
+    const priorText = at >= 0 ? row.Allocations[at].InvoiceText : undefined;
+    const value: ScheduleDraftAllocation = {
+        OrderLineID: lineID,
+        Amount: money(cents(amount)),
+        Percent: percent,
+        ...(priorText ? { InvoiceText: priorText } : {}),
+    };
     if (at >= 0) row.Allocations[at] = value;
     else row.Allocations.push(value);
 }
@@ -259,7 +278,19 @@ export function ToReplaceScheduleInput(draft: PaymentScheduleDraft, preview = fa
         Amount: Number(r.Amount ?? 0),
         Description: r.Description?.trim() || null,
         InvoiceText: r.InvoiceText?.replace(/\s+/g, ' ').trim() || null,
-        ...(r.Locked ? {} : { Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: AllocationPercent(draft, a) })) }),
+        ...(r.Locked
+            ? {}
+            : {
+                  Allocations: r.Allocations.map((a) => {
+                      const text = a.InvoiceText?.replace(/\s+/g, ' ').trim() || null;
+                      return {
+                          OrderLineID: a.OrderLineID,
+                          Amount: a.Amount,
+                          Percent: AllocationPercent(draft, a),
+                          ...(text ? { InvoiceText: text } : {}),
+                      };
+                  }),
+              }),
     }));
     return { OrderHeaderID: draft.OrderHeaderID, Rows: rows, ...(preview ? { Preview: true } : {}) };
 }
@@ -306,7 +337,7 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
             {
                 EntityName: LINE_ENTITY,
                 ExtraFilter: `OrderHeaderID = '${orderID}'`,
-                Fields: ['ID', 'LineNumber', 'Product', 'Description', 'LineTotalGross'],
+                Fields: ['ID', 'LineNumber', 'Product', 'Description', 'InvoiceText', 'LineTotalGross'],
                 OrderBy: 'LineNumber',
                 ResultType: 'simple',
             },
@@ -328,7 +359,7 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
     const onLines = idList('ReversesOrderLineID', (lines.Results ?? []) as Array<{ ID: string }>);
     const [allocations, billings, returns] = await rv.RunViews(
         [
-            { EntityName: ALLOCATION_ENTITY, ExtraFilter: onRows, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent'], ResultType: 'simple' },
+            { EntityName: ALLOCATION_ENTITY, ExtraFilter: onRows, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent', 'InvoiceText'], ResultType: 'simple' },
             { EntityName: BILLING_ENTITY, ExtraFilter: onRows, Fields: ['OrderLineID', 'Amount'], ResultType: 'simple' },
             { EntityName: LINE_ENTITY, ExtraFilter: `ScheduleReduction > 0 AND ${onLines}`, Fields: ['ReversesOrderLineID', 'ScheduleReduction'], ResultType: 'simple' },
         ],
@@ -352,23 +383,49 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
     }
     const reducedTotal = [...reduced.values()].reduce((t, c) => t + c, 0);
     const byRow = new Map<string, ScheduleDraftAllocation[]>();
-    for (const a of (allocations.Results ?? []) as Array<{ OrderHeaderPaymentScheduleID: string; OrderLineID: string; Amount: number; Percent: number | null }>) {
+    for (const a of (allocations.Results ?? []) as Array<{
+        OrderHeaderPaymentScheduleID: string;
+        OrderLineID: string;
+        Amount: number;
+        Percent: number | null;
+        InvoiceText?: string | null;
+    }>) {
         const key = lower(a.OrderHeaderPaymentScheduleID);
-        byRow.set(key, [...(byRow.get(key) ?? []), { OrderLineID: a.OrderLineID, Amount: Number(a.Amount), Percent: a.Percent == null ? null : Number(a.Percent) }]);
+        const text = a.InvoiceText && String(a.InvoiceText).trim() ? String(a.InvoiceText).trim() : null;
+        byRow.set(key, [
+            ...(byRow.get(key) ?? []),
+            {
+                OrderLineID: a.OrderLineID,
+                Amount: Number(a.Amount),
+                Percent: a.Percent == null ? null : Number(a.Percent),
+                ...(text ? { InvoiceText: text } : {}),
+            },
+        ]);
     }
     return {
         OrderHeaderID: orderID,
         OrderNumber: order.OrderNumber ?? '',
         OrderStatus: order.Status,
         OrderTotal: money(cents(Number(order.TotalGross ?? 0)) - reducedTotal),
-        Lines: ((lines.Results ?? []) as Array<{ ID: string; LineNumber: number; Product: string | null; Description: string | null; LineTotalGross: number | null }>).map((l) => ({
-            ID: l.ID,
-            LineNumber: Number(l.LineNumber),
-            // The product alone: a line's Description is an internal note, and the line number already tells two lines of one product apart.
-            Label: (l.Product && String(l.Product).trim()) || `Line ${l.LineNumber}`,
-            Gross: money(cents(Number(l.LineTotalGross ?? 0)) - (reduced.get(lower(l.ID)) ?? 0)),
-            Invoiced: money(invoiced.get(lower(l.ID)) ?? 0),
-        })),
+        Lines: ((lines.Results ?? []) as Array<{
+            ID: string;
+            LineNumber: number;
+            Product: string | null;
+            Description: string | null;
+            InvoiceText?: string | null;
+            LineTotalGross: number | null;
+        }>).map((l) => {
+            const lineText = l.InvoiceText && String(l.InvoiceText).trim() ? String(l.InvoiceText).trim() : null;
+            return {
+                ID: l.ID,
+                LineNumber: Number(l.LineNumber),
+                // The product alone: a line's Description is an internal note, and the line number already tells two lines of one product apart.
+                Label: (l.Product && String(l.Product).trim()) || `Line ${l.LineNumber}`,
+                ...(lineText ? { InvoiceText: lineText } : {}),
+                Gross: money(cents(Number(l.LineTotalGross ?? 0)) - (reduced.get(lower(l.ID)) ?? 0)),
+                Invoiced: money(invoiced.get(lower(l.ID)) ?? 0),
+            };
+        }),
         Rows: ((rows.Results ?? []) as RowRecord[]).map((r) => ({
             Key: newKey(),
             ID: r.ID,

@@ -1,0 +1,38 @@
+{
+  "entity": "MJ: Dashboards",
+  "filePattern": "**/.*.json",
+  "push": {
+    "autoCreateMissingRecords": true
+  },
+  "pull": {
+    "filePattern": ".*.json",
+    "createNewFileIfNotFound": true,
+    "newFileName": ".record-dashboards.json",
+    "appendRecordsToExistingFile": true,
+    "updateExistingRecords": true,
+    "mergeStrategy": "merge",
+    "excludeFields": [
+      "__mj_CreatedAt",
+      "__mj_UpdatedAt"
+    ],
+    "lookupFields": {
+      "CategoryID": {
+        "entity": "MJ: Dashboard Categories",
+        "field": "Name"
+      },
+      "UserID": {
+        "entity": "MJ: Users",
+        "field": "Email"
+      },
+      "ApplicationID": {
+        "entity": "MJ: Applications",
+        "field": "Name"
+      },
+      "EnvironmentID": {
+        "entity": "MJ: Environments",
+        "field": "Name"
+      }
+    },
+    "ignoreVirtualFields": true
+  }
+}

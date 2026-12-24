@@ -52,6 +52,14 @@ it is in the wrong place.
 The review test: *could a non-Angular host do this same work with the same objects?* If yes, the
 logic belongs on the entity, its shared subclass, or a Remote Operation.
 
+### L0→L4 & Desktop/Electron Compatibility
+
+Follow MJ's UI layering (**L0** pure TS domain/entities → **L1** presentational widgets → **L2** composite widgets using `ProviderToUse`, no router/Explorer imports → **L3** Explorer forms/resources owning `NavigationService` → **L4** host shells: web MJExplorer, Electron desktop wrapper, or standalone embed hosts such as merchant checkout pages):
+
+- **Safe external links in Explorer/Electron:** Validate external URLs to allow only `https:` or `http:` (no control characters) and always open via `window.open(url, '_blank', 'noopener,noreferrer')`. Never call `window.open(url, '_self')` or navigate `window.location` for external URLs inside Explorer surfaces — in Electron that replaces the main app frame.
+- **Safe `mailto:` links:** Dispatch `mailto:` links via a detached `<a href="mailto:...">` click after basic email validation (no control chars/injection), never `window.open('mailto:...', '_self')`, so Electron's main frame stays intact.
+- **Host boundaries:** Keep internal Explorer navigation on `NavigationService` / `SharedService` and persist user preferences in `UserInfoEngine.Instance` (never `localStorage`/`sessionStorage`). Public merchant embed hosts (`CheckoutPublicHostComponent`) run outside Explorer at L4 and are separate from Explorer surfaces.
+
 
 ## Performance & Caching Standard (5 Rules)
 

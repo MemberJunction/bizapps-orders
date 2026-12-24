@@ -1823,6 +1823,11 @@ export const mjBizAppsOrdersInstalmentLineAllocationSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    InvoiceText: z.string().nullable().describe(`
+        * * Field Name: InvoiceText
+        * * Display Name: Invoice Text
+        * * SQL Data Type: nvarchar(500)
+        * * Description: What the invoice prints for this allocated order line on this instalment, exactly as written, in place of the order line's invoice text or the product name and service period. Empty falls back to OrderLine.InvoiceText, then the product name. Cannot change once the instalment is invoiced.`),
     OrderHeaderPaymentSchedule: z.string().nullable().describe(`
         * * Field Name: OrderHeaderPaymentSchedule
         * * Display Name: Payment Schedule
@@ -2681,7 +2686,7 @@ export const mjBizAppsOrdersOrderHeaderPaymentScheduleSchema = z.object({
         * * Field Name: InvoiceText
         * * Display Name: Invoice Text
         * * SQL Data Type: nvarchar(500)
-        * * Description: What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced.`),
+        * * Description: What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail when unallocated, or the invoice-level memo when itemized by line allocations. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced.`),
     OrderHeader: z.string().nullable().describe(`
         * * Field Name: OrderHeader
         * * Display Name: Order Header
