@@ -1,0 +1,555 @@
+[
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "Name": "Orders — Order-to-Cash Master Console",
+      "Description": "Operational order-as-receivable console with sticky Gross/Paid/Open AR totals, overdue alerts, 3-tier Master-Detail expansion into Order Lines and Price Components, Payment Allocations, Payment Schedules, and live External Invoices / Access Overrides form panels.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Voided" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"},{\"field\":\"OrderNumber\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Grid",
+      "GridState": {
+        "sortSettings": [
+          { "field": "OrderDate", "dir": "desc" },
+          { "field": "OrderNumber", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 140, "pinned": "left" },
+          { "Name": "OrderDate", "DisplayName": "Order Date", "orderIndex": 1, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "OrderType", "DisplayName": "Type", "orderIndex": 2, "width": 120 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 110 },
+          { "Name": "BillToOrganization", "DisplayName": "Bill-To Organization", "orderIndex": 4, "width": 200 },
+          { "Name": "BillToPerson", "DisplayName": "Bill-To Person", "orderIndex": 5, "width": 170 },
+          { "Name": "Company", "DisplayName": "Company", "orderIndex": 6, "width": 150 },
+          { "Name": "TotalGross", "DisplayName": "Total Gross", "orderIndex": 7, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "AmountPaid", "DisplayName": "Paid", "orderIndex": 8, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 9, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "DueDate", "DisplayName": "Due Date", "orderIndex": 10, "width": 120, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "FulfillmentStatus", "DisplayName": "Fulfillment", "orderIndex": 11, "width": 135 },
+          { "Name": "PaymentTermsType", "DisplayName": "Terms", "orderIndex": 12, "width": 120 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "showTotalsFooter": true,
+              "columnSummaries": {
+                "OrderNumber": "count",
+                "TotalGross": "sum",
+                "AmountPaid": "sum",
+                "Balance": "sum"
+              },
+              "conditionalFormatRules": [
+                { "id": "ord-confirmed", "field": "Status", "style": "badge", "op": "eq", "value": "Confirmed", "tone": "success" },
+                { "id": "ord-quoted", "field": "Status", "style": "badge", "op": "eq", "value": "Quoted", "tone": "info" },
+                { "id": "ord-draft", "field": "Status", "style": "badge", "op": "eq", "value": "Draft", "tone": "neutral" },
+                { "id": "ord-voided", "field": "Status", "style": "badge", "op": "eq", "value": "Voided", "tone": "error" },
+                { "id": "ord-open-ar", "field": "Balance", "style": "badge", "op": "gt", "value": 0, "tone": "warning" },
+                { "id": "ord-overdue", "field": "IsOverdue", "style": "badge", "op": "eq", "value": 1, "tone": "error" }
+              ],
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 3,
+                "allowMultipleExpanded": true,
+                "panels": [
+                  {
+                    "id": "ord-overview",
+                    "type": "record-overview",
+                    "title": "Order Summary",
+                    "fields": ["OrderNumber", "OrderType", "Status", "OrderDate", "DueDate", "Company", "BillToOrganization", "BillToPerson", "PaymentTermsType", "TotalGross", "AmountPaid", "Balance"],
+                    "columns": 3,
+                    "showOpenRecordButton": true,
+                    "mode": "summary"
+                  },
+                  {
+                    "id": "ord-lines",
+                    "type": "related-view",
+                    "title": "Order Lines",
+                    "relatedEntityName": "MJ_BizApps_Orders: Order Lines",
+                    "foreignKeyField": "OrderHeaderID",
+                    "viewType": "Grid",
+                    "maxRows": 100,
+                    "masterDetail": {
+                      "enabled": true,
+                      "layout": "stacked",
+                      "maxDepth": 2,
+                      "panels": [
+                        {
+                          "id": "ord-line-price-components",
+                          "type": "related-view",
+                          "title": "Price Breakdown",
+                          "relatedEntityName": "MJ_BizApps_Orders: Order Line Price Components",
+                          "foreignKeyField": "OrderLineID",
+                          "viewType": "Grid",
+                          "maxRows": 50
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "ord-payments",
+                    "type": "related-view",
+                    "title": "Payment Allocations",
+                    "relatedEntityName": "MJ_BizApps_Orders: Payment Lines",
+                    "foreignKeyField": "OrderHeaderID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "ord-schedules",
+                    "type": "related-view",
+                    "title": "Payment Schedules",
+                    "relatedEntityName": "MJ_BizApps_Orders: Order Header Payment Schedules",
+                    "foreignKeyField": "OrderHeaderID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "ord-external-invoices-panel",
+                    "type": "form-contribution",
+                    "title": "External Invoices",
+                    "contributionKey": "externalInvoices",
+                    "registrationKey": "form-panel:OrderHeaders:externalInvoices",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "ord-access-overrides-panel",
+                    "type": "form-contribution",
+                    "title": "Access Overrides",
+                    "contributionKey": "accessOverrides",
+                    "registrationKey": "form-panel:OrderHeaders:accessOverrides",
+                    "source": "class",
+                    "showChrome": false
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "7F046BB9-4EDA-429B-AF2F-378B4531ECFF"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "Name": "Orders — Monthly Revenue & Average Ticket",
+      "Description": "Dual-axis Combo Bar+Line chart tracking monthly confirmed sales bookings alongside average order value with click-to-drill-down into underlying orders.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "eq", "value": "Confirmed" },
+          { "field": "OrderType", "operator": "eq", "value": "Sale" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Chart",
+      "GridState": {
+        "sortSettings": [
+          { "field": "OrderDate", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 140, "pinned": "left" },
+          { "Name": "OrderDate", "DisplayName": "Order Date", "orderIndex": 1, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "Company", "DisplayName": "Company", "orderIndex": 2, "width": 150 },
+          { "Name": "BillToOrganization", "DisplayName": "Bill-To Organization", "orderIndex": 3, "width": 200 },
+          { "Name": "BillToPerson", "DisplayName": "Bill-To Person", "orderIndex": 4, "width": 170 },
+          { "Name": "TotalGross", "DisplayName": "Total Gross", "orderIndex": 5, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "AmountPaid", "DisplayName": "Paid", "orderIndex": 6, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 7, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "FulfillmentStatus", "DisplayName": "Fulfillment", "orderIndex": 8, "width": 135 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Chart",
+            "config": {
+              "chartType": "combo",
+              "categoryField": "OrderDate",
+              "dateBucket": "month",
+              "valueField": "TotalGross",
+              "op": "sum",
+              "secondaryValueField": "TotalGross",
+              "secondaryOp": "avg",
+              "secondaryLabel": "Avg Order Value",
+              "sortBy": "category",
+              "valueFormat": "currency",
+              "legendPosition": "bottom",
+              "showDataLabels": false
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "C482FBB0-FF1A-48E4-B6FD-71FE8BA969B1"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "Name": "Orders — Revenue Matrix by Type & Quarter",
+      "Description": "Multi-level Company → OrderType × Quarter Pivot heatmap summarizing gross bookings, open AR balances, and order counts with instant drill-down.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Voided" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Pivot",
+      "GridState": {
+        "sortSettings": [
+          { "field": "OrderDate", "dir": "desc" }
+        ],
+        "columnSettings": [
+          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 140, "pinned": "left" },
+          { "Name": "Company", "DisplayName": "Company", "orderIndex": 1, "width": 150 },
+          { "Name": "OrderType", "DisplayName": "Order Type", "orderIndex": 2, "width": 125 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 110 },
+          { "Name": "OrderDate", "DisplayName": "Order Date", "orderIndex": 4, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "BillToOrganization", "DisplayName": "Bill-To Organization", "orderIndex": 5, "width": 200 },
+          { "Name": "TotalGross", "DisplayName": "Gross Bookings", "orderIndex": 6, "width": 130, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 7, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Pivot",
+            "config": {
+              "rowFields": ["Company", "OrderType"],
+              "columnFields": ["OrderDate"],
+              "dateBuckets": {
+                "OrderDate": "quarter"
+              },
+              "values": [
+                { "field": "TotalGross", "op": "sum", "label": "Gross Bookings", "format": "currency", "currencyCode": "USD", "decimals": 0 },
+                { "field": "Balance", "op": "sum", "label": "Open AR", "format": "currency", "currencyCode": "USD", "decimals": 0 },
+                { "field": "ID", "op": "count", "label": "Orders", "format": "integer" }
+              ],
+              "showGrandTotals": true,
+              "showSubtotals": true,
+              "cellVisualization": "heatmap",
+              "colorScale": "cool-blue",
+              "iconSet": "dots"
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "65424165-7024-46F8-A5E6-33086479F2DE"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products",
+      "Name": "Products — Visual Catalog & Pricing Explorer",
+      "Description": "Category-grouped masonry card catalog of active products displaying standalone selling price, SKU, product type, and revenue recognition policy, with Master-Detail Grid access to Pricing, Accounting, and Entitlements.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "eq", "value": "Active" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"ProductCategory\",\"direction\":\"asc\"},{\"field\":\"Name\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Cards",
+      "GridState": {
+        "sortSettings": [
+          { "field": "ProductCategory", "dir": "asc" },
+          { "field": "Name", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Product", "orderIndex": 0, "width": 230, "pinned": "left" },
+          { "Name": "SKU", "DisplayName": "SKU", "orderIndex": 1, "width": 130 },
+          { "Name": "ProductType", "DisplayName": "Product Type", "orderIndex": 2, "width": 140 },
+          { "Name": "ProductCategory", "DisplayName": "Category", "orderIndex": 3, "width": 160 },
+          { "Name": "StandaloneSellingPrice", "DisplayName": "SSP", "orderIndex": 4, "width": 115, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "RevenueRecognitionType", "DisplayName": "Rev Rec", "orderIndex": 5, "width": 150 },
+          { "Name": "SubscriptionType", "DisplayName": "Subscription", "orderIndex": 6, "width": 150 },
+          { "Name": "IsTaxable", "DisplayName": "Taxable", "orderIndex": 7, "width": 90, "format": { "type": "boolean", "booleanDisplay": "icon" } },
+          { "Name": "Company", "DisplayName": "Company", "orderIndex": 8, "width": 145 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 9, "width": 100 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "cards",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Cards",
+            "config": {
+              "layout": "masonry",
+              "titleField": "Name",
+              "subtitleField": "SKU",
+              "descriptionField": "Description",
+              "metricField": "StandaloneSellingPrice",
+              "metricFormat": "currency",
+              "badgeField": "ProductType",
+              "footerFields": ["ProductCategory", "RevenueRecognitionType", "Status"],
+              "groupByField": "ProductCategory",
+              "showQuickActions": true,
+              "enableMultiSelect": false
+            }
+          },
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "conditionalFormatRules": [
+                { "id": "prod-active", "field": "Status", "style": "badge", "op": "eq", "value": "Active", "tone": "success" },
+                { "id": "prod-draft", "field": "Status", "style": "badge", "op": "eq", "value": "Draft", "tone": "info" },
+                { "id": "prod-eol", "field": "Status", "style": "badge", "op": "eq", "value": "EOL", "tone": "warning" },
+                { "id": "prod-disc", "field": "Status", "style": "badge", "op": "eq", "value": "Discontinued", "tone": "error" }
+              ],
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 2,
+                "allowMultipleExpanded": true,
+                "panels": [
+                  {
+                    "id": "prod-pricing-panel",
+                    "type": "form-contribution",
+                    "title": "Pricing",
+                    "contributionKey": "pricing",
+                    "registrationKey": "form-panel:Products:pricing",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "prod-accounting-panel",
+                    "type": "form-contribution",
+                    "title": "Accounting",
+                    "contributionKey": "accounting",
+                    "registrationKey": "form-panel:Products:accounting",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "prod-prices-grid",
+                    "type": "related-view",
+                    "title": "Price Schedule",
+                    "relatedEntityName": "MJ_BizApps_Orders: Product Prices",
+                    "foreignKeyField": "ProductID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "prod-entitlements-grid",
+                    "type": "related-view",
+                    "title": "Entitlements",
+                    "relatedEntityName": "MJ_BizApps_Orders: Product Entitlements",
+                    "foreignKeyField": "ProductID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "66D7BF94-D886-44F1-8087-6FA24C1352F7"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions",
+      "Name": "Subscriptions — Lifecycle & Renewal Board",
+      "Description": "Status-grouped Kanban board tracking Trialing, Active, Paused, Migrated, and Canceled subscriptions by company swimlane, with Master-Detail Grid inspection of Terms, Revenue Recognition, Lifecycle Events, and Entitlement Grants.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"EndDate\",\"direction\":\"asc\"},{\"field\":\"SubscriptionNumber\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Kanban",
+      "GridState": {
+        "sortSettings": [
+          { "field": "EndDate", "dir": "asc" },
+          { "field": "SubscriptionNumber", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "SubscriptionNumber", "DisplayName": "Subscription #", "orderIndex": 0, "width": 150, "pinned": "left" },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 1, "width": 110 },
+          { "Name": "Product", "DisplayName": "Product", "orderIndex": 2, "width": 200 },
+          { "Name": "SubscriptionType", "DisplayName": "Type", "orderIndex": 3, "width": 150 },
+          { "Name": "HolderOrganization", "DisplayName": "Holder Org", "orderIndex": 4, "width": 190 },
+          { "Name": "BeneficiaryPerson", "DisplayName": "Beneficiary", "orderIndex": 5, "width": 165 },
+          { "Name": "StartDate", "DisplayName": "Start", "orderIndex": 6, "width": 120, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "EndDate", "DisplayName": "End / Renewal", "orderIndex": 7, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "AutoRenew", "DisplayName": "Auto-Renew", "orderIndex": 8, "width": 105, "format": { "type": "boolean", "booleanDisplay": "icon" } },
+          { "Name": "Company", "DisplayName": "Company", "orderIndex": 9, "width": 145 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Kanban",
+            "config": {
+              "groupByField": "Status",
+              "swimlaneField": "Company",
+              "columnOrder": ["Trialing", "Active", "Paused", "Migrated", "Canceled"],
+              "titleField": "SubscriptionNumber",
+              "subtitleField": "Product",
+              "badgeField": "SubscriptionType",
+              "dueDateField": "EndDate",
+              "sortByField": "EndDate",
+              "sortDirection": "asc",
+              "includeUnassignedColumn": false,
+              "allowCardDrag": false,
+              "enableQuickAdd": false
+            }
+          },
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "showTotalsFooter": true,
+              "columnSummaries": {
+                "SubscriptionNumber": "count"
+              },
+              "conditionalFormatRules": [
+                { "id": "sub-active", "field": "Status", "style": "badge", "op": "eq", "value": "Active", "tone": "success" },
+                { "id": "sub-trial", "field": "Status", "style": "badge", "op": "eq", "value": "Trialing", "tone": "info" },
+                { "id": "sub-paused", "field": "Status", "style": "badge", "op": "eq", "value": "Paused", "tone": "warning" },
+                { "id": "sub-migrated", "field": "Status", "style": "badge", "op": "eq", "value": "Migrated", "tone": "brand" },
+                { "id": "sub-canceled", "field": "Status", "style": "badge", "op": "eq", "value": "Canceled", "tone": "error" }
+              ],
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 2,
+                "allowMultipleExpanded": true,
+                "panels": [
+                  {
+                    "id": "sub-overview-panel",
+                    "type": "form-contribution",
+                    "title": "Overview",
+                    "contributionKey": "overview",
+                    "registrationKey": "form-panel:Subscriptions:overview",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "sub-terms-panel",
+                    "type": "form-contribution",
+                    "title": "Terms",
+                    "contributionKey": "terms",
+                    "registrationKey": "form-panel:Subscriptions:terms",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "sub-revrec-panel",
+                    "type": "form-contribution",
+                    "title": "Revenue Recognition",
+                    "contributionKey": "revRec",
+                    "registrationKey": "form-panel:Subscriptions:revRec",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "sub-events-timeline",
+                    "type": "related-view",
+                    "title": "Lifecycle Events",
+                    "relatedEntityName": "MJ_BizApps_Orders: Subscription Events",
+                    "foreignKeyField": "SubscriptionID",
+                    "viewType": "Timeline",
+                    "displayConfig": {
+                      "layoutMode": "feed",
+                      "dateFieldName": "OccurredAt",
+                      "colorByField": "EventType",
+                      "orientation": "vertical",
+                      "sortOrder": "desc",
+                      "segmentGrouping": "month"
+                    },
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "sub-entitlement-grants",
+                    "type": "related-view",
+                    "title": "Entitlement Grants",
+                    "relatedEntityName": "MJ_BizApps_Orders: Entitlement Grants",
+                    "foreignKeyField": "SubscriptionID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "2BB1DF32-618D-44B5-B2EB-967D9599C428"
+    }
+  }
+]

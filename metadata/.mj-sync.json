@@ -41,6 +41,7 @@
     "entity-permissions",
     "authorization-roles",
     "user-views",
+    "resource-permissions",
     "record-processes",
     "ml-training-pipelines",
     "ml-models",
