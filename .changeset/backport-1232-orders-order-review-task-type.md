@@ -1,5 +1,5 @@
 ---
-"@mj-biz-apps/orders-entities": patch
+"@mj-biz-apps/orders-entities": minor
 "@mj-biz-apps/orders-core-entities-server": patch
 ---
 
