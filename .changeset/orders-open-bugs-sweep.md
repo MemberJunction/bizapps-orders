@@ -1,6 +1,6 @@
 ---
-"@mj-biz-apps/orders-entities": patch
-"@mj-biz-apps/orders-core-entities-server": patch
+"@mj-biz-apps/orders-entities": minor
+"@mj-biz-apps/orders-core-entities-server": minor
 "@mj-biz-apps/orders-ng": patch
 "@mj-biz-apps/orders-integration-tests": patch
 ---
