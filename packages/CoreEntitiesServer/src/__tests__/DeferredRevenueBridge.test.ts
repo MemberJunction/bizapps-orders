@@ -744,4 +744,103 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
         });
         expect(jpyCustom.accountingAsc606Schedule.totalScheduledRecognition).toBe(1000);
     });
+
+    it('rejects impossible dates, non-ISO dates, and reversed service windows on the driver path (F-2)', () => {
+        // Impossible calendar date under EvenOverTime driver must throw RangeError (never roll over to 2026-03-02).
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-bad-date',
+                companyId: 'co-1',
+                bookingDate: '2026-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-bad-start',
+                        netAmount: '1200.00',
+                        driverCode: 'EvenOverTime',
+                        servicePeriodStart: '2026-02-30',
+                        servicePeriodEnd: '2026-12-31',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
+
+        // Non-ISO bookingDate or servicePeriodEnd must throw RangeError via parseUtcDate.
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-bad-booking',
+                companyId: 'co-1',
+                bookingDate: '2026/01/01',
+                lines: [
+                    {
+                        orderLineId: 'l-ok',
+                        netAmount: '500.00',
+                        driverCode: 'UpFront',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
+
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-bad-end',
+                companyId: 'co-1',
+                bookingDate: '2026-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-bad-end',
+                        netAmount: '1200.00',
+                        driverCode: 'EvenOverTime',
+                        servicePeriodStart: '2026-01-01',
+                        servicePeriodEnd: '2026-2-28',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
+
+        // Reversed service window under EvenOverTime must throw RangeError naming the orderLineId.
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-rev-even',
+                companyId: 'co-1',
+                bookingDate: '2026-01-01',
+                lines: [
+                    {
+                        orderLineId: 'line-rev-even',
+                        netAmount: '1200.00',
+                        driverCode: 'EvenOverTime',
+                        servicePeriodStart: '2026-03-01',
+                        servicePeriodEnd: '2026-01-31',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(/line-rev-even/);
+
+        // Reversed service window under AllBackEnd must also throw RangeError naming the orderLineId.
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-rev-backend',
+                companyId: 'co-1',
+                bookingDate: '2026-01-01',
+                lines: [
+                    {
+                        orderLineId: 'line-rev-backend',
+                        netAmount: '1200.00',
+                        driverCode: 'AllBackEnd',
+                        servicePeriodStart: '2026-12-31',
+                        servicePeriodEnd: '2026-01-01',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(/line-rev-backend/);
+    });
 });

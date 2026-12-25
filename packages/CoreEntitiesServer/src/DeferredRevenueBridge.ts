@@ -13,6 +13,7 @@ import { MJGlobal } from '@memberjunction/global';
 import {
     allocateExactMoneyDecimal,
     buildOrderDeferredRevenueBridge,
+    parseUtcDate,
     roundMoney,
     subtractExact,
     sumExact,
@@ -399,10 +400,7 @@ export function BuildOrderBridgeFromLines(
     const scale = input.decimalPlaces ?? 2;
     const roundingMode: MoneyRoundingMode = input.roundingMode ?? 'ROUND_HALF_UP';
     const reconcile = input.reconcileRoundingDrift ?? false;
-    const bookingDateObj =
-        input.bookingDate instanceof Date
-            ? new Date(input.bookingDate.getTime())
-            : new Date(`${String(input.bookingDate).slice(0, 10)}T00:00:00.000Z`);
+    const bookingDateObj = parseUtcDate(input.bookingDate, 'bookingDate');
 
     const bridgeLines: BridgeOrderLineInput[] = input.lines.map((line) => {
         const netDec = roundMoney(line.netAmount, scale, roundingMode);
@@ -429,19 +427,34 @@ export function BuildOrderBridgeFromLines(
             // OrderJournalEntryFactory.ts (which runs drivers on Math.abs(LineTotalNet)
             // and mirrors reversal entries) so half-cent ties round identically.
             const isNegative = netDec.isNegative();
+            const serviceStartObj =
+                line.servicePeriodStart !== null && line.servicePeriodStart !== undefined
+                    ? parseUtcDate(
+                          line.servicePeriodStart,
+                          `order line '${line.orderLineId}' servicePeriodStart`,
+                      )
+                    : null;
+            const serviceEndObj =
+                line.servicePeriodEnd !== null && line.servicePeriodEnd !== undefined
+                    ? parseUtcDate(
+                          line.servicePeriodEnd,
+                          `order line '${line.orderLineId}' servicePeriodEnd`,
+                      )
+                    : null;
+            if (
+                serviceStartObj &&
+                serviceEndObj &&
+                serviceEndObj.getTime() < serviceStartObj.getTime()
+            ) {
+                throw new RangeError(
+                    `Order line '${line.orderLineId}': servicePeriodEnd (${serviceEndObj.toISOString().slice(0, 10)}) precedes servicePeriodStart (${serviceStartObj.toISOString().slice(0, 10)}).`,
+                );
+            }
             const ctx: RevRecContext = {
                 Amount: toMoneyNumber(isNegative ? netDec.abs() : netDec, scale, roundingMode),
-                BookingDate: bookingDateObj,
-                ServicePeriodStart: line.servicePeriodStart
-                    ? line.servicePeriodStart instanceof Date
-                        ? new Date(line.servicePeriodStart.getTime())
-                        : new Date(`${String(line.servicePeriodStart).slice(0, 10)}T00:00:00.000Z`)
-                    : null,
-                ServicePeriodEnd: line.servicePeriodEnd
-                    ? line.servicePeriodEnd instanceof Date
-                        ? new Date(line.servicePeriodEnd.getTime())
-                        : new Date(`${String(line.servicePeriodEnd).slice(0, 10)}T00:00:00.000Z`)
-                    : null,
+                BookingDate: new Date(bookingDateObj.getTime()),
+                ServicePeriodStart: serviceStartObj,
+                ServicePeriodEnd: serviceEndObj,
                 ProductName: line.description,
                 PeriodMonths: line.periodMonths,
             };

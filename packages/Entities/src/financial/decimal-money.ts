@@ -255,25 +255,23 @@ export function parseUtcDate(input: CalendarDateInput, label = 'date'): Date {
     if (typeof input === 'string') {
         const trimmed = input.trim();
         const match = ISO_DATE_PREFIX.exec(trimmed);
-        if (match) {
-            const year = Number(match[1]);
-            const month = Number(match[2]);
-            const day = Number(match[3]);
-            const candidate = new Date(Date.UTC(year, month - 1, day));
-            if (
-                candidate.getUTCFullYear() !== year ||
-                candidate.getUTCMonth() !== month - 1 ||
-                candidate.getUTCDate() !== day
-            ) {
-                throw new RangeError(`${label} is not a real calendar date: '${input}'.`);
-            }
-            return candidate;
+        if (!match) {
+            throw new RangeError(
+                `${label} must be an ISO date string (YYYY-MM-DD or YYYY-MM-DDT...): '${input}'.`,
+            );
         }
-        const parsed = new Date(trimmed);
-        if (Number.isNaN(parsed.getTime())) {
-            throw new RangeError(`${label} cannot be parsed as a date: '${input}'.`);
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        const day = Number(match[3]);
+        const candidate = new Date(Date.UTC(year, month - 1, day));
+        if (
+            candidate.getUTCFullYear() !== year ||
+            candidate.getUTCMonth() !== month - 1 ||
+            candidate.getUTCDate() !== day
+        ) {
+            throw new RangeError(`${label} is not a real calendar date: '${input}'.`);
         }
-        return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+        return candidate;
     }
 
     throw new TypeError(`${label} must be a Date or ISO date string.`);

@@ -282,6 +282,31 @@ describe('calculateDealXnpv & calculateDealXirr', () => {
             expect(err).toBeInstanceOf(ExcelFormulaError);
             expect((err as ExcelFormulaError).code).toBe('#NUM!');
         }
+
+        // F-1: non-ISO date strings must surface #VALUE! from both XNPV and XIRR.
+        for (const badDate of ['2026/01/15', '2025-2-29', '1', '2026', '2026-01-15 00:00:00']) {
+            try {
+                calculateDealXnpv(0.08, [
+                    { date: badDate, amount: -1000 },
+                    { date: '2026-12-31', amount: 1200 },
+                ]);
+                expect.fail(`Expected #VALUE! from XNPV for '${badDate}'`);
+            } catch (err) {
+                expect(err).toBeInstanceOf(ExcelFormulaError);
+                expect((err as ExcelFormulaError).code).toBe('#VALUE!');
+            }
+
+            try {
+                calculateDealXirr([
+                    { date: badDate, amount: -1000 },
+                    { date: '2026-12-31', amount: 1200 },
+                ]);
+                expect.fail(`Expected #VALUE! from XIRR for '${badDate}'`);
+            } catch (err) {
+                expect(err).toBeInstanceOf(ExcelFormulaError);
+                expect((err as ExcelFormulaError).code).toBe('#VALUE!');
+            }
+        }
     });
 });
 

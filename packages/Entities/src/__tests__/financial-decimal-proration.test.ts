@@ -79,6 +79,25 @@ describe('decimal-money', () => {
         expect(() => parseUtcDate('2025-02-29')).toThrow(RangeError);
     });
 
+    it('rejects non-ISO date strings instead of falling back to local-time Date parsing (F-1)', () => {
+        const rejected = [
+            '2026/01/15',
+            '2026-01-15 00:00:00',
+            '2025/02/29',
+            '2025-2-29',
+            '1',
+            '2026',
+            'not-a-date',
+            '',
+        ];
+        for (const value of rejected) {
+            expect(() => parseUtcDate(value)).toThrow(RangeError);
+        }
+        // Valid ISO dates and ISO timestamps continue to parse strictly in UTC.
+        expect(parseUtcDate('2026-01-15').toISOString()).toBe('2026-01-15T00:00:00.000Z');
+        expect(parseUtcDate('2026-01-15T23:59:59Z').toISOString()).toBe('2026-01-15T00:00:00.000Z');
+    });
+
     it('counts UTC calendar days accurately across leap and non-leap years', () => {
         expect(isLeapYearUtc(2024)).toBe(true);
         expect(isLeapYearUtc(2025)).toBe(false);
