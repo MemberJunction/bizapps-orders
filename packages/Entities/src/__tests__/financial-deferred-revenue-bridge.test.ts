@@ -326,6 +326,57 @@ describe('buildOrderDeferredRevenueBridge', () => {
         expect(rf[rf.length - 1].endingDeferred).toBe(0);
     });
 
+    it('front-loads ratable-monthly rounding remainder into period 0 matching EvenOverTimeDriver', () => {
+        const bridge = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-even-parity',
+            companyId: 'co-001',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-100-6',
+                    netAmount: '100.00',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-06-30',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-1200-12',
+                    netAmount: '1200.01',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-neg-100-6',
+                    netAmount: '-100.00',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-06-30',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+
+        expect(bridge.lineSchedules[0].slices.map((s) => s.amount)).toEqual([
+            16.65, 16.67, 16.67, 16.67, 16.67, 16.67,
+        ]);
+        expect(bridge.lineSchedules[1].slices.map((s) => s.amount)).toEqual([
+            100.01, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+        ]);
+        expect(bridge.lineSchedules[2].slices.map((s) => s.amount)).toEqual([
+            -16.65, -16.67, -16.67, -16.67, -16.67, -16.67,
+        ]);
+        for (const line of bridge.lineSchedules) {
+            expect(line.variance).toBe(0);
+        }
+        expect(bridge.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
+    });
+
     it('rejects a supplied installmentSchedule that does not tie to totalOrderGross', () => {
         // F-11
         expect(() =>

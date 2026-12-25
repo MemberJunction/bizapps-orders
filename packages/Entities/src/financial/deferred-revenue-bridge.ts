@@ -299,6 +299,26 @@ function buildRatableDailyPeriods(
     return buckets;
 }
 
+/**
+ * Split `total` evenly across `periodCount` slices, front-loading the entire rounding
+ * remainder into the first slice to match `EvenOverTimeDriver.AllocateEvenly` in
+ * `packages/CoreEntitiesServer/src/RevenueRecognition.ts`.
+ */
+function allocateEvenlyFrontLoadedDecimal(
+    total: Decimal,
+    periodCount: number,
+    scale: number,
+    roundingMode: MoneyRoundingMode,
+): Decimal[] {
+    if (periodCount <= 0) return [];
+    const roundedTotal = roundMoney(total, scale, roundingMode);
+    if (periodCount === 1) return [roundedTotal];
+    const base = roundMoney(roundedTotal.dividedBy(periodCount), scale, roundingMode);
+    const out: Decimal[] = new Array<Decimal>(periodCount).fill(base);
+    out[0] = roundMoney(roundedTotal.minus(base.times(periodCount - 1)), scale, roundingMode);
+    return out;
+}
+
 function buildRatableMonthlyPeriods(
     startIso: string,
     endIso: string,
@@ -557,12 +577,13 @@ function buildLineSlices(
         };
     }
 
-    // 'ratable-monthly'
+    // 'ratable-monthly' — mirror EvenOverTimeDriver.AllocateEvenly (front-load remainder into period 0).
     const periods = buildRatableMonthlyPeriods(startIso, endIso, line.cadenceMonths ?? 1);
-    const allocated = allocateExactMoneyDecimal(
+    const allocated = allocateEvenlyFrontLoadedDecimal(
         netAmount,
-        periods.map(() => new MoneyDecimal(1)),
-        { decimalPlaces: scale, roundingMode },
+        periods.length,
+        scale,
+        roundingMode,
     );
     return {
         isDeferred,

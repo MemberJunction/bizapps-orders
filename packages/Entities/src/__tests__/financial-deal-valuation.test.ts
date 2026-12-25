@@ -203,6 +203,43 @@ describe('calculateDealXnpv & calculateDealXirr', () => {
         }
     });
 
+    it('re-anchors offsets past zero-net leading dates even with large guesses', () => {
+        // Leading exact zero cash flow: only real root is (60 / 50) - 1 = 0.2.
+        const leadingZero = [
+            { date: '2025-01-01', amount: 0 },
+            { date: '2026-01-01', amount: -50 },
+            { date: '2027-01-01', amount: 60 },
+        ];
+        for (const guess of [0.1, 10, 1000]) {
+            expect(Math.abs(calculateDealXirr(leadingZero, guess) - 0.2)).toBeLessThanOrEqual(1e-8);
+        }
+
+        // Same-day offsetting flows (+100 / -100) netting to zero on the earliest date.
+        const offsettingLead = [
+            { date: '2025-01-01', amount: 100 },
+            { date: '2025-01-01', amount: -100 },
+            { date: '2026-01-01', amount: -50 },
+            { date: '2027-01-01', amount: 60 },
+        ];
+        for (const guess of [0.1, 10, 1000]) {
+            expect(Math.abs(calculateDealXirr(offsettingLead, guess) - 0.2)).toBeLessThanOrEqual(1e-8);
+        }
+
+        // Offsetting leading date leaving only positive net flows must throw #NUM!.
+        try {
+            calculateDealXirr([
+                { date: '2025-01-01', amount: 100 },
+                { date: '2025-01-01', amount: -100 },
+                { date: '2026-01-01', amount: 50 },
+                { date: '2027-01-01', amount: 60 },
+            ]);
+            expect.fail('Expected ExcelFormulaError(#NUM!)');
+        } catch (err) {
+            expect(err).toBeInstanceOf(ExcelFormulaError);
+            expect((err as ExcelFormulaError).code).toBe('#NUM!');
+        }
+    });
+
     it('throws typed ExcelFormulaError (#NUM! / #VALUE!) for invalid XNPV & XIRR inputs', () => {
         // F-9: rate <= -1 -> #NUM!
         try {

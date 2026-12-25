@@ -173,17 +173,19 @@ function resolveDriverByKey(driverKey: string): RevenueRecognitionDriver {
     void EvenOverTimeDriver;
     void AllBackEndDriver;
 
-    const driver = MJGlobal.Instance.ClassFactory.CreateInstance<RevenueRecognitionDriver>(
+    // TryCreateInstance, not CreateInstance: for an unregistered key CreateInstance falls back to
+    // instantiating the abstract base class instead of returning null.
+    const resolved = MJGlobal.Instance.ClassFactory.TryCreateInstance<RevenueRecognitionDriver>(
         RevenueRecognitionDriver,
         driverKey,
     );
-    if (!driver) {
+    if (!resolved.Resolved || !resolved.Instance) {
         throw new Error(
             `Revenue recognition driver '${driverKey}' is not registered in MJGlobal.Instance.ClassFactory. ` +
                 `Register a RevenueRecognitionDriver subclass under that key.`,
         );
     }
-    return driver;
+    return resolved.Instance;
 }
 
 function mapDriverToMethod(

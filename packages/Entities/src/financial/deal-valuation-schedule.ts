@@ -667,7 +667,26 @@ export function calculateDealXirr(
         );
     }
 
-    const scaleMag = collapsedFlows.reduce(
+    // Re-anchor offsets to the earliest non-zero net date so leading zero-net dates
+    // never leave every remaining flow with dayOffset > 0 (where f(u) -> 0 as u -> +inf).
+    const minOffset = collapsedFlows[0].dayOffset;
+    const anchoredFlows: NormalizedFlow[] = minOffset.isZero()
+        ? collapsedFlows
+        : collapsedFlows.map((f) => ({
+              dayOffset: f.dayOffset.minus(minOffset),
+              amount: f.amount,
+          }));
+
+    const hasAnchoredPos = anchoredFlows.some((f) => f.amount.greaterThan(0));
+    const hasAnchoredNeg = anchoredFlows.some((f) => f.amount.lessThan(0));
+    if (!hasAnchoredPos || !hasAnchoredNeg) {
+        throw new ExcelFormulaError(
+            '#NUM!',
+            'XIRR requires at least one positive and one negative net cash flow.',
+        );
+    }
+
+    const scaleMag = anchoredFlows.reduce(
         (acc, f) => acc.plus(f.amount.abs()),
         new MoneyDecimal(0),
     );
@@ -679,7 +698,7 @@ export function calculateDealXirr(
     //    converge to the root nearest the caller's guess (matching Excel XIRR semantics).
     let uNewton = uGuess;
     for (let i = 0; i < 60; i++) {
-        const evaluated = evaluateXnpvLogSpace(uNewton, collapsedFlows);
+        const evaluated = evaluateXnpvLogSpace(uNewton, anchoredFlows);
         if (!evaluated) break;
         const { value, derivative } = evaluated;
         if (value.abs().lessThanOrEqualTo(fTol)) {
@@ -702,7 +721,7 @@ export function calculateDealXirr(
         }
 
         const candidateU = uNewton.minus(step);
-        const candidateEval = evaluateXnpvLogSpace(candidateU, collapsedFlows);
+        const candidateEval = evaluateXnpvLogSpace(candidateU, anchoredFlows);
         if (!candidateEval || !candidateEval.value.isFinite()) break;
 
         uNewton = candidateU;
@@ -719,7 +738,7 @@ export function calculateDealXirr(
     }
 
     // 2. Fallback: find all sign-change brackets across wide log space and solve the one nearest `uGuess`.
-    const brackets = findXirrBracketsLogSpace(collapsedFlows, uGuess);
+    const brackets = findXirrBracketsLogSpace(anchoredFlows, uGuess);
     if (brackets.length === 0) {
         throw new ExcelFormulaError(
             '#NUM!',
@@ -728,7 +747,7 @@ export function calculateDealXirr(
     }
 
     for (const bracket of brackets) {
-        const solvedU = solveBrentLogSpace(collapsedFlows, bracket, stepTol);
+        const solvedU = solveBrentLogSpace(anchoredFlows, bracket, stepTol);
         if (solvedU === null) continue;
         const rate = logRateToRate(solvedU);
         if (rate === null) {

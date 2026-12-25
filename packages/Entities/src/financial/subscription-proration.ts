@@ -10,7 +10,8 @@
  *   `SUM(allocatedLines) === netAmountDue` down to exact `$0.01`
  *
  * Supports `'daily-actual'` (exact UTC calendar days including Feb 29 leap years),
- * `'daily-365'`, and `'monthly-equal'` proration conventions.
+ * `'daily-365'` (annualized denominator `365 * termMonths / 12` with `1 - elapsedDays / denominator`),
+ * and `'monthly-equal'` proration conventions.
  *
  * Browser- and server-safe: zero database, provider, or Node-only imports.
  *
@@ -438,11 +439,14 @@ export function calculateSubscriptionProration(
     }
 
     const remainingDays = totalDays - elapsedDays;
+    const inclusiveEndIso =
+        termBounds === 'half-open' ? addUtcDays(termEndIso, -1) : termEndIso;
 
     const { oldPrice, newPrice, quantityDelta } = resolvePrices(input);
 
     const factorForDate = (targetEffectiveIso: string): { denominator: number; factor: Decimal } => {
-        const remDays = totalDays - countUtcDaysHalfOpen(termStartIso, targetEffectiveIso);
+        const elapsed = countUtcDaysHalfOpen(termStartIso, targetEffectiveIso);
+        const remDays = totalDays - elapsed;
         if (convention === 'daily-actual') {
             return {
                 denominator: totalDays,
@@ -450,10 +454,22 @@ export function calculateSubscriptionProration(
             };
         }
         if (convention === 'daily-365') {
-            // Clamp to [0, 1] so a leap-year full-term cancellation (366/365) never refunds > 100%.
+            // Match denominator to the term being prorated: 365 * termMonths / 12.
+            // Use `1 - elapsed / denominator` (0 past term end, 1 at day 0) so leap-year
+            // annual terms consume 1/365 per elapsed day instead of refunding 100%.
+            const termMonths = countUtcMonthSpan(termStartIso, inclusiveEndIso);
+            const denomDec = new MoneyDecimal(365).times(termMonths).dividedBy(12);
+            if (remDays <= 0) {
+                return { denominator: denomDec.toNumber(), factor: new MoneyDecimal(0) };
+            }
+            if (elapsed <= 0) {
+                return { denominator: denomDec.toNumber(), factor: new MoneyDecimal(1) };
+            }
             return {
-                denominator: 365,
-                factor: clampZeroToOne(new MoneyDecimal(remDays).dividedBy(365)),
+                denominator: denomDec.toNumber(),
+                factor: clampZeroToOne(
+                    new MoneyDecimal(1).minus(new MoneyDecimal(elapsed).dividedBy(denomDec)),
+                ),
             };
         }
         return computeMonthlyEqualFactor(termStartIso, termEndIso, targetEffectiveIso, termBounds);

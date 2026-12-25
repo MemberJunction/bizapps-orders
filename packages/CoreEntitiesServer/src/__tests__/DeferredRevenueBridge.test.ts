@@ -239,7 +239,7 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
         });
         expect(bridge.lineSchedules[0].slices.map((s) => s.amount)).toEqual([50.01, 50]);
 
-        // Unregistered key throws loudly.
+        // Unregistered key throws explicit "not registered" error both with and without isDeferred.
         expect(() =>
             BuildOrderBridgeFromLines({
                 orderId: 'ord-cf-missing',
@@ -256,7 +256,80 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
                     },
                 ],
             }),
-        ).toThrow();
+        ).toThrow(/Revenue recognition driver 'DefinitelyNotRegisteredDriver' is not registered/);
+
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-cf-missing-no-flag',
+                companyId: 'co-1',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-missing',
+                        netAmount: '100.00',
+                        driverCode: 'DefinitelyNotRegisteredDriver',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(/Revenue recognition driver 'DefinitelyNotRegisteredDriver' is not registered/);
+    });
+
+    it('matches EvenOverTimeDriver.BuildSchedule per-period amounts for ratable-monthly lines', () => {
+        const driver = new EvenOverTimeDriver();
+        const cases: Array<{ amount: number; end: string }> = [
+            { amount: 100.0, end: '2025-06-30' },
+            { amount: 1200.01, end: '2025-12-31' },
+            { amount: -100.0, end: '2025-06-30' },
+        ];
+
+        for (const c of cases) {
+            const expected = driver
+                .BuildSchedule({
+                    Amount: c.amount,
+                    BookingDate: new Date('2025-01-01T00:00:00.000Z'),
+                    ServicePeriodStart: new Date('2025-01-01T00:00:00.000Z'),
+                    ServicePeriodEnd: new Date(`${c.end}T00:00:00.000Z`),
+                })
+                .Entries.map((e) => e.Amount);
+
+            const byMethod = BuildOrderBridgeFromLines({
+                orderId: `ord-method-${c.amount}`,
+                companyId: 'co-1',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-1',
+                        netAmount: c.amount,
+                        recognitionMethod: 'ratable-monthly',
+                        servicePeriodStart: '2025-01-01',
+                        servicePeriodEnd: c.end,
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            });
+            const byDriver = BuildOrderBridgeFromLines({
+                orderId: `ord-driver-${c.amount}`,
+                companyId: 'co-1',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-1',
+                        netAmount: c.amount,
+                        driverCode: 'EvenOverTime',
+                        servicePeriodStart: '2025-01-01',
+                        servicePeriodEnd: c.end,
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            });
+
+            expect(byMethod.lineSchedules[0].slices.map((s) => s.amount)).toEqual(expected);
+            expect(byDriver.lineSchedules[0].slices.map((s) => s.amount)).toEqual(expected);
+        }
     });
 
     it('infers isDeferred=false for UpFrontDriver instances and requires isDeferred for custom instances', () => {
