@@ -348,6 +348,9 @@ importers:
       '@mj-biz-apps/orders-entities':
         specifier: ^7.1.0
         version: link:../Entities
+      decimal.js:
+        specifier: ^10.6.0
+        version: 10.6.0
     devDependencies:
       '@memberjunction/communication-engine':
         specifier: 6.3.0-edge.4
@@ -415,6 +418,9 @@ importers:
 
   packages/Entities:
     dependencies:
+      decimal.js:
+        specifier: ^10.6.0
+        version: 10.6.0
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -525,7 +531,7 @@ importers:
         version: 6.3.0-edge.4
       '@memberjunction/server':
         specifier: 6.3.0-edge.4
-        version: 6.3.0-edge.4(ee141d7d20226d4f06e379cf98777768)
+        version: 6.3.0-edge.4(c2f819df1b6dd0bab67defc169efe444)
       '@memberjunction/server-extensions-core':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4
@@ -540,13 +546,13 @@ importers:
         version: 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)(@mj-biz-apps/common-entities@7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4))
       '@mj-biz-apps/accounting-server':
         specifier: 7.0.0
-        version: 7.0.0(bba8ce10364ee469bf012bb3b94d9492)
+        version: 7.0.0(e65c3eb9c030dcc510ae211534fe467f)
       '@mj-biz-apps/common-entities':
         specifier: 7.0.0
         version: 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
       '@mj-biz-apps/common-server':
         specifier: 7.0.0
-        version: 7.0.0(4f877c51c72387b97f5fa9b6dd0cb10e)
+        version: 7.0.0(e1a1c3effc6cd0c6085fd59566209896)
       '@types/express':
         specifier: ^5.0.6
         version: 5.0.6
@@ -11365,6 +11371,23 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
+  '@hyperframes/core@0.8.134(@types/node@22.20.1)':
+    dependencies:
+      '@chenglou/pretext': 0.0.5
+      '@hyperframes/lint': 0.8.134
+      '@hyperframes/parsers': 0.8.134
+      '@hyperframes/studio-server': 0.8.134(@types/node@22.20.1)
+      bpm-detective: 2.0.5
+      linkedom: 0.18.15
+      postcss: 8.5.26
+      wawoff2: 2.0.1
+    optionalDependencies:
+      esbuild: 0.25.12
+    transitivePeerDependencies:
+      - '@types/node'
+      - canvas
+    optional: true
+
   '@hyperframes/core@0.8.134(@types/node@24.10.11)':
     dependencies:
       '@chenglou/pretext': 0.0.5
@@ -11382,7 +11405,42 @@ snapshots:
       - canvas
     optional: true
 
-  '@hyperframes/engine@0.8.134':
+  '@hyperframes/core@0.8.134(@types/node@25.9.5)':
+    dependencies:
+      '@chenglou/pretext': 0.0.5
+      '@hyperframes/lint': 0.8.134
+      '@hyperframes/parsers': 0.8.134
+      '@hyperframes/studio-server': 0.8.134(@types/node@25.9.5)
+      bpm-detective: 2.0.5
+      linkedom: 0.18.15
+      postcss: 8.5.26
+      wawoff2: 2.0.1
+    optionalDependencies:
+      esbuild: 0.25.12
+    transitivePeerDependencies:
+      - '@types/node'
+      - canvas
+    optional: true
+
+  '@hyperframes/engine@0.8.134(@types/node@22.20.1)':
+    dependencies:
+      '@hono/node-server': 2.1.0(hono@4.13.1)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/parsers': 0.8.134
+      hono: 4.13.1
+      linkedom: 0.18.15
+      puppeteer: 25.16.0
+      puppeteer-core: 25.16.0
+    transitivePeerDependencies:
+      - '@types/node'
+      - bufferutil
+      - canvas
+      - proxy-agent
+      - utf-8-validate
+      - yauzl
+    optional: true
+
+  '@hyperframes/engine@0.8.134(@types/node@24.10.11)':
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
       '@hyperframes/core': 0.8.134(@types/node@24.10.11)
@@ -11392,6 +11450,25 @@ snapshots:
       puppeteer: 25.16.0
       puppeteer-core: 25.16.0
     transitivePeerDependencies:
+      - '@types/node'
+      - bufferutil
+      - canvas
+      - proxy-agent
+      - utf-8-validate
+      - yauzl
+    optional: true
+
+  '@hyperframes/engine@0.8.134(@types/node@25.9.5)':
+    dependencies:
+      '@hono/node-server': 2.1.0(hono@4.13.1)
+      '@hyperframes/core': 0.8.134(@types/node@25.9.5)
+      '@hyperframes/parsers': 0.8.134
+      hono: 4.13.1
+      linkedom: 0.18.15
+      puppeteer: 25.16.0
+      puppeteer-core: 25.16.0
+    transitivePeerDependencies:
+      - '@types/node'
       - bufferutil
       - canvas
       - proxy-agent
@@ -11427,8 +11504,8 @@ snapshots:
   '@hyperframes/producer@0.8.134(@types/node@22.20.1)':
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134(@types/node@22.20.1)
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/studio-server': 0.8.134(@types/node@22.20.1)
@@ -11450,7 +11527,7 @@ snapshots:
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
       '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134
+      '@hyperframes/engine': 0.8.134(@types/node@24.10.11)
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/studio-server': 0.8.134(@types/node@24.10.11)
@@ -11471,8 +11548,8 @@ snapshots:
   '@hyperframes/producer@0.8.134(@types/node@25.9.5)':
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134
+      '@hyperframes/core': 0.8.134(@types/node@25.9.5)
+      '@hyperframes/engine': 0.8.134(@types/node@25.9.5)
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/studio-server': 0.8.134(@types/node@25.9.5)
@@ -11492,7 +11569,7 @@ snapshots:
 
   '@hyperframes/studio-server@0.8.134(@types/node@22.20.1)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
       '@hyperframes/parsers': 0.8.134
       hono: 4.13.1
       linkedom: 0.18.15
@@ -11520,7 +11597,7 @@ snapshots:
 
   '@hyperframes/studio-server@0.8.134(@types/node@25.9.5)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@25.9.5)
       '@hyperframes/parsers': 0.8.134
       hono: 4.13.1
       linkedom: 0.18.15
@@ -15916,7 +15993,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@memberjunction/codegen-lib@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@aws-sdk/credential-providers@3.1189.0)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(socks@2.8.9)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))(ws@8.22.2)':
+  '@memberjunction/codegen-lib@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@aws-sdk/credential-providers@3.1189.0)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(socks@2.8.9)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)':
     dependencies:
       '@memberjunction/actions': 6.3.0-edge.4
       '@memberjunction/actions-base': 6.3.0-edge.4
@@ -15942,7 +16019,7 @@ snapshots:
       '@memberjunction/global': 6.3.0-edge.4
       '@memberjunction/postgresql-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/query-processor': 6.3.0-edge.4(chokidar@3.6.0)
-      '@memberjunction/server-bootstrap-lite': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/server-bootstrap-lite': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/sql-dialect': 6.3.0-edge.4
       '@memberjunction/sql-parser': 6.3.0-edge.4
       '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
@@ -15996,7 +16073,7 @@ snapshots:
       - ws
       - yauzl
 
-  '@memberjunction/codegen-lib@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@aws-sdk/credential-providers@3.1189.0)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(socks@2.8.9)(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)':
+  '@memberjunction/codegen-lib@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@aws-sdk/credential-providers@3.1189.0)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(socks@2.8.9)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))(ws@8.22.2)':
     dependencies:
       '@memberjunction/actions': 6.3.0-edge.4
       '@memberjunction/actions-base': 6.3.0-edge.4
@@ -16022,7 +16099,7 @@ snapshots:
       '@memberjunction/global': 6.3.0-edge.4
       '@memberjunction/postgresql-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/query-processor': 6.3.0-edge.4(chokidar@3.6.0)
-      '@memberjunction/server-bootstrap-lite': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/server-bootstrap-lite': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/sql-dialect': 6.3.0-edge.4
       '@memberjunction/sql-parser': 6.3.0-edge.4
       '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
@@ -22887,6 +22964,132 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/server-bootstrap-lite@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-apollo': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/actions-bizapps-accounting': 6.3.0-edge.4
+      '@memberjunction/actions-bizapps-crm': 6.3.0-edge.4
+      '@memberjunction/actions-bizapps-formbuilders': 6.3.0-edge.4
+      '@memberjunction/actions-bizapps-lms': 6.3.0-edge.4
+      '@memberjunction/actions-bizapps-social': 6.3.0-edge.4(debug@4.4.3)
+      '@memberjunction/actions-peopledatalabs': 6.3.0-edge.4
+      '@memberjunction/ai-agent-harness': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-agent-manager': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-agents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-anthropic': 6.3.0-edge.4(zod@3.25.76)
+      '@memberjunction/ai-assemblyai': 6.3.0-edge.4(zod@3.25.76)
+      '@memberjunction/ai-azure': 6.3.0-edge.4
+      '@memberjunction/ai-bedrock': 6.3.0-edge.4
+      '@memberjunction/ai-betty': 6.3.0-edge.4
+      '@memberjunction/ai-betty-bot': 6.3.0-edge.4(axios@1.19.0)
+      '@memberjunction/ai-blackforestlabs': 6.3.0-edge.4
+      '@memberjunction/ai-bridge-server': 6.3.0-edge.4
+      '@memberjunction/ai-cerebras': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-cloudflare': 6.3.0-edge.4
+      '@memberjunction/ai-cohere': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-deepinfra': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-elevenlabs': 6.3.0-edge.4(encoding@0.1.13)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/ai-fireworks': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-form-builder': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-gemini': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))
+      '@memberjunction/ai-groq': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-heygen': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-inception': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-inworld': 6.3.0-edge.4
+      '@memberjunction/ai-llamacpp': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-lmstudio': 6.3.0-edge.4
+      '@memberjunction/ai-local-embeddings': 6.3.0-edge.4(@types/node@24.10.11)
+      '@memberjunction/ai-minimax': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-mistral': 6.3.0-edge.4(axios@1.19.0)
+      '@memberjunction/ai-ollama': 6.3.0-edge.4
+      '@memberjunction/ai-openai': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-openrouter': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-recommendations-rex': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-reranker': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-siliconflow': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-systemone': 6.3.0-edge.4
+      '@memberjunction/ai-vector-dupe': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectors-memory': 6.3.0-edge.4
+      '@memberjunction/ai-vectors-pgvector': 6.3.0-edge.4
+      '@memberjunction/ai-vectors-pinecone': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectors-qdrant': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/ai-vectors-sqlserver': 6.3.0-edge.4
+      '@memberjunction/ai-vertex': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))
+      '@memberjunction/ai-xai': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-zhipu': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/communication-types': 6.3.0-edge.4
+      '@memberjunction/content-autotagging': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-actions': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/core-entities-server': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)
+      '@memberjunction/data-context-server': 6.3.0-edge.4
+      '@memberjunction/doc-utils': 6.3.0-edge.4
+      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/feature-pipelines': 6.3.0-edge.4
+      '@memberjunction/feature-pipelines-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/geo-core': 6.3.0-edge.4
+      '@memberjunction/integration-engine': 6.3.0-edge.4
+      '@memberjunction/meeting-providers': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/predictive-studio': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/queue': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/react-linter': 6.3.0-edge.4(ws@8.22.2)
+      '@memberjunction/record-cloning': 6.3.0-edge.4
+      '@memberjunction/record-comparison': 6.3.0-edge.4
+      '@memberjunction/record-set-processor': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/rubrics': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/rubrics-base': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/scheduling-actions': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/scheduling-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/scheduling-engine-base': 6.3.0-edge.4
+      '@memberjunction/search-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/storage': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/tag-engine-base': 6.3.0-edge.4
+      '@memberjunction/task-graph': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/testing-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)
+      '@memberjunction/video-studio': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-samples': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@cfworker/json-schema'
+      - '@fastify/websocket'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - bare-abort-controller
+      - bare-buffer
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - crossws
+      - debug
+      - encoding
+      - pg-native
+      - proxy-agent
+      - react-native-b4a
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - vitest
+      - ws
+      - yauzl
+      - zod
+
   '@memberjunction/server-bootstrap-lite@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))(ws@8.22.2)(zod@3.25.76)':
     dependencies:
       '@memberjunction/actions': 6.3.0-edge.4
@@ -22981,132 +23184,6 @@ snapshots:
       '@memberjunction/video-studio': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
       '@memberjunction/work-queue-samples': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
-    transitivePeerDependencies:
-      - '@aws-sdk/credential-provider-node'
-      - '@azure/msal-browser'
-      - '@cfworker/json-schema'
-      - '@fastify/websocket'
-      - '@modelcontextprotocol/sdk'
-      - '@noble/hashes'
-      - '@smithy/hash-node'
-      - '@smithy/signature-v4'
-      - '@types/node'
-      - axios
-      - bare-abort-controller
-      - bare-buffer
-      - buffer
-      - bufferutil
-      - canvas
-      - chokidar
-      - crossws
-      - debug
-      - encoding
-      - pg-native
-      - proxy-agent
-      - react-native-b4a
-      - stream-browserify
-      - supports-color
-      - typescript
-      - utf-8-validate
-      - vitest
-      - ws
-      - yauzl
-      - zod
-
-  '@memberjunction/server-bootstrap-lite@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)(zod@3.25.76)':
-    dependencies:
-      '@memberjunction/actions': 6.3.0-edge.4
-      '@memberjunction/actions-apollo': 6.3.0-edge.4
-      '@memberjunction/actions-base': 6.3.0-edge.4
-      '@memberjunction/actions-bizapps-accounting': 6.3.0-edge.4
-      '@memberjunction/actions-bizapps-crm': 6.3.0-edge.4
-      '@memberjunction/actions-bizapps-formbuilders': 6.3.0-edge.4
-      '@memberjunction/actions-bizapps-lms': 6.3.0-edge.4
-      '@memberjunction/actions-bizapps-social': 6.3.0-edge.4(debug@4.4.3)
-      '@memberjunction/actions-peopledatalabs': 6.3.0-edge.4
-      '@memberjunction/ai-agent-harness': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-agent-manager': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-agents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-anthropic': 6.3.0-edge.4(zod@3.25.76)
-      '@memberjunction/ai-assemblyai': 6.3.0-edge.4(zod@3.25.76)
-      '@memberjunction/ai-azure': 6.3.0-edge.4
-      '@memberjunction/ai-bedrock': 6.3.0-edge.4
-      '@memberjunction/ai-betty': 6.3.0-edge.4
-      '@memberjunction/ai-betty-bot': 6.3.0-edge.4(axios@1.19.0)
-      '@memberjunction/ai-blackforestlabs': 6.3.0-edge.4
-      '@memberjunction/ai-bridge-server': 6.3.0-edge.4
-      '@memberjunction/ai-cerebras': 6.3.0-edge.4(encoding@0.1.13)
-      '@memberjunction/ai-cloudflare': 6.3.0-edge.4
-      '@memberjunction/ai-cohere': 6.3.0-edge.4
-      '@memberjunction/ai-core-plus': 6.3.0-edge.4
-      '@memberjunction/ai-deepinfra': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-elevenlabs': 6.3.0-edge.4(encoding@0.1.13)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-engine-base': 6.3.0-edge.4
-      '@memberjunction/ai-fireworks': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-form-builder': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-gemini': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))
-      '@memberjunction/ai-groq': 6.3.0-edge.4(encoding@0.1.13)
-      '@memberjunction/ai-heygen': 6.3.0-edge.4(encoding@0.1.13)
-      '@memberjunction/ai-inception': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-inworld': 6.3.0-edge.4
-      '@memberjunction/ai-llamacpp': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-lmstudio': 6.3.0-edge.4
-      '@memberjunction/ai-local-embeddings': 6.3.0-edge.4(@types/node@24.10.11)
-      '@memberjunction/ai-minimax': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-mistral': 6.3.0-edge.4(axios@1.19.0)
-      '@memberjunction/ai-ollama': 6.3.0-edge.4
-      '@memberjunction/ai-openai': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-openrouter': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-recommendations-rex': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-reranker': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-siliconflow': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-systemone': 6.3.0-edge.4
-      '@memberjunction/ai-vector-dupe': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-vectors-memory': 6.3.0-edge.4
-      '@memberjunction/ai-vectors-pgvector': 6.3.0-edge.4
-      '@memberjunction/ai-vectors-pinecone': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-vectors-qdrant': 6.3.0-edge.4(typescript@5.9.3)
-      '@memberjunction/ai-vectors-sqlserver': 6.3.0-edge.4
-      '@memberjunction/ai-vertex': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))
-      '@memberjunction/ai-xai': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/ai-zhipu': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/communication-types': 6.3.0-edge.4
-      '@memberjunction/content-autotagging': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/core': 6.3.0-edge.4
-      '@memberjunction/core-actions': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)
-      '@memberjunction/core-entities': 6.3.0-edge.4
-      '@memberjunction/core-entities-server': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)
-      '@memberjunction/data-context-server': 6.3.0-edge.4
-      '@memberjunction/doc-utils': 6.3.0-edge.4
-      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
-      '@memberjunction/feature-pipelines': 6.3.0-edge.4
-      '@memberjunction/feature-pipelines-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/geo-core': 6.3.0-edge.4
-      '@memberjunction/integration-engine': 6.3.0-edge.4
-      '@memberjunction/meeting-providers': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/predictive-studio': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/queue': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/react-linter': 6.3.0-edge.4(ws@8.22.2)
-      '@memberjunction/record-cloning': 6.3.0-edge.4
-      '@memberjunction/record-comparison': 6.3.0-edge.4
-      '@memberjunction/record-set-processor': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/rubrics': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/rubrics-base': 6.3.0-edge.4(typescript@5.9.3)
-      '@memberjunction/scheduling-actions': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/scheduling-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/scheduling-engine-base': 6.3.0-edge.4
-      '@memberjunction/search-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/storage': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
-      '@memberjunction/tag-engine-base': 6.3.0-edge.4
-      '@memberjunction/task-graph': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/testing-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)
-      '@memberjunction/video-studio': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-samples': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
       - '@azure/msal-browser'
@@ -24155,7 +24232,7 @@ snapshots:
       - vitest
       - yauzl
 
-  '@memberjunction/server@6.3.0-edge.4(ee141d7d20226d4f06e379cf98777768)':
+  '@memberjunction/server@6.3.0-edge.4(c2f819df1b6dd0bab67defc169efe444)':
     dependencies:
       '@apollo/server': 5.5.1(graphql@16.14.2)
       '@as-integrations/express5': 1.1.2(@apollo/server@5.5.1(graphql@16.14.2))(express@5.2.1)
@@ -24193,7 +24270,7 @@ snapshots:
       '@memberjunction/api-keys': 6.3.0-edge.4(typescript@5.9.3)
       '@memberjunction/auth-providers': 6.3.0-edge.4
       '@memberjunction/clustering-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@memberjunction/codegen-lib': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@aws-sdk/credential-providers@3.1189.0)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(socks@2.8.9)(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)
+      '@memberjunction/codegen-lib': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@aws-sdk/credential-providers@3.1189.0)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(socks@2.8.9)(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))(ws@8.22.2)
       '@memberjunction/communication-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/communication-ms-graph': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/communication-sendgrid': 6.3.0-edge.4
@@ -24258,8 +24335,8 @@ snapshots:
       '@memberjunction/testing-engine-base': 6.3.0-edge.4
       '@memberjunction/theme-engine': 6.3.0-edge.4
       '@memberjunction/version-history': 6.3.0-edge.4
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
       '@octokit/auth-app': 7.2.2
       '@octokit/rest': 21.1.1
       '@types/compression': 1.8.1
@@ -25894,8 +25971,8 @@ snapshots:
 
   '@memberjunction/video-studio-render-worker@6.3.0-edge.4(@types/node@22.20.1)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134(@types/node@22.20.1)
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/producer': 0.8.134(@types/node@22.20.1)
@@ -25915,7 +25992,7 @@ snapshots:
   '@memberjunction/video-studio-render-worker@6.3.0-edge.4(@types/node@24.10.11)':
     dependencies:
       '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134
+      '@hyperframes/engine': 0.8.134(@types/node@24.10.11)
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/producer': 0.8.134(@types/node@24.10.11)
@@ -25934,8 +26011,8 @@ snapshots:
 
   '@memberjunction/video-studio-render-worker@6.3.0-edge.4(@types/node@25.9.5)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134
+      '@hyperframes/core': 0.8.134(@types/node@25.9.5)
+      '@hyperframes/engine': 0.8.134(@types/node@25.9.5)
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/producer': 0.8.134(@types/node@25.9.5)
@@ -26185,19 +26262,19 @@ snapshots:
     transitivePeerDependencies:
       - vitest
 
+  '@memberjunction/work-queue-aws@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
+    dependencies:
+      '@aws-sdk/client-sns': 3.1165.0
+      '@aws-sdk/client-sqs': 3.1165.0
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+    transitivePeerDependencies:
+      - vitest
+
   '@memberjunction/work-queue-aws@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))':
     dependencies:
       '@aws-sdk/client-sns': 3.1165.0
       '@aws-sdk/client-sqs': 3.1165.0
       '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
-    transitivePeerDependencies:
-      - vitest
-
-  '@memberjunction/work-queue-aws@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
-    dependencies:
-      '@aws-sdk/client-sns': 3.1165.0
-      '@aws-sdk/client-sqs': 3.1165.0
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
     transitivePeerDependencies:
       - vitest
 
@@ -26210,20 +26287,20 @@ snapshots:
       - supports-color
       - vitest
 
+  '@memberjunction/work-queue-azure@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
+    dependencies:
+      '@azure/identity': 4.13.1
+      '@azure/service-bus': 7.10.0
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+    transitivePeerDependencies:
+      - supports-color
+      - vitest
+
   '@memberjunction/work-queue-azure@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))':
     dependencies:
       '@azure/identity': 4.13.1
       '@azure/service-bus': 7.10.0
       '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
-    transitivePeerDependencies:
-      - supports-color
-      - vitest
-
-  '@memberjunction/work-queue-azure@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
-    dependencies:
-      '@azure/identity': 4.13.1
-      '@azure/service-bus': 7.10.0
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
     transitivePeerDependencies:
       - supports-color
       - vitest
@@ -26238,6 +26315,16 @@ snapshots:
       - supports-color
       - vitest
 
+  '@memberjunction/work-queue-base@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
+    dependencies:
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+    transitivePeerDependencies:
+      - supports-color
+      - vitest
+
   '@memberjunction/work-queue-base@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))':
     dependencies:
       '@memberjunction/core': 6.3.0-edge.4
@@ -26248,27 +26335,17 @@ snapshots:
       - supports-color
       - vitest
 
-  '@memberjunction/work-queue-base@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
-    dependencies:
-      '@memberjunction/core': 6.3.0-edge.4
-      '@memberjunction/core-entities': 6.3.0-edge.4
-      '@memberjunction/global': 6.3.0-edge.4
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-    transitivePeerDependencies:
-      - supports-color
-      - vitest
-
   '@memberjunction/work-queue-core@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(jsdom@26.1.0)(vite@7.3.6(@types/node@22.20.1)))':
     optionalDependencies:
       vitest: 4.1.10(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(jsdom@26.1.0)(vite@7.3.6(@types/node@22.20.1))
 
+  '@memberjunction/work-queue-core@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
+    optionalDependencies:
+      vitest: 4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11))
+
   '@memberjunction/work-queue-core@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))':
     optionalDependencies:
       vitest: 4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5))
-
-  '@memberjunction/work-queue-core@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
-    optionalDependencies:
-      vitest: 4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11))
 
   '@memberjunction/work-queue-engine@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(jsdom@26.1.0)(vite@7.3.6(@types/node@22.20.1)))':
     dependencies:
@@ -26284,6 +26361,24 @@ snapshots:
       '@memberjunction/work-queue-base': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(jsdom@26.1.0)(vite@7.3.6(@types/node@22.20.1)))
       '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(jsdom@26.1.0)(vite@7.3.6(@types/node@22.20.1)))
       '@memberjunction/work-queue-gcp': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(jsdom@26.1.0)(vite@7.3.6(@types/node@22.20.1)))
+    transitivePeerDependencies:
+      - supports-color
+      - vitest
+
+  '@memberjunction/work-queue-engine@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
+    dependencies:
+      '@aws-sdk/credential-providers': 3.1108.0
+      '@azure/identity': 4.13.1
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/sql-dialect': 6.3.0-edge.4
+      '@memberjunction/work-queue-aws': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-azure': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-base': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-gcp': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
     transitivePeerDependencies:
       - supports-color
       - vitest
@@ -26306,24 +26401,6 @@ snapshots:
       - supports-color
       - vitest
 
-  '@memberjunction/work-queue-engine@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
-    dependencies:
-      '@aws-sdk/credential-providers': 3.1108.0
-      '@azure/identity': 4.13.1
-      '@memberjunction/core': 6.3.0-edge.4
-      '@memberjunction/core-entities': 6.3.0-edge.4
-      '@memberjunction/credentials': 6.3.0-edge.4
-      '@memberjunction/global': 6.3.0-edge.4
-      '@memberjunction/sql-dialect': 6.3.0-edge.4
-      '@memberjunction/work-queue-aws': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-azure': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-base': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-gcp': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-    transitivePeerDependencies:
-      - supports-color
-      - vitest
-
   '@memberjunction/work-queue-gcp@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(jsdom@26.1.0)(vite@7.3.6(@types/node@22.20.1)))':
     dependencies:
       '@google-cloud/pubsub': 6.5.0
@@ -26332,18 +26409,18 @@ snapshots:
       - supports-color
       - vitest
 
-  '@memberjunction/work-queue-gcp@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))':
+  '@memberjunction/work-queue-gcp@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
     dependencies:
       '@google-cloud/pubsub': 6.5.0
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
     transitivePeerDependencies:
       - supports-color
       - vitest
 
-  '@memberjunction/work-queue-gcp@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
+  '@memberjunction/work-queue-gcp@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))':
     dependencies:
       '@google-cloud/pubsub': 6.5.0
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
     transitivePeerDependencies:
       - supports-color
       - vitest
@@ -26359,6 +26436,17 @@ snapshots:
       - supports-color
       - vitest
 
+  '@memberjunction/work-queue-samples@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
+    dependencies:
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/work-queue-azure': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+      '@memberjunction/work-queue-gcp': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
+    transitivePeerDependencies:
+      - supports-color
+      - vitest
+
   '@memberjunction/work-queue-samples@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))':
     dependencies:
       '@memberjunction/global': 6.3.0-edge.4
@@ -26366,17 +26454,6 @@ snapshots:
       '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
       '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
       '@memberjunction/work-queue-gcp': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)))
-    transitivePeerDependencies:
-      - supports-color
-      - vitest
-
-  '@memberjunction/work-queue-samples@6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))':
-    dependencies:
-      '@memberjunction/global': 6.3.0-edge.4
-      '@memberjunction/work-queue-azure': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-core': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-engine': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
-      '@memberjunction/work-queue-gcp': 6.3.0-edge.4(vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)))
     transitivePeerDependencies:
       - supports-color
       - vitest
@@ -26602,17 +26679,17 @@ snapshots:
       - '@mj-biz-apps/tasks-core'
       - '@mj-biz-apps/tasks-entities'
 
-  '@mj-biz-apps/accounting-server@7.0.0(bba8ce10364ee469bf012bb3b94d9492)':
+  '@mj-biz-apps/accounting-server@7.0.0(e65c3eb9c030dcc510ae211534fe467f)':
     dependencies:
       '@memberjunction/core': 6.3.0-edge.4
       '@memberjunction/global': 6.3.0-edge.4
-      '@memberjunction/server': 6.3.0-edge.4(ee141d7d20226d4f06e379cf98777768)
+      '@memberjunction/server': 6.3.0-edge.4(c2f819df1b6dd0bab67defc169efe444)
       '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@mj-biz-apps/accounting-actions': 7.0.0(da0a0955dfbbfeb52b5b679674906081)
       '@mj-biz-apps/accounting-core-entities-server': 7.0.0(ab9aae88d2233fe293ee5c30d05995cc)
       '@mj-biz-apps/accounting-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)(@mj-biz-apps/common-entities@7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4))
       '@mj-biz-apps/common-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
-      '@mj-biz-apps/common-server': 7.0.0(4f877c51c72387b97f5fa9b6dd0cb10e)
+      '@mj-biz-apps/common-server': 7.0.0(e1a1c3effc6cd0c6085fd59566209896)
       class-validator: 0.14.4
     transitivePeerDependencies:
       - '@memberjunction/actions'
@@ -26705,29 +26782,6 @@ snapshots:
       '@mj-biz-apps/common-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
       rxjs: 7.8.2
 
-  '@mj-biz-apps/common-server@7.0.0(4f877c51c72387b97f5fa9b6dd0cb10e)':
-    dependencies:
-      '@memberjunction/actions': 6.3.0-edge.4
-      '@memberjunction/actions-base': 6.3.0-edge.4
-      '@memberjunction/communication-types': 6.3.0-edge.4
-      '@memberjunction/core': 6.3.0-edge.4
-      '@memberjunction/core-entities': 6.3.0-edge.4
-      '@memberjunction/credentials': 6.3.0-edge.4
-      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
-      '@memberjunction/global': 6.3.0-edge.4
-      '@memberjunction/server': 6.3.0-edge.4(ee141d7d20226d4f06e379cf98777768)
-      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
-      '@mj-biz-apps/common-actions': 7.0.0(@memberjunction/actions-base@6.3.0-edge.4)(@memberjunction/actions@6.3.0-edge.4)(@memberjunction/ai@6.3.0-edge.4)(@memberjunction/aiengine@6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3))(@memberjunction/core-entities-server@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2))(@memberjunction/core-entities@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
-      '@mj-biz-apps/common-activity-sync': 7.0.0(@memberjunction/communication-types@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/credentials@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
-      '@mj-biz-apps/common-core-entities-server': 7.0.0(@memberjunction/core-entities@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/generic-database-provider@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76))(@memberjunction/global@6.3.0-edge.4)
-      '@mj-biz-apps/common-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
-      class-validator: 0.14.4
-    transitivePeerDependencies:
-      - '@memberjunction/ai'
-      - '@memberjunction/aiengine'
-      - '@memberjunction/core-entities-server'
-      - '@memberjunction/generic-database-provider'
-
   '@mj-biz-apps/common-server@7.0.0(aa213ba63a80a8265291f75aa7592516)':
     dependencies:
       '@memberjunction/actions': 6.3.0-edge.4
@@ -26743,6 +26797,29 @@ snapshots:
       '@mj-biz-apps/common-actions': 7.0.0(@memberjunction/actions-base@6.3.0-edge.4)(@memberjunction/actions@6.3.0-edge.4)(@memberjunction/ai@6.3.0-edge.4)(@memberjunction/aiengine@6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3))(@memberjunction/core-entities-server@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@22.20.1)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2))(@memberjunction/core-entities@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
       '@mj-biz-apps/common-activity-sync': 7.0.0(@memberjunction/communication-types@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/credentials@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
       '@mj-biz-apps/common-core-entities-server': 7.0.0(@memberjunction/core-entities@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/generic-database-provider@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@22.20.1)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7))(@memberjunction/global@6.3.0-edge.4)
+      '@mj-biz-apps/common-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
+      class-validator: 0.14.4
+    transitivePeerDependencies:
+      - '@memberjunction/ai'
+      - '@memberjunction/aiengine'
+      - '@memberjunction/core-entities-server'
+      - '@memberjunction/generic-database-provider'
+
+  '@mj-biz-apps/common-server@7.0.0(e1a1c3effc6cd0c6085fd59566209896)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/communication-types': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/server': 6.3.0-edge.4(c2f819df1b6dd0bab67defc169efe444)
+      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@mj-biz-apps/common-actions': 7.0.0(@memberjunction/actions-base@6.3.0-edge.4)(@memberjunction/actions@6.3.0-edge.4)(@memberjunction/ai@6.3.0-edge.4)(@memberjunction/aiengine@6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3))(@memberjunction/core-entities-server@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2))(@memberjunction/core-entities@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
+      '@mj-biz-apps/common-activity-sync': 7.0.0(@memberjunction/communication-types@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/credentials@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
+      '@mj-biz-apps/common-core-entities-server': 7.0.0(@memberjunction/core-entities@6.3.0-edge.4)(@memberjunction/core@6.3.0-edge.4)(@memberjunction/generic-database-provider@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76))(@memberjunction/global@6.3.0-edge.4)
       '@mj-biz-apps/common-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
       class-validator: 0.14.4
     transitivePeerDependencies:
@@ -33001,6 +33078,36 @@ snapshots:
     transitivePeerDependencies:
       - msw
 
+  vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)):
+    dependencies:
+      '@vitest/expect': 4.1.10
+      '@vitest/mocker': 4.1.10(vite@7.3.6(@types/node@24.10.11))
+      '@vitest/pretty-format': 4.1.10
+      '@vitest/runner': 4.1.10
+      '@vitest/snapshot': 4.1.10
+      '@vitest/spy': 4.1.10
+      '@vitest/utils': 4.1.10
+      es-module-lexer: 2.3.1
+      expect-type: 1.4.0
+      magic-string: 0.30.21
+      obug: 2.1.4
+      pathe: 2.0.3
+      picomatch: 4.0.5
+      std-env: 4.2.0
+      tinybench: 2.9.0
+      tinyexec: 1.3.0
+      tinyglobby: 0.2.17
+      tinyrainbow: 3.1.1
+      vite: 7.3.6(@types/node@24.10.11)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
+      '@types/node': 24.10.11
+      jsdom: 26.1.0
+    transitivePeerDependencies:
+      - msw
+    optional: true
+
   vitest@4.1.10(@opentelemetry/api@1.10.0)(@types/node@25.9.5)(jsdom@26.1.0)(vite@7.3.6(@types/node@25.9.5)):
     dependencies:
       '@vitest/expect': 4.1.10
@@ -33029,36 +33136,6 @@ snapshots:
       jsdom: 26.1.0
     transitivePeerDependencies:
       - msw
-
-  vitest@4.1.10(@opentelemetry/api@1.9.0)(@types/node@24.10.11)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.10.11)):
-    dependencies:
-      '@vitest/expect': 4.1.10
-      '@vitest/mocker': 4.1.10(vite@7.3.6(@types/node@24.10.11))
-      '@vitest/pretty-format': 4.1.10
-      '@vitest/runner': 4.1.10
-      '@vitest/snapshot': 4.1.10
-      '@vitest/spy': 4.1.10
-      '@vitest/utils': 4.1.10
-      es-module-lexer: 2.3.1
-      expect-type: 1.4.0
-      magic-string: 0.30.21
-      obug: 2.1.4
-      pathe: 2.0.3
-      picomatch: 4.0.5
-      std-env: 4.2.0
-      tinybench: 2.9.0
-      tinyexec: 1.3.0
-      tinyglobby: 0.2.17
-      tinyrainbow: 3.1.1
-      vite: 7.3.6(@types/node@24.10.11)
-      why-is-node-running: 2.3.0
-    optionalDependencies:
-      '@opentelemetry/api': 1.9.0
-      '@types/node': 24.10.11
-      jsdom: 26.1.0
-    transitivePeerDependencies:
-      - msw
-    optional: true
 
   w3c-keyname@2.2.8: {}
 
