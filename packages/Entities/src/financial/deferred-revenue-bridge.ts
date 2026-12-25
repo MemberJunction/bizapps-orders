@@ -300,6 +300,11 @@ function buildRatableDailyPeriods(
 }
 
 /**
+ * Decimal scale supported by shipped revenue recognition drivers (`EvenOverTimeDriver.AllocateEvenly`).
+ */
+const SHIPPED_DRIVER_DECIMAL_PLACES = 2;
+
+/**
  * Split `total` evenly across `periodCount` slices, front-loading the entire rounding
  * remainder into the first slice to match `EvenOverTimeDriver.AllocateEvenly` in
  * `packages/CoreEntitiesServer/src/RevenueRecognition.ts`.
@@ -308,13 +313,17 @@ function buildRatableDailyPeriods(
  * `OrderJournalEntryFactory.ts` (which runs drivers on `Math.abs(LineTotalNet)` and mirrors
  * reversals).
  *
- * Accepted Decimal-only exception (driver parity): under `ROUND_HALF_UP` within IEEE-754 safe
- * integer range, the per-period base intentionally uses float64
+ * Accepted Decimal-only exception (driver parity at 2 decimals only): under `ROUND_HALF_UP`
+ * at `scale === SHIPPED_DRIVER_DECIMAL_PLACES` (2) and within IEEE-754 safe integer range, the
+ * per-period base intentionally uses float64
  * `Math.round((absFloat / periodCount + Number.EPSILON) * factor) / factor` to replicate
  * `EvenOverTimeDriver.AllocateEvenly`'s `money(amount / periods)` exactly, including IEEE-754
  * half-cent ties where exact Decimal rounding diverges (e.g., `$1024.86 / 12` -> `85.46` + 11 × `85.40`,
- * `$4.27 / 2` -> `2.14`, `2.13`). The front-loaded first slice and total conservation remain exact
- * in `Decimal.js` (`first = absTotal - base × (n - 1)`).
+ * `$4.27 / 2` -> `2.14`, `2.13`). Because shipped drivers only run at 2 decimal places, every
+ * other scale (and every non-`ROUND_HALF_UP` mode) uses exact `Decimal.js`
+ * `roundMoney(absTotal.dividedBy(periodCount), scale, roundingMode)`. The front-loaded first
+ * slice and total conservation always remain exact in `Decimal.js`
+ * (`first = absTotal - base × (n - 1)`).
  */
 function allocateEvenlyFrontLoadedDecimal(
     total: Decimal,
@@ -330,7 +339,7 @@ function allocateEvenlyFrontLoadedDecimal(
     const absTotal = roundedTotal.abs();
 
     let base: Decimal;
-    if (roundingMode === 'ROUND_HALF_UP') {
+    if (roundingMode === 'ROUND_HALF_UP' && scale === SHIPPED_DRIVER_DECIMAL_PLACES) {
         const factor = 10 ** scale;
         const absFloat = absTotal.toNumber();
         const rawScaled = (absFloat / periodCount + Number.EPSILON) * factor;

@@ -437,6 +437,108 @@ describe('buildOrderDeferredRevenueBridge', () => {
         expect(bridge.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
     });
 
+    it('uses exact Decimal.js rounding for ratable-monthly at non-2 decimal places including half-unit ties and negative lines', () => {
+        // decimalPlaces=3: 1000.194 / 12 = 83.3495 -> HALF_UP base 83.350, first = 1000.194 - 11*83.350 = 83.344
+        // decimalPlaces=3: 33.102 / 12 = 2.7585 -> HALF_UP base 2.759, first = 33.102 - 11*2.759 = 2.753
+        const bridge3 = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-dp3',
+            companyId: 'co-001',
+            bookingDate: '2025-01-01',
+            decimalPlaces: 3,
+            roundingMode: 'ROUND_HALF_UP',
+            lines: [
+                {
+                    orderLineId: 'l-pos-3',
+                    netAmount: '1000.194',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-small-3',
+                    netAmount: '33.102',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-neg-3',
+                    netAmount: '-1000.194',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+
+        expect(bridge3.lineSchedules[0].slices.map((s) => s.amount)).toEqual([
+            83.344, 83.35, 83.35, 83.35, 83.35, 83.35, 83.35, 83.35, 83.35, 83.35, 83.35, 83.35,
+        ]);
+        expect(bridge3.lineSchedules[1].slices.map((s) => s.amount)).toEqual([
+            2.753, 2.759, 2.759, 2.759, 2.759, 2.759, 2.759, 2.759, 2.759, 2.759, 2.759, 2.759,
+        ]);
+        expect(bridge3.lineSchedules[2].slices.map((s) => s.amount)).toEqual([
+            -83.344, -83.35, -83.35, -83.35, -83.35, -83.35, -83.35, -83.35, -83.35, -83.35, -83.35,
+            -83.35,
+        ]);
+        for (const line of bridge3.lineSchedules) {
+            expect(line.variance).toBe(0);
+        }
+        expect(bridge3.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
+        const rf3 = bridge3.deferredRevenueRollForward;
+        expect(rf3[rf3.length - 1].endingDeferred).toBe(0);
+
+        // decimalPlaces=4: 100.0110 / 12 = 8.33425 -> HALF_UP base 8.3343, first = 100.0110 - 11*8.3343 = 8.3337
+        const bridge4 = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-dp4',
+            companyId: 'co-001',
+            bookingDate: '2025-01-01',
+            decimalPlaces: 4,
+            roundingMode: 'ROUND_HALF_UP',
+            lines: [
+                {
+                    orderLineId: 'l-pos-4',
+                    netAmount: '100.0110',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-neg-4',
+                    netAmount: '-100.0110',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+
+        expect(bridge4.lineSchedules[0].slices.map((s) => s.amount)).toEqual([
+            8.3337, 8.3343, 8.3343, 8.3343, 8.3343, 8.3343, 8.3343, 8.3343, 8.3343, 8.3343, 8.3343,
+            8.3343,
+        ]);
+        expect(bridge4.lineSchedules[1].slices.map((s) => s.amount)).toEqual([
+            -8.3337, -8.3343, -8.3343, -8.3343, -8.3343, -8.3343, -8.3343, -8.3343, -8.3343, -8.3343,
+            -8.3343, -8.3343,
+        ]);
+        for (const line of bridge4.lineSchedules) {
+            expect(line.variance).toBe(0);
+        }
+        expect(bridge4.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
+        const rf4 = bridge4.deferredRevenueRollForward;
+        expect(rf4[rf4.length - 1].endingDeferred).toBe(0);
+    });
+
     it('rejects a supplied installmentSchedule that does not tie to totalOrderGross', () => {
         // F-11
         expect(() =>
