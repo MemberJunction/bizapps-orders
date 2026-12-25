@@ -507,4 +507,241 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
             }),
         ).toThrow(RangeError);
     });
+
+    it('defaults isDeferred=false for point-in-time schedules in BuildBridgeFromRevRecSchedule (F-1)', () => {
+        const upFrontSchedule = new UpFrontDriver().BuildSchedule({
+            Amount: 500,
+            BookingDate: new Date('2025-01-01T00:00:00.000Z'),
+        });
+
+        const bridge = BuildBridgeFromRevRecSchedule({
+            orderId: 'ord-upfront-bridge',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-upfront',
+                    netAmount: 500,
+                    schedule: upFrontSchedule,
+                    recognitionMethod: 'point-in-time',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-sales',
+                },
+            ],
+        });
+
+        expect(bridge.lineSchedules[0].isDeferred).toBe(false);
+        expect(bridge.accountingAsc606Schedule.totalDeferredBooked).toBe(0);
+        expect(bridge.accountingAsc606Schedule.journalEntryDrafts).toHaveLength(0);
+        expect(bridge.accountingAsc606Schedule.totalScheduledRecognition).toBe(500);
+
+        // Explicit isDeferred: true still overrides when a caller wants deferral on point-in-time.
+        const explicitDeferred = BuildBridgeFromRevRecSchedule({
+            orderId: 'ord-upfront-explicit-def',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-upfront',
+                    netAmount: 500,
+                    schedule: upFrontSchedule,
+                    recognitionMethod: 'point-in-time',
+                    isDeferred: true,
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-sales',
+                },
+            ],
+        });
+
+        expect(explicitDeferred.lineSchedules[0].isDeferred).toBe(true);
+        expect(explicitDeferred.accountingAsc606Schedule.totalDeferredBooked).toBe(500);
+        expect(explicitDeferred.accountingAsc606Schedule.journalEntryDrafts).toHaveLength(1);
+    });
+
+    it('matches amounts and recognition dates on mid-month annual terms while preserving documented periodEnd convention (F-3)', () => {
+        const byMethod = BuildOrderBridgeFromLines({
+            orderId: 'ord-pe-method',
+            companyId: 'co-1',
+            bookingDate: '2026-01-15',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: '1200.00',
+                    recognitionMethod: 'ratable-monthly',
+                    servicePeriodStart: '2026-01-15',
+                    servicePeriodEnd: '2027-01-14',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        const byDriver = BuildOrderBridgeFromLines({
+            orderId: 'ord-pe-driver',
+            companyId: 'co-1',
+            bookingDate: '2026-01-15',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: '1200.00',
+                    driverCode: 'EvenOverTime',
+                    servicePeriodStart: '2026-01-15',
+                    servicePeriodEnd: '2027-01-14',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+
+        const methodDrafts = byMethod.accountingAsc606Schedule.journalEntryDrafts;
+        const driverDrafts = byDriver.accountingAsc606Schedule.journalEntryDrafts;
+        expect(methodDrafts).toHaveLength(12);
+        expect(driverDrafts).toHaveLength(12);
+
+        // First slice periodEnd differs intentionally: inclusive (2026-02-14) vs exclusive next-start (2026-02-15).
+        expect(methodDrafts[0].periodEnd).toBe('2026-02-14');
+        expect(driverDrafts[0].periodEnd).toBe('2026-02-15');
+        // Final slice ends on servicePeriodEnd on both paths.
+        expect(methodDrafts[11].periodEnd).toBe('2027-01-14');
+        expect(driverDrafts[11].periodEnd).toBe('2027-01-14');
+
+        // Amounts, recognition dates, periodKey, periodStart, totals, balance, and lines match exactly.
+        for (let i = 0; i < 12; i++) {
+            expect(methodDrafts[i].effectiveDate).toBe(driverDrafts[i].effectiveDate);
+            expect(methodDrafts[i].periodKey).toBe(driverDrafts[i].periodKey);
+            expect(methodDrafts[i].periodStart).toBe(driverDrafts[i].periodStart);
+            expect(methodDrafts[i].totalDebits).toBe(driverDrafts[i].totalDebits);
+            expect(methodDrafts[i].totalCredits).toBe(driverDrafts[i].totalCredits);
+            expect(methodDrafts[i].isBalanced).toBe(driverDrafts[i].isBalanced);
+            expect(
+                methodDrafts[i].lines.map((l) => ({
+                    ...l,
+                    memo: l.memo.replace('ord-pe-method', '<order>'),
+                })),
+            ).toEqual(
+                driverDrafts[i].lines.map((l) => ({
+                    ...l,
+                    memo: l.memo.replace('ord-pe-driver', '<order>'),
+                })),
+            );
+        }
+    });
+
+    it('rejects non-2 decimalPlaces with shipped 2-decimal drivers while allowing direct Decimal.js and custom drivers (F-5)', () => {
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-jpy-shipped',
+                companyId: 'co-1',
+                currencyCode: 'JPY',
+                decimalPlaces: 0,
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-1',
+                        netAmount: 1000,
+                        driverCode: 'EvenOverTime',
+                        servicePeriodStart: '2025-01-01',
+                        servicePeriodEnd: '2025-03-31',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(/incompatible with decimalPlaces=0/);
+
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-kwd-shipped',
+                companyId: 'co-1',
+                currencyCode: 'KWD',
+                decimalPlaces: 3,
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-1',
+                        netAmount: '100.001',
+                        driver: new UpFrontDriver(),
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(/incompatible with decimalPlaces=3/);
+
+        // Direct Decimal.js path (no driver/driverCode) supports 0 and 3 decimal places cleanly.
+        const jpyDirect = BuildOrderBridgeFromLines({
+            orderId: 'ord-jpy-direct',
+            companyId: 'co-1',
+            currencyCode: 'JPY',
+            decimalPlaces: 0,
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: 1000,
+                    recognitionMethod: 'ratable-monthly',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-03-31',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(jpyDirect.lineSchedules[0].slices.map((s) => s.amount)).toEqual([334, 333, 333]);
+        expect(jpyDirect.accountingAsc606Schedule.totalScheduledRecognition).toBe(1000);
+
+        const kwdDirect = BuildOrderBridgeFromLines({
+            orderId: 'ord-kwd-direct',
+            companyId: 'co-1',
+            currencyCode: 'KWD',
+            decimalPlaces: 3,
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: '100.001',
+                    recognitionMethod: 'ratable-monthly',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-03-31',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(kwdDirect.lineSchedules[0].slices.map((s) => s.amount)).toEqual([
+            33.333, 33.334, 33.334,
+        ]);
+        expect(kwdDirect.accountingAsc606Schedule.totalScheduledRecognition).toBe(100.001);
+
+        // Custom subclass overriding rounding for 0-decimal currencies is NOT blocked.
+        class CustomYenDriver extends RevenueRecognitionDriver {
+            public BuildSchedule(ctx: RevRecContext): RevRecSchedule {
+                const start = new Date(ctx.ServicePeriodStart ?? ctx.BookingDate);
+                return {
+                    Entries: [
+                        { RecognitionDate: start, PeriodStart: start, PeriodEnd: start, Amount: Math.round(ctx.Amount) },
+                    ],
+                };
+            }
+        }
+        const jpyCustom = BuildOrderBridgeFromLines({
+            orderId: 'ord-jpy-custom',
+            companyId: 'co-1',
+            currencyCode: 'JPY',
+            decimalPlaces: 0,
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: 1000,
+                    driver: new CustomYenDriver(),
+                    isDeferred: true,
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-01-31',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(jpyCustom.accountingAsc606Schedule.totalScheduledRecognition).toBe(1000);
+    });
 });

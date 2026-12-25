@@ -306,10 +306,15 @@ function buildRatableDailyPeriods(
  *
  * Always computes on magnitude (`abs(total)`) and negates back for negative lines, matching
  * `OrderJournalEntryFactory.ts` (which runs drivers on `Math.abs(LineTotalNet)` and mirrors
- * reversals). Under `ROUND_HALF_UP` within IEEE-754 safe integer range, the per-period base
- * replicates `money(amount / periods)` (`Math.round((v + Number.EPSILON) * 10^scale) / 10^scale`)
- * so `recognitionMethod: 'ratable-monthly'` and `driverCode: 'EvenOverTime'` emit identical JE
- * drafts on half-cent ties (e.g., `$1024.86 / 12` -> `85.46` + 11 × `85.40`, `$4.27 / 2` -> `2.14`, `2.13`).
+ * reversals).
+ *
+ * Accepted Decimal-only exception (driver parity): under `ROUND_HALF_UP` within IEEE-754 safe
+ * integer range, the per-period base intentionally uses float64
+ * `Math.round((absFloat / periodCount + Number.EPSILON) * factor) / factor` to replicate
+ * `EvenOverTimeDriver.AllocateEvenly`'s `money(amount / periods)` exactly, including IEEE-754
+ * half-cent ties where exact Decimal rounding diverges (e.g., `$1024.86 / 12` -> `85.46` + 11 × `85.40`,
+ * `$4.27 / 2` -> `2.14`, `2.13`). The front-loaded first slice and total conservation remain exact
+ * in `Decimal.js` (`first = absTotal - base × (n - 1)`).
  */
 function allocateEvenlyFrontLoadedDecimal(
     total: Decimal,

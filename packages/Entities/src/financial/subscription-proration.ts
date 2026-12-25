@@ -10,7 +10,10 @@
  *   `SUM(allocatedLines) === netAmountDue` down to exact `$0.01`
  *
  * Supports `'daily-actual'` (exact UTC calendar days including Feb 29 leap years),
- * `'daily-365'` (denominator `min(365 * termMonths / 12, totalDays)` with `1 - elapsedDays / denominator`),
+ * `'daily-365'` (denominator `min(365 * termMonths / 12, totalDays)` with `1 - elapsedDays / denominator`,
+ * which intentionally clamps to `0` on the final day(s) when `denominator < totalDays` — e.g.,
+ * leap-year annual Dec 31 or Jul–Aug Aug 31 — so callers needing strictly positive refunds on
+ * every covered day should use `'daily-actual'`),
  * and `'monthly-equal'` proration conventions.
  *
  * Browser- and server-safe: zero database, provider, or Node-only imports.
@@ -484,6 +487,9 @@ export function calculateSubscriptionProration(
             // days from countUtcMonthSpan rounding a partial month up to a full month.
             // Use `1 - elapsed / denominator` (0 past term end, 1 at day 0) so leap-year
             // annual terms (min(365, 366) = 365) consume 1/365 per elapsed day.
+            // Intentional policy: when denominator < totalDays (e.g., 365 vs 366 in a leap year,
+            // or 60.83 vs 62 in Jul–Aug), the factor clamps to 0 on the last day(s) of the term
+            // even while covered days remain; use 'daily-actual' if every covered day must retain value.
             const termMonths = countUtcMonthSpan(termStartIso, inclusiveEndIso);
             const denomDec = Decimal.min(
                 new MoneyDecimal(365).times(termMonths).dividedBy(12),

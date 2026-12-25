@@ -377,6 +377,71 @@ describe('calculateSubscriptionProration', () => {
         expect(afterFebOnly.unusedOldCredit).toBe(0);
     });
 
+    it('pins documented daily-365 zero-refund and reduced final-day policy where denominator < totalDays (F-2)', () => {
+        // 2026-07-01..2026-08-31 (62 actual days > 365*2/12 = 60.833...): cancelled on Aug 31 refunds $0.
+        const julAug365 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2026-07-01',
+            termEnd: '2026-08-31',
+            effectiveDate: '2026-08-31',
+            oldTermPrice: '1000.00',
+        });
+        const julAugActual = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-actual',
+            termStart: '2026-07-01',
+            termEnd: '2026-08-31',
+            effectiveDate: '2026-08-31',
+            oldTermPrice: '1000.00',
+        });
+        expect(julAug365.remainingDays).toBe(1);
+        expect(julAug365.unusedOldCredit).toBe(0);
+        expect(julAugActual.unusedOldCredit).toBe(16.13);
+
+        // Leap year 2024 (366 actual days > 365): cancelled on Dec 31 refunds $0 vs daily-actual $2.73.
+        const leap365 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-12-31',
+            oldTermPrice: '1000.00',
+        });
+        const leapActual = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-actual',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-12-31',
+            oldTermPrice: '1000.00',
+        });
+        expect(leap365.remainingDays).toBe(1);
+        expect(leap365.unusedOldCredit).toBe(0);
+        expect(leapActual.unusedOldCredit).toBe(2.73);
+
+        // January monthly term (31 actual days > 365/12 = 30.416...): Jan 31 refunds $13.70 vs daily-actual $32.26.
+        const jan365 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2025-01-01',
+            termEnd: '2025-01-31',
+            effectiveDate: '2025-01-31',
+            oldTermPrice: '1000.00',
+        });
+        const janActual = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-actual',
+            termStart: '2025-01-01',
+            termEnd: '2025-01-31',
+            effectiveDate: '2025-01-31',
+            oldTermPrice: '1000.00',
+        });
+        expect(jan365.remainingDays).toBe(1);
+        expect(jan365.unusedOldCredit).toBe(13.7);
+        expect(janActual.unusedOldCredit).toBe(32.26);
+    });
+
     it('computes mid-term downgrade credit memo accurately', () => {
         const result = calculateSubscriptionProration({
             changeType: 'downgrade',
