@@ -393,8 +393,12 @@ export function BuildOrderBridgeFromLines(
                 line.driverCode,
                 line.orderLineId,
             );
+            // Run drivers on magnitude and negate for negative lines, matching
+            // OrderJournalEntryFactory.ts (which runs drivers on Math.abs(LineTotalNet)
+            // and mirrors reversal entries) so half-cent ties round identically.
+            const isNegative = netDec.isNegative();
             const ctx: RevRecContext = {
-                Amount: toMoneyNumber(netDec, scale, roundingMode),
+                Amount: toMoneyNumber(isNegative ? netDec.abs() : netDec, scale, roundingMode),
                 BookingDate: bookingDateObj,
                 ServicePeriodStart: line.servicePeriodStart
                     ? line.servicePeriodStart instanceof Date
@@ -409,7 +413,15 @@ export function BuildOrderBridgeFromLines(
                 ProductName: line.description,
                 PeriodMonths: line.periodMonths,
             };
-            const schedule = activeDriver.BuildSchedule(ctx);
+            const rawSchedule = activeDriver.BuildSchedule(ctx);
+            const schedule: RevRecSchedule = isNegative
+                ? {
+                      Entries: rawSchedule.Entries.map((entry) => ({
+                          ...entry,
+                          Amount: entry.Amount === 0 ? 0 : -entry.Amount,
+                      })),
+                  }
+                : rawSchedule;
             const reconciled = reconcileSlicesIfNeeded(
                 schedule,
                 netDec,

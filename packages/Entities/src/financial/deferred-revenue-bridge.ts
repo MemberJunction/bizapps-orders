@@ -303,6 +303,13 @@ function buildRatableDailyPeriods(
  * Split `total` evenly across `periodCount` slices, front-loading the entire rounding
  * remainder into the first slice to match `EvenOverTimeDriver.AllocateEvenly` in
  * `packages/CoreEntitiesServer/src/RevenueRecognition.ts`.
+ *
+ * Always computes on magnitude (`abs(total)`) and negates back for negative lines, matching
+ * `OrderJournalEntryFactory.ts` (which runs drivers on `Math.abs(LineTotalNet)` and mirrors
+ * reversals). Under `ROUND_HALF_UP` within IEEE-754 safe integer range, the per-period base
+ * replicates `money(amount / periods)` (`Math.round((v + Number.EPSILON) * 10^scale) / 10^scale`)
+ * so `recognitionMethod: 'ratable-monthly'` and `driverCode: 'EvenOverTime'` emit identical JE
+ * drafts on half-cent ties (e.g., `$1024.86 / 12` -> `85.46` + 11 × `85.40`, `$4.27 / 2` -> `2.14`, `2.13`).
  */
 function allocateEvenlyFrontLoadedDecimal(
     total: Decimal,
@@ -313,10 +320,31 @@ function allocateEvenlyFrontLoadedDecimal(
     if (periodCount <= 0) return [];
     const roundedTotal = roundMoney(total, scale, roundingMode);
     if (periodCount === 1) return [roundedTotal];
-    const base = roundMoney(roundedTotal.dividedBy(periodCount), scale, roundingMode);
+
+    const isNegative = roundedTotal.isNegative();
+    const absTotal = roundedTotal.abs();
+
+    let base: Decimal;
+    if (roundingMode === 'ROUND_HALF_UP') {
+        const factor = 10 ** scale;
+        const absFloat = absTotal.toNumber();
+        const rawScaled = (absFloat / periodCount + Number.EPSILON) * factor;
+        base =
+            Number.isFinite(rawScaled) && Math.abs(rawScaled) <= Number.MAX_SAFE_INTEGER
+                ? new MoneyDecimal(Math.round(rawScaled)).dividedBy(factor)
+                : roundMoney(absTotal.dividedBy(periodCount), scale, roundingMode);
+    } else {
+        base = roundMoney(absTotal.dividedBy(periodCount), scale, roundingMode);
+    }
+
+    const first = roundMoney(absTotal.minus(base.times(periodCount - 1)), scale, roundingMode);
     const out: Decimal[] = new Array<Decimal>(periodCount).fill(base);
-    out[0] = roundMoney(roundedTotal.minus(base.times(periodCount - 1)), scale, roundingMode);
-    return out;
+    out[0] = first;
+
+    if (!isNegative) {
+        return out;
+    }
+    return out.map((value) => (value.isZero() ? new MoneyDecimal(0) : value.negated()));
 }
 
 function buildRatableMonthlyPeriods(

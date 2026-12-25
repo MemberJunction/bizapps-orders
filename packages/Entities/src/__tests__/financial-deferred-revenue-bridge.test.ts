@@ -377,6 +377,66 @@ describe('buildOrderDeferredRevenueBridge', () => {
         expect(bridge.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
     });
 
+    it('matches EvenOverTimeDriver rounding on half-cent ties and negative magnitude-first lines', () => {
+        const bridge = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-even-ties',
+            companyId: 'co-001',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-102486-12',
+                    netAmount: '1024.86',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-427-2',
+                    netAmount: '4.27',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-02-28',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-neg-003-2',
+                    netAmount: '-0.03',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-02-28',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-neg-102486-12',
+                    netAmount: '-1024.86',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+
+        expect(bridge.lineSchedules[0].slices.map((s) => s.amount)).toEqual([
+            85.46, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4,
+        ]);
+        expect(bridge.lineSchedules[1].slices.map((s) => s.amount)).toEqual([2.14, 2.13]);
+        // Magnitude-first: 0.03/2 -> [0.01, 0.02], negated -> [-0.01, -0.02] (not raw [-0.02, -0.01]).
+        expect(bridge.lineSchedules[2].slices.map((s) => s.amount)).toEqual([-0.01, -0.02]);
+        expect(bridge.lineSchedules[3].slices.map((s) => s.amount)).toEqual([
+            -85.46, -85.4, -85.4, -85.4, -85.4, -85.4, -85.4, -85.4, -85.4, -85.4, -85.4, -85.4,
+        ]);
+        for (const line of bridge.lineSchedules) {
+            expect(line.variance).toBe(0);
+        }
+        expect(bridge.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
+    });
+
     it('rejects a supplied installmentSchedule that does not tie to totalOrderGross', () => {
         // F-11
         expect(() =>

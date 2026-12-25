@@ -240,7 +240,7 @@ describe('calculateSubscriptionProration', () => {
         });
         expect(oneMonthEnded.unusedOldCredit).toBe(0);
 
-        // 6-month upgrade ($600 -> $1200): day 0 net = $600; mid-term (90 days elapsed) uses denominator 182.5.
+        // 6-month H1 2025 term (181 actual days < 182.5 annualized): capped at 181 so no phantom days inflate late-term proration.
         const sixMonthDay0 = calculateSubscriptionProration({
             changeType: 'upgrade',
             convention: 'daily-365',
@@ -250,7 +250,7 @@ describe('calculateSubscriptionProration', () => {
             oldTermPrice: '600.00',
             newTermPrice: '1200.00',
         });
-        expect(sixMonthDay0.prorationDenominator).toBe(182.5);
+        expect(sixMonthDay0.prorationDenominator).toBe(181);
         expect(sixMonthDay0.unusedOldCredit).toBe(600);
         expect(sixMonthDay0.proratedNewCharge).toBe(1200);
         expect(sixMonthDay0.netAmountDue).toBe(600);
@@ -260,14 +260,121 @@ describe('calculateSubscriptionProration', () => {
             convention: 'daily-365',
             termStart: '2025-01-01',
             termEnd: '2025-06-30',
-            effectiveDate: '2025-04-01', // 90 days elapsed
+            effectiveDate: '2025-04-01', // 90 days elapsed, 91 remaining
             oldTermPrice: '600.00',
             newTermPrice: '1200.00',
         });
-        expect(sixMonthMid.prorationDenominator).toBe(182.5);
-        expect(sixMonthMid.unusedOldCredit).toBe(304.11); // round(600 * 92.5/182.5, 2)
-        expect(sixMonthMid.proratedNewCharge).toBe(608.22); // round(1200 * 92.5/182.5, 2)
-        expect(sixMonthMid.netAmountDue).toBe(304.11);
+        expect(sixMonthMid.prorationDenominator).toBe(181);
+        expect(sixMonthMid.unusedOldCredit).toBe(301.66); // round(600 * 91/181, 2)
+        expect(sixMonthMid.proratedNewCharge).toBe(603.31); // round(1200 * 91/181, 2)
+        expect(sixMonthMid.netAmountDue).toBe(301.65);
+
+        // 6-month H2 2025 term (184 actual days > 182.5 annualized): keeps 182.5 denominator.
+        const sixMonthH2 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2025-07-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-07-01',
+            oldTermPrice: '600.00',
+        });
+        expect(sixMonthH2.prorationDenominator).toBe(182.5);
+    });
+
+    it('caps daily-365 denominator at totalDays for stub, co-termed, and February-only terms', () => {
+        // 45-day stub term cancelled on last covered day: 1/45 = $22.22 (NOT $276.71).
+        const stub45Cancel = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-14',
+            effectiveDate: '2026-02-14',
+            oldTermPrice: '1000.00',
+        });
+        expect(stub45Cancel.totalDays).toBe(45);
+        expect(stub45Cancel.prorationDenominator).toBe(45);
+        expect(stub45Cancel.unusedOldCredit).toBe(22.22);
+        expect(stub45Cancel.creditMemoAmount).toBe(22.22);
+
+        const stub45DailyActual = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-actual',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-14',
+            effectiveDate: '2026-02-14',
+            oldTermPrice: '1000.00',
+        });
+        expect(stub45Cancel.unusedOldCredit).toBe(stub45DailyActual.unusedOldCredit);
+
+        // 76-day co-termed term cancelled on last covered day: 1/76 = $13.16 (NOT $178.08).
+        const coterm76Cancel = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2026-01-15',
+            termEnd: '2026-03-31',
+            effectiveDate: '2026-03-31',
+            oldTermPrice: '1000.00',
+        });
+        expect(coterm76Cancel.totalDays).toBe(76);
+        expect(coterm76Cancel.prorationDenominator).toBe(76);
+        expect(coterm76Cancel.unusedOldCredit).toBe(13.16);
+        expect(coterm76Cancel.creditMemoAmount).toBe(13.16);
+
+        // Late-term upgrade on the same 76-day co-term matches daily-actual.
+        const coterm76Upgrade = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'daily-365',
+            termStart: '2026-01-15',
+            termEnd: '2026-03-31',
+            effectiveDate: '2026-03-31',
+            oldTermPrice: '1000.00',
+            newTermPrice: '2000.00',
+        });
+        expect(coterm76Upgrade.prorationDenominator).toBe(76);
+        expect(coterm76Upgrade.unusedOldCredit).toBe(13.16);
+        expect(coterm76Upgrade.proratedNewCharge).toBe(26.32);
+        expect(coterm76Upgrade.netAmountDue).toBe(13.16);
+
+        // Non-leap February-only term cancelled on Feb 28 (1 of 28 days left): $3.57 (NOT $11.23).
+        const febOnlyCancel = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2026-02-01',
+            termEnd: '2026-02-28',
+            effectiveDate: '2026-02-28',
+            oldTermPrice: '100.00',
+        });
+        expect(febOnlyCancel.totalDays).toBe(28);
+        expect(febOnlyCancel.prorationDenominator).toBe(28);
+        expect(febOnlyCancel.unusedOldCredit).toBe(3.57);
+        expect(febOnlyCancel.creditMemoAmount).toBe(3.57);
+
+        // Leap February-only term upgraded on Feb 29 (1 of 29 days left): denom = 29.
+        const febLeapUpgrade = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'daily-365',
+            termStart: '2024-02-01',
+            termEnd: '2024-02-29',
+            effectiveDate: '2024-02-29',
+            oldTermPrice: '100.00',
+            newTermPrice: '200.00',
+        });
+        expect(febLeapUpgrade.totalDays).toBe(29);
+        expect(febLeapUpgrade.prorationDenominator).toBe(29);
+        expect(febLeapUpgrade.unusedOldCredit).toBe(3.45);
+        expect(febLeapUpgrade.proratedNewCharge).toBe(6.9);
+        expect(febLeapUpgrade.netAmountDue).toBe(3.45);
+
+        // Factor drops cleanly to 0 the day after the last covered day.
+        const afterFebOnly = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2026-02-01',
+            termEnd: '2026-02-28',
+            effectiveDate: '2026-03-01',
+            oldTermPrice: '100.00',
+        });
+        expect(afterFebOnly.unusedOldCredit).toBe(0);
     });
 
     it('computes mid-term downgrade credit memo accurately', () => {

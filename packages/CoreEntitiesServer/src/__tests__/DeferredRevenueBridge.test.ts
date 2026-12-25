@@ -276,23 +276,31 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
         ).toThrow(/Revenue recognition driver 'DefinitelyNotRegisteredDriver' is not registered/);
     });
 
-    it('matches EvenOverTimeDriver.BuildSchedule per-period amounts for ratable-monthly lines', () => {
+    it('matches EvenOverTimeDriver.BuildSchedule per-period amounts for ratable-monthly lines including half-cent ties and negative lines', () => {
         const driver = new EvenOverTimeDriver();
         const cases: Array<{ amount: number; end: string }> = [
             { amount: 100.0, end: '2025-06-30' },
             { amount: 1200.01, end: '2025-12-31' },
             { amount: -100.0, end: '2025-06-30' },
+            // Half-cent tie cases where Decimal ROUND_HALF_UP differs from EvenOverTimeDriver's money():
+            { amount: 1024.86, end: '2025-12-31' },
+            { amount: 4.27, end: '2025-02-28' },
+            // Negative tie cases matching OrderJournalEntryFactory (driver on Math.abs, mirrored):
+            { amount: -0.03, end: '2025-02-28' },
+            { amount: -4.27, end: '2025-02-28' },
+            { amount: -1024.86, end: '2025-12-31' },
         ];
 
         for (const c of cases) {
+            const isNegative = c.amount < 0;
             const expected = driver
                 .BuildSchedule({
-                    Amount: c.amount,
+                    Amount: Math.abs(c.amount),
                     BookingDate: new Date('2025-01-01T00:00:00.000Z'),
                     ServicePeriodStart: new Date('2025-01-01T00:00:00.000Z'),
                     ServicePeriodEnd: new Date(`${c.end}T00:00:00.000Z`),
                 })
-                .Entries.map((e) => e.Amount);
+                .Entries.map((e) => (isNegative ? (e.Amount === 0 ? 0 : -e.Amount) : e.Amount));
 
             const byMethod = BuildOrderBridgeFromLines({
                 orderId: `ord-method-${c.amount}`,
@@ -329,7 +337,91 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
 
             expect(byMethod.lineSchedules[0].slices.map((s) => s.amount)).toEqual(expected);
             expect(byDriver.lineSchedules[0].slices.map((s) => s.amount)).toEqual(expected);
+            // JE drafts match on effectiveDate, periodKey, periodStart, totals, balance, and lines.
+            // (periodEnd intentionally differs: EvenOverTimeDriver emits exclusive next-period start,
+            // while buildRatableMonthlyPeriods emits inclusive period end.)
+            const stripOrderLabels = (
+                drafts: typeof byMethod.accountingAsc606Schedule.journalEntryDrafts,
+                orderId: string,
+            ) =>
+                drafts.map(({ periodEnd: _periodEnd, ...d }) => ({
+                    ...d,
+                    orderId: '<order>',
+                    memo: d.memo.replace(orderId, '<order>'),
+                    lines: d.lines.map((l) => ({
+                        ...l,
+                        memo: l.memo.replace(orderId, '<order>'),
+                    })),
+                }));
+            expect(
+                stripOrderLabels(
+                    byMethod.accountingAsc606Schedule.journalEntryDrafts,
+                    `ord-method-${c.amount}`,
+                ),
+            ).toEqual(
+                stripOrderLabels(
+                    byDriver.accountingAsc606Schedule.journalEntryDrafts,
+                    `ord-driver-${c.amount}`,
+                ),
+            );
         }
+
+        // Explicit assertions on the reported reproduction cases:
+        const tie102486 = BuildOrderBridgeFromLines({
+            orderId: 'ord-tie-1',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: '1024.86',
+                    recognitionMethod: 'ratable-monthly',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(tie102486.lineSchedules[0].slices.map((s) => s.amount)).toEqual([
+            85.46, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4, 85.4,
+        ]);
+
+        const tie427 = BuildOrderBridgeFromLines({
+            orderId: 'ord-tie-2',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: '4.27',
+                    recognitionMethod: 'ratable-monthly',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-02-28',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(tie427.lineSchedules[0].slices.map((s) => s.amount)).toEqual([2.14, 2.13]);
+
+        const negTie = BuildOrderBridgeFromLines({
+            orderId: 'ord-tie-neg',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-1',
+                    netAmount: '-0.03',
+                    driverCode: 'EvenOverTime',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-02-28',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(negTie.lineSchedules[0].slices.map((s) => s.amount)).toEqual([-0.01, -0.02]);
     });
 
     it('infers isDeferred=false for UpFrontDriver instances and requires isDeferred for custom instances', () => {

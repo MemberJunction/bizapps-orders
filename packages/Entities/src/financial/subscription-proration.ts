@@ -10,7 +10,7 @@
  *   `SUM(allocatedLines) === netAmountDue` down to exact `$0.01`
  *
  * Supports `'daily-actual'` (exact UTC calendar days including Feb 29 leap years),
- * `'daily-365'` (annualized denominator `365 * termMonths / 12` with `1 - elapsedDays / denominator`),
+ * `'daily-365'` (denominator `min(365 * termMonths / 12, totalDays)` with `1 - elapsedDays / denominator`),
  * and `'monthly-equal'` proration conventions.
  *
  * Browser- and server-safe: zero database, provider, or Node-only imports.
@@ -454,11 +454,16 @@ export function calculateSubscriptionProration(
             };
         }
         if (convention === 'daily-365') {
-            // Match denominator to the term being prorated: 365 * termMonths / 12.
+            // Match denominator to the term being prorated, capped at actual totalDays so
+            // stub, co-termed, and short-month terms never inflate refunds/charges with phantom
+            // days from countUtcMonthSpan rounding a partial month up to a full month.
             // Use `1 - elapsed / denominator` (0 past term end, 1 at day 0) so leap-year
-            // annual terms consume 1/365 per elapsed day instead of refunding 100%.
+            // annual terms (min(365, 366) = 365) consume 1/365 per elapsed day.
             const termMonths = countUtcMonthSpan(termStartIso, inclusiveEndIso);
-            const denomDec = new MoneyDecimal(365).times(termMonths).dividedBy(12);
+            const denomDec = Decimal.min(
+                new MoneyDecimal(365).times(termMonths).dividedBy(12),
+                new MoneyDecimal(totalDays),
+            );
             if (remDays <= 0) {
                 return { denominator: denomDec.toNumber(), factor: new MoneyDecimal(0) };
             }
