@@ -146,6 +146,11 @@ import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
 import { CancelSubscriptionOperation, GatewayRefundExplanation, WithGatewayEndRecorded, type CancelSubscriptionOutput } from '../CancelSubscriptionOperation.js';
 
 const SUB = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const OH = [
+    '3f2504e0-4f89-41d3-9a0c-0305e82c3311',
+    '3f2504e0-4f89-41d3-9a0c-0305e82c3312',
+    '3f2504e0-4f89-41d3-9a0c-0305e82c3313',
+] as const;
 const T1 = 'term-1';
 const L1 = 'line-1';
 
@@ -174,7 +179,7 @@ function seed(rules: Record<string, unknown>, billed = true): void {
     mocks.rows.set('Subscription Terms', [
         { ID: T1, SubscriptionID: SUB, TermNumber: 1, OrderLineID: L1, StartDate: '2026-01-01', EndDate: '2026-12-31', Amount: 599, Status: 'Active' },
     ]);
-    mocks.rows.set('Order Lines', [{ ID: L1, OrderHeaderID: 'oh-1', ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 }]);
+    mocks.rows.set('Order Lines', [{ ID: L1, OrderHeaderID: OH[0], ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 }]);
 }
 
 interface Recorded {
@@ -559,7 +564,7 @@ describe('cancelling a subscription the payment gateway bills (E2b)', () => {
             mocks.applied.length = 0;
             mocks.lockedCreditRows.length = 0;
             mocks.rows.set('Subscription Terms', [term(1, M1, 2026), term(2, M2, 2027), ...(three ? [term(3, M3, 2028)] : [])]);
-            mocks.rows.set('Order Lines', [M1, M2, M3].map((ID, i) => ({ ID, OrderHeaderID: `oh-${i + 1}`, ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 })));
+            mocks.rows.set('Order Lines', [M1, M2, M3].map((ID, i) => ({ ID, OrderHeaderID: OH[i], ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 })));
             const renewed = three ? '2027-12-31T06:00:00Z' : '2026-12-31T06:00:00Z';
             mocks.describe.mockResolvedValue({ Success: true, State: 'Renewing', Status: 'active', CurrentPeriodStart: new Date(renewed) });
         };
@@ -709,7 +714,7 @@ describe('cancelling a subscription the payment gateway bills (E2b)', () => {
             mocks.applied.length = 0;
             mocks.lockedCreditRows.length = 0;
             mocks.rows.set('Subscription Terms', [term(1, M1, 2026), term(2, M2, 2027), ...(three ? [term(3, M3, 2028)] : [])]);
-            mocks.rows.set('Order Lines', [M1, M2, M3].map((ID, i) => ({ ID, OrderHeaderID: `oh-${i + 1}`, ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 })));
+            mocks.rows.set('Order Lines', [M1, M2, M3].map((ID, i) => ({ ID, OrderHeaderID: OH[i], ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 })));
             const renewed = three ? '2027-12-31T06:00:00Z' : '2026-12-31T06:00:00Z';
             mocks.describe.mockResolvedValue({ Success: true, State: 'Renewing', Status: 'active', CurrentPeriodStart: new Date(renewed) });
         };
@@ -889,9 +894,9 @@ describe('cancelling a subscription the payment gateway bills (E2b)', () => {
                 ...(three ? [{ ID: 'term-3', SubscriptionID: SUB, TermNumber: 3, OrderLineID: L3, StartDate: '2028-01-01', EndDate: '2028-12-31', Amount: 599, Status: 'Active' }] : []),
             ]);
             mocks.rows.set('Order Lines', [
-                { ID: L1, OrderHeaderID: 'oh-1', ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 },
-                { ID: L2, OrderHeaderID: 'oh-2', ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 },
-                { ID: L3, OrderHeaderID: 'oh-3', ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 },
+                { ID: L1, OrderHeaderID: OH[0], ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 },
+                { ID: L2, OrderHeaderID: OH[1], ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 },
+                { ID: L3, OrderHeaderID: OH[2], ProductID: 'p-1', Quantity: 1, UnitPrice: 599, DiscountPct: 0 },
             ]);
             vi.setSystemTime(new Date('2026-12-31T21:00:00Z'));
             mocks.describe.mockResolvedValue({ Success: true, State: 'Ended', Status: 'canceled', CurrentPeriodStart: new Date('2026-12-31T06:00:00Z') });
