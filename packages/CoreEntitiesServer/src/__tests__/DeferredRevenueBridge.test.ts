@@ -936,4 +936,132 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
             }),
         ).toThrow(/line-inv-sched/);
     });
+
+    it('preserves entry signs and adjusts only minor-unit variance on mixed-sign schedules with rounding drift (F-2)', () => {
+        const mixedSchedule: RevRecSchedule = {
+            Entries: [
+                {
+                    RecognitionDate: new Date('2025-01-01T00:00:00.000Z'),
+                    PeriodStart: new Date('2025-01-01T00:00:00.000Z'),
+                    PeriodEnd: new Date('2025-01-31T00:00:00.000Z'),
+                    Amount: 600.0,
+                },
+                {
+                    RecognitionDate: new Date('2025-02-01T00:00:00.000Z'),
+                    PeriodStart: new Date('2025-02-01T00:00:00.000Z'),
+                    PeriodEnd: new Date('2025-02-28T00:00:00.000Z'),
+                    Amount: -100.0,
+                },
+            ],
+        };
+
+        // Without reconcileRoundingDrift, variance throws RangeError.
+        expect(() =>
+            BuildBridgeFromRevRecSchedule({
+                orderId: 'ord-mixed-strict',
+                companyId: 'co-1',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-mixed',
+                        netAmount: '500.01',
+                        schedule: mixedSchedule,
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
+
+        // Positive 1-cent drift: exact reproduction case -> [600.01, -100.00] (NOT [428.58, 71.43]).
+        const plusOne = BuildBridgeFromRevRecSchedule({
+            orderId: 'ord-mixed-plus1',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            reconcileRoundingDrift: true,
+            lines: [
+                {
+                    orderLineId: 'l-mixed',
+                    netAmount: '500.01',
+                    schedule: mixedSchedule,
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(plusOne.lineSchedules[0].slices.map((s) => s.amount)).toEqual([600.01, -100]);
+        expect(plusOne.accountingAsc606Schedule.totalScheduledRecognition).toBe(500.01);
+        expect(plusOne.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
+
+        // Negative 1-cent drift: adjusts largest magnitude entry -> [599.99, -100.00].
+        const minusOne = BuildBridgeFromRevRecSchedule({
+            orderId: 'ord-mixed-minus1',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            reconcileRoundingDrift: true,
+            lines: [
+                {
+                    orderLineId: 'l-mixed',
+                    netAmount: '499.99',
+                    schedule: mixedSchedule,
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(minusOne.lineSchedules[0].slices.map((s) => s.amount)).toEqual([599.99, -100]);
+
+        // Reversed magnitude order [100.00, -600.00] with netAmount -499.99 -> [100.00, -599.99].
+        const reversedMixed: RevRecSchedule = {
+            Entries: [
+                {
+                    RecognitionDate: new Date('2025-01-01T00:00:00.000Z'),
+                    PeriodStart: new Date('2025-01-01T00:00:00.000Z'),
+                    PeriodEnd: new Date('2025-01-31T00:00:00.000Z'),
+                    Amount: 100.0,
+                },
+                {
+                    RecognitionDate: new Date('2025-02-01T00:00:00.000Z'),
+                    PeriodStart: new Date('2025-02-01T00:00:00.000Z'),
+                    PeriodEnd: new Date('2025-02-28T00:00:00.000Z'),
+                    Amount: -600.0,
+                },
+            ],
+        };
+        const reversedResult = BuildBridgeFromRevRecSchedule({
+            orderId: 'ord-mixed-rev',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            reconcileRoundingDrift: true,
+            lines: [
+                {
+                    orderLineId: 'l-mixed-rev',
+                    netAmount: '-499.99',
+                    schedule: reversedMixed,
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(reversedResult.lineSchedules[0].slices.map((s) => s.amount)).toEqual([100, -599.99]);
+        expect(reversedResult.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
+
+        // Two-cent drift across 2 entries (at tolerance ceiling): moves 1 cent per entry -> [600.01, -99.99].
+        const plusTwo = BuildBridgeFromRevRecSchedule({
+            orderId: 'ord-mixed-plus2',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            reconcileRoundingDrift: true,
+            lines: [
+                {
+                    orderLineId: 'l-mixed-2',
+                    netAmount: '500.02',
+                    schedule: mixedSchedule,
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(plusTwo.lineSchedules[0].slices.map((s) => s.amount)).toEqual([600.01, -99.99]);
+    });
 });

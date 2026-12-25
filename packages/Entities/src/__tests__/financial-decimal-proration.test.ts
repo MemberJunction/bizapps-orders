@@ -1011,6 +1011,211 @@ describe('calculateSubscriptionProration', () => {
         ).toThrow(RangeError);
     });
 
+    it('preserves exact half-cent ties without premature factor rounding (F-1)', () => {
+        // Exact reproduction case: 1220.61 * 249 / 366 = 830.415 -> ROUND_HALF_UP = 830.42.
+        const repro = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-actual',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-04-27',
+            oldTermPrice: '1220.61',
+        });
+        expect(repro.totalDays).toBe(366);
+        expect(repro.remainingDays).toBe(249);
+        expect(repro.unusedOldCredit).toBe(830.42);
+        expect(repro.creditMemoAmount).toBe(830.42);
+        expect(repro.exact.unusedOldCredit).toBe('830.42');
+
+        // Upgrade and bundle allocation inherit the exact 830.42 credit (and exact new charge).
+        const upgradeTie = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'daily-actual',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-04-27',
+            oldTermPrice: '1220.61',
+            newTermPrice: '2441.22',
+            bundleLines: [
+                { lineId: 'base', oldLineAmount: '1220.61', newLineAmount: '2441.22' },
+            ],
+        });
+        expect(upgradeTie.unusedOldCredit).toBe(830.42);
+        expect(upgradeTie.proratedNewCharge).toBe(1660.83); // 2441.22 * 249/366 = 1660.83 exactly
+        expect(upgradeTie.netAmountDue).toBe(830.41);
+        expect(upgradeTie.allocatedLines[0].netAmount).toBe(830.41);
+
+        // Constructed half-cent ties across daily-actual (non-terminating factors) using exact BigInt arithmetic.
+        const roundHalfUpCents = (num: bigint, den: bigint): string => {
+            const cents = (num * 2n + den) / (2n * den);
+            const whole = cents / 100n;
+            const frac = (cents % 100n).toString().padStart(2, '0');
+            return `${whole.toString()}.${frac}`;
+        };
+        const gcd = (a: bigint, b: bigint): bigint => {
+            let x = a < 0n ? -a : a;
+            let y = b < 0n ? -b : b;
+            while (y !== 0n) {
+                const t = x % y;
+                x = y;
+                y = t;
+            }
+            return x;
+        };
+
+        const terms: Array<{ start: string; end: string; totalDays: number }> = [
+            { start: '2024-01-01', end: '2024-12-31', totalDays: 366 },
+            { start: '2025-01-01', end: '2025-12-31', totalDays: 365 },
+            { start: '2025-01-01', end: '2025-03-31', totalDays: 90 },
+            { start: '2025-01-01', end: '2025-06-30', totalDays: 181 },
+        ];
+        let checked = 0;
+        for (const term of terms) {
+            const D = BigInt(term.totalDays);
+            for (let rem = 1; rem < term.totalDays; rem++) {
+                const R = BigInt(rem);
+                const g = gcd(R, D);
+                const rRed = R / g;
+                const dRed = D / g;
+                // Exact half-cent tie exists when dRed is even and (priceCents * rRed) / dRed = k + 0.5
+                // i.e. priceCents = (dRed / 2) * (2m + 1) / rRed. Test small odd multiples where exact integer cents exist.
+                if (dRed % 2n !== 0n) continue;
+                const halfD = dRed / 2n;
+                if (rRed > 100n) continue;
+                for (let k = 0n; k < rRed; k++) {
+                    const oddMult = 2n * k + 1n;
+                    if ((halfD * oddMult) % rRed !== 0n) continue;
+                    const baseCents = (halfD * oddMult) / rRed;
+                    // Shift up into realistic dollar range while preserving exact half-cent remainder.
+                    const priceCents = baseCents + dRed * 5n;
+                    const effDate = addUtcDays(term.start, term.totalDays - rem);
+                    const priceStr = `${(priceCents / 100n).toString()}.${(priceCents % 100n).toString().padStart(2, '0')}`;
+                    const res = calculateSubscriptionProration({
+                        changeType: 'cancellation',
+                        convention: 'daily-actual',
+                        termStart: term.start,
+                        termEnd: term.end,
+                        effectiveDate: effDate,
+                        oldTermPrice: priceStr,
+                    });
+                    expect(res.exact.unusedOldCredit).toBe(roundHalfUpCents(priceCents * R, D));
+                    checked += 1;
+                    break;
+                }
+            }
+        }
+        expect(checked).toBeGreaterThan(50);
+
+        // daily-365 exact half-cent tie on 1-month Jan term: denom12 = 365, elapsed = 15 -> factor = 185/365 = 37/73.
+        // price = 0.73 * 5 + 73 * 0.01? Pick priceCents = 73 -> 73 * 185/365 = 37.00; pick priceCents = 36.5?
+        // For exact half-cent tie with factor 37/73 (odd denom), use even denom term:
+        // H2 2025: 184 actual days, 6 months -> denom12 = 2190, elapsed = 90 -> num = 2190 - 1080 = 1110.
+        // 1110 / 2190 = 37 / 73. Use elapsed = 91 -> 2190 - 1092 = 1098; 1098 / 2190 = 183 / 365.
+        // Use elapsed = 1 -> 2189 / 2190 -> factor = 182.5 - 1 / 182.5: 2178/2190 = 363/365.
+        // Use elapsed = 15 -> 2190 - 180 = 2010 / 2190 = 67/73. Use elapsed = 30 -> 1830/2190 = 61/73.
+        // On Jan 2025 with elapsed = 1 (353/365), denom is odd. On 24-month term (denom = 730, even!):
+        // elapsed = 1 -> 729/730. Exact tie: priceCents = 365 -> 365 * 729/730 = 364.5 -> 3.65!
+        const daily365Tie = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2025-01-01',
+            termEnd: '2026-12-31',
+            effectiveDate: '2025-01-02', // elapsed = 1, factor = 729/730
+            oldTermPrice: '3.65',
+        });
+        expect(daily365Tie.exact.unusedOldCredit).toBe('3.65');
+
+        // daily-365 on 6-month H1 2025 (capped denom = 181, elapsed = 90 -> 91/181) and 76-day co-term (denom = 76).
+        // 76-day co-term elapsed = 1 -> 75/76, price = 0.38 -> 38 * 75/76 = 37.5 -> 0.38;
+        // non-terminating factor with odd factor of 3: elapsed = 2 -> 74/76, elapsed = 4 -> 72/76, elapsed = 7 -> 69/76.
+        // 19-day stub? Use 2026-01-01..2026-03-01 (60 days): elapsed = 1 -> 59/60, priceCents = 30 -> 29.5 -> 0.30.
+        const daily365CotermTie = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-365',
+            termStart: '2026-01-01',
+            termEnd: '2026-03-01', // 60 days, denom12 = 720, elapsed = 1 -> 708/720 = 59/60
+            effectiveDate: '2026-01-02',
+            oldTermPrice: '0.30',
+        });
+        expect(daily365CotermTie.exact.unusedOldCredit).toBe('0.30');
+
+        // monthly-equal whole-period exact half-cent tie:
+        // 2024-01-01..2024-12-31 (12 whole months, no stub), k = 0 (Jan, pd = 31), eff 2024-01-02 (pr = 30).
+        // Factor = (11*31 + 30) / (12*31) = 371 / 372. Exact tie: priceCents = 186 -> 186 * 371/372 = 185.5 -> 1.86!
+        const monthlyWholeTie = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-01-02',
+            oldTermPrice: '1.86',
+        });
+        expect(monthlyWholeTie.exact.unusedOldCredit).toBe('1.86');
+
+        // monthly-equal whole-period with larger non-terminating denominator:
+        // 2024-01-01..2024-12-31, eff 2024-01-02, price = 186 * 3 * 0.01? 559.86 -> 558.36:
+        // 186 * 371/372 = 185.5; with 186 + 372*3 = 1302 cents ($13.02): 1302 * 371/372 = 1298.5 -> $12.99.
+        const monthlyWholeTieLarger = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-01-02',
+            oldTermPrice: '13.02',
+        });
+        expect(monthlyWholeTieLarger.exact.unusedOldCredit).toBe('12.99');
+
+        // monthly-equal stub exact half-cent tie:
+        // 2026-01-01..2026-02-14 (n = 1, sd = 14, sf = 28, n*sf + sd = 42), eff 2026-02-14 -> factor = 1/42.
+        // Price = $21.21 -> 2121 * 1/42 = 50.5 -> $0.51.
+        const monthlyStubTie = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-14',
+            effectiveDate: '2026-02-14',
+            oldTermPrice: '21.21',
+        });
+        expect(monthlyStubTie.exact.unusedOldCredit).toBe('0.51');
+
+        // seat-change derived price exact half-cent tie (oldTermPrice * newQty / oldQty * factor):
+        // oldQty = 3, newQty = 1, oldTermPrice = 100.00 -> newPrice = 100/3 (non-terminating!).
+        // Combined with factor 249/366: 100.00 * 1/3 * 249/366 = 100 * 83/366.
+        // Use oldQty = 366, newQty = 249, oldTermPrice = 1220.61, effectiveDate = termStart (factor = 1):
+        // 1220.61 * 249 / 366 = 830.415 -> 830.42!
+        const seatDerivedTie = calculateSubscriptionProration({
+            changeType: 'seat-change',
+            convention: 'daily-actual',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-01-01',
+            oldQuantity: 366,
+            newQuantity: 249,
+            oldTermPrice: '1220.61',
+        });
+        expect(seatDerivedTie.exact.newTermPrice).toBe('830.42');
+        expect(seatDerivedTie.exact.proratedNewCharge).toBe('830.42');
+        expect(seatDerivedTie.exact.unusedOldCredit).toBe('1220.61');
+        expect(seatDerivedTie.exact.netAmountDue).toBe('-390.19');
+
+        // seat-change where oldTermPrice / oldQty is non-terminating AND combined with non-terminating proration factor:
+        // oldTermPrice = 1220.61, oldQty = 3, newQty = 3 (newTermPrice === oldTermPrice = 1220.61),
+        // effectiveDate = 2024-04-27 (249/366): 1220.61 * 3 / 3 * 249 / 366 = 830.415 -> 830.42!
+        const seatBothNonTerm = calculateSubscriptionProration({
+            changeType: 'seat-change',
+            convention: 'daily-actual',
+            termStart: '2024-01-01',
+            termEnd: '2024-12-31',
+            effectiveDate: '2024-04-27',
+            oldQuantity: 3,
+            newQuantity: 3,
+            oldTermPrice: '1220.61',
+        });
+        expect(seatBothNonTerm.exact.unusedOldCredit).toBe('830.42');
+        expect(seatBothNonTerm.exact.proratedNewCharge).toBe('830.42');
+        expect(seatBothNonTerm.exact.netAmountDue).toBe('0.00');
+    });
+
     it('rejects effective dates outside the term window', () => {
         expect(() =>
             calculateSubscriptionProration({

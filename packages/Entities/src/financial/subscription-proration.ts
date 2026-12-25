@@ -170,15 +170,64 @@ export interface SubscriptionProrationResult {
     exact: ExactProrationStrings;
 }
 
-function clampZeroToOne(value: Decimal): Decimal {
-    if (value.isNegative()) return new MoneyDecimal(0);
-    if (value.greaterThan(1)) return new MoneyDecimal(1);
-    return value;
+interface ExactRational {
+    numerator: Decimal;
+    denominator: Decimal;
+}
+
+interface RationalFactor extends ExactRational {
+    /** Display/reporting denominator (e.g., 366, 365, 182.5, 12, or total month weight). */
+    displayDenominator: number;
+    /** Decimal approximation of `numerator / denominator` for reporting only. */
+    factor: Decimal;
+}
+
+const ONE_DENOM = new MoneyDecimal(1);
+const ZERO_RATIONAL: ExactRational = { numerator: new MoneyDecimal(0), denominator: ONE_DENOM };
+const ONE_RATIONAL: ExactRational = { numerator: ONE_DENOM, denominator: ONE_DENOM };
+
+function makeRationalFactor(
+    numerator: Decimal,
+    denominator: Decimal,
+    displayDenominator: number,
+): RationalFactor {
+    if (numerator.lte(0)) {
+        return {
+            numerator: new MoneyDecimal(0),
+            denominator: ONE_DENOM,
+            displayDenominator,
+            factor: new MoneyDecimal(0),
+        };
+    }
+    if (numerator.gte(denominator)) {
+        return {
+            numerator: ONE_DENOM,
+            denominator: ONE_DENOM,
+            displayDenominator,
+            factor: new MoneyDecimal(1),
+        };
+    }
+    return {
+        numerator,
+        denominator,
+        displayDenominator,
+        factor: numerator.dividedBy(denominator),
+    };
+}
+
+function multiplyRational(price: ExactRational, factor: ExactRational): Decimal {
+    const combinedNumerator = price.numerator.times(factor.numerator);
+    const combinedDenominator = price.denominator.times(factor.denominator);
+    return combinedNumerator.dividedBy(combinedDenominator);
+}
+
+function isRationalLessThan(left: ExactRational, right: ExactRational): boolean {
+    return left.numerator.times(right.denominator).lt(right.numerator.times(left.denominator));
 }
 
 function resolvePrices(input: SubscriptionProrationInput): {
-    oldPrice: Decimal;
-    newPrice: Decimal;
+    oldPriceRational: ExactRational;
+    newPriceRational: ExactRational;
     quantityDelta: number | null;
 } {
     if (input.changeType === 'seat-change') {
@@ -210,35 +259,54 @@ function resolvePrices(input: SubscriptionProrationInput): {
             throw new RangeError('newTermPrice must be non-negative.');
         }
 
-        let oldUnit: Decimal;
-        if (input.oldUnitPrice !== undefined) {
-            oldUnit = toDecimal(input.oldUnitPrice, 'oldUnitPrice');
-        } else if (oldQty.isZero()) {
+        if (input.oldUnitPrice === undefined && oldQty.isZero()) {
             if (input.newUnitPrice === undefined && explicitNewTermPrice === undefined) {
                 throw new RangeError(
                     'seat-change proration from oldQuantity 0 requires oldUnitPrice, newUnitPrice, or newTermPrice.',
                 );
             }
-            oldUnit = new MoneyDecimal(0);
-        } else {
-            oldUnit = (explicitOldTermPrice as Decimal).dividedBy(oldQty);
         }
 
-        const newUnit =
+        const explicitOldUnit =
+            input.oldUnitPrice !== undefined
+                ? toDecimal(input.oldUnitPrice, 'oldUnitPrice')
+                : undefined;
+        const explicitNewUnit =
             input.newUnitPrice !== undefined
                 ? toDecimal(input.newUnitPrice, 'newUnitPrice')
-                : oldUnit;
+                : undefined;
 
-        if (oldUnit.isNegative() || newUnit.isNegative()) {
+        if (explicitOldUnit !== undefined && explicitOldUnit.isNegative()) {
+            throw new RangeError('seat-change unit prices must be non-negative.');
+        }
+        if (explicitNewUnit !== undefined && explicitNewUnit.isNegative()) {
             throw new RangeError('seat-change unit prices must be non-negative.');
         }
 
-        const oldPrice = explicitOldTermPrice ?? oldQty.times(oldUnit);
-        const newPrice = explicitNewTermPrice ?? newQty.times(newUnit);
+        const oldPriceRational: ExactRational =
+            explicitOldTermPrice !== undefined
+                ? { numerator: explicitOldTermPrice, denominator: ONE_DENOM }
+                : { numerator: oldQty.times(explicitOldUnit as Decimal), denominator: ONE_DENOM };
+
+        let newPriceRational: ExactRational;
+        if (explicitNewTermPrice !== undefined) {
+            newPriceRational = { numerator: explicitNewTermPrice, denominator: ONE_DENOM };
+        } else if (explicitNewUnit !== undefined) {
+            newPriceRational = { numerator: newQty.times(explicitNewUnit), denominator: ONE_DENOM };
+        } else if (explicitOldUnit !== undefined) {
+            newPriceRational = { numerator: newQty.times(explicitOldUnit), denominator: ONE_DENOM };
+        } else {
+            // Keep oldTermPrice * newQty / oldQty as an exact rational so multiplication precedes
+            // the single final division alongside the proration factor.
+            newPriceRational = {
+                numerator: (explicitOldTermPrice as Decimal).times(newQty),
+                denominator: oldQty,
+            };
+        }
 
         return {
-            oldPrice,
-            newPrice,
+            oldPriceRational,
+            newPriceRational,
             quantityDelta: newQty.minus(oldQty).toNumber(),
         };
     }
@@ -252,7 +320,11 @@ function resolvePrices(input: SubscriptionProrationInput): {
     }
 
     if (input.changeType === 'cancellation') {
-        return { oldPrice, newPrice: new MoneyDecimal(0), quantityDelta: null };
+        return {
+            oldPriceRational: { numerator: oldPrice, denominator: ONE_DENOM },
+            newPriceRational: ZERO_RATIONAL,
+            quantityDelta: null,
+        };
     }
 
     if (input.newTermPrice === undefined) {
@@ -262,7 +334,11 @@ function resolvePrices(input: SubscriptionProrationInput): {
     if (newPrice.isNegative()) {
         throw new RangeError('newTermPrice must be non-negative.');
     }
-    return { oldPrice, newPrice, quantityDelta: null };
+    return {
+        oldPriceRational: { numerator: oldPrice, denominator: ONE_DENOM },
+        newPriceRational: { numerator: newPrice, denominator: ONE_DENOM },
+        quantityDelta: null,
+    };
 }
 
 /**
@@ -286,7 +362,7 @@ function computeMonthlyEqualFactor(
     termEndIso: string,
     effectiveIso: string,
     termBounds: TermBoundsMode,
-): { denominator: number; factor: Decimal } {
+): RationalFactor {
     const inclusiveEndIso =
         termBounds === 'half-open'
             ? (() => {
@@ -305,25 +381,26 @@ function computeMonthlyEqualFactor(
     }
 
     const stubStartIso = addUtcMonths(termStartIso, n);
-    const stubDays = countUtcDaysHalfOpen(stubStartIso, exclusiveEndIso);
+    const sd = countUtcDaysHalfOpen(stubStartIso, exclusiveEndIso);
     const stubFullEndIso = addUtcMonths(termStartIso, n + 1);
-    const stubFullDays = countUtcDaysHalfOpen(stubStartIso, stubFullEndIso);
-    const stubWeight =
-        stubDays > 0 ? new MoneyDecimal(stubDays).dividedBy(stubFullDays) : new MoneyDecimal(0);
-    const totalWeight = new MoneyDecimal(n).plus(stubWeight);
-    const denominator = totalWeight.toNumber();
+    const sf = countUtcDaysHalfOpen(stubStartIso, stubFullEndIso);
+    const totalWeightNum = new MoneyDecimal(n).times(sf).plus(sd);
+    const displayDenominator = totalWeightNum.dividedBy(sf).toNumber();
 
     if (effectiveIso >= exclusiveEndIso) {
-        return { denominator, factor: new MoneyDecimal(0) };
+        return makeRationalFactor(new MoneyDecimal(0), ONE_DENOM, displayDenominator);
     }
     if (effectiveIso <= termStartIso) {
-        return { denominator, factor: new MoneyDecimal(1) };
+        return makeRationalFactor(ONE_DENOM, ONE_DENOM, displayDenominator);
     }
 
     if (effectiveIso >= stubStartIso) {
         const stubRemainingDays = countUtcDaysHalfOpen(effectiveIso, exclusiveEndIso);
-        const remaining = new MoneyDecimal(stubRemainingDays).dividedBy(stubFullDays);
-        return { denominator, factor: clampZeroToOne(remaining.dividedBy(totalWeight)) };
+        return makeRationalFactor(
+            new MoneyDecimal(stubRemainingDays),
+            totalWeightNum,
+            displayDenominator,
+        );
     }
 
     // Locate whole month period k in [0, n - 1] such that boundary(k) <= effectiveIso < boundary(k + 1).
@@ -334,15 +411,27 @@ function computeMonthlyEqualFactor(
 
     const periodStartIso = addUtcMonths(termStartIso, k);
     const periodEndExclusiveIso = addUtcMonths(termStartIso, k + 1);
-    const periodTotalDays = countUtcDaysHalfOpen(periodStartIso, periodEndExclusiveIso);
-    const periodRemainingDays = countUtcDaysHalfOpen(effectiveIso, periodEndExclusiveIso);
-    const periodFraction =
-        periodTotalDays > 0
-            ? clampZeroToOne(new MoneyDecimal(periodRemainingDays).dividedBy(periodTotalDays))
-            : new MoneyDecimal(0);
+    const pd = countUtcDaysHalfOpen(periodStartIso, periodEndExclusiveIso);
+    const pr = countUtcDaysHalfOpen(effectiveIso, periodEndExclusiveIso);
 
-    const remaining = new MoneyDecimal(n - 1 - k).plus(periodFraction).plus(stubWeight);
-    return { denominator, factor: clampZeroToOne(remaining.dividedBy(totalWeight)) };
+    if (pd <= 0) {
+        const num = new MoneyDecimal(n - 1 - k).times(sf).plus(sd);
+        return makeRationalFactor(num, totalWeightNum, displayDenominator);
+    }
+
+    // Exact rational: ((n - 1 - k) * pd * sf + pr * sf + sd * pd) / (pd * (n * sf + sd)).
+    const pdDec = new MoneyDecimal(pd);
+    const prDec = new MoneyDecimal(pr);
+    const sfDec = new MoneyDecimal(sf);
+    const sdDec = new MoneyDecimal(sd);
+    const numerator = new MoneyDecimal(n - 1 - k)
+        .times(pdDec)
+        .times(sfDec)
+        .plus(prDec.times(sfDec))
+        .plus(sdDec.times(pdDec));
+    const denominator = pdDec.times(totalWeightNum);
+
+    return makeRationalFactor(numerator, denominator, displayDenominator);
 }
 
 function allocateBundleLines(
@@ -470,50 +559,52 @@ export function calculateSubscriptionProration(
     const inclusiveEndIso =
         termBounds === 'half-open' ? addUtcDays(termEndIso, -1) : termEndIso;
 
-    const { oldPrice, newPrice, quantityDelta } = resolvePrices(input);
+    const { oldPriceRational, newPriceRational, quantityDelta } = resolvePrices(input);
+    const oldPrice = oldPriceRational.numerator.dividedBy(oldPriceRational.denominator);
+    const newPrice = newPriceRational.numerator.dividedBy(newPriceRational.denominator);
 
-    const factorForDate = (targetEffectiveIso: string): { denominator: number; factor: Decimal } => {
+    const factorForDate = (targetEffectiveIso: string): RationalFactor => {
         const elapsed = countUtcDaysHalfOpen(termStartIso, targetEffectiveIso);
         const remDays = totalDays - elapsed;
         if (convention === 'daily-actual') {
-            return {
-                denominator: totalDays,
-                factor: clampZeroToOne(new MoneyDecimal(remDays).dividedBy(totalDays)),
-            };
+            return makeRationalFactor(
+                new MoneyDecimal(remDays),
+                new MoneyDecimal(totalDays),
+                totalDays,
+            );
         }
         if (convention === 'daily-365') {
             // Match denominator to the term being prorated, capped at actual totalDays so
             // stub, co-termed, and short-month terms never inflate refunds/charges with phantom
             // days from countUtcMonthSpan rounding a partial month up to a full month.
-            // Use `1 - elapsed / denominator` (0 past term end, 1 at day 0) so leap-year
-            // annual terms (min(365, 366) = 365) consume 1/365 per elapsed day.
+            // Keep denom12 = min(365 * termMonths, 12 * totalDays) as an exact integer so
+            // factor = (denom12 - 12 * elapsed) / denom12 multiplies before dividing.
             // Intentional policy: when denominator < totalDays (e.g., 365 vs 366 in a leap year,
             // or 60.83 vs 62 in Jul–Aug), the factor clamps to 0 on the last day(s) of the term
             // even while covered days remain; use 'daily-actual' if every covered day must retain value.
             const termMonths = countUtcMonthSpan(termStartIso, inclusiveEndIso);
-            const denomDec = Decimal.min(
-                new MoneyDecimal(365).times(termMonths).dividedBy(12),
-                new MoneyDecimal(totalDays),
-            );
+            const denom12 = Math.min(365 * termMonths, 12 * totalDays);
+            const denom12Dec = new MoneyDecimal(denom12);
+            const displayDenominator = denom12Dec.dividedBy(12).toNumber();
             if (remDays <= 0) {
-                return { denominator: denomDec.toNumber(), factor: new MoneyDecimal(0) };
+                return makeRationalFactor(new MoneyDecimal(0), ONE_DENOM, displayDenominator);
             }
             if (elapsed <= 0) {
-                return { denominator: denomDec.toNumber(), factor: new MoneyDecimal(1) };
+                return makeRationalFactor(ONE_DENOM, ONE_DENOM, displayDenominator);
             }
-            return {
-                denominator: denomDec.toNumber(),
-                factor: clampZeroToOne(
-                    new MoneyDecimal(1).minus(new MoneyDecimal(elapsed).dividedBy(denomDec)),
-                ),
-            };
+            return makeRationalFactor(
+                denom12Dec.minus(12 * elapsed),
+                denom12Dec,
+                displayDenominator,
+            );
         }
         return computeMonthlyEqualFactor(termStartIso, termEndIso, targetEffectiveIso, termBounds);
     };
 
-    const { denominator: prorationDenominator, factor: rawFactor } = factorForDate(effectiveIso);
+    const rawFactor = factorForDate(effectiveIso);
+    const prorationDenominator = rawFactor.displayDenominator;
 
-    let effectiveFactor = rawFactor;
+    let effectiveFactor: RationalFactor = rawFactor;
     let minimumRetainedApplied = false;
     let minimumRetainedAmount = new MoneyDecimal(0);
 
@@ -523,21 +614,29 @@ export function calculateSubscriptionProration(
         }
         const effectiveElapsed = Math.max(elapsedDays, input.minimumRetainedDays);
         if (effectiveElapsed > elapsedDays) {
-            const retainedFactor =
+            const retainedFactor: RationalFactor =
                 effectiveElapsed >= totalDays
-                    ? new MoneyDecimal(0)
-                    : factorForDate(addUtcDays(termStartIso, effectiveElapsed)).factor;
+                    ? { ...ZERO_RATIONAL, displayDenominator: prorationDenominator, factor: new MoneyDecimal(0) }
+                    : factorForDate(addUtcDays(termStartIso, effectiveElapsed));
             // Apply minimum retention as min(rawFactor, retainedFactor) using the SAME convention
             // so a retention minimum can never increase the customer's refund.
-            if (retainedFactor.lessThan(rawFactor)) {
+            if (isRationalLessThan(retainedFactor, rawFactor)) {
                 effectiveFactor = retainedFactor;
                 minimumRetainedApplied = true;
             }
         }
     }
 
-    let unusedOldCredit = roundMoney(oldPrice.times(effectiveFactor), scale, roundingMode);
-    const proratedNewCharge = roundMoney(newPrice.times(rawFactor), scale, roundingMode);
+    let unusedOldCredit = roundMoney(
+        multiplyRational(oldPriceRational, effectiveFactor),
+        scale,
+        roundingMode,
+    );
+    const proratedNewCharge = roundMoney(
+        multiplyRational(newPriceRational, rawFactor),
+        scale,
+        roundingMode,
+    );
 
     if (input.changeType === 'cancellation' && input.minimumRetainedAmount !== undefined) {
         const minRetain = roundMoney(input.minimumRetainedAmount, scale, roundingMode);
@@ -597,7 +696,7 @@ export function calculateSubscriptionProration(
         elapsedDays,
         remainingDays,
         prorationDenominator,
-        prorationFactor: effectiveFactor.toNumber(),
+        prorationFactor: effectiveFactor.factor.toNumber(),
         oldTermPrice: toMoneyNumber(oldPrice, scale, roundingMode),
         newTermPrice: toMoneyNumber(newPrice, scale, roundingMode),
         quantityDelta,
@@ -611,7 +710,7 @@ export function calculateSubscriptionProration(
         creditMemoAmount: toMoneyNumber(creditMemoAmount, scale, roundingMode),
         allocatedLines,
         exact: {
-            prorationFactor: effectiveFactor.toSignificantDigits(18).toString(),
+            prorationFactor: effectiveFactor.factor.toSignificantDigits(18).toString(),
             oldTermPrice: roundMoney(oldPrice, scale, roundingMode).toFixed(scale),
             newTermPrice: roundMoney(newPrice, scale, roundingMode).toFixed(scale),
             unusedOldCredit: unusedOldCredit.toFixed(scale),

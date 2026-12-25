@@ -11,7 +11,6 @@
 import Decimal from 'decimal.js';
 import { MJGlobal } from '@memberjunction/global';
 import {
-    allocateExactMoneyDecimal,
     buildOrderDeferredRevenueBridge,
     parseUtcDate,
     roundMoney,
@@ -85,8 +84,9 @@ export interface BuildBridgeFromRevRecScheduleInput {
     defaultProbabilityWeight?: DecimalInput;
     sourceType?: FpnaCashFlowSourceType;
     /**
-     * When `true`, reconciles small rounding drift across the schedule's slices via
-     * `allocateExactMoneyDecimal` while preserving their relative weights. Only applies when
+     * When `true`, reconciles small rounding drift by keeping each rounded entry amount and
+     * applying only the variance one minor unit at a time (largest magnitude first, ties broken
+     * to earlier index), preserving every entry's sign. Only applies when
      * `|variance| <= 1 minor unit * Entries.length` (e.g., `$0.01` per entry); larger variances
      * still throw `RangeError`. Defaults to `false`.
      */
@@ -276,7 +276,8 @@ function reconcileSlicesIfNeeded(
     // Only reconcile genuine rounding drift: |variance| <= 1 minor unit per schedule entry.
     const minorUnit = new Decimal(10).pow(-scale);
     const maxTolerance = minorUnit.times(schedule.Entries.length);
-    const absVariance = new Decimal(verification.exactVariance).abs();
+    const varianceDec = new Decimal(verification.exactVariance);
+    const absVariance = varianceDec.abs();
     if (absVariance.greaterThan(maxTolerance)) {
         throw new RangeError(
             `RevRecSchedule for order line '${orderLineId}' variance (${verification.exactVariance}) ` +
@@ -285,16 +286,33 @@ function reconcileSlicesIfNeeded(
         );
     }
 
-    const weights = schedule.Entries.map((e) => roundMoney(Math.abs(e.Amount), scale, roundingMode));
-    const exactAmounts = allocateExactMoneyDecimal(netAmount, weights, {
-        decimalPlaces: scale,
-        roundingMode,
-    });
+    // Keep each rounded entry amount and apply only the variance one minor unit at a time
+    // (largest magnitude first, earlier index on ties) so mixed-sign schedules never lose
+    // their sign or shift large balances between periods.
+    const adjusted = schedule.Entries.map((e) => roundMoney(e.Amount, scale, roundingMode));
+    const scaleFactor = new Decimal(10).pow(scale);
+    const varianceMinor = varianceDec.times(scaleFactor).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+    const step = varianceMinor > 0 ? minorUnit : minorUnit.negated();
+    let remaining = Math.abs(varianceMinor);
+
+    const order = adjusted
+        .map((amount, index) => ({ index, absAmount: amount.abs() }))
+        .sort((a, b) => {
+            const cmp = b.absAmount.comparedTo(a.absAmount);
+            return cmp !== 0 ? cmp : a.index - b.index;
+        });
+
+    for (let i = 0; i < order.length && remaining > 0; i++) {
+        const idx = order[i].index;
+        adjusted[idx] = roundMoney(adjusted[idx].plus(step), scale, roundingMode);
+        remaining -= 1;
+    }
+
     return schedule.Entries.map((e, i) => ({
         periodStart: e.PeriodStart,
         periodEnd: e.PeriodEnd,
         recognitionDate: e.RecognitionDate,
-        amount: exactAmounts[i],
+        amount: adjusted[i],
     }));
 }
 
