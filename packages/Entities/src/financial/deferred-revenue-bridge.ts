@@ -356,8 +356,14 @@ function buildRatableMonthlyPeriods(
     startIso: string,
     endIso: string,
     cadenceMonths: number,
+    orderLineId: string,
 ): Array<{ periodStart: string; periodEnd: string; recognitionDate: string }> {
-    const step = Math.max(1, Math.floor(cadenceMonths));
+    if (!Number.isInteger(cadenceMonths) || cadenceMonths < 1) {
+        throw new RangeError(
+            `Order line '${orderLineId}': cadenceMonths must be a positive integer; got ${String(cadenceMonths)}.`,
+        );
+    }
+    const step = cadenceMonths;
     const span = countUtcMonthSpan(startIso, endIso);
     const count = Math.max(1, Math.ceil(span / step));
     const periods: Array<{ periodStart: string; periodEnd: string; recognitionDate: string }> = [];
@@ -381,6 +387,29 @@ function buildLineSlices(
     roundingMode: MoneyRoundingMode,
     orderLabel: string,
 ): { isDeferred: boolean; slices: LineRecognitionSlice[] } {
+    if (
+        line.servicePeriodStart !== null &&
+        line.servicePeriodStart !== undefined &&
+        line.servicePeriodEnd !== null &&
+        line.servicePeriodEnd !== undefined
+    ) {
+        const serviceStartIso = formatUtcDate(line.servicePeriodStart);
+        const serviceEndIso = formatUtcDate(line.servicePeriodEnd);
+        if (serviceEndIso < serviceStartIso) {
+            throw new RangeError(
+                `Order line '${line.orderLineId}': servicePeriodEnd (${serviceEndIso}) precedes servicePeriodStart (${serviceStartIso}).`,
+            );
+        }
+    }
+    if (
+        line.cadenceMonths !== undefined &&
+        (!Number.isInteger(line.cadenceMonths) || line.cadenceMonths < 1)
+    ) {
+        throw new RangeError(
+            `Order line '${line.orderLineId}': cadenceMonths must be a positive integer; got ${String(line.cadenceMonths)}.`,
+        );
+    }
+
     const netAmount = roundMoney(line.netAmount, scale, roundingMode);
     const isDeferred =
         line.isDeferred !== undefined
@@ -390,7 +419,7 @@ function buildLineSlices(
     const baseMemo = `${orderLabel} — ${label}`;
 
     if (line.precomputedSlices && line.precomputedSlices.length > 0) {
-        const sliceAmounts = line.precomputedSlices.map((s, idx) =>
+        const sliceAmounts = line.precomputedSlices.map((s) =>
             roundMoney(s.amount, scale, roundingMode),
         );
         const sliceSum = sumExact(sliceAmounts, scale);
@@ -404,6 +433,11 @@ function buildLineSlices(
             slices: line.precomputedSlices.map((s, i) => {
                 const startIso = formatUtcDate(s.periodStart);
                 const endIso = formatUtcDate(s.periodEnd);
+                if (endIso < startIso) {
+                    throw new RangeError(
+                        `Order line '${line.orderLineId}': precomputedSlices[${i}] periodEnd (${endIso}) precedes periodStart (${startIso}).`,
+                    );
+                }
                 const recIso = formatUtcDate(s.recognitionDate);
                 const amt = sliceAmounts[i];
                 return {
@@ -515,18 +549,19 @@ function buildLineSlices(
                 });
             }
 
-            const startIso = line.servicePeriodStart ? formatUtcDate(line.servicePeriodStart) : bookingDateIso;
+            const startIso = line.servicePeriodStart != null ? formatUtcDate(line.servicePeriodStart) : bookingDateIso;
             return {
                 isDeferred,
                 slices: line.milestones.map((m, i) => {
                     const mDate = formatUtcDate(m.date);
+                    const sliceStart = i === 0 && startIso < mDate ? startIso : mDate;
                     const amt = amounts[i];
                     return {
                         orderLineId: line.orderLineId,
                         ...(line.lineNumber !== undefined ? { lineNumber: line.lineNumber } : {}),
                         ...(line.subscriptionTermId !== undefined ? { subscriptionTermId: line.subscriptionTermId } : {}),
                         periodKey: periodKeyOf(mDate),
-                        periodStart: i === 0 ? startIso : mDate,
+                        periodStart: sliceStart,
                         periodEnd: mDate,
                         recognitionDate: mDate,
                         amount: toMoneyNumber(amt, scale, roundingMode),
@@ -544,7 +579,8 @@ function buildLineSlices(
         const milestoneIso = formatUtcDate(
             line.milestoneDate ?? line.servicePeriodEnd ?? bookingDateIso,
         );
-        const startIso = line.servicePeriodStart ? formatUtcDate(line.servicePeriodStart) : bookingDateIso;
+        const startIso = line.servicePeriodStart != null ? formatUtcDate(line.servicePeriodStart) : bookingDateIso;
+        const sliceStart = startIso < milestoneIso ? startIso : milestoneIso;
         return {
             isDeferred,
             slices: [
@@ -553,7 +589,7 @@ function buildLineSlices(
                     ...(line.lineNumber !== undefined ? { lineNumber: line.lineNumber } : {}),
                     ...(line.subscriptionTermId !== undefined ? { subscriptionTermId: line.subscriptionTermId } : {}),
                     periodKey: periodKeyOf(milestoneIso),
-                    periodStart: startIso,
+                    periodStart: sliceStart,
                     periodEnd: milestoneIso,
                     recognitionDate: milestoneIso,
                     amount: toMoneyNumber(netAmount, scale, roundingMode),
@@ -611,7 +647,12 @@ function buildLineSlices(
     }
 
     // 'ratable-monthly' — mirror EvenOverTimeDriver.AllocateEvenly (front-load remainder into period 0).
-    const periods = buildRatableMonthlyPeriods(startIso, endIso, line.cadenceMonths ?? 1);
+    const periods = buildRatableMonthlyPeriods(
+        startIso,
+        endIso,
+        line.cadenceMonths ?? 1,
+        line.orderLineId,
+    );
     const allocated = allocateEvenlyFrontLoadedDecimal(
         netAmount,
         periods.length,
@@ -678,6 +719,11 @@ export function buildOrderDeferredRevenueBridge(
         const { isDeferred, slices } = buildLineSlices(line, bookingDateIso, scale, roundingMode, orderLabel);
         const scheduledTotalDec = sumExact(slices.map((s) => s.amountExact), scale);
         const varianceDec = subtractExact(netDec, scheduledTotalDec, scale);
+        if (!varianceDec.isZero()) {
+            throw new RangeError(
+                `Order line '${line.orderLineId}': recognition slices sum to ${scheduledTotalDec.toFixed(scale)}, expected ${netDec.toFixed(scale)} (variance ${varianceDec.toFixed(scale)}).`,
+            );
+        }
 
         if (isDeferred) {
             totalDeferredBookedDec = sumExact([totalDeferredBookedDec, netDec], scale);

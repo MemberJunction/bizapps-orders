@@ -403,6 +403,14 @@ export function BuildOrderBridgeFromLines(
     const bookingDateObj = parseUtcDate(input.bookingDate, 'bookingDate');
 
     const bridgeLines: BridgeOrderLineInput[] = input.lines.map((line) => {
+        if (
+            line.periodMonths !== undefined &&
+            (!Number.isInteger(line.periodMonths) || line.periodMonths < 1)
+        ) {
+            throw new RangeError(
+                `Order line '${line.orderLineId}': periodMonths must be a positive integer; got ${String(line.periodMonths)}.`,
+            );
+        }
         const netDec = roundMoney(line.netAmount, scale, roundingMode);
         const activeDriver =
             line.driver ?? (line.driverCode ? resolveDriverByKey(line.driverCode) : undefined);

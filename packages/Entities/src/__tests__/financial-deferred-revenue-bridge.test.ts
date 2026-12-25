@@ -457,4 +457,133 @@ describe('buildOrderDeferredRevenueBridge', () => {
             }),
         ).toThrow(RangeError);
     });
+
+    it('rejects reversed service windows across every recognition method and inverted precomputed slices (F-1)', () => {
+        const methods = ['point-in-time', 'milestone', 'ratable-daily', 'ratable-monthly'] as const;
+        for (const recognitionMethod of methods) {
+            const lineId = `line-rev-${recognitionMethod}`;
+            expect(() =>
+                buildOrderDeferredRevenueBridge({
+                    orderId: 'ord-rev-window',
+                    companyId: 'co-001',
+                    bookingDate: '2026-01-01',
+                    lines: [
+                        {
+                            orderLineId: lineId,
+                            netAmount: '1200.00',
+                            recognitionMethod,
+                            servicePeriodStart: '2026-12-31',
+                            servicePeriodEnd: '2026-01-01',
+                            deferredRevenueAccountId: 'gl-def',
+                            revenueAccountId: 'gl-rev',
+                        },
+                    ],
+                }),
+            ).toThrow(new RegExp(lineId));
+        }
+
+        // Precomputed slices with inverted bounds must also be rejected naming orderLineId.
+        expect(() =>
+            buildOrderDeferredRevenueBridge({
+                orderId: 'ord-rev-precomp',
+                companyId: 'co-001',
+                bookingDate: '2026-01-01',
+                lines: [
+                    {
+                        orderLineId: 'line-inv-precomp',
+                        netAmount: '500.00',
+                        recognitionMethod: 'ratable-monthly',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                        precomputedSlices: [
+                            {
+                                periodStart: '2026-06-01',
+                                periodEnd: '2026-03-01',
+                                recognitionDate: '2026-06-01',
+                                amount: '500.00',
+                            },
+                        ],
+                    },
+                ],
+            }),
+        ).toThrow(/line-inv-precomp/);
+    });
+
+    it('clamps milestone periodStart to never exceed periodEnd on early deposit milestones (F-1)', () => {
+        // Multi-milestone: first milestone dated before servicePeriodStart.
+        const multi = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-ms-early',
+            companyId: 'co-001',
+            bookingDate: '2026-03-01',
+            lines: [
+                {
+                    orderLineId: 'line-ms-multi',
+                    netAmount: '1000.00',
+                    recognitionMethod: 'milestone',
+                    servicePeriodStart: '2026-06-01',
+                    servicePeriodEnd: '2026-12-31',
+                    milestones: [
+                        { date: '2026-03-15', amount: '300.00', label: 'Deposit' },
+                        { date: '2026-09-01', amount: '700.00', label: 'Go-Live' },
+                    ],
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(multi.lineSchedules[0].slices[0].periodStart).toBe('2026-03-15');
+        expect(multi.lineSchedules[0].slices[0].periodEnd).toBe('2026-03-15');
+        expect(multi.accountingAsc606Schedule.journalEntryDrafts[0].effectiveDate).toBe('2026-03-15');
+        expect(multi.accountingAsc606Schedule.journalEntryDrafts[0].periodStart).toBe('2026-03-15');
+        expect(multi.accountingAsc606Schedule.journalEntryDrafts[0].periodEnd).toBe('2026-03-15');
+        for (const slice of multi.lineSchedules[0].slices) {
+            expect(slice.periodStart <= slice.periodEnd).toBe(true);
+        }
+
+        // Single milestone dated before bookingDate with no servicePeriodStart.
+        const single = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-ms-single-early',
+            companyId: 'co-001',
+            bookingDate: '2026-03-01',
+            lines: [
+                {
+                    orderLineId: 'line-ms-single',
+                    netAmount: '500.00',
+                    recognitionMethod: 'milestone',
+                    milestoneDate: '2026-01-10',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(single.lineSchedules[0].slices[0].periodStart).toBe('2026-01-10');
+        expect(single.lineSchedules[0].slices[0].periodEnd).toBe('2026-01-10');
+        expect(single.accountingAsc606Schedule.journalEntryDrafts[0].effectiveDate).toBe('2026-01-10');
+        expect(single.accountingAsc606Schedule.journalEntryDrafts[0].periodStart).toBe('2026-01-10');
+        expect(single.accountingAsc606Schedule.journalEntryDrafts[0].periodEnd).toBe('2026-01-10');
+    });
+
+    it('rejects non-positive, fractional, NaN, and infinite cadenceMonths (F-2)', () => {
+        for (const badCadence of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, -3, 1.5]) {
+            expect(() =>
+                buildOrderDeferredRevenueBridge({
+                    orderId: 'ord-bad-cadence',
+                    companyId: 'co-001',
+                    bookingDate: '2026-01-01',
+                    lines: [
+                        {
+                            orderLineId: 'line-bad-cadence',
+                            netAmount: '1200.00',
+                            recognitionMethod: 'ratable-monthly',
+                            cadenceMonths: badCadence,
+                            servicePeriodStart: '2026-01-01',
+                            servicePeriodEnd: '2026-12-31',
+                            deferredRevenueAccountId: 'gl-def',
+                            revenueAccountId: 'gl-rev',
+                        },
+                    ],
+                }),
+            ).toThrow(RangeError);
+        }
+    });
 });

@@ -843,4 +843,97 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
             }),
         ).toThrow(/line-rev-backend/);
     });
+
+    it('rejects invalid periodMonths, reversed milestone windows, and inverted RevRecSchedule bounds (F-1, F-2)', () => {
+        // Direct path (no driver): NaN / Infinity / 0 / negative / fractional periodMonths.
+        for (const badPeriod of [Number.NaN, Number.POSITIVE_INFINITY, 0, -2, 1.5]) {
+            expect(() =>
+                BuildOrderBridgeFromLines({
+                    orderId: 'ord-bad-pm-direct',
+                    companyId: 'co-1',
+                    bookingDate: '2026-01-01',
+                    lines: [
+                        {
+                            orderLineId: 'line-bad-pm',
+                            netAmount: '1200.00',
+                            recognitionMethod: 'ratable-monthly',
+                            periodMonths: badPeriod,
+                            servicePeriodStart: '2026-01-01',
+                            servicePeriodEnd: '2026-12-31',
+                            deferredRevenueAccountId: 'gl-def',
+                            revenueAccountId: 'gl-rev',
+                        },
+                    ],
+                }),
+            ).toThrow(/line-bad-pm/);
+
+            // Driver path: same validation naming orderLineId.
+            expect(() =>
+                BuildOrderBridgeFromLines({
+                    orderId: 'ord-bad-pm-driver',
+                    companyId: 'co-1',
+                    bookingDate: '2026-01-01',
+                    lines: [
+                        {
+                            orderLineId: 'line-bad-pm-drv',
+                            netAmount: '1200.00',
+                            driverCode: 'EvenOverTime',
+                            periodMonths: badPeriod,
+                            servicePeriodStart: '2026-01-01',
+                            servicePeriodEnd: '2026-12-31',
+                            deferredRevenueAccountId: 'gl-def',
+                            revenueAccountId: 'gl-rev',
+                        },
+                    ],
+                }),
+            ).toThrow(/line-bad-pm-drv/);
+        }
+
+        // Direct path milestone with reversed service window throws naming orderLineId.
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-ms-rev',
+                companyId: 'co-1',
+                bookingDate: '2026-01-01',
+                lines: [
+                    {
+                        orderLineId: 'line-ms-rev',
+                        netAmount: '1000.00',
+                        recognitionMethod: 'milestone',
+                        servicePeriodStart: '2026-12-31',
+                        servicePeriodEnd: '2026-01-01',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(/line-ms-rev/);
+
+        // Pre-built RevRecSchedule with PeriodEnd < PeriodStart throws naming orderLineId.
+        expect(() =>
+            BuildBridgeFromRevRecSchedule({
+                orderId: 'ord-inv-sched',
+                companyId: 'co-1',
+                bookingDate: '2026-01-01',
+                lines: [
+                    {
+                        orderLineId: 'line-inv-sched',
+                        netAmount: '500.00',
+                        schedule: {
+                            Entries: [
+                                {
+                                    PeriodStart: new Date('2026-06-01T00:00:00.000Z'),
+                                    PeriodEnd: new Date('2026-03-01T00:00:00.000Z'),
+                                    RecognitionDate: new Date('2026-06-01T00:00:00.000Z'),
+                                    Amount: 500,
+                                },
+                            ],
+                        },
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(/line-inv-sched/);
+    });
 });
