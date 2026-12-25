@@ -263,11 +263,20 @@ function resolvePrices(input: SubscriptionProrationInput): {
 }
 
 /**
- * Compute remaining factor under `'monthly-equal'` as:
- * `(remainingWholeMonths + remainingFractionOfCurrentMonthPeriod) / totalMonths`,
- * anchored on `termStart` with month-end clamping via `addUtcMonths`.
+ * Compute remaining factor under `'monthly-equal'` anchored on `termStart` with
+ * month-end clamping via `addUtcMonths`, weighting any trailing partial month
+ * by its share of a full month rather than a full `1/totalMonths`:
  *
- * Strictly monotonically non-increasing for every calendar day in the term.
+ * 1. Let `n` be the largest integer `>= 0` with `addUtcMonths(termStart, n) <= exclusiveEnd`.
+ * 2. Let `stubWeight = days(stubStart, exclusiveEnd) / days(stubStart, addUtcMonths(termStart, n + 1))`.
+ * 3. Let `totalWeight = n + stubWeight` (reported as `prorationDenominator`).
+ * 4. In whole period `k < n`: `remaining = (n - 1 - k) + periodRemainingDays / periodDays + stubWeight`.
+ * 5. In the stub: `remaining = stubRemainingDays / days(full stub month)`.
+ * 6. `factor = remaining / totalWeight`.
+ *
+ * Identical to whole-month counting on exact month/annual terms, prevents phantom
+ * weight on stub/co-termed/anniversary-inclusive terms, and is strictly monotonically
+ * non-increasing for every calendar day in the term.
  */
 function computeMonthlyEqualFactor(
     termStartIso: string,
@@ -287,34 +296,50 @@ function computeMonthlyEqualFactor(
             : termEndIso;
     const exclusiveEndIso = addUtcDays(inclusiveEndIso, 1);
 
-    const totalMonths = countUtcMonthSpan(termStartIso, inclusiveEndIso);
+    let n = 0;
+    while (addUtcMonths(termStartIso, n + 1) <= exclusiveEndIso) {
+        n += 1;
+    }
+
+    const stubStartIso = addUtcMonths(termStartIso, n);
+    const stubDays = countUtcDaysHalfOpen(stubStartIso, exclusiveEndIso);
+    const stubFullEndIso = addUtcMonths(termStartIso, n + 1);
+    const stubFullDays = countUtcDaysHalfOpen(stubStartIso, stubFullEndIso);
+    const stubWeight =
+        stubDays > 0 ? new MoneyDecimal(stubDays).dividedBy(stubFullDays) : new MoneyDecimal(0);
+    const totalWeight = new MoneyDecimal(n).plus(stubWeight);
+    const denominator = totalWeight.toNumber();
 
     if (effectiveIso >= exclusiveEndIso) {
-        return { denominator: totalMonths, factor: new MoneyDecimal(0) };
+        return { denominator, factor: new MoneyDecimal(0) };
     }
     if (effectiveIso <= termStartIso) {
-        return { denominator: totalMonths, factor: new MoneyDecimal(1) };
+        return { denominator, factor: new MoneyDecimal(1) };
     }
 
-    // Locate month period k such that boundary(k) <= effectiveIso < boundary(k + 1).
+    if (effectiveIso >= stubStartIso) {
+        const stubRemainingDays = countUtcDaysHalfOpen(effectiveIso, exclusiveEndIso);
+        const remaining = new MoneyDecimal(stubRemainingDays).dividedBy(stubFullDays);
+        return { denominator, factor: clampZeroToOne(remaining.dividedBy(totalWeight)) };
+    }
+
+    // Locate whole month period k in [0, n - 1] such that boundary(k) <= effectiveIso < boundary(k + 1).
     let k = 0;
-    while (k + 1 < totalMonths && addUtcMonths(termStartIso, k + 1) <= effectiveIso) {
+    while (k + 1 < n && addUtcMonths(termStartIso, k + 1) <= effectiveIso) {
         k += 1;
     }
 
-    const periodStart = addUtcMonths(termStartIso, k);
-    const periodEndExclusive =
-        k === totalMonths - 1 ? exclusiveEndIso : addUtcMonths(termStartIso, k + 1);
-    const periodTotalDays = countUtcDaysHalfOpen(periodStart, periodEndExclusive);
-    const periodRemainingDays = countUtcDaysHalfOpen(effectiveIso, periodEndExclusive);
+    const periodStartIso = addUtcMonths(termStartIso, k);
+    const periodEndExclusiveIso = addUtcMonths(termStartIso, k + 1);
+    const periodTotalDays = countUtcDaysHalfOpen(periodStartIso, periodEndExclusiveIso);
+    const periodRemainingDays = countUtcDaysHalfOpen(effectiveIso, periodEndExclusiveIso);
     const periodFraction =
         periodTotalDays > 0
             ? clampZeroToOne(new MoneyDecimal(periodRemainingDays).dividedBy(periodTotalDays))
             : new MoneyDecimal(0);
 
-    const remainingWholeMonths = Math.max(0, totalMonths - 1 - k);
-    const factor = new MoneyDecimal(remainingWholeMonths).plus(periodFraction).dividedBy(totalMonths);
-    return { denominator: totalMonths, factor: clampZeroToOne(factor) };
+    const remaining = new MoneyDecimal(n - 1 - k).plus(periodFraction).plus(stubWeight);
+    return { denominator, factor: clampZeroToOne(remaining.dividedBy(totalWeight)) };
 }
 
 function allocateBundleLines(

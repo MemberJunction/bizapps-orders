@@ -543,6 +543,187 @@ describe('calculateSubscriptionProration', () => {
         );
     });
 
+    it('weights trailing partial months by full-month share under monthly-equal (no phantom stub weight)', () => {
+        // 32-day term (2026-01-01..2026-02-01): 1 whole month + 1/28 stub = 29/28.
+        const term32LastDay = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-01',
+            effectiveDate: '2026-02-01',
+            oldTermPrice: '1000.00',
+        });
+        expect(term32LastDay.prorationDenominator).toBeCloseTo(29 / 28, 12);
+        expect(term32LastDay.unusedOldCredit).toBe(34.48); // 1000 * 1/29
+        expect(term32LastDay.creditMemoAmount).toBe(34.48);
+
+        // Same 32-day term expressed as half-open matches inclusive identically.
+        const term32HalfOpen = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-02',
+            termBounds: 'half-open',
+            effectiveDate: '2026-02-01',
+            oldTermPrice: '1000.00',
+        });
+        expect(term32HalfOpen.prorationDenominator).toBe(term32LastDay.prorationDenominator);
+        expect(term32HalfOpen.unusedOldCredit).toBe(34.48);
+
+        // Same 32-day term effective 2026-01-31 (last day of whole period 0): remaining = 1/31 + 1/28.
+        const term32Jan31 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-01',
+            effectiveDate: '2026-01-31',
+            oldTermPrice: '1000.00',
+        });
+        expect(term32Jan31.prorationDenominator).toBeCloseTo(29 / 28, 12);
+        expect(term32Jan31.unusedOldCredit).toBe(65.63); // 1000 * 59/899
+
+        // Upgrade $1,000 -> $3,200 on the last day of the 32-day term (NOT $1,100!).
+        const term32Upgrade = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-01',
+            effectiveDate: '2026-02-01',
+            oldTermPrice: '1000.00',
+            newTermPrice: '3200.00',
+        });
+        expect(term32Upgrade.unusedOldCredit).toBe(34.48);
+        expect(term32Upgrade.proratedNewCharge).toBe(110.34); // 3200 / 29
+        expect(term32Upgrade.netAmountDue).toBe(75.86);
+
+        // 45-day stub term (2026-01-01..2026-02-14): 1 whole month + 14/28 stub = 1.5.
+        const stub45AtFeb01 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-14',
+            effectiveDate: '2026-02-01',
+            oldTermPrice: '1000.00',
+        });
+        expect(stub45AtFeb01.prorationDenominator).toBe(1.5);
+        expect(stub45AtFeb01.unusedOldCredit).toBe(333.33); // 1000 * 1/3
+
+        const stub45LastDay = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-14',
+            effectiveDate: '2026-02-14',
+            oldTermPrice: '1000.00',
+        });
+        expect(stub45LastDay.prorationDenominator).toBe(1.5);
+        expect(stub45LastDay.unusedOldCredit).toBe(23.81); // 1000 * 1/42
+
+        const stub45UpgradeLastDay = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-02-14',
+            effectiveDate: '2026-02-14',
+            oldTermPrice: '1000.00',
+            newTermPrice: '2000.00',
+        });
+        expect(stub45UpgradeLastDay.unusedOldCredit).toBe(23.81);
+        expect(stub45UpgradeLastDay.proratedNewCharge).toBe(47.62); // 2000 / 42
+        expect(stub45UpgradeLastDay.netAmountDue).toBe(23.81);
+
+        // 2026-01-15..2026-03-31 (76-day co-termed): 2 whole months + 17/31 stub = 79/31.
+        const cotermLastDay = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-15',
+            termEnd: '2026-03-31',
+            effectiveDate: '2026-03-31',
+            oldTermPrice: '1000.00',
+        });
+        expect(cotermLastDay.prorationDenominator).toBeCloseTo(79 / 31, 12);
+        expect(cotermLastDay.unusedOldCredit).toBe(12.66); // 1000 / 79
+
+        const cotermUpgradeLastDay = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'monthly-equal',
+            termStart: '2026-01-15',
+            termEnd: '2026-03-31',
+            effectiveDate: '2026-03-31',
+            oldTermPrice: '1000.00',
+            newTermPrice: '2000.00',
+        });
+        expect(cotermUpgradeLastDay.unusedOldCredit).toBe(12.66);
+        expect(cotermUpgradeLastDay.proratedNewCharge).toBe(25.32); // 2000 / 79
+        expect(cotermUpgradeLastDay.netAmountDue).toBe(12.66);
+
+        // Anniversary-inclusive term (2026-01-15..2027-01-15): 12 whole months + 1/31 stub = 373/31.
+        const anniversaryLastDay = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-15',
+            termEnd: '2027-01-15',
+            effectiveDate: '2027-01-15',
+            oldTermPrice: '1000.00',
+        });
+        expect(anniversaryLastDay.prorationDenominator).toBeCloseTo(373 / 31, 12);
+        expect(anniversaryLastDay.unusedOldCredit).toBe(2.68); // 1000 / 373
+
+        const anniversaryUpgradeLastDay = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'monthly-equal',
+            termStart: '2026-01-15',
+            termEnd: '2027-01-15',
+            effectiveDate: '2027-01-15',
+            oldTermPrice: '1000.00',
+            newTermPrice: '3200.00',
+        });
+        expect(anniversaryUpgradeLastDay.unusedOldCredit).toBe(2.68);
+        expect(anniversaryUpgradeLastDay.proratedNewCharge).toBe(8.58); // 3200 / 373
+        expect(anniversaryUpgradeLastDay.netAmountDue).toBe(5.9);
+
+        // 2026-02-28..2026-05-30 effective 2026-05-28: 3 whole months + 3/31 stub = 96/31 -> factor = 1/32.
+        const feb28Stub = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-02-28',
+            termEnd: '2026-05-30',
+            effectiveDate: '2026-05-28',
+            oldTermPrice: '1000.00',
+        });
+        expect(feb28Stub.prorationDenominator).toBeCloseTo(96 / 31, 12);
+        expect(feb28Stub.unusedOldCredit).toBe(31.25); // 1000 / 32
+
+        // Sub-month term (n = 0): 2026-01-01..2026-01-10 -> totalWeight = 10/31.
+        const subMonthMid = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2026-01-01',
+            termEnd: '2026-01-10',
+            effectiveDate: '2026-01-06', // 5 remaining of 10
+            oldTermPrice: '100.00',
+        });
+        expect(subMonthMid.prorationDenominator).toBeCloseTo(10 / 31, 12);
+        expect(subMonthMid.unusedOldCredit).toBe(50);
+
+        // Daily monotonicity across the 45-day stub term (whole period -> stub -> end).
+        let prevFactor = Number.POSITIVE_INFINITY;
+        for (let d = 0; d <= 45; d++) {
+            const eff = addUtcDays('2026-01-01', d);
+            const r = calculateSubscriptionProration({
+                changeType: 'cancellation',
+                convention: 'monthly-equal',
+                termStart: '2026-01-01',
+                termEnd: '2026-02-14',
+                effectiveDate: eff,
+                oldTermPrice: '1000.00',
+            });
+            expect(r.prorationFactor).toBeLessThanOrEqual(prevFactor);
+            prevFactor = r.prorationFactor;
+        }
+        expect(prevFactor).toBe(0);
+    });
+
     it('handles mid-term seat additions and removals', () => {
         const addSeats = calculateSubscriptionProration({
             changeType: 'seat-change',
