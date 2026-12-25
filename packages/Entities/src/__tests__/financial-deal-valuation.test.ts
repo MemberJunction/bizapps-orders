@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    ExcelFormulaError,
     MoneyDecimal,
     buildExactInstallmentSchedule,
     calculateDealXirr,
@@ -97,6 +98,17 @@ describe('buildExactInstallmentSchedule', () => {
         });
         expect(annual.map((r) => r.dueDate)).toEqual(['2025-01-01', '2026-01-01', '2027-01-01']);
     });
+
+    it('rejects non-integer installment count', () => {
+        expect(() =>
+            buildExactInstallmentSchedule({
+                totalDealGross: '1000.00',
+                cadence: 'Monthly',
+                firstDueDate: '2025-01-01',
+                count: 2.5,
+            }),
+        ).toThrow(RangeError);
+    });
 });
 
 describe('calculateDealXnpv & calculateDealXirr', () => {
@@ -148,14 +160,91 @@ describe('calculateDealXnpv & calculateDealXirr', () => {
         expect(Math.abs(highIrr - 2.0)).toBeLessThanOrEqual(1e-8);
     });
 
-    it('rejects degenerate cash flows and invalid discount rates', () => {
-        expect(() => calculateDealXnpv(-1, [{ date: '2025-01-01', amount: 100 }])).toThrow(RangeError);
-        expect(() =>
+    it('selects the root nearest guess on multiple-root cash flows and handles extreme returns', () => {
+        // F-7: -1000, +2500, -1540 at annual intervals has exact roots r = 0.10 and r = 0.40:
+        // -1000 + 2500/(1+r) - 1540/(1+r)^2 = 0  => (1+r) = 1.1 or 1.4.
+        const multiRoot = [
+            { date: '2025-01-01', amount: -1000 },
+            { date: '2026-01-01', amount: 2500 },
+            { date: '2027-01-01', amount: -1540 },
+        ];
+        expect(Math.abs(calculateDealXirr(multiRoot, 0.1) - 0.1)).toBeLessThanOrEqual(1e-8);
+        expect(Math.abs(calculateDealXirr(multiRoot, 0.12) - 0.1)).toBeLessThanOrEqual(1e-8);
+        expect(Math.abs(calculateDealXirr(multiRoot, 0.4) - 0.4)).toBeLessThanOrEqual(1e-8);
+        expect(Math.abs(calculateDealXirr(multiRoot, 0.38) - 0.4)).toBeLessThanOrEqual(1e-8);
+
+        // High return: -100 -> +110 in 1 day => (1.1)^365 - 1 ≈ 1.28557e15.
+        const oneDayHigh = calculateDealXirr([
+            { date: '2025-01-01', amount: -100 },
+            { date: '2025-01-02', amount: 110 },
+        ]);
+        const expectedHigh = Math.pow(1.1, 365) - 1;
+        expect(Math.abs(oneDayHigh - expectedHigh) / expectedHigh).toBeLessThanOrEqual(1e-8);
+
+        // Extreme negative representable in float64: -100 -> +1 in 90 days => 0.01^(365/90) - 1.
+        const ninetyDayLoss = calculateDealXirr([
+            { date: '2025-01-01', amount: -100 },
+            { date: '2025-04-01', amount: 1 },
+        ]);
+        const expectedLoss = Math.pow(0.01, 365 / 90) - 1;
+        expect(Math.abs(ninetyDayLoss - expectedLoss)).toBeLessThanOrEqual(1e-8);
+
+        // Extreme negative that underflows IEEE-754 number precision near -100% (-100 -> +1 in 30 days)
+        // throws typed ExcelFormulaError('#NUM!').
+        try {
+            calculateDealXirr([
+                { date: '2025-01-01', amount: -100 },
+                { date: '2025-01-31', amount: 1 },
+            ]);
+            expect.fail('Expected ExcelFormulaError(#NUM!)');
+        } catch (err) {
+            expect(err).toBeInstanceOf(ExcelFormulaError);
+            expect((err as ExcelFormulaError).code).toBe('#NUM!');
+        }
+    });
+
+    it('throws typed ExcelFormulaError (#NUM! / #VALUE!) for invalid XNPV & XIRR inputs', () => {
+        // F-9: rate <= -1 -> #NUM!
+        try {
+            calculateDealXnpv(-1, [{ date: '2025-01-01', amount: 100 }]);
+            expect.fail('Expected #NUM!');
+        } catch (err) {
+            expect(err).toBeInstanceOf(ExcelFormulaError);
+            expect((err as ExcelFormulaError).code).toBe('#NUM!');
+        }
+
+        // F-9: flow dated before first flow -> #NUM!
+        try {
+            calculateDealXnpv(0.08, [
+                { date: '2025-06-01', amount: -1000 },
+                { date: '2025-01-01', amount: 1200 },
+            ]);
+            expect.fail('Expected #NUM!');
+        } catch (err) {
+            expect(err).toBeInstanceOf(ExcelFormulaError);
+            expect((err as ExcelFormulaError).code).toBe('#NUM!');
+        }
+
+        // F-9: empty flows -> #VALUE!
+        try {
+            calculateDealXnpv(0.08, []);
+            expect.fail('Expected #VALUE!');
+        } catch (err) {
+            expect(err).toBeInstanceOf(ExcelFormulaError);
+            expect((err as ExcelFormulaError).code).toBe('#VALUE!');
+        }
+
+        // F-9: same-sign XIRR -> #NUM!
+        try {
             calculateDealXirr([
                 { date: '2025-01-01', amount: 100 },
                 { date: '2026-01-01', amount: 200 },
-            ]),
-        ).toThrow(RangeError);
+            ]);
+            expect.fail('Expected #NUM!');
+        } catch (err) {
+            expect(err).toBeInstanceOf(ExcelFormulaError);
+            expect((err as ExcelFormulaError).code).toBe('#NUM!');
+        }
     });
 });
 
@@ -176,7 +265,14 @@ describe('compareUpfrontVsInstallments', () => {
         expect(baseline.upfrontAmount).toBe(114_000);
         expect(baseline.installmentTotal).toBe(120_000);
         expect(baseline.impliedFinancingApr).not.toBeNull();
-        expect(baseline.effectiveDiscountYield).toBe(baseline.impliedFinancingApr);
+        expect(baseline.effectiveDiscountYield).not.toBeNull();
+        // F-8: effectiveDiscountYield = (discount / upfrontAmount) / weightedAvgLifeYears.
+        // For 40k at t=0, 40k at t=1yr, 40k at t=2yr (non-leap 2025 & 2026): W = (0+365+730)/(3*365) = 1.0 yr.
+        // Expected yield = (6,000 / 114,000) / 1.0 = 0.0526315789... (distinct from compound XIRR ~0.053564).
+        expect(
+            Math.abs((baseline.effectiveDiscountYield as number) - 6000 / 114_000),
+        ).toBeLessThanOrEqual(1e-8);
+        expect(baseline.effectiveDiscountYield).not.toBe(baseline.impliedFinancingApr);
 
         // Verify delta cash flows NPV at impliedFinancingApr is zero.
         const deltaXnpv = calculateDealXnpv(
@@ -225,5 +321,40 @@ describe('compareUpfrontVsInstallments', () => {
             installmentSchedule: comparison.installmentSchedule,
         });
         expect(Math.abs(atBreakEven.upfrontNpv - atBreakEven.installmentNpv)).toBeLessThanOrEqual(1e-8);
+    });
+
+    it('rejects a supplied installmentSchedule that does not tie to totalDealGross', () => {
+        // F-11: non-tying schedule must throw RangeError.
+        expect(() =>
+            compareUpfrontVsInstallments({
+                totalDealGross: '1000.00',
+                discountRate: 0.08,
+                upfrontDate: '2025-01-01',
+                installmentSchedule: [
+                    {
+                        installmentNumber: 1,
+                        dueDate: '2025-06-01',
+                        amount: 1.0,
+                        cumulativeAmount: 1.0,
+                        remainingBalance: 999.0,
+                        isDeposit: false,
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
+    });
+
+    it('reports negative breakEvenUpfrontDiscountPct for negative discount rates', () => {
+        const result = compareUpfrontVsInstallments({
+            totalDealGross: '1000.00',
+            discountRate: -0.05,
+            upfrontDate: '2025-01-01',
+            installmentSchedule: {
+                cadence: 'Annual',
+                firstDueDate: '2026-01-01',
+                count: 1,
+            },
+        });
+        expect(result.breakEvenUpfrontDiscountPct).toBeLessThan(0);
     });
 });

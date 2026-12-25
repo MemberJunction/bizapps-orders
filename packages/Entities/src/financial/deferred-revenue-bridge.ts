@@ -94,7 +94,7 @@ export interface BridgeOrderLineInput {
     deferredRevenueAccountId: string;
     /** GL account ID for Revenue / Sales. */
     revenueAccountId: string;
-    /** Optional Accounts Receivable GL account ID (recorded on metadata when provided). */
+    /** Optional Accounts Receivable GL account ID (emitted on `LineRecognitionSchedule` when provided). */
     arAccountId?: string;
     /** Optional GL dimension tags copied to every JE line produced for this order line. */
     dimensions?: ReadonlyArray<BridgeDimensionTag>;
@@ -165,6 +165,9 @@ export interface LineRecognitionSchedule {
     lineNumber?: number;
     recognitionMethod: BridgeRecognitionMethod;
     isDeferred: boolean;
+    deferredRevenueAccountId: string;
+    revenueAccountId: string;
+    arAccountId?: string;
     netAmount: number;
     scheduledTotal: number;
     variance: number;
@@ -396,25 +399,66 @@ function buildLineSlices(
 
     if (line.recognitionMethod === 'milestone') {
         if (line.milestones && line.milestones.length > 0) {
-            const hasExplicitAmounts = line.milestones.every((m) => m.amount !== undefined);
-            let amounts: Decimal[];
-            if (hasExplicitAmounts) {
-                amounts = line.milestones.map((m) =>
-                    roundMoney(m.amount as DecimalInput, scale, roundingMode),
-                );
+            const explicitIndices: number[] = [];
+            const weightedIndices: number[] = [];
+            for (let i = 0; i < line.milestones.length; i++) {
+                if (line.milestones[i].amount !== undefined) explicitIndices.push(i);
+                else weightedIndices.push(i);
+            }
+
+            const amounts: Decimal[] = new Array<Decimal>(line.milestones.length);
+            if (weightedIndices.length === 0) {
+                // Every milestone has an explicit amount — validate exact sum.
+                for (const i of explicitIndices) {
+                    amounts[i] = roundMoney(line.milestones[i].amount as DecimalInput, scale, roundingMode);
+                }
                 const sum = sumExact(amounts, scale);
                 if (!sum.equals(netAmount)) {
                     throw new RangeError(
                         `Milestone amounts for line '${line.orderLineId}' sum to ${sum.toFixed(scale)}, expected ${netAmount.toFixed(scale)}.`,
                     );
                 }
-            } else {
-                const weights = line.milestones.map((m, idx) =>
-                    m.weight !== undefined ? toDecimal(m.weight, `milestones[${idx}].weight`) : new MoneyDecimal(1),
-                );
-                amounts = allocateExactMoneyDecimal(netAmount, weights, {
+            } else if (explicitIndices.length === 0) {
+                // Pure weighted allocation across all milestones.
+                const weights = weightedIndices.map((i) => {
+                    const w = line.milestones?.[i].weight;
+                    return w !== undefined ? toDecimal(w, `milestones[${i}].weight`) : new MoneyDecimal(1);
+                });
+                const allocated = allocateExactMoneyDecimal(netAmount, weights, {
                     decimalPlaces: scale,
                     roundingMode,
+                });
+                weightedIndices.forEach((idx, k) => {
+                    amounts[idx] = allocated[k];
+                });
+            } else {
+                // Mixed: honor explicit amounts and allocate only the remainder across weighted milestones.
+                let explicitSum = new MoneyDecimal(0);
+                for (const i of explicitIndices) {
+                    const amt = roundMoney(line.milestones[i].amount as DecimalInput, scale, roundingMode);
+                    amounts[i] = amt;
+                    explicitSum = sumExact([explicitSum, amt], scale);
+                }
+                const remainder = subtractExact(netAmount, explicitSum, scale);
+                if (
+                    (netAmount.greaterThan(0) && remainder.isNegative()) ||
+                    (netAmount.isNegative() && remainder.greaterThan(0)) ||
+                    (netAmount.isZero() && !remainder.isZero())
+                ) {
+                    throw new RangeError(
+                        `Explicit milestone amounts for line '${line.orderLineId}' (${explicitSum.toFixed(scale)}) leave incompatible remainder (${remainder.toFixed(scale)}) against line netAmount (${netAmount.toFixed(scale)}).`,
+                    );
+                }
+                const weights = weightedIndices.map((i) => {
+                    const w = line.milestones?.[i].weight;
+                    return w !== undefined ? toDecimal(w, `milestones[${i}].weight`) : new MoneyDecimal(1);
+                });
+                const allocated = allocateExactMoneyDecimal(remainder, weights, {
+                    decimalPlaces: scale,
+                    roundingMode,
+                });
+                weightedIndices.forEach((idx, k) => {
+                    amounts[idx] = allocated[k];
                 });
             }
 
@@ -590,6 +634,9 @@ export function buildOrderDeferredRevenueBridge(
             ...(line.lineNumber !== undefined ? { lineNumber: line.lineNumber } : {}),
             recognitionMethod: line.recognitionMethod,
             isDeferred,
+            deferredRevenueAccountId: line.deferredRevenueAccountId,
+            revenueAccountId: line.revenueAccountId,
+            ...(line.arAccountId !== undefined ? { arAccountId: line.arAccountId } : {}),
             netAmount: toMoneyNumber(netDec, scale, roundingMode),
             scheduledTotal: toMoneyNumber(scheduledTotalDec, scale, roundingMode),
             variance: toMoneyNumber(varianceDec, scale, roundingMode),
@@ -598,7 +645,7 @@ export function buildOrderDeferredRevenueBridge(
         allSlices.push(...slices);
     }
 
-    // Group slices chronologically by periodKey.
+    // Group schedule period summaries chronologically by monthly periodKey.
     const periodMap = new Map<string, LineRecognitionSlice[]>();
     for (const slice of allSlices) {
         const existing = periodMap.get(slice.periodKey);
@@ -608,7 +655,6 @@ export function buildOrderDeferredRevenueBridge(
 
     const sortedPeriodKeys = [...periodMap.keys()].sort();
     const periods: Asc606SchedulePeriod[] = [];
-    const journalEntryDrafts: Asc606JournalEntryDraft[] = [];
 
     for (const pKey of sortedPeriodKeys) {
         const slices = periodMap.get(pKey) as LineRecognitionSlice[];
@@ -631,10 +677,25 @@ export function buildOrderDeferredRevenueBridge(
             pointInTimeAmount: toMoneyNumber(pointInTimeDec, scale, roundingMode),
             slices,
         });
+    }
 
-        // Build penny-balanced Deferred Revenue release JE draft for all deferred slices in this period.
+    // Emit one penny-balanced Deferred Revenue release JE draft per DISTINCT recognitionDate
+    // so every JE line posts on its slice's exact earned date (ASC 606; matches OrderJournalEntryFactory).
+    const deferredByDate = new Map<string, LineRecognitionSlice[]>();
+    for (const slice of allSlices) {
+        if (!slice.isDeferred) continue;
+        const existing = deferredByDate.get(slice.recognitionDate);
+        if (existing) existing.push(slice);
+        else deferredByDate.set(slice.recognitionDate, [slice]);
+    }
+
+    const sortedRecDates = [...deferredByDate.keys()].sort();
+    const journalEntryDrafts: Asc606JournalEntryDraft[] = [];
+
+    for (const recDate of sortedRecDates) {
+        const slices = deferredByDate.get(recDate) as LineRecognitionSlice[];
         const jeLines: Asc606JournalEntryLineDraft[] = [];
-        for (const slice of deferredSlices) {
+        for (const slice of slices) {
             const amt = toDecimal(slice.amountExact);
             if (amt.isZero()) continue;
             const absAmt = toMoneyNumber(amt.abs(), scale, roundingMode);
@@ -662,18 +723,20 @@ export function buildOrderDeferredRevenueBridge(
         }
 
         if (jeLines.length > 0) {
+            const periodStart = slices.map((s) => s.periodStart).sort()[0];
+            const periodEnd = slices.map((s) => s.periodEnd).sort().reverse()[0];
             const totalDebitsDec = sumExact(jeLines.map((l) => l.debitAmount), scale);
             const totalCreditsDec = sumExact(jeLines.map((l) => l.creditAmount), scale);
             journalEntryDrafts.push({
-                effectiveDate: recognitionDate,
-                periodKey: pKey,
+                effectiveDate: recDate,
+                periodKey: periodKeyOf(recDate),
                 periodStart,
                 periodEnd,
                 entryType: 'RevenueRecognition',
                 orderId: input.orderId,
                 companyId: input.companyId,
                 currencyCode,
-                memo: `${orderLabel} ASC 606 deferred revenue release (${pKey})`,
+                memo: `${orderLabel} ASC 606 deferred revenue release (${recDate})`,
                 lines: jeLines,
                 totalDebits: toMoneyNumber(totalDebitsDec, scale, roundingMode),
                 totalCredits: toMoneyNumber(totalCreditsDec, scale, roundingMode),
@@ -688,20 +751,23 @@ export function buildOrderDeferredRevenueBridge(
     );
 
     // Build deferred-revenue roll-forward across booking + all deferred recognition periods.
+    // Pre-booking releases (when service starts before bookingDate) are presented as catch-up
+    // recognition inside the booking period so the deferred liability balance never goes negative
+    // prior to booking on positive orders. Exact slice recognition dates remain untouched on
+    // `accountingAsc606Schedule.periods` and `journalEntryDrafts`.
     const rollForwardKeys = new Set<string>();
+    const deferredByPeriod = new Map<string, Decimal>();
     if (!totalDeferredBookedDec.isZero()) {
         rollForwardKeys.add(bookingPeriodKey);
     }
-    for (const p of periods) {
-        if (p.slices.some((s) => s.isDeferred)) {
-            rollForwardKeys.add(p.periodKey);
-        }
+    for (const slice of allSlices) {
+        if (!slice.isDeferred) continue;
+        const bucketKey = slice.periodKey < bookingPeriodKey ? bookingPeriodKey : slice.periodKey;
+        rollForwardKeys.add(bucketKey);
+        const prev = deferredByPeriod.get(bucketKey) ?? new MoneyDecimal(0);
+        deferredByPeriod.set(bucketKey, sumExact([prev, slice.amountExact], scale));
     }
     const sortedRollKeys = [...rollForwardKeys].sort();
-    const deferredByPeriod = new Map<string, Decimal>();
-    for (const p of periods) {
-        deferredByPeriod.set(p.periodKey, toDecimal(p.deferredReleasedAmount));
-    }
 
     const deferredRevenueRollForward: DeferredRevenueRollForwardRow[] = [];
     let runningDeferred = new MoneyDecimal(0);
@@ -721,6 +787,19 @@ export function buildOrderDeferredRevenueBridge(
             endingDeferred: toMoneyNumber(ending, scale, roundingMode),
         });
         runningDeferred = ending;
+    }
+
+    // Validate supplied installment schedule ties exactly to totalOrderGross.
+    if (input.installmentSchedule && input.installmentSchedule.length > 0) {
+        const installmentTotalDec = sumExact(
+            input.installmentSchedule.map((row) => roundMoney(row.amount, scale, roundingMode)),
+            scale,
+        );
+        if (!installmentTotalDec.equals(totalOrderGrossDec)) {
+            throw new RangeError(
+                `Supplied installmentSchedule sums to ${installmentTotalDec.toFixed(scale)}, expected totalOrderGross ${totalOrderGrossDec.toFixed(scale)}.`,
+            );
+        }
     }
 
     // Build FP&A cash-flow forecast lines keyed from installment schedule (or single booking row).

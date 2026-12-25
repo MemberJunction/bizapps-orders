@@ -19,6 +19,8 @@
 import Decimal from 'decimal.js';
 import {
     MoneyDecimal,
+    addUtcDays,
+    addUtcMonths,
     allocateExactMoneyDecimal,
     countUtcDaysHalfOpen,
     countUtcDaysInclusive,
@@ -105,12 +107,14 @@ export interface SubscriptionProrationInput {
 export interface AllocatedProrationLine {
     lineId: string;
     description?: string;
-    /** Exact allocated share of `netAmountDue` (signed). */
+    /** Exact allocated share of `netAmountDue` (`proratedNewCharge - unusedOldCredit + cancellationFee`, signed). */
     netAmount: number;
     /** Exact allocated share of `unusedOldCredit` (>= 0). */
     unusedOldCredit: number;
     /** Exact allocated share of `proratedNewCharge` (>= 0). */
     proratedNewCharge: number;
+    /** Exact allocated share of `cancellationFee` (>= 0). */
+    cancellationFee: number;
     /** Exact string representation of `netAmount` at currency scale. */
     netAmountExact: string;
 }
@@ -186,28 +190,47 @@ function resolvePrices(input: SubscriptionProrationInput): {
             throw new RangeError('seat-change proration requires oldUnitPrice or oldTermPrice.');
         }
 
-        const oldUnit =
-            input.oldUnitPrice !== undefined
-                ? toDecimal(input.oldUnitPrice, 'oldUnitPrice')
-                : oldQty.isZero()
-                  ? new MoneyDecimal(0)
-                  : toDecimal(input.oldTermPrice as DecimalInput, 'oldTermPrice').dividedBy(oldQty);
+        const explicitOldTermPrice =
+            input.oldTermPrice !== undefined
+                ? toDecimal(input.oldTermPrice, 'oldTermPrice')
+                : undefined;
+        const explicitNewTermPrice =
+            input.newTermPrice !== undefined
+                ? toDecimal(input.newTermPrice, 'newTermPrice')
+                : undefined;
+
+        if (explicitOldTermPrice !== undefined && explicitOldTermPrice.isNegative()) {
+            throw new RangeError('oldTermPrice must be non-negative.');
+        }
+        if (explicitNewTermPrice !== undefined && explicitNewTermPrice.isNegative()) {
+            throw new RangeError('newTermPrice must be non-negative.');
+        }
+
+        let oldUnit: Decimal;
+        if (input.oldUnitPrice !== undefined) {
+            oldUnit = toDecimal(input.oldUnitPrice, 'oldUnitPrice');
+        } else if (oldQty.isZero()) {
+            if (input.newUnitPrice === undefined && explicitNewTermPrice === undefined) {
+                throw new RangeError(
+                    'seat-change proration from oldQuantity 0 requires oldUnitPrice, newUnitPrice, or newTermPrice.',
+                );
+            }
+            oldUnit = new MoneyDecimal(0);
+        } else {
+            oldUnit = (explicitOldTermPrice as Decimal).dividedBy(oldQty);
+        }
 
         const newUnit =
-            input.newUnitPrice !== undefined ? toDecimal(input.newUnitPrice, 'newUnitPrice') : oldUnit;
+            input.newUnitPrice !== undefined
+                ? toDecimal(input.newUnitPrice, 'newUnitPrice')
+                : oldUnit;
 
         if (oldUnit.isNegative() || newUnit.isNegative()) {
             throw new RangeError('seat-change unit prices must be non-negative.');
         }
 
-        const oldPrice =
-            input.oldTermPrice !== undefined
-                ? toDecimal(input.oldTermPrice, 'oldTermPrice')
-                : oldQty.times(oldUnit);
-        const newPrice =
-            input.newTermPrice !== undefined
-                ? toDecimal(input.newTermPrice, 'newTermPrice')
-                : newQty.times(newUnit);
+        const oldPrice = explicitOldTermPrice ?? oldQty.times(oldUnit);
+        const newPrice = explicitNewTermPrice ?? newQty.times(newUnit);
 
         return {
             oldPrice,
@@ -238,6 +261,13 @@ function resolvePrices(input: SubscriptionProrationInput): {
     return { oldPrice, newPrice, quantityDelta: null };
 }
 
+/**
+ * Compute remaining factor under `'monthly-equal'` as:
+ * `(remainingWholeMonths + remainingFractionOfCurrentMonthPeriod) / totalMonths`,
+ * anchored on `termStart` with month-end clamping via `addUtcMonths`.
+ *
+ * Strictly monotonically non-increasing for every calendar day in the term.
+ */
 function computeMonthlyEqualFactor(
     termStartIso: string,
     termEndIso: string,
@@ -251,44 +281,46 @@ function computeMonthlyEqualFactor(
                   if (diff <= 0) {
                       throw new RangeError('termEnd must be after termStart for half-open terms.');
                   }
-                  const d = new Date(Date.parse(`${termEndIso}T00:00:00.000Z`) - 86_400_000);
-                  return formatUtcDate(d);
+                  return addUtcDays(termEndIso, -1);
               })()
             : termEndIso;
+    const exclusiveEndIso = addUtcDays(inclusiveEndIso, 1);
 
     const totalMonths = countUtcMonthSpan(termStartIso, inclusiveEndIso);
-    const totalDays = countUtcDaysInclusive(termStartIso, inclusiveEndIso);
-    const remainingDays = countUtcDaysInclusive(effectiveIso, inclusiveEndIso);
 
-    if (remainingDays <= 0) {
+    if (effectiveIso >= exclusiveEndIso) {
         return { denominator: totalMonths, factor: new MoneyDecimal(0) };
     }
-    if (effectiveIso === termStartIso) {
+    if (effectiveIso <= termStartIso) {
         return { denominator: totalMonths, factor: new MoneyDecimal(1) };
     }
 
-    // Whole remaining calendar months if effectiveDate lands on a month boundary matching termStart,
-    // otherwise exact fractional remaining months proportional to calendar days inside the term.
-    const startDate = new Date(`${termStartIso}T00:00:00.000Z`);
-    const effDate = new Date(`${effectiveIso}T00:00:00.000Z`);
-    const isAnniversaryDay = effDate.getUTCDate() === startDate.getUTCDate();
-    if (isAnniversaryDay) {
-        const remainingMonths = countUtcMonthSpan(effectiveIso, inclusiveEndIso);
-        return {
-            denominator: totalMonths,
-            factor: clampZeroToOne(new MoneyDecimal(remainingMonths).dividedBy(totalMonths)),
-        };
+    // Locate month period k such that boundary(k) <= effectiveIso < boundary(k + 1).
+    let k = 0;
+    while (k + 1 < totalMonths && addUtcMonths(termStartIso, k + 1) <= effectiveIso) {
+        k += 1;
     }
 
-    const factor = new MoneyDecimal(remainingDays).dividedBy(totalDays);
+    const periodStart = addUtcMonths(termStartIso, k);
+    const periodEndExclusive =
+        k === totalMonths - 1 ? exclusiveEndIso : addUtcMonths(termStartIso, k + 1);
+    const periodTotalDays = countUtcDaysHalfOpen(periodStart, periodEndExclusive);
+    const periodRemainingDays = countUtcDaysHalfOpen(effectiveIso, periodEndExclusive);
+    const periodFraction =
+        periodTotalDays > 0
+            ? clampZeroToOne(new MoneyDecimal(periodRemainingDays).dividedBy(periodTotalDays))
+            : new MoneyDecimal(0);
+
+    const remainingWholeMonths = Math.max(0, totalMonths - 1 - k);
+    const factor = new MoneyDecimal(remainingWholeMonths).plus(periodFraction).dividedBy(totalMonths);
     return { denominator: totalMonths, factor: clampZeroToOne(factor) };
 }
 
 function allocateBundleLines(
     bundleLines: ReadonlyArray<ProrationBundleComponentLine>,
-    netAmountDue: Decimal,
     unusedOldCredit: Decimal,
     proratedNewCharge: Decimal,
+    cancellationFee: Decimal,
     scale: number,
     roundingMode: MoneyRoundingMode,
 ): AllocatedProrationLine[] {
@@ -302,9 +334,15 @@ function allocateBundleLines(
         return null;
     });
 
+    const hasAnyOldLineAmount = bundleLines.some((line) => line.oldLineAmount !== undefined);
+    const hasAnyNewLineAmount = bundleLines.some((line) => line.newLineAmount !== undefined);
+
     const oldWeights = bundleLines.map((line, i) => {
         if (line.oldLineAmount !== undefined) {
             return toDecimal(line.oldLineAmount, `bundleLines[${line.lineId}].oldLineAmount`);
+        }
+        if (hasAnyOldLineAmount) {
+            return new MoneyDecimal(0);
         }
         return explicitWeights[i] ?? new MoneyDecimal(1);
     });
@@ -313,31 +351,16 @@ function allocateBundleLines(
         if (line.newLineAmount !== undefined) {
             return toDecimal(line.newLineAmount, `bundleLines[${line.lineId}].newLineAmount`);
         }
+        if (hasAnyNewLineAmount) {
+            return new MoneyDecimal(0);
+        }
         return explicitWeights[i] ?? new MoneyDecimal(1);
     });
 
-    const hasPerLineDeltaAmounts = bundleLines.some(
-        (line) => line.oldLineAmount !== undefined || line.newLineAmount !== undefined,
+    const feeWeights = bundleLines.map((_, i) =>
+        explicitWeights[i] ?? (hasAnyOldLineAmount ? oldWeights[i] : new MoneyDecimal(1)),
     );
 
-    const netWeights = hasPerLineDeltaAmounts
-        ? bundleLines.map((line, i) => {
-              const oldAmt =
-                  line.oldLineAmount !== undefined
-                      ? toDecimal(line.oldLineAmount, `bundleLines[${line.lineId}].oldLineAmount`)
-                      : new MoneyDecimal(0);
-              const newAmt =
-                  line.newLineAmount !== undefined
-                      ? toDecimal(line.newLineAmount, `bundleLines[${line.lineId}].newLineAmount`)
-                      : new MoneyDecimal(0);
-              return newAmt.minus(oldAmt).abs();
-          })
-        : bundleLines.map((_, i) => explicitWeights[i] ?? new MoneyDecimal(1));
-
-    const allocatedNet = allocateExactMoneyDecimal(netAmountDue, netWeights, {
-        decimalPlaces: scale,
-        roundingMode,
-    });
     const allocatedCredit = allocateExactMoneyDecimal(unusedOldCredit, oldWeights, {
         decimalPlaces: scale,
         roundingMode,
@@ -346,15 +369,28 @@ function allocateBundleLines(
         decimalPlaces: scale,
         roundingMode,
     });
+    const allocatedFee = allocateExactMoneyDecimal(cancellationFee, feeWeights, {
+        decimalPlaces: scale,
+        roundingMode,
+    });
 
-    return bundleLines.map((line, i) => ({
-        lineId: line.lineId,
-        ...(line.description !== undefined ? { description: line.description } : {}),
-        netAmount: toMoneyNumber(allocatedNet[i], scale, roundingMode),
-        unusedOldCredit: toMoneyNumber(allocatedCredit[i], scale, roundingMode),
-        proratedNewCharge: toMoneyNumber(allocatedCharge[i], scale, roundingMode),
-        netAmountExact: allocatedNet[i].toFixed(scale),
-    }));
+    // Derive each line's signed net amount directly from its own allocated components so
+    // line signs and amounts are exact AND SUM(netAmount_i) === proratedNewCharge - unusedOldCredit + cancellationFee.
+    return bundleLines.map((line, i) => {
+        const net = sumExact(
+            [allocatedCharge[i], allocatedCredit[i].negated(), allocatedFee[i]],
+            scale,
+        );
+        return {
+            lineId: line.lineId,
+            ...(line.description !== undefined ? { description: line.description } : {}),
+            netAmount: toMoneyNumber(net, scale, roundingMode),
+            unusedOldCredit: toMoneyNumber(allocatedCredit[i], scale, roundingMode),
+            proratedNewCharge: toMoneyNumber(allocatedCharge[i], scale, roundingMode),
+            cancellationFee: toMoneyNumber(allocatedFee[i], scale, roundingMode),
+            netAmountExact: net.toFixed(scale),
+        };
+    });
 }
 
 /**
@@ -405,21 +441,25 @@ export function calculateSubscriptionProration(
 
     const { oldPrice, newPrice, quantityDelta } = resolvePrices(input);
 
-    let prorationDenominator: number;
-    let rawFactor: Decimal;
+    const factorForDate = (targetEffectiveIso: string): { denominator: number; factor: Decimal } => {
+        const remDays = totalDays - countUtcDaysHalfOpen(termStartIso, targetEffectiveIso);
+        if (convention === 'daily-actual') {
+            return {
+                denominator: totalDays,
+                factor: clampZeroToOne(new MoneyDecimal(remDays).dividedBy(totalDays)),
+            };
+        }
+        if (convention === 'daily-365') {
+            // Clamp to [0, 1] so a leap-year full-term cancellation (366/365) never refunds > 100%.
+            return {
+                denominator: 365,
+                factor: clampZeroToOne(new MoneyDecimal(remDays).dividedBy(365)),
+            };
+        }
+        return computeMonthlyEqualFactor(termStartIso, termEndIso, targetEffectiveIso, termBounds);
+    };
 
-    if (convention === 'daily-actual') {
-        prorationDenominator = totalDays;
-        rawFactor = new MoneyDecimal(remainingDays).dividedBy(totalDays);
-    } else if (convention === 'daily-365') {
-        prorationDenominator = 365;
-        // Clamp to [0, 1] so a leap-year full-term cancellation (366/365) never refunds > 100%.
-        rawFactor = clampZeroToOne(new MoneyDecimal(remainingDays).dividedBy(365));
-    } else {
-        const monthly = computeMonthlyEqualFactor(termStartIso, termEndIso, effectiveIso, termBounds);
-        prorationDenominator = monthly.denominator;
-        rawFactor = monthly.factor;
-    }
+    const { denominator: prorationDenominator, factor: rawFactor } = factorForDate(effectiveIso);
 
     let effectiveFactor = rawFactor;
     let minimumRetainedApplied = false;
@@ -430,13 +470,17 @@ export function calculateSubscriptionProration(
             throw new RangeError('minimumRetainedDays must be a non-negative integer.');
         }
         const effectiveElapsed = Math.max(elapsedDays, input.minimumRetainedDays);
-        const cappedRemaining = Math.max(0, totalDays - effectiveElapsed);
         if (effectiveElapsed > elapsedDays) {
-            minimumRetainedApplied = true;
-            effectiveFactor =
-                convention === 'daily-365'
-                    ? clampZeroToOne(new MoneyDecimal(cappedRemaining).dividedBy(365))
-                    : new MoneyDecimal(cappedRemaining).dividedBy(totalDays);
+            const retainedFactor =
+                effectiveElapsed >= totalDays
+                    ? new MoneyDecimal(0)
+                    : factorForDate(addUtcDays(termStartIso, effectiveElapsed)).factor;
+            // Apply minimum retention as min(rawFactor, retainedFactor) using the SAME convention
+            // so a retention minimum can never increase the customer's refund.
+            if (retainedFactor.lessThan(rawFactor)) {
+                effectiveFactor = retainedFactor;
+                minimumRetainedApplied = true;
+            }
         }
     }
 
@@ -452,9 +496,10 @@ export function calculateSubscriptionProration(
         if (unusedOldCredit.greaterThan(maxRefundable)) {
             unusedOldCredit = roundMoney(maxRefundable, scale, roundingMode);
             minimumRetainedApplied = true;
-            minimumRetainedAmount = minRetain;
         }
-    } else if (minimumRetainedApplied && input.changeType === 'cancellation') {
+    }
+
+    if (input.changeType === 'cancellation' && minimumRetainedApplied) {
         const retained = subtractExact(oldPrice, unusedOldCredit, scale);
         minimumRetainedAmount = Decimal.max(new MoneyDecimal(0), retained);
     }
@@ -479,9 +524,9 @@ export function calculateSubscriptionProration(
     const allocatedLines = input.bundleLines
         ? allocateBundleLines(
               input.bundleLines,
-              netAmountDue,
               unusedOldCredit,
               proratedNewCharge,
+              cancellationFee,
               scale,
               roundingMode,
           )

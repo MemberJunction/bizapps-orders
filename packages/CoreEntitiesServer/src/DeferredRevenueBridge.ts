@@ -9,6 +9,7 @@
  * @module @mj-biz-apps/orders-core-entities-server
  */
 import Decimal from 'decimal.js';
+import { MJGlobal } from '@memberjunction/global';
 import {
     allocateExactMoneyDecimal,
     buildOrderDeferredRevenueBridge,
@@ -30,10 +31,10 @@ import {
 import {
     AllBackEndDriver,
     EvenOverTimeDriver,
+    RevenueRecognitionDriver,
     UpFrontDriver,
     type RevRecContext,
     type RevRecSchedule,
-    type RevenueRecognitionDriver,
 } from './RevenueRecognition.js';
 import type { ScheduleRowDraft } from './PaymentScheduleBehavior.js';
 
@@ -83,9 +84,10 @@ export interface BuildBridgeFromRevRecScheduleInput {
     defaultProbabilityWeight?: DecimalInput;
     sourceType?: FpnaCashFlowSourceType;
     /**
-     * When `true`, reconciles any sub-penny or rounding drift across the schedule's slices via
-     * `allocateExactMoneyDecimal` while preserving their relative weights. Defaults to `false`
-     * (strictly throws if `SUM(entries) !== netAmount`).
+     * When `true`, reconciles small rounding drift across the schedule's slices via
+     * `allocateExactMoneyDecimal` while preserving their relative weights. Only applies when
+     * `|variance| <= 1 minor unit * Entries.length` (e.g., `$0.01` per entry); larger variances
+     * still throw `RangeError`. Defaults to `false`.
      */
     reconcileRoundingDrift?: boolean;
     decimalPlaces?: number;
@@ -110,8 +112,12 @@ export interface OrderLineBridgeSpec {
     periodMonths?: number;
     /** Explicit driver instance (takes precedence over `driverCode` and `recognitionMethod`). */
     driver?: RevenueRecognitionDriver;
-    /** Built-in `RevenueRecognition.ts` driver code (`'UpFront' | 'EvenOverTime' | 'AllBackEnd'`). */
-    driverCode?: BuiltInRevRecDriverCode;
+    /**
+     * Registered `RevenueRecognitionDriver` ClassFactory key (e.g., `'UpFront' | 'EvenOverTime' | 'AllBackEnd'`
+     * or any custom `@RegisterClass(RevenueRecognitionDriver, key)` driver).
+     * Resolved through `MJGlobal.Instance.ClassFactory` so adopter overrides registered under the same key win.
+     */
+    driverCode?: BuiltInRevRecDriverCode | (string & {});
     /** Direct bridge recognition method (used when neither `driver` nor `driverCode` is set). */
     recognitionMethod?: BridgeRecognitionMethod;
     milestoneDate?: CalendarDateInput;
@@ -161,21 +167,59 @@ function normalizeInstallmentSchedule(
     );
 }
 
-function resolveBuiltInDriver(code: BuiltInRevRecDriverCode): RevenueRecognitionDriver {
-    switch (code) {
-        case 'UpFront':
-            return new UpFrontDriver();
-        case 'EvenOverTime':
-            return new EvenOverTimeDriver();
-        case 'AllBackEnd':
-            return new AllBackEndDriver();
+function resolveDriverByKey(driverKey: string): RevenueRecognitionDriver {
+    // Keep shipped drivers referenced so their @RegisterClass decorators run even under tree-shaking.
+    void UpFrontDriver;
+    void EvenOverTimeDriver;
+    void AllBackEndDriver;
+
+    const driver = MJGlobal.Instance.ClassFactory.CreateInstance<RevenueRecognitionDriver>(
+        RevenueRecognitionDriver,
+        driverKey,
+    );
+    if (!driver) {
+        throw new Error(
+            `Revenue recognition driver '${driverKey}' is not registered in MJGlobal.Instance.ClassFactory. ` +
+                `Register a RevenueRecognitionDriver subclass under that key.`,
+        );
     }
+    return driver;
 }
 
-function mapDriverCodeToMethod(code?: BuiltInRevRecDriverCode): BridgeRecognitionMethod {
-    if (code === 'UpFront') return 'point-in-time';
-    if (code === 'AllBackEnd') return 'milestone';
+function mapDriverToMethod(
+    driver: RevenueRecognitionDriver,
+    code?: string,
+): BridgeRecognitionMethod {
+    if (code === 'UpFront' || driver instanceof UpFrontDriver) return 'point-in-time';
+    if (code === 'AllBackEnd' || driver instanceof AllBackEndDriver) return 'milestone';
     return 'ratable-monthly';
+}
+
+function resolveDeferredFlag(
+    explicitIsDeferred: boolean | undefined,
+    driver: RevenueRecognitionDriver,
+    driverCode: string | undefined,
+    orderLineId: string,
+): boolean {
+    if (explicitIsDeferred !== undefined) {
+        return explicitIsDeferred;
+    }
+    if (driver instanceof UpFrontDriver || driverCode === 'UpFront') {
+        return false;
+    }
+    if (
+        driverCode === 'EvenOverTime' ||
+        driverCode === 'AllBackEnd' ||
+        driver instanceof EvenOverTimeDriver ||
+        driver instanceof AllBackEndDriver
+    ) {
+        return true;
+    }
+    throw new RangeError(
+        `Order line '${orderLineId}' uses a custom revenue recognition driver` +
+            `${driverCode ? ` ('${driverCode}')` : ''} without specifying isDeferred. ` +
+            `Pass isDeferred explicitly from RevenueRecognitionType.IsDeferred.`,
+    );
 }
 
 function reconcileSlicesIfNeeded(
@@ -201,6 +245,18 @@ function reconcileSlicesIfNeeded(
             `RevRecSchedule for order line '${orderLineId}' fails exact Decimal.js reconciliation: ` +
                 `expected ${verification.exactExpectedTotal}, actual ${verification.exactActualTotal} ` +
                 `(variance ${verification.exactVariance}).`,
+        );
+    }
+
+    // Only reconcile genuine rounding drift: |variance| <= 1 minor unit per schedule entry.
+    const minorUnit = new Decimal(10).pow(-scale);
+    const maxTolerance = minorUnit.times(schedule.Entries.length);
+    const absVariance = new Decimal(verification.exactVariance).abs();
+    if (absVariance.greaterThan(maxTolerance)) {
+        throw new RangeError(
+            `RevRecSchedule for order line '${orderLineId}' variance (${verification.exactVariance}) ` +
+                `exceeds rounding-drift tolerance (${maxTolerance.toFixed(scale)} for ${schedule.Entries.length} entries); ` +
+                `expected ${verification.exactExpectedTotal}, actual ${verification.exactActualTotal}.`,
         );
     }
 
@@ -325,9 +381,16 @@ export function BuildOrderBridgeFromLines(
 
     const bridgeLines: BridgeOrderLineInput[] = input.lines.map((line) => {
         const netDec = roundMoney(line.netAmount, scale, roundingMode);
-        const activeDriver = line.driver ?? (line.driverCode ? resolveBuiltInDriver(line.driverCode) : undefined);
+        const activeDriver =
+            line.driver ?? (line.driverCode ? resolveDriverByKey(line.driverCode) : undefined);
 
         if (activeDriver) {
+            const inferredDeferred = resolveDeferredFlag(
+                line.isDeferred,
+                activeDriver,
+                line.driverCode,
+                line.orderLineId,
+            );
             const ctx: RevRecContext = {
                 Amount: toMoneyNumber(netDec, scale, roundingMode),
                 BookingDate: bookingDateObj,
@@ -354,9 +417,7 @@ export function BuildOrderBridgeFromLines(
                 roundingMode,
             );
             const inferredMethod =
-                line.recognitionMethod ?? mapDriverCodeToMethod(line.driverCode);
-            const inferredDeferred =
-                line.isDeferred ?? (line.driverCode === 'UpFront' ? false : true);
+                line.recognitionMethod ?? mapDriverToMethod(activeDriver, line.driverCode);
 
             return {
                 orderLineId: line.orderLineId,

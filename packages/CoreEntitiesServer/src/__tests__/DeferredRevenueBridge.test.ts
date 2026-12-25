@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { MJGlobal } from '@memberjunction/global';
 import { sumExact } from '@mj-biz-apps/orders-entities';
 import {
     BuildBridgeFromRevRecSchedule,
     BuildOrderBridgeFromLines,
     BuildPaymentSchedule,
     EvenOverTimeDriver,
+    RevenueRecognitionDriver,
+    UpFrontDriver,
     VerifyRevRecScheduleExact,
+    type RevRecContext,
+    type RevRecSchedule,
 } from '../index.js';
 
 describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
@@ -191,5 +196,150 @@ describe('DeferredRevenueBridge (CoreEntitiesServer adapter)', () => {
         expect(bridge.accountingAsc606Schedule.allEntriesBalanced).toBe(true);
         const rf = bridge.deferredRevenueRollForward;
         expect(rf[rf.length - 1].endingDeferred).toBe(0);
+    });
+
+    it('resolves driverCode via ClassFactory so registered overrides win and fails on unregistered keys', () => {
+        // F-4(a): register a custom override under a unique key and verify ClassFactory resolves it.
+        class CustomTwoSplitDriver extends RevenueRecognitionDriver {
+            public BuildSchedule(ctx: RevRecContext): RevRecSchedule {
+                const start = new Date(ctx.ServicePeriodStart ?? ctx.BookingDate);
+                const end = new Date(ctx.ServicePeriodEnd ?? ctx.BookingDate);
+                const half = Math.round((ctx.Amount / 2) * 100) / 100;
+                const rest = Math.round((ctx.Amount - half) * 100) / 100;
+                return {
+                    Entries: [
+                        { RecognitionDate: start, PeriodStart: start, PeriodEnd: start, Amount: half },
+                        { RecognitionDate: end, PeriodStart: end, PeriodEnd: end, Amount: rest },
+                    ],
+                };
+            }
+        }
+        MJGlobal.Instance.ClassFactory.Register(
+            RevenueRecognitionDriver,
+            CustomTwoSplitDriver,
+            'TestCustomTwoSplit',
+        );
+
+        const bridge = BuildOrderBridgeFromLines({
+            orderId: 'ord-cf-1',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-custom',
+                    netAmount: '100.01',
+                    driverCode: 'TestCustomTwoSplit',
+                    isDeferred: true,
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-06-30',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(bridge.lineSchedules[0].slices.map((s) => s.amount)).toEqual([50.01, 50]);
+
+        // Unregistered key throws loudly.
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-cf-missing',
+                companyId: 'co-1',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-missing',
+                        netAmount: '100.00',
+                        driverCode: 'DefinitelyNotRegisteredDriver',
+                        isDeferred: true,
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow();
+    });
+
+    it('infers isDeferred=false for UpFrontDriver instances and requires isDeferred for custom instances', () => {
+        // F-4(b): passing driver: new UpFrontDriver() must NOT defer revenue.
+        const bridge = BuildOrderBridgeFromLines({
+            orderId: 'ord-upfront-inst',
+            companyId: 'co-1',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-upfront',
+                    netAmount: '500.00',
+                    driver: new UpFrontDriver(),
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-sales',
+                },
+            ],
+        });
+        expect(bridge.lineSchedules[0].isDeferred).toBe(false);
+        expect(bridge.accountingAsc606Schedule.totalDeferredBooked).toBe(0);
+        expect(bridge.accountingAsc606Schedule.journalEntryDrafts).toHaveLength(0);
+
+        // Custom driver instance without isDeferred must throw RangeError.
+        class OpaqueDriver extends RevenueRecognitionDriver {
+            public BuildSchedule(ctx: RevRecContext): RevRecSchedule {
+                return {
+                    Entries: [
+                        {
+                            RecognitionDate: ctx.BookingDate,
+                            PeriodStart: ctx.BookingDate,
+                            PeriodEnd: ctx.BookingDate,
+                            Amount: ctx.Amount,
+                        },
+                    ],
+                };
+            }
+        }
+        expect(() =>
+            BuildOrderBridgeFromLines({
+                orderId: 'ord-opaque',
+                companyId: 'co-1',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-opaque',
+                        netAmount: '500.00',
+                        driver: new OpaqueDriver(),
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-sales',
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
+    });
+
+    it('refuses reconcileRoundingDrift when variance exceeds 1 minor unit per entry', () => {
+        // F-12: 1.00 schedule vs 100,000 line must throw even with reconcileRoundingDrift: true.
+        const grosslyWrongSchedule = {
+            Entries: [
+                {
+                    RecognitionDate: new Date('2025-01-01T00:00:00.000Z'),
+                    PeriodStart: new Date('2025-01-01T00:00:00.000Z'),
+                    PeriodEnd: new Date('2025-01-31T00:00:00.000Z'),
+                    Amount: 1.0,
+                },
+            ],
+        };
+        expect(() =>
+            BuildBridgeFromRevRecSchedule({
+                orderId: 'ord-huge-var',
+                companyId: 'co-1',
+                bookingDate: '2025-01-01',
+                reconcileRoundingDrift: true,
+                lines: [
+                    {
+                        orderLineId: 'l-bad',
+                        netAmount: 100_000,
+                        schedule: grosslyWrongSchedule,
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
     });
 });

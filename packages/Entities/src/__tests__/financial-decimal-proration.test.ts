@@ -221,9 +221,26 @@ describe('calculateSubscriptionProration', () => {
         expect(withMinAmount.minimumRetainedApplied).toBe(true);
         expect(withMinAmount.unusedOldCredit).toBe(600);
         expect(withMinAmount.creditMemoAmount).toBe(600);
+        expect(withMinAmount.minimumRetainedAmount).toBe(400);
+
+        // Regression guard for F-10(b): when both minimums are given and only days binds,
+        // minimumRetainedAmount must still report the actual retained amount (not 0).
+        const bothDaysBinds = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-actual',
+            termStart: '2025-01-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-01-11', // 10 elapsed
+            oldTermPrice: '3650.00',
+            minimumRetainedDays: 30, // retains 300
+            minimumRetainedAmount: '100.00', // non-binding
+        });
+        expect(bothDaysBinds.minimumRetainedApplied).toBe(true);
+        expect(bothDaysBinds.unusedOldCredit).toBe(3350);
+        expect(bothDaysBinds.minimumRetainedAmount).toBe(300);
     });
 
-    it('supports monthly-equal convention on anniversary and mid-month dates', () => {
+    it('supports monthly-equal convention monotonically across every day of a term', () => {
         const anniversary = calculateSubscriptionProration({
             changeType: 'upgrade',
             convention: 'monthly-equal',
@@ -239,16 +256,85 @@ describe('calculateSubscriptionProration', () => {
         expect(anniversary.proratedNewCharge).toBe(1600);
         expect(anniversary.netAmountDue).toBe(800);
 
-        const midMonth = calculateSubscriptionProration({
+        // Regression guard for F-2: Feb 28 > Mar 01 > Mar 02 (no jump upward across anniversary).
+        const feb28 = calculateSubscriptionProration({
             changeType: 'cancellation',
             convention: 'monthly-equal',
             termStart: '2025-01-01',
             termEnd: '2025-12-31',
-            effectiveDate: '2025-07-02',
+            effectiveDate: '2025-02-28',
             oldTermPrice: '1200.00',
         });
-        expect(midMonth.prorationDenominator).toBe(12);
-        expect(midMonth.unusedOldCredit).toBeGreaterThan(0);
+        const mar01 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2025-01-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-03-01',
+            oldTermPrice: '1200.00',
+        });
+        const mar02 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2025-01-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-03-02',
+            oldTermPrice: '1200.00',
+        });
+        expect(feb28.unusedOldCredit).toBeGreaterThan(mar01.unusedOldCredit);
+        expect(mar01.unusedOldCredit).toBe(1000);
+        expect(mar01.unusedOldCredit).toBeGreaterThan(mar02.unusedOldCredit);
+
+        // Full-term daily monotonicity check across all 365 days of 2025.
+        let prevCredit = Number.POSITIVE_INFINITY;
+        let prevFactor = Number.POSITIVE_INFINITY;
+        for (let d = 0; d < 365; d++) {
+            const eff = addUtcDays('2025-01-01', d);
+            const r = calculateSubscriptionProration({
+                changeType: 'cancellation',
+                convention: 'monthly-equal',
+                termStart: '2025-01-01',
+                termEnd: '2025-12-31',
+                effectiveDate: eff,
+                oldTermPrice: '1200.00',
+            });
+            expect(r.prorationFactor).toBeLessThanOrEqual(prevFactor);
+            expect(r.unusedOldCredit).toBeLessThanOrEqual(prevCredit);
+            prevFactor = r.prorationFactor;
+            prevCredit = r.unusedOldCredit;
+        }
+
+        // Month-end clamping monotonicity check (Jan 31 anchor across leap year 2024).
+        prevFactor = Number.POSITIVE_INFINITY;
+        for (let d = 0; d < 366; d++) {
+            const eff = addUtcDays('2024-01-31', d);
+            const r = calculateSubscriptionProration({
+                changeType: 'cancellation',
+                convention: 'monthly-equal',
+                termStart: '2024-01-31',
+                termEnd: '2025-01-30',
+                effectiveDate: eff,
+                oldTermPrice: '1200.00',
+            });
+            expect(r.prorationFactor).toBeLessThanOrEqual(prevFactor);
+            prevFactor = r.prorationFactor;
+        }
+
+        // minimumRetainedDays must NEVER increase the refund under monthly-equal.
+        const mar01Min60 = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'monthly-equal',
+            termStart: '2025-01-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-03-01',
+            oldTermPrice: '1200.00',
+            minimumRetainedDays: 60,
+        });
+        expect(mar01Min60.minimumRetainedApplied).toBe(true);
+        expect(mar01Min60.unusedOldCredit).toBeLessThanOrEqual(mar01.unusedOldCredit);
+        expect(mar01Min60.minimumRetainedAmount).toBe(
+            subtractExact(1200, mar01Min60.unusedOldCredit, 2).toNumber(),
+        );
     });
 
     it('handles mid-term seat additions and removals', () => {
@@ -338,6 +424,120 @@ describe('calculateSubscriptionProration', () => {
             downgradeBundle.netAmountDue,
         );
         expect(downgradeBundle.netAmountDue).toBeLessThan(0);
+
+        // Regression guard for F-1: mixed-direction bundle lines preserve exact per-line sign & magnitude.
+        const mixed = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'daily-actual',
+            termStart: '2025-01-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-01-01',
+            oldTermPrice: '1000.00',
+            newTermPrice: '1400.00',
+            bundleLines: [
+                { lineId: 'base', oldLineAmount: '1000.00', newLineAmount: '900.00' },
+                { lineId: 'addon', oldLineAmount: '0.00', newLineAmount: '500.00' },
+            ],
+        });
+        expect(mixed.allocatedLines[0]).toMatchObject({
+            lineId: 'base',
+            unusedOldCredit: 1000,
+            proratedNewCharge: 900,
+            cancellationFee: 0,
+            netAmount: -100,
+        });
+        expect(mixed.allocatedLines[1]).toMatchObject({
+            lineId: 'addon',
+            unusedOldCredit: 0,
+            proratedNewCharge: 500,
+            cancellationFee: 0,
+            netAmount: 500,
+        });
+
+        // Swap test: 100->200 and 200->100 gives +100 and -100 (NOT 0/0).
+        const swapped = calculateSubscriptionProration({
+            changeType: 'upgrade',
+            convention: 'daily-actual',
+            termStart: '2025-01-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-01-01',
+            oldTermPrice: '300.00',
+            newTermPrice: '300.00',
+            bundleLines: [
+                { lineId: 'grow', oldLineAmount: '100.00', newLineAmount: '200.00' },
+                { lineId: 'shrink', oldLineAmount: '200.00', newLineAmount: '100.00' },
+            ],
+        });
+        expect(swapped.allocatedLines[0].netAmount).toBe(100);
+        expect(swapped.allocatedLines[1].netAmount).toBe(-100);
+
+        // Cancellation with fee: netAmount_i === charge_i - credit_i + fee_i on every line.
+        const cancelWithFee = calculateSubscriptionProration({
+            changeType: 'cancellation',
+            convention: 'daily-actual',
+            termStart: '2025-01-01',
+            termEnd: '2025-12-31',
+            effectiveDate: '2025-07-02',
+            oldTermPrice: '1000.00',
+            cancellationFee: '100.00',
+            bundleLines: [
+                { lineId: 'a', oldLineAmount: '600.00' },
+                { lineId: 'b', oldLineAmount: '400.00' },
+            ],
+        });
+        for (const line of cancelWithFee.allocatedLines) {
+            expect(line.netAmount).toBe(
+                sumExact([line.proratedNewCharge, -line.unusedOldCredit, line.cancellationFee], 2).toNumber(),
+            );
+        }
+        assertExactSum(
+            cancelWithFee.allocatedLines.map((l) => l.netAmount),
+            cancelWithFee.netAmountDue,
+        );
+        assertExactSum(
+            cancelWithFee.allocatedLines.map((l) => l.cancellationFee),
+            cancelWithFee.cancellationFee,
+        );
+    });
+
+    it('rejects invalid seat-change inputs when unit price cannot be derived or term prices are negative', () => {
+        // F-10(a): oldQuantity 0 with only oldTermPrice must throw instead of silently pricing new seats at 0.
+        expect(() =>
+            calculateSubscriptionProration({
+                changeType: 'seat-change',
+                termStart: '2025-01-01',
+                termEnd: '2025-12-31',
+                effectiveDate: '2025-07-01',
+                oldQuantity: 0,
+                newQuantity: 5,
+                oldTermPrice: '0.00',
+            }),
+        ).toThrow(RangeError);
+
+        expect(() =>
+            calculateSubscriptionProration({
+                changeType: 'seat-change',
+                termStart: '2025-01-01',
+                termEnd: '2025-12-31',
+                effectiveDate: '2025-07-01',
+                oldQuantity: 5,
+                newQuantity: 10,
+                oldTermPrice: '-500.00',
+            }),
+        ).toThrow(RangeError);
+
+        expect(() =>
+            calculateSubscriptionProration({
+                changeType: 'seat-change',
+                termStart: '2025-01-01',
+                termEnd: '2025-12-31',
+                effectiveDate: '2025-07-01',
+                oldQuantity: 5,
+                newQuantity: 10,
+                oldUnitPrice: '100.00',
+                newTermPrice: '-100.00',
+            }),
+        ).toThrow(RangeError);
     });
 
     it('rejects effective dates outside the term window', () => {

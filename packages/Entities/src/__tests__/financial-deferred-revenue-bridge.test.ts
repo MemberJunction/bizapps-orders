@@ -192,4 +192,158 @@ describe('buildOrderDeferredRevenueBridge', () => {
         expect(bridge.lineSchedules[0].variance).toBe(0);
         expect(bridge.deferredRevenueRollForward[11].endingDeferred).toBe(0);
     });
+
+    it('emits one JE draft per distinct recognitionDate when monthly, milestone, and daily lines share a month', () => {
+        // F-3: each slice's JE draft effectiveDate must equal its exact recognitionDate.
+        const bridge = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-dates',
+            companyId: 'co-001',
+            bookingDate: '2025-06-01',
+            lines: [
+                {
+                    orderLineId: 'l-monthly',
+                    netAmount: '120.00',
+                    servicePeriodStart: '2025-06-01',
+                    servicePeriodEnd: '2025-06-30',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                    arAccountId: 'gl-ar', // F-13: emitted on lineSchedule
+                },
+                {
+                    orderLineId: 'l-milestone',
+                    netAmount: '5000.00',
+                    recognitionMethod: 'milestone',
+                    milestoneDate: '2025-06-28',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+                {
+                    orderLineId: 'l-daily',
+                    netAmount: '300.00',
+                    servicePeriodStart: '2025-06-01',
+                    servicePeriodEnd: '2025-06-30',
+                    recognitionMethod: 'ratable-daily',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+
+        expect(bridge.lineSchedules[0].arAccountId).toBe('gl-ar');
+        const drafts = bridge.accountingAsc606Schedule.journalEntryDrafts;
+        expect(drafts.map((d) => d.effectiveDate)).toEqual([
+            '2025-06-01',
+            '2025-06-28',
+            '2025-06-30',
+        ]);
+        expect(drafts[0].totalDebits).toBe(120);
+        expect(drafts[1].totalDebits).toBe(5000);
+        expect(drafts[2].totalDebits).toBe(300);
+
+        for (const draft of drafts) {
+            for (const jeLine of draft.lines) {
+                const slice = bridge.lineSchedules
+                    .flatMap((ls) => ls.slices)
+                    .find((s) => s.orderLineId === jeLine.orderLineId);
+                expect(slice?.recognitionDate).toBe(draft.effectiveDate);
+            }
+        }
+    });
+
+    it('honors explicit amounts on mixed milestone definitions and rejects excess explicit amounts', () => {
+        // F-5: [{ amount: 900 }, {}] for net 1000 must give 900 and 100, NOT 500/500.
+        const bridge = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-ms-mix',
+            companyId: 'co-001',
+            bookingDate: '2025-01-01',
+            lines: [
+                {
+                    orderLineId: 'l-ms',
+                    netAmount: '1000.00',
+                    recognitionMethod: 'milestone',
+                    milestones: [
+                        { date: '2025-02-01', amount: '900.00', label: 'Primary' },
+                        { date: '2025-05-01', label: 'Remainder' },
+                    ],
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+        expect(bridge.lineSchedules[0].slices.map((s) => s.amount)).toEqual([900, 100]);
+
+        expect(() =>
+            buildOrderDeferredRevenueBridge({
+                orderId: 'ord-ms-bad',
+                companyId: 'co-001',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-ms',
+                        netAmount: '1000.00',
+                        recognitionMethod: 'milestone',
+                        milestones: [
+                            { date: '2025-02-01', amount: '1200.00' },
+                            { date: '2025-05-01' },
+                        ],
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+            }),
+        ).toThrow(RangeError);
+    });
+
+    it('buckets pre-booking releases as catch-up in booking period so positive roll-forward never goes negative', () => {
+        // F-6: service starts 2025-01-01, booked 2025-06-15.
+        const bridge = buildOrderDeferredRevenueBridge({
+            orderId: 'ord-catchup',
+            companyId: 'co-001',
+            bookingDate: '2025-06-15',
+            lines: [
+                {
+                    orderLineId: 'l-retro',
+                    netAmount: '1200.00',
+                    servicePeriodStart: '2025-01-01',
+                    servicePeriodEnd: '2025-12-31',
+                    recognitionMethod: 'ratable-monthly',
+                    deferredRevenueAccountId: 'gl-def',
+                    revenueAccountId: 'gl-rev',
+                },
+            ],
+        });
+
+        const rf = bridge.deferredRevenueRollForward;
+        expect(rf[0].periodKey).toBe('2025-06');
+        expect(rf[0].bookingsAdded).toBe(1200);
+        expect(rf[0].revenueRecognized).toBe(600); // Jan-May catch-up (500) + June (100)
+        expect(rf[0].endingDeferred).toBe(600);
+        for (const row of rf) {
+            expect(row.openingDeferred).toBeGreaterThanOrEqual(0);
+            expect(row.endingDeferred).toBeGreaterThanOrEqual(0);
+        }
+        expect(rf[rf.length - 1].endingDeferred).toBe(0);
+    });
+
+    it('rejects a supplied installmentSchedule that does not tie to totalOrderGross', () => {
+        // F-11
+        expect(() =>
+            buildOrderDeferredRevenueBridge({
+                orderId: 'ord-bad-sched',
+                companyId: 'co-001',
+                bookingDate: '2025-01-01',
+                lines: [
+                    {
+                        orderLineId: 'l-1',
+                        netAmount: '1000.00',
+                        recognitionMethod: 'point-in-time',
+                        deferredRevenueAccountId: 'gl-def',
+                        revenueAccountId: 'gl-rev',
+                    },
+                ],
+                installmentSchedule: [{ dueDate: '2025-02-01', amount: '1.00' }],
+            }),
+        ).toThrow(RangeError);
+    });
 });
