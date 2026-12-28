@@ -227,11 +227,11 @@
 
     </mj-collapsible-panel>
 
-    <!-- Details Section -->
+    <!-- Pricing and Ordering Section -->
     <mj-collapsible-panel
-        SectionKey="details"
-        SectionName="Details"
-        Icon="fa-solid fa-align-left"
+        SectionKey="pricingAndOrdering"
+        SectionName="Pricing and Ordering"
+        Icon="fa-solid fa-dollar-sign"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -250,19 +250,9 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-
-    </mj-collapsible-panel>
-
-    <!-- Pricing and Ordering Section -->
-    <mj-collapsible-panel
-        SectionKey="pricingAndOrdering"
-        SectionName="Pricing and Ordering"
-        Icon="fa-solid fa-dollar-sign"
-        [Form]="this"
-        [FormContext]="formContext">
         <mj-form-field 
             [Record]="record"
-            [ShowLabel]="false"
+            [ShowLabel]="true"
             FieldName="RequiresSaleApproval"
             Type="checkbox"
             [EditMode]="EditMode"
