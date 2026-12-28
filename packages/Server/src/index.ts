@@ -85,6 +85,8 @@ import {
     LoadGetRenewalWorklistOperation,
     LoadSetRenewalSettingsOperation,
     LoadChangeSubscriptionProductOperation,
+    LoadChangeSubscriptionPlanOperation,
+    LoadWriteOffReceivableOperation,
     LoadDetectOverlappingSubscriptionsOperation,
     LoadReconcilePaymentProviderChargesOperation,
     LoadCreateOrderFromProviderPaymentOperation,
@@ -208,6 +210,8 @@ export function LoadBizAppsOrdersServer(): void {
     LoadGetRenewalWorklistOperation(); // 'Orders.GetRenewalWorklist' — the Renewals page: what ends in the window, what renewed, what would renew at what
     LoadSetRenewalSettingsOperation(); // 'Orders.SetRenewalSettings' — the Renewals page's bulk auto-renew / increase update: writes subscriptions only, never orders
     LoadChangeSubscriptionProductOperation(); // 'Orders.ChangeSubscriptionProduct' — the Renewals page's "Change product": corrects the subscription, never the booked order or deal
+    LoadChangeSubscriptionPlanOperation(); // 'Orders.ChangeSubscriptionPlan' — upgrade/downgrade subscription band (next-term or mid-term prorated, bc-aidp-next-golive#319)
+    LoadWriteOffReceivableOperation(); // 'Orders.WriteOffReceivable' — write off an uncollectible receivable with balanced Bad Debt / AR JE (bc-aidp-next-golive#496)
     LoadIssueExternalInvoiceOperation();        // 'Orders.IssueExternalInvoice' — one billing unit → one Bill.com invoice, once (golive #146)
     LoadCancelExternalInvoiceOperation();       // 'Orders.CancelExternalInvoice' — archive an unpaid rail invoice, no ledger event (golive #147)
     LoadAdoptExternalInvoiceOperation();        // 'Orders.AdoptExternalInvoice' — resolve a claimed unit by recording the invoice the rail already holds

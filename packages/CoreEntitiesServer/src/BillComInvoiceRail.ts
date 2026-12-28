@@ -214,6 +214,14 @@ export class BillComInvoiceRail extends BaseInvoiceRail {
             const rec = await gw.getRecord(ci, 'invoices', ref, this.User!);
             if (!rec) return { Success: true, Value: null };
             const x = rec.Fields;
+            const sentAt = CanonicalInstant(x.sentTime ?? x.lastSentTime ?? x.emailSentTime ?? x.sentAt);
+            const rawSentFlag = x.sentToCustomer ?? x.isSent ?? x.emailed;
+            const sentToCustomer: boolean | null =
+                typeof rawSentFlag === 'boolean'
+                    ? rawSentFlag
+                    : sentAt != null
+                        ? true
+                        : null;
             return {
                 Success: true,
                 Value: {
@@ -224,6 +232,8 @@ export class BillComInvoiceRail extends BaseInvoiceRail {
                     ScheduledAmount: num(x.scheduledAmount),
                     Status: str(x.status),
                     Archived: x.archived === true,
+                    ...(sentToCustomer !== null ? { SentToCustomer: sentToCustomer } : {}),
+                    ...(sentAt !== null ? { SentToCustomerAt: sentAt } : {}),
                 },
             };
         } catch (e) {

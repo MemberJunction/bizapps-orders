@@ -20,6 +20,7 @@ import {
     OrdersConfirmReadinessOperation,
     OrdersEngine,
     OrdersPollExternalPaymentsOperation,
+    OrdersWriteOffReceivableOperation,
     ParseLineConcessionBlocker,
     RequireUUID,
     ToISODate,
@@ -169,6 +170,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public AccountingExportConfig: ExportDialogConfig | null = null;
 
     public Confirming = false;
+    public WritingOff = false;
     public CheckingExternalPayments = false;
     public ExternalPaymentNotice: string | null = null;
     public StatusError: string | null = null;
@@ -373,6 +375,28 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             },
             OnClick: async () => {
                 await this.RunStatusChange('Draft', 'The order could not be reopened as a draft.');
+            },
+        });
+
+        this.RegisterToolbarItem({
+            Key: 'write-off-receivable',
+            Text: 'Write off',
+            Icon: 'fa-solid fa-file-circle-xmark',
+            Variant: 'secondary',
+            Mode: 'both',
+            Order: 8,
+            Visible: (record) => {
+                const ord = record as OrderHeaderEntity;
+                return ord?.Status === 'Confirmed' && !!ord?.IsSaved && Number(ord?.Balance ?? 0) > 0;
+            },
+            Disabled: () => {
+                if (this.WritingOff) return 'Writing off receivable…';
+                if (this.EditMode || this.record?.Dirty) return 'Save or discard your edits first';
+                return false;
+            },
+            IsLoading: () => this.WritingOff,
+            OnClick: async () => {
+                await this.RunWriteOff();
             },
         });
     }
@@ -739,6 +763,62 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.StatusError = error instanceof Error ? error.message : String(error);
         } finally {
             this.CheckingExternalPayments = false;
+            this.cdr?.detectChanges();
+        }
+    }
+
+    /** Write off the open uncollectible receivable on a confirmed order (bc-aidp-next-golive#496). */
+    public async RunWriteOff(): Promise<void> {
+        if (!this.record?.IsSaved || this.WritingOff || this.record.Status !== 'Confirmed') return;
+        const balance = Number(this.record.Balance ?? 0);
+        if (!(balance > 0)) return;
+
+        this.WritingOff = true;
+        this.StatusError = null;
+        this.cdr?.detectChanges();
+        try {
+            const defaultReason = 'Uncollectible receivable write-off';
+            const preview = await new OrdersWriteOffReceivableOperation().Execute({
+                OrderHeaderID: this.record.ID,
+                Reason: defaultReason,
+                Preview: true,
+            });
+            const previewOut = preview.Output;
+            if (!preview.Success || !previewOut?.Success) {
+                this.StatusError = previewOut?.Message || preview.ErrorMessage?.trim() || 'Could not preview write-off.';
+                return;
+            }
+
+            const amountLabel = (previewOut.WrittenOffAmount ?? balance).toLocaleString('en-US', {
+                style: 'currency',
+                currency: 'USD',
+            });
+            const confirmed = await this.confirmService.Confirm({
+                title: `Write off ${amountLabel} on ${this.record.OrderNumber ?? 'this order'}?`,
+                message: `This posts a balancing journal entry (Dr Bad Debt Expense / Cr Accounts Receivable) for ${amountLabel}, marks open installments WrittenOff, and clears the remaining balance.`,
+                detail: 'This action posts to the ledger and removes the order from the overdue worklist.',
+                type: 'warning',
+                confirmText: 'Write off receivable',
+                cancelText: 'Cancel',
+            });
+            if (!confirmed) return;
+
+            const exec = await new OrdersWriteOffReceivableOperation().Execute({
+                OrderHeaderID: this.record.ID,
+                Reason: defaultReason,
+                Preview: false,
+            });
+            const out = exec.Output;
+            if (!exec.Success || !out?.Success) {
+                this.StatusError = out?.Message || exec.ErrorMessage?.trim() || 'Write-off failed.';
+                return;
+            }
+            await this.RefreshRecord();
+            await this.loadInstalments();
+        } catch (error) {
+            this.StatusError = error instanceof Error ? error.message : String(error);
+        } finally {
+            this.WritingOff = false;
             this.cdr?.detectChanges();
         }
     }

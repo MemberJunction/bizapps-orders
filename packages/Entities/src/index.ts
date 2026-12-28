@@ -185,3 +185,7 @@ export * from './financial/decimal-money.js';
 export * from './financial/subscription-proration.js';
 export * from './financial/deal-valuation-schedule.js';
 export * from './financial/deferred-revenue-bridge.js';
+
+// Uncollectible receivable write-off (bc-aidp-next-golive#496) and subscription plan change (bc-aidp-next-golive#319).
+export * from './write-off-operation.js';
+export * from './change-subscription-plan-operation.js';

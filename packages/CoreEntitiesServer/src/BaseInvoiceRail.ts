@@ -80,6 +80,13 @@ export interface RailInvoiceSnapshot {
     ScheduledAmount: number;
     Status: string | null;
     Archived: boolean;
+    /**
+     * Whether the invoice has been sent to the customer by the rail, or `null` when the rail's API
+     * does not expose customer-delivery status (must never be read as "not sent"; bc-aidp-next-golive#537).
+     */
+    SentToCustomer?: boolean | null;
+    /** Canonical ISO-8601 UTC timestamp when the invoice was sent to the customer, or `null` when unknown/unsent. */
+    SentToCustomerAt?: string | null;
 }
 
 /** One receivable payment as the rail reports it. `InvoicePayments` is the fan-out to our invoices. */

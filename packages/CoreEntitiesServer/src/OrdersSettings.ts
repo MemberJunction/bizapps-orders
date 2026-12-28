@@ -157,6 +157,16 @@ export const ORDERS_SETTING = {
      * Optional webhook URL that receives a JSON POST notification when an invoice is created in Bill.com.
      */
     BillComInvoiceReadyWebhookURL: 'BillComInvoiceReadyWebhookURL',
+    /**
+     * The GL account role name debited when writing off an uncollectible receivable (bc-aidp-next-golive#496).
+     * Defaults to `'Bad Debt Expense'`.
+     */
+    BadDebtExpenseGLRole: 'BadDebtExpenseGLRole',
+    /**
+     * Comma-separated MJ role names permitted to write off an uncollectible receivable (bc-aidp-next-golive#496).
+     * Defaults to `['Orders Finance', 'Finance', 'Administrator']`.
+     */
+    WriteOffRoles: 'WriteOffRoles',
 } as const;
 
 /**
@@ -174,6 +184,8 @@ const DEFAULTS = {
     OrderReviewServiceStartMonths: 13,
     OrderReviewLineTermMonths: 12,
     BillComCreateCustomerOnSend: true,
+    BadDebtExpenseGLRole: 'Bad Debt Expense',
+    WriteOffRoles: ['Orders Finance', 'Finance', 'Administrator'] as string[],
 } as const;
 
 /** Anything other than an explicit falsey string is true — an unparseable value should not disable a feature silently. */
@@ -486,6 +498,17 @@ export class OrdersSettings {
     public static get BillComInvoiceReadyWebhookURL(): string | null {
         const value = this.raw(ORDERS_SETTING.BillComInvoiceReadyWebhookURL)?.trim();
         return value && /^https?:\/\/\S+$/i.test(value) ? value : null;
+    }
+
+    /** The GL role name debited when writing off an uncollectible receivable (bc-aidp-next-golive#496). */
+    public static get BadDebtExpenseGLRole(): string {
+        const value = this.raw(ORDERS_SETTING.BadDebtExpenseGLRole)?.trim();
+        return value || DEFAULTS.BadDebtExpenseGLRole;
+    }
+
+    /** The MJ role names permitted to write off an uncollectible receivable (bc-aidp-next-golive#496). */
+    public static get WriteOffRoles(): string[] {
+        return asList(this.raw(ORDERS_SETTING.WriteOffRoles), DEFAULTS.WriteOffRoles);
     }
 
     /**

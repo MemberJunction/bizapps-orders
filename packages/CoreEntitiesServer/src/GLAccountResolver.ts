@@ -44,6 +44,11 @@ export const GL_ROLE = {
     SalesDiscounts: 'Sales Discounts',
     DeferredRevenue: 'Deferred Revenue',
     SalesReturnsAndAllowances: 'Sales Returns and Allowances',
+    /**
+     * Expense (or allowance) debited when an uncollectible receivable is written off
+     * (bc-aidp-next-golive#496). Configurable via `OrdersSettings.BadDebtExpenseGLRole`.
+     */
+    BadDebtExpense: 'Bad Debt Expense',
     /** Where captured cash lands. Company-level only — a payment has no product to walk from. */
     Cash: 'Cash',
     /**
