@@ -12,10 +12,38 @@ import { describe, expect, it, vi } from 'vitest';
  * instance, the way the sibling order tests hold server entities without standing up metadata.
  */
 
-const accounting = vi.hoisted(() => ({ LoadAccountingEngine: vi.fn() }));
+const accounting = vi.hoisted(() => ({
+    LoadAccountingEngine: vi.fn(),
+    ResolverEntities: vi.fn(() => ({ Product: 'e-prod', ProductCategory: 'e-cat', ProductType: 'e-type', Company: 'e-co' })),
+}));
+const ordersEngineMock = vi.hoisted(() => ({
+    LoadOrdersEngine: vi.fn().mockResolvedValue(undefined),
+    Products: [] as Array<{ ID: string; ProductCategoryID: string | null; ProductTypeID: string | null; CompanyID: string | null }>,
+    DimensionDefaults: [] as unknown[],
+}));
+const calendarDayMock = vi.hoisted(() => ({
+    CalendarDayOrToday: vi.fn().mockResolvedValue(new Date('2026-12-22T00:00:00Z')),
+}));
 vi.mock('../AccountingBridge.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../AccountingBridge.js')>()),
     LoadAccountingEngine: accounting.LoadAccountingEngine,
+    ResolverEntities: accounting.ResolverEntities,
+}));
+vi.mock('@mj-biz-apps/orders-entities', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@mj-biz-apps/orders-entities')>()),
+    LoadOrdersEngine: ordersEngineMock.LoadOrdersEngine,
+    OrdersEngine: {
+        get Instance() {
+            return {
+                Products: ordersEngineMock.Products,
+                DimensionDefaults: ordersEngineMock.DimensionDefaults,
+            };
+        },
+    },
+}));
+vi.mock('../calendar-day.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../calendar-day.js')>()),
+    CalendarDayOrToday: calendarDayMock.CalendarDayOrToday,
 }));
 
 import { OrderEntityServer } from '../OrderEntityServer.js';
@@ -57,6 +85,7 @@ function orderRecordingInserts(inserted: StoredRow[]) {
     Object.defineProperty(order, 'ContextCurrentUser', { value: { ID: 'user-1' }, writable: true });
     Object.defineProperty(order, 'ProviderToUse', {
         value: {
+            RunView: vi.fn().mockResolvedValue({ Success: true, Results: [] }),
             GetEntityObject: vi.fn(async () => {
                 const row = { ...storedRow('', ''), NewRecord: vi.fn() };
                 inserted.push(row);
@@ -181,5 +210,66 @@ describe('stampLineDimensions', () => {
         await stamp([{ ...lineTagged(PRODUCT_AXIS, HAND_VALUE), JournalEntryID: 'je-1' }]);
 
         expect(accounting.LoadAccountingEngine).not.toHaveBeenCalled();
+    });
+
+    it('carries the reversed line ARR-Type and other stored tags onto a reversal line (golive #566)', async () => {
+        const ORIGINAL_LINE = 'a0000000-0000-4000-8000-000000000099';
+        const PRODUCT_ID = 'd0000000-0000-4000-8000-000000000001';
+        const ARR_TYPE_AXIS = 'b0000000-0000-4000-8000-000000000003';
+        const ARR_RENEWAL_VALUE = 'c0000000-0000-4000-8000-000000000004';
+
+        accounting.LoadAccountingEngine.mockResolvedValue({
+            Dimensions: [
+                { ID: PRODUCT_AXIS, Code: 'PRODUCT', IsActive: true },
+                { ID: VENTURE_AXIS, Code: 'VENTURE', IsActive: true },
+                { ID: ARR_TYPE_AXIS, Code: 'ARR-TYPE', IsActive: true },
+            ],
+            DimensionValues: [
+                { ID: ARR_RENEWAL_VALUE, DimensionID: ARR_TYPE_AXIS, Code: 'RENEWAL', IsActive: true },
+            ],
+        });
+
+        const inserted: StoredRow[] = [];
+        const order = orderRecordingInserts(inserted);
+        Object.defineProperty(order, 'OrderDate', { value: new Date('2026-12-22T00:00:00Z'), writable: true });
+        (order as unknown as Record<string, unknown>).loadEventStarts = vi.fn().mockResolvedValue(new Map());
+        (order as unknown as Record<string, unknown>).loadLineDimensionRows = vi.fn().mockResolvedValue(
+            new Map([
+                [
+                    ORIGINAL_LINE.toLowerCase(),
+                    [
+                        storedRow(PRODUCT_AXIS, DEFAULT_VALUE),
+                        storedRow(VENTURE_AXIS, VENTURE_VALUE),
+                        storedRow(ARR_TYPE_AXIS, ARR_RENEWAL_VALUE),
+                    ],
+                ],
+            ]),
+        );
+
+        const stamp = (OrderEntityServer.prototype as unknown as {
+            stampLineDimensions: (lines: unknown[]) => Promise<void>;
+        }).stampLineDimensions.bind(order);
+
+        await stamp([
+            {
+                ID: LINE,
+                LineNumber: 1,
+                ProductID: PRODUCT_ID,
+                CompanyID: 'e0000000-0000-4000-8000-000000000001',
+                ReversesOrderLineID: ORIGINAL_LINE,
+                DimensionID: null,
+                DimensionValueID: null,
+                JournalEntryID: null,
+            },
+        ]);
+
+        expect(inserted).toHaveLength(3);
+        expect(inserted).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ OrderLineID: LINE, DimensionID: PRODUCT_AXIS, DimensionValueID: DEFAULT_VALUE }),
+                expect.objectContaining({ OrderLineID: LINE, DimensionID: VENTURE_AXIS, DimensionValueID: VENTURE_VALUE }),
+                expect.objectContaining({ OrderLineID: LINE, DimensionID: ARR_TYPE_AXIS, DimensionValueID: ARR_RENEWAL_VALUE }),
+            ]),
+        );
     });
 });

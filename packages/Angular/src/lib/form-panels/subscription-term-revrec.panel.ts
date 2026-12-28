@@ -84,7 +84,7 @@ async function LoadTermJournals(
         ExtraFilter: `LinkedRecordID = '${termId}'`,
         OrderBy: 'EffectiveDate ASC',
         ResultType: 'entity_object',
-        MaxRows: 200,
+        IgnoreMaxRows: true,
     }, provider.CurrentUser);
     const rows = res.Success && res.Results ? res.Results : [];
     await Promise.all(rows.map(async (je) => {
