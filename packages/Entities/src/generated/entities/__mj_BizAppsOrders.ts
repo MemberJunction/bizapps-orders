@@ -6790,6 +6790,20 @@ export class mjBizAppsOrdersOrderCompanyPolicyEntity extends BaseEntity<mjBizApp
     }
 
     /**
+    * * Field Name: DefaultRetainPaymentScheduleOnRenewal
+    * * Display Name: Default Retain Payment Schedule On Renewal
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: Default value applied to Subscription.RetainPaymentScheduleOnRenewal for new subscriptions created under this company.
+    */
+    get DefaultRetainPaymentScheduleOnRenewal(): boolean {
+        return this.Get('DefaultRetainPaymentScheduleOnRenewal');
+    }
+    set DefaultRetainPaymentScheduleOnRenewal(value: boolean) {
+        this.Set('DefaultRetainPaymentScheduleOnRenewal', value);
+    }
+
+    /**
     * * Field Name: DefaultPriceList
     * * Display Name: Default Price List
     * * SQL Data Type: nvarchar(200)
@@ -8337,6 +8351,50 @@ export class mjBizAppsOrdersOrderHeaderPaymentScheduleEntity extends BaseEntity<
     }
 
     /**
+    * * Field Name: ExpectedPaymentDate
+    * * Display Name: Expected Payment Date
+    * * SQL Data Type: date
+    * * Description: Expected cash receipt date recorded for this installment from a customer remittance notice or scheduled payment. Used by cash forecasting without altering DueDate. Cleared automatically when the installment balance reaches zero.
+    */
+    get ExpectedPaymentDate(): Date | null {
+        return this.Get('ExpectedPaymentDate');
+    }
+    set ExpectedPaymentDate(value: Date | null) {
+        this.Set('ExpectedPaymentDate', value);
+    }
+
+    /**
+    * * Field Name: ExpectedPaymentSource
+    * * Display Name: Expected Payment Source
+    * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Other
+    *   * Remittance
+    *   * ScheduledPayment
+    * * Description: Source of ExpectedPaymentDate for this installment: Remittance, ScheduledPayment, or Other.
+    */
+    get ExpectedPaymentSource(): 'Other' | 'Remittance' | 'ScheduledPayment' | null {
+        return this.Get('ExpectedPaymentSource');
+    }
+    set ExpectedPaymentSource(value: 'Other' | 'Remittance' | 'ScheduledPayment' | null) {
+        this.Set('ExpectedPaymentSource', value);
+    }
+
+    /**
+    * * Field Name: ExpectedPaymentNote
+    * * Display Name: Expected Payment Note
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.
+    */
+    get ExpectedPaymentNote(): string | null {
+        return this.Get('ExpectedPaymentNote');
+    }
+    set ExpectedPaymentNote(value: string | null) {
+        this.Set('ExpectedPaymentNote', value);
+    }
+
+    /**
     * * Field Name: OrderHeader
     * * Display Name: Order Header
     * * SQL Data Type: nvarchar(40)
@@ -9186,6 +9244,50 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     }
     set InitialPaymentReceivedDate(value: Date | null) {
         this.Set('InitialPaymentReceivedDate', value);
+    }
+
+    /**
+    * * Field Name: ExpectedPaymentDate
+    * * Display Name: Expected Payment Date
+    * * SQL Data Type: date
+    * * Description: Expected cash receipt date recorded from a customer remittance notice or scheduled payment. Used by cash forecasting in place of standard days-to-pay without altering the invoice due date. Cleared automatically when the order balance reaches zero.
+    */
+    get ExpectedPaymentDate(): Date | null {
+        return this.Get('ExpectedPaymentDate');
+    }
+    set ExpectedPaymentDate(value: Date | null) {
+        this.Set('ExpectedPaymentDate', value);
+    }
+
+    /**
+    * * Field Name: ExpectedPaymentSource
+    * * Display Name: Expected Payment Source
+    * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Other
+    *   * Remittance
+    *   * ScheduledPayment
+    * * Description: Source of ExpectedPaymentDate: Remittance, ScheduledPayment, or Other.
+    */
+    get ExpectedPaymentSource(): 'Other' | 'Remittance' | 'ScheduledPayment' | null {
+        return this.Get('ExpectedPaymentSource');
+    }
+    set ExpectedPaymentSource(value: 'Other' | 'Remittance' | 'ScheduledPayment' | null) {
+        this.Set('ExpectedPaymentSource', value);
+    }
+
+    /**
+    * * Field Name: ExpectedPaymentNote
+    * * Display Name: Expected Payment Note
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.
+    */
+    get ExpectedPaymentNote(): string | null {
+        return this.Get('ExpectedPaymentNote');
+    }
+    set ExpectedPaymentNote(value: string | null) {
+        this.Set('ExpectedPaymentNote', value);
     }
 
     /**
@@ -16296,7 +16398,6 @@ export class mjBizAppsOrdersProductPriceEntity extends BaseEntity<mjBizAppsOrder
 
     /**
     * Validate() method override for MJ_BizApps_Orders: Product Prices entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Applicability: Applicability settings must be in a valid JSON format when provided.
     * * Table-Level: The end date (Effective To) must be on or after the start date (Effective From) if an end date is specified.
     * * Table-Level: If both a minimum and maximum quantity are specified, the maximum quantity must be greater than or equal to the minimum quantity to ensure a valid range.
     * * Table-Level: If the pricing model is set to 'Package', a package quantity greater than zero must be specified.
@@ -16308,7 +16409,6 @@ export class mjBizAppsOrdersProductPriceEntity extends BaseEntity<mjBizAppsOrder
     */
     public override Validate(): ValidationResult {
         const result = super.Validate();
-        this.ValidateApplicabilityJsonFormat(result);
         this.ValidateEffectiveToGreaterThanOrEqualToEffectiveFrom(result);
         this.ValidateMaxQuantityGreaterThanOrEqualToMinQuantity(result);
         this.ValidatePackageQuantityForPackagePricingModel(result);
@@ -16317,27 +16417,6 @@ export class mjBizAppsOrdersProductPriceEntity extends BaseEntity<mjBizAppsOrder
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
-    }
-
-    /**
-    * Applicability settings must be in a valid JSON format when provided.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateApplicabilityJsonFormat(result: ValidationResult) {
-    	if (this.Applicability != null && this.Applicability.trim() !== "") {
-    		try {
-    			JSON.parse(this.Applicability);
-    		} catch (e) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"Applicability",
-    				"Applicability must be a valid JSON formatted string.",
-    				this.Applicability,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    	}
     }
 
     /**
@@ -17194,7 +17273,6 @@ export class mjBizAppsOrdersProductEntity extends BaseEntity<mjBizAppsOrdersProd
 
     /**
     * Validate() method override for MJ_BizApps_Orders: Products entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * MaxQuantityPerLine: Maximum quantity per line must be at least 1 if specified.
     * * RenewalIncreasePercent: Renewal increase percentage must be between 0 and 100.
     * * Table-Level: The availability end date must be on or after the availability start date when both dates are provided.
     * * Table-Level: A product cannot be its own successor. If a successor product is specified, it must be a different product to prevent circular references.
@@ -17204,30 +17282,12 @@ export class mjBizAppsOrdersProductEntity extends BaseEntity<mjBizAppsOrdersProd
     */
     public override Validate(): ValidationResult {
         const result = super.Validate();
-        this.ValidateMaxQuantityPerLineMinimum(result);
         this.ValidateRenewalIncreasePercentRange(result);
         this.ValidateAvailableToOnOrAfterAvailableFrom(result);
         this.ValidateSuccessorProductIDNotEqualToID(result);
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
-    }
-
-    /**
-    * Maximum quantity per line must be at least 1 if specified.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateMaxQuantityPerLineMinimum(result: ValidationResult) {
-    	if (this.MaxQuantityPerLine != null && this.MaxQuantityPerLine < 1) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"MaxQuantityPerLine",
-    			"Maximum quantity per line must be at least 1.",
-    			this.MaxQuantityPerLine,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -22631,6 +22691,60 @@ export class mjBizAppsOrdersSubscriptionEntity extends BaseEntity<mjBizAppsOrder
     }
     set CarryDiscountOnRenewal(value: boolean) {
         this.Set('CarryDiscountOnRenewal', value);
+    }
+
+    /**
+    * * Field Name: CancelAtPeriodEnd
+    * * Display Name: Cancel At Period End
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when the customer has given notice that this subscription will cancel at the end of its current term. Keeps the subscription active through its paid term while preventing automated renewal spawning and excluding future renewals from cash forecasts.
+    */
+    get CancelAtPeriodEnd(): boolean {
+        return this.Get('CancelAtPeriodEnd');
+    }
+    set CancelAtPeriodEnd(value: boolean) {
+        this.Set('CancelAtPeriodEnd', value);
+    }
+
+    /**
+    * * Field Name: CancelNoticeDate
+    * * Display Name: Cancel Notice Date
+    * * SQL Data Type: date
+    * * Description: Date the customer gave notice to cancel at period end.
+    */
+    get CancelNoticeDate(): Date | null {
+        return this.Get('CancelNoticeDate');
+    }
+    set CancelNoticeDate(value: Date | null) {
+        this.Set('CancelNoticeDate', value);
+    }
+
+    /**
+    * * Field Name: CancelNoticeReason
+    * * Display Name: Cancel Notice Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Optional reason recorded when a subscription is marked Cancel at Period End.
+    */
+    get CancelNoticeReason(): string | null {
+        return this.Get('CancelNoticeReason');
+    }
+    set CancelNoticeReason(value: string | null) {
+        this.Set('CancelNoticeReason', value);
+    }
+
+    /**
+    * * Field Name: RetainPaymentScheduleOnRenewal
+    * * Display Name: Retain Payment Schedule On Renewal
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when renewals of this subscription should retain the prior order's multi-installment payment schedule proportions and timing.
+    */
+    get RetainPaymentScheduleOnRenewal(): boolean {
+        return this.Get('RetainPaymentScheduleOnRenewal');
+    }
+    set RetainPaymentScheduleOnRenewal(value: boolean) {
+        this.Set('RetainPaymentScheduleOnRenewal', value);
     }
 
     /**
