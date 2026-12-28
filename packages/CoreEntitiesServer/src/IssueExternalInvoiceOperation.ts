@@ -69,6 +69,14 @@ import {
     type ExternalInvoiceUnitFacts,
 } from './ExternalInvoiceBehavior.js';
 import { FindInvoiceRailForCompany } from './InvoiceRailResolver.js';
+import { CheckRailCallerPermissions, type RailEntityRequirement } from './RailCallerPermission.js';
+
+/** Entity write permissions required before an external invoice send or sweep touches the rail. */
+export const ISSUE_EXTERNAL_INVOICE_PERMISSIONS: readonly RailEntityRequirement[] = Object.freeze([
+    { EntityName: EXTERNAL_INVOICE_ENTITY, Action: 'Create' },
+    { EntityName: EXTERNAL_INVOICE_ENTITY, Action: 'Update' },
+    { EntityName: EXTERNAL_CUSTOMER_ENTITY, Action: 'Create' },
+]);
 import { MAX_DOCUMENT_NUMBER_LENGTH, ReissueDocumentNumber } from './InvoiceBehavior.js';
 import { BuildInvoiceDocuments } from './InvoiceBuilder.js';
 import { EscapeText, RequireUUID } from './sql-guards.js';
@@ -283,6 +291,8 @@ export async function IssueOneUnit(
     if (!rail) {
         return refuse('NO_RAIL', `${companyNameOr(order, companyID)} has no external invoice rail configured; this order is invoiced natively.`);
     }
+    const denied = CheckRailCallerPermissions(provider, user, ISSUE_EXTERNAL_INVOICE_PERMISSIONS);
+    if (denied) return refuse('ERROR', denied);
     // A mis-configured rail is an ERROR for the operation, not a Failed row for the unit: one bad
     // provider row must not poison every unit in a sweep, and a preview must surface it (finding 7).
     const ready = await rail.CheckConfiguration();
