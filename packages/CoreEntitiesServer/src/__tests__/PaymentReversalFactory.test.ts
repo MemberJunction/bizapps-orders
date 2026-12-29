@@ -13,7 +13,7 @@ const provider = {
 const user = { ID: 'user-1' } as UserInfo;
 
 describe('BuildUnapplyLines', () => {
-    it('carries the order line and the named instalment onto each negative line', async () => {
+    it('carries the order line and the named installment onto each negative line', async () => {
         const apps: AppliedAllocation[] = [
             { OrderHeaderID: 'o1', OrderLineID: 'ol1', OrderHeaderPaymentScheduleID: 'inst2', Amount: 150 },
             { OrderHeaderID: 'o1', OrderLineID: null, OrderHeaderPaymentScheduleID: null, Amount: 50 },

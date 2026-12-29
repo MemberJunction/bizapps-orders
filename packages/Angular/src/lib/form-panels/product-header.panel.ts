@@ -1,15 +1,12 @@
 import { ChangeDetectorRef, Component, DoCheck, OnInit, inject } from '@angular/core';
 import { RegisterClassEx } from '@memberjunction/global';
 import { BaseFormPanel } from '@memberjunction/ng-base-forms';
-import {
-    OrdersExplainProductGLAccountsOperation,
-    OrdersPreviewPriceOperation,
-    type mjBizAppsOrdersProductEntity,
-} from '@mj-biz-apps/orders-entities';
+import type { mjBizAppsOrdersProductEntity } from '@mj-biz-apps/orders-entities';
 import { LoadProductListPriceLabel } from '../panels/catalog-list-price';
 import { ProductLookupNamesTracker, REV_REC_FROM_TYPE_LABEL, type ProductLookupNames } from '../panels/product-lookup-names';
 import { FormatShortDate, ProductAvatarIcon, ProductStatusChipClass } from './document-form.helpers';
-import { ACTIVATION_GL_ROLES, EvaluateProductReadiness, type ProductReadiness } from './product-readiness';
+import type { ProductReadiness } from './product-readiness';
+import { CheckProductReadiness } from './product-readiness-check';
 
 /** The product's selling window as one phrase. Exported for the unit test. */
 export function AvailabilityText(from: Date | string | null | undefined, to: Date | string | null | undefined): string {
@@ -28,7 +25,18 @@ export function AvailabilityText(from: Date | string | null | undefined, to: Dat
         slot: 'before-fields',
         sortKey: 100,
         contributionKey: 'header',
-        replacesSectionKey: 'productIdentification',
+        // The header claims the generated sections the Accounting and Subscriptions panels draw.
+        // MJ 6.2 files a panel that replaces a field section inside the Details rail item,
+        // whatever its slot or inclusion, so a panel holding its own claim loses its rail item.
+        // The header is not a rail item, so claiming here hides the duplicate fields and moves
+        // nothing into Details. (`catalogLifecycle` is claimed by the Details panel, which
+        // belongs in Details.)
+        //   productIdentification: drawn by this header.
+        //   financialAndAccounting: Rev-Rec / IsTaxable / TaxCategory are in the Accounting panel,
+        //     CompanyID in the Details panel; StandaloneSellingPrice is deliberately left off
+        //     generated forms.
+        //   subscriptionAndEntitlements: every field is in the Subscriptions or Fulfillment panel.
+        replacesSectionKeys: ['productIdentification', 'financialAndAccounting', 'subscriptionAndEntitlements'],
     },
 })
 @Component({
@@ -178,28 +186,8 @@ export class ProductHeaderPanel extends BaseFormPanel<mjBizAppsOrdersProductEnti
         this.cdr?.markForCheck();
     }
 
-    private async checkReadiness(): Promise<ProductReadiness> {
-        const productID = this.Record.ID;
-        const [price, gl] = await Promise.all([
-            new OrdersPreviewPriceOperation()
-                // A Draft product may not be sold, so pricing refuses it unless told to ignore that.
-                .Execute({ ProductID: productID, IgnoreSellability: true })
-                .then((r) =>
-                    r.Success && r.Output
-                        ? { PriceInForce: r.Output.Success, PriceMessage: r.Output.Success ? null : r.Output.Message }
-                        : { PriceInForce: null, PriceMessage: r.ErrorMessage },
-                )
-                .catch((e: unknown) => ({ PriceInForce: null, PriceMessage: e instanceof Error ? e.message : String(e) })),
-            new OrdersExplainProductGLAccountsOperation()
-                .Execute({ ProductID: productID, Roles: [...ACTIVATION_GL_ROLES] })
-                .then((r) =>
-                    r.Success && r.Output?.Success
-                        ? { Roles: r.Output.Roles, GLError: null }
-                        : { Roles: null, GLError: r.Output?.Message ?? r.ErrorMessage },
-                )
-                .catch((e: unknown) => ({ Roles: null, GLError: e instanceof Error ? e.message : String(e) })),
-        ]);
-        return EvaluateProductReadiness({ ...price, ...gl });
+    private checkReadiness(): Promise<ProductReadiness> {
+        return CheckProductReadiness(this.Record.ID);
     }
 
     /** Refuses once the user has entered edit mode, including while the readiness check ran. */

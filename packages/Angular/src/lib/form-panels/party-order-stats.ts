@@ -1,4 +1,4 @@
-import { RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider } from '@memberjunction/core';
+import { EntityPermissionType, LogError, RunQuery, RunView, type IMetadataProvider, type IRunQueryProvider } from '@memberjunction/core';
 import type { MJOSummaryFigure } from '../panels/summary-strip.component';
 import { FormatMoney } from '../panels/money-format';
 import { MJO_ENTITIES } from '../data/entity-names';
@@ -8,6 +8,8 @@ export type PartyKind = 'person' | 'organization';
 
 export const PARTY_ORDER_LIFETIME_QUERY = 'Party Order Lifetime';
 export const PARTY_ORDER_LIFETIME_CATEGORY = 'Orders';
+/** Shown for a figure that could not be read, the same dash formatTenure shows for no first order. */
+const UNKNOWN_FIGURE = '—';
 
 interface CountSpec {
     Label: string;
@@ -30,8 +32,12 @@ interface PartyLifetimeRow {
  * Party-level order figures for the Person/Org header strip.
  *
  * Prefers the stored `Party Order Lifetime` query (one indexed aggregate:
- * counts + LTV + first order). Falls back to the original four count
- * RunViews if the query is not installed yet.
+ * counts + LTV + first order) for a user who may run it ({@link ReadsPartyOrdersUnfiltered}).
+ * Everyone else gets the original four count RunViews, which apply Record
+ * Access. The count views are also the fallback when the query cannot run:
+ * not installed yet, or refused (MJ 6.3 refused it for every non-admin while
+ * it read a table function, #1225). That failure is logged, so the fallback
+ * is never silent.
  */
 export async function LoadPartyOrderFigures(
     kind: PartyKind,
@@ -39,11 +45,27 @@ export async function LoadPartyOrderFigures(
     provider: IMetadataProvider,
     runQuery: IRunQueryProvider,
 ): Promise<MJOSummaryFigure[]> {
-    const fromQuery = await tryLoadLifetimeQuery(kind, partyId, runQuery);
+    const fromQuery = ReadsPartyOrdersUnfiltered(provider) ? await tryLoadLifetimeQuery(kind, partyId, runQuery) : null;
     if (fromQuery) {
         return fromQuery;
     }
     return loadCountFigures(kind, partyId, provider);
+}
+
+/**
+ * Whether the current user reads Order Headers and Subscriptions with no Record Access filter, the
+ * only users the party queries (`Party Order Lifetime`, `Party Orders Overview`) are for. MJ applies
+ * no row filter to a saved query, so their `MJ: Query Permissions` name only the roles the
+ * migrations exempt from those filters (`saved-query-record-access.test.ts`), and the server refuses
+ * everyone else. Asking first spares those users a refused run and a misleading error log; it is not
+ * the security boundary, the Query Permissions are.
+ */
+export function ReadsPartyOrdersUnfiltered(provider: IMetadataProvider): boolean {
+    const user = provider.CurrentUser;
+    if (!user) return false;
+    return [MJO_ENTITIES.OrderHeader, MJO_ENTITIES.Subscription].every(
+        (name) => provider.EntityByName(name)?.UserExemptFromRowLevelSecurity(user, EntityPermissionType.Read) === true,
+    );
 }
 
 export function FiguresFromLifetimeRow(row: PartyLifetimeRow): MJOSummaryFigure[] {
@@ -83,7 +105,11 @@ async function tryLoadLifetimeQuery(
             PartyID: partyId,
         },
     });
-    if (!result.Success || !result.Results || result.Results.length === 0) {
+    if (!result.Success) {
+        LogError(`${PARTY_ORDER_LIFETIME_QUERY} could not run for ${kind} ${partyId}; using count views instead: ${result.ErrorMessage ?? 'no error message'}`);
+        return null;
+    }
+    if (!result.Results || result.Results.length === 0) {
         return null;
     }
     const row = readLifetimeRow(result.Results[0]);
@@ -152,10 +178,14 @@ async function loadCountFigures(
 
     return specs.map((spec, i) => {
         const result = results[i];
-        const count = result?.Success ? (result.TotalRowCount ?? result.Results?.length ?? 0) : 0;
+        if (!result?.Success) {
+            // A failed count is unknown, not zero: "0" here read as a party with no orders.
+            LogError(`Party header count '${spec.Label}' failed for ${kind} ${partyId}: ${result?.ErrorMessage ?? 'no result'}`);
+            return { Label: spec.Label, Value: UNKNOWN_FIGURE, Tone: spec.Tone };
+        }
         return {
             Label: spec.Label,
-            Value: formatCount(count),
+            Value: formatCount(result.TotalRowCount ?? result.Results?.length ?? 0),
             Tone: spec.Tone,
         };
     });

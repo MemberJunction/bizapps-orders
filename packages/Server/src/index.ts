@@ -24,6 +24,7 @@ import { LoadDispatchOutboundEventsAction } from './custom/dispatch-outbound-eve
 import { LoadSendExternalInvoicesAction } from './custom/send-external-invoices.action.js';
 import { LoadPollExternalPaymentsAction } from './custom/poll-external-payments.action.js';
 import { LoadApplyAccessOverrideDecisionAction } from './custom/apply-access-override-decision.action.js';
+import { LoadApplyRefundRequestDecisionAction } from './custom/apply-refund-request-decision.action.js';
 import { LoadDetectOverlappingSubscriptionsAction } from './custom/detect-overlapping-subscriptions.action.js';
 import { LoadDetectUnattestedProgressAction } from './custom/detect-unattested-progress.action.js';
 import { LoadReconcilePaymentProviderChargesAction } from './custom/reconcile-payment-provider-charges.action.js';
@@ -49,6 +50,8 @@ import {
     LoadPaymentHeaderEntityServer,
     LoadPaymentLineEntityServer,
     LoadRefundPaymentOperation,
+    LoadRefundRequestEntityServer,
+    LoadRefundRequestOperations,
     LoadApplyAccountCreditOperation,
     LoadPreviewPriceOperation,
     LoadPriceOrderOperation,
@@ -79,6 +82,9 @@ import {
     LoadTaxResolver,
     LoadRevenueRecognitionDrivers,
     LoadSpawnRenewalsOperation,
+    LoadGetRenewalWorklistOperation,
+    LoadSetRenewalSettingsOperation,
+    LoadChangeSubscriptionProductOperation,
     LoadDetectOverlappingSubscriptionsOperation,
     LoadReconcilePaymentProviderChargesOperation,
     LoadCreateOrderFromProviderPaymentOperation,
@@ -125,6 +131,7 @@ import { CLASS_REGISTRATIONS } from './generated/class-registrations-manifest.js
 export { CLASS_REGISTRATIONS } from './generated/class-registrations-manifest.js';
 export { PaymentWebhookExtension, LoadPaymentWebhookExtension } from './PaymentWebhookExtension.js';
 export { CheckoutServerExtension, LoadCheckoutServerExtension } from './CheckoutServerExtension.js';
+export { renderCheckoutPageIslandScript, type CheckoutPageIslandScriptOptions } from './checkout-page-island.js';
 export { BillComWebhookExtension, LoadBillComWebhookExtension, HandleBillComWebhook } from './BillComWebhookExtension.js';
 export { MJ_SERVER_EXTENSIONS } from './server-extensions-manifest.js';
 
@@ -160,6 +167,8 @@ export function LoadBizAppsOrdersServer(): void {
     LoadPaymentHeaderEntityServer();  // books the cash leg on capture/refund (D18)
     LoadPaymentLineEntityServer();    // the over-application guard
     LoadRefundPaymentOperation();     // the 'Orders.RefundPayment' remote operation (D17)
+    LoadRefundRequestOperations();    // 'Orders.RequestRefund' / 'Orders.RecordRefundRequestDecision' / 'Orders.WithdrawRefundRequest' (golive #355)
+    LoadRefundRequestEntityServer();  // a refund request is decided only through its approval task
     LoadApplyAccountCreditOperation(); // the 'Orders.ApplyAccountCredit' remote operation (D68)
     LoadPreviewPriceOperation();       // the 'Orders.PreviewPrice' dry run (D69)
     LoadPriceOrderOperation();         // 'Orders.PriceOrder' — what a whole order comes to, persisting nothing
@@ -196,6 +205,9 @@ export function LoadBizAppsOrdersServer(): void {
     LoadCancelSubscriptionOperation(); // the 'Orders.CancelSubscription' remote operation
     LoadAmendArrangementOperation();   // 'Orders.AmendArrangement' — extend a booked term, previewed and approved
     LoadSpawnRenewalsOperation();      // the 'Orders.SpawnRenewals' remote operation (D55)
+    LoadGetRenewalWorklistOperation(); // 'Orders.GetRenewalWorklist' — the Renewals page: what ends in the window, what renewed, what would renew at what
+    LoadSetRenewalSettingsOperation(); // 'Orders.SetRenewalSettings' — the Renewals page's bulk auto-renew / increase update: writes subscriptions only, never orders
+    LoadChangeSubscriptionProductOperation(); // 'Orders.ChangeSubscriptionProduct' — the Renewals page's "Change product": corrects the subscription, never the booked order or deal
     LoadIssueExternalInvoiceOperation();        // 'Orders.IssueExternalInvoice' — one billing unit → one Bill.com invoice, once (golive #146)
     LoadCancelExternalInvoiceOperation();       // 'Orders.CancelExternalInvoice' — archive an unpaid rail invoice, no ledger event (golive #147)
     LoadAdoptExternalInvoiceOperation();        // 'Orders.AdoptExternalInvoice' — resolve a claimed unit by recording the invoice the rail already holds
@@ -235,6 +247,7 @@ export function LoadBizAppsOrdersServer(): void {
     LoadSendExternalInvoicesAction();  // 'Orders.SendExternalInvoices' — the scheduler's way in to the Bill.com sweep
     LoadPollExternalPaymentsAction();  // 'Orders.PollExternalPayments' — the scheduler's way in to the Bill.com payment poll
     LoadApplyAccessOverrideDecisionAction(); // 'Orders.ApplyAccessOverrideDecision' — the Tasks inbox hook for overrides (#268)
+    LoadApplyRefundRequestDecisionAction(); // 'Orders.ApplyRefundRequestDecision' — the Tasks inbox hook for refund requests (golive #355)
     LoadDetectOverlappingSubscriptionsAction(); // 'Orders.DetectOverlappingSubscriptions' — nightly overlap check for finance review (golive #279)
     LoadDetectUnattestedProgressAction(); // 'Orders.DetectUnattestedProgress' — nightly unattested-progress exceptions (golive #279)
     LoadReconcilePaymentProviderChargesAction(); // 'Orders.ReconcilePaymentProviderCharges' — nightly charge reconciliation (#477)
