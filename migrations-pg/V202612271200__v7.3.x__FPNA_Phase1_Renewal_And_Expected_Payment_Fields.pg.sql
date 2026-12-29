@@ -174,7 +174,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Subscription_DefaultCustomerPayment
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwEventOrderLines';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwEventOrderLines"
 AS SELECT
@@ -289,7 +289,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderCompanyPolicies';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderCompanyPolicies"
 AS SELECT
@@ -358,7 +358,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderHeaderPaymentSchedules';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderHeaderPaymentSchedules"
 AS SELECT
@@ -437,7 +437,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderHeadersGenerated';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderHeadersGenerated"
 AS SELECT
@@ -588,7 +588,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwSubscriptions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwSubscriptions"
 AS SELECT
@@ -1078,7 +1078,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateOrderHeaderPaymentSchedul
 RETURNS SETOF __mj_BizAppsOrders."vwOrderHeaderPaymentSchedules" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1133,7 +1133,8 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ExpectedPaymentDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentDate, NULL) END,
                 CASE WHEN p_ExpectedPaymentSource_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentSource, NULL) END,
                 CASE WHEN p_ExpectedPaymentNote_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentNote, NULL) END
-            );
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsOrders."OrderHeaderPaymentSchedule"
@@ -1185,7 +1186,8 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ExpectedPaymentDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentDate, NULL) END,
                 CASE WHEN p_ExpectedPaymentSource_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentSource, NULL) END,
                 CASE WHEN p_ExpectedPaymentNote_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentNote, NULL) END
-            );
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1404,7 +1406,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateOrderHeader"(
 RETURNS SETOF __mj_BizAppsOrders."vwOrderHeaders" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1499,7 +1501,8 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ExpectedPaymentDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentDate, NULL) END,
                 CASE WHEN p_ExpectedPaymentSource_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentSource, NULL) END,
                 CASE WHEN p_ExpectedPaymentNote_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentNote, NULL) END
-            );
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsOrders."OrderHeader"
@@ -1591,7 +1594,8 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ExpectedPaymentDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentDate, NULL) END,
                 CASE WHEN p_ExpectedPaymentSource_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentSource, NULL) END,
                 CASE WHEN p_ExpectedPaymentNote_Clear = TRUE THEN NULL ELSE COALESCE(p_ExpectedPaymentNote, NULL) END
-            );
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1833,7 +1837,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateSubscription"(
 RETURNS SETOF __mj_BizAppsOrders."vwSubscriptions" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1894,7 +1898,8 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_CancelNoticeDate_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelNoticeDate, NULL) END,
                 CASE WHEN p_CancelNoticeReason_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelNoticeReason, NULL) END,
                 COALESCE(p_RetainPaymentScheduleOnRenewal, FALSE)
-            );
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsOrders."Subscription"
@@ -1952,7 +1957,8 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_CancelNoticeDate_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelNoticeDate, NULL) END,
                 CASE WHEN p_CancelNoticeReason_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelNoticeReason, NULL) END,
                 COALESCE(p_RetainPaymentScheduleOnRenewal, FALSE)
-            );
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
