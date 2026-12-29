@@ -97,7 +97,7 @@ const ORG = 'eeeeeeee-2222-4333-8444-555555555555';
 const LINE = 'ffffffff-2222-4333-8444-555555555555';
 
 const fakeProvider = {
-    EntityByName: () => undefined,
+    EntityByName: (name: string) => (name.includes('Payment Schedules') ? undefined : { Name: name, GetUserPermisions: () => ({ CanRead: true, CanCreate: true, CanUpdate: true, CanDelete: false }) }),
     GetEntityObject: async () => ({
         InnerLoad: async () => true,
         NewRecord: () => undefined,

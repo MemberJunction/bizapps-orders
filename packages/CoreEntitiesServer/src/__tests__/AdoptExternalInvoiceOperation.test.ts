@@ -57,7 +57,7 @@ const INSTALMENT = 'dddddddd-2222-4333-8444-555555555555';
 const fakeProvider = {
     // `stampScheduleRow` skips entirely on a database without PR #220's schedule entity, so the stub
     // has to claim it exists or the instalment case would pass for the wrong reason.
-    EntityByName: (name: string) => ({ Name: name }),
+    EntityByName: (name: string) => ({ Name: name, GetUserPermisions: () => ({ CanRead: true, CanCreate: true, CanUpdate: true, CanDelete: false }) }),
     GetEntityObject: async (entityName: string) => ({
         InnerLoad: async () => true,
         NewRecord: () => undefined,

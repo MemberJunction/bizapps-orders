@@ -96,7 +96,7 @@ const LINE = 'ffffffff-2222-4333-8444-555555555555';
 
 let loadedID: string | null = null;
 const fakeProvider = {
-    EntityByName: () => undefined,
+    EntityByName: (name: string) => (name.includes('Payment Schedules') ? undefined : { Name: name, GetUserPermisions: () => ({ CanRead: true, CanCreate: true, CanUpdate: true, CanDelete: false }) }),
     RunView: async () => ({ Success: true, Results: [] }),
     RunViews: async (specs: Array<{ EntityName: string }>) =>
         specs.map((spec) =>
