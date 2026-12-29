@@ -514,7 +514,7 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
                     Success: false,
                     Message:
                         `Term ${t.TermNumber} has been partly invoiced and this subscription type does not refund, so ` +
-                        `its invoiced amount is kept and its remaining instalments would have to be withdrawn on their own. ` +
+                        `its invoiced amount is kept and its remaining installments would have to be withdrawn on their own. ` +
                         `That is not supported yet. Reverse the order line that sold the term instead.`,
                 };
             }
@@ -1021,9 +1021,9 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         if (context?.OriginScheduled) {
             throw new Error(
                 `Term ${term.TermNumber} was sold on order ${context.Origin.OrderNumber ?? original.OrderHeaderID}, ` +
-                    `which is billed by instalment. Cancelling part of a term on an instalment-billed order is ` +
+                    `which is billed by installment. Cancelling part of a term on an installment-billed order is ` +
                     `not supported yet. Reverse the order line instead: that credits back what was billed and ` +
-                    `not yet earned, and once the whole order is reversed it withdraws the instalments nobody was invoiced for.`,
+                    `not yet earned, and once the whole order is reversed it withdraws the installments nobody was invoiced for.`,
             );
         }
 

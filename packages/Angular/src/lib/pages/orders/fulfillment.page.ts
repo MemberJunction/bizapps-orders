@@ -90,7 +90,8 @@ import { MJO_ENTITIES } from '../../data/entity-names';
                     [SelectedView]="FulfillmentQueueView"
                     [AutoSaveView]="true"
                     (RecordSelected)="OnRecordSelected($event)"
-                    (OpenRecordRequested)="OnRecordOpened($event)">
+                    (OpenRecordRequested)="OnRecordOpened($event)"
+                    (CreateNewRecordRequested)="RecordCreateRequested.emit($event.Name)">
                 </mj-view-workspace>
             } @else {
                 <div class="small muted" style="padding: 24px;">Loading fulfillment queue...</div>
@@ -150,6 +151,8 @@ import { MJO_ENTITIES } from '../../data/entity-names';
 export class MJOFulfillmentPageComponent implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);
 
+    /** The grid's New button: the section opens a blank form for this entity. */
+    @Output() RecordCreateRequested = new EventEmitter<string>();
     @Output() OrderOpened = new EventEmitter<string>();
 
     public OrderLineEntityInfo: EntityInfo | null = null;

@@ -1,5 +1,5 @@
 -- =============================================================================================
--- PostgreSQL counterpart of V202611161800__v5.51.x__EngagementLead_And_Metadata_Cleanup.sql
+-- PostgreSQL counterpart of V202612291900__v7.3.x__EngagementLead_And_Metadata_Cleanup.sql
 -- =============================================================================================
 -- Schema names are written unquoted, as the converter emits them, so they fold to the lowercase
 -- schema a PostgreSQL install uses. View rebuild blocks compare lower(n.nspname) against
@@ -330,7 +330,7 @@ $do$;
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
 
 UPDATE __mj_BizAppsAccounting."JournalEntryType"
-SET "Description" = 'Written when one instalment of an order''s payment schedule is invoiced (orders D92): the value entry the order would have booked at confirm, raised instead for that instalment''s share - debiting the receivable and crediting deferred revenue (or the contract asset where revenue was recognised first), with tax, charges and any discount in proportion. Distinct from Order Booking so a report can tell a booking from a bill, which matters once confirmation stops booking the whole contract. Seeded by bizapps-orders because the EVENT is an orders concept - accounting seeds only the ledger-mechanics types it originates itself.',
+SET "Description" = 'Written when one instalment of an order''s payment schedule is invoiced (orders D92): the value entry the order would have booked at confirm, raised instead for that instalment''s share - debiting the receivable and crediting deferred revenue (or the contract asset where revenue was recognised first), with tax and charges in proportion (carries no discount; discounts are already netted into the contract amount). Distinct from Order Booking so a report can tell a booking from a bill, which matters once confirmation stops booking the whole contract. Seeded by bizapps-orders because the EVENT is an orders concept - accounting seeds only the ledger-mechanics types it originates itself.',
     "__mj_UpdatedAt" = NOW()
 WHERE "ID" = 'B2791781-FBBE-419F-9329-933E2223135B';
 

@@ -29,7 +29,7 @@
  *
  * @module @mj-biz-apps/orders-entities
  */
-import { BaseEntity, EmbeddedRecord, ValidationErrorInfo, ValidationErrorType, ValidationResult, RunView, type FieldValueCollection, type IRunViewProvider } from '@memberjunction/core';
+import { BaseEntity, EmbeddedRecord, EntitySavePlan, ValidationErrorInfo, ValidationErrorType, ValidationResult, RunView, type FieldValueCollection, type IRunViewProvider } from '@memberjunction/core';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import type { mjBizAppsCommonAddressEntity } from '@mj-biz-apps/common-entities';
 import {
@@ -136,6 +136,34 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      */
     public readonly KeptPartyOrganizations = this.RegisterCompanion(new KeptPartyOrganizationsCompanion(this));
 
+    /**
+     * An order is deleted as ONE record; the server's order delete takes its children.
+     *
+     * The generated class declares Lines, Adjustments, Charges and Checkout Answers as related-record
+     * collections with `OnRemove: 'delete'`, so MJ's plan puts every LOADED child ahead of the header.
+     * In the browser that plan runs as one ordinary mutation per child, not atomically. The Orders form
+     * loads its lines, so deleting an order there deleted its lines one at a time: in AIDP production
+     * the first one failed on FK_OrderLineDimension_OrderLine (ORD-004906). Had the lines gone and the
+     * header then failed — a deal pointing at it is enough — the order would have been left with none.
+     *
+     * `OrderEntityServer.Delete` already deletes those children, everything that points at them and the
+     * header inside one transaction (#843). So the plan leaves them out on BOTH tiers: in the browser
+     * the delete becomes the header's one mutation, and on the server, where that delete has already
+     * removed the rows by query, a loaded collection must not delete them a second time. Everything
+     * else a companion contributes stays where MJ put it — the initial payment detail, an embedded
+     * record deleted with its owner, still goes after the header.
+     */
+    protected override BuildDeletePlan(): EntitySavePlan {
+        const ownedByServerDelete = new Set<unknown>(
+            [this.Lines, this.Adjustments, this.Charges, this.CheckoutAnswers].flatMap((c) => [...c.Items, ...c.Removed]),
+        );
+        const plan = new EntitySavePlan(this);
+        for (const node of super.BuildDeletePlan().Nodes) {
+            if (!ownedByServerDelete.has(node.Entity)) plan.Add(node);
+        }
+        return plan;
+    }
+
     public ClearInitialPaymentDetail(): void {
         this.InitialPaymentIntent.Reference = null;
         this.GetCompanion<EmbeddedRecord>('InitialPaymentDetailID_Object')?.Clear();
@@ -220,10 +248,25 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      */
     protected bookingInFlight = false;
 
+    /** Set by the server subclass when stamping `ConfirmedAt` / `ConfirmedByUserID` on the booking save. */
+    protected confirmationStamped = false;
+
     /** True when this save is the first transition into a booked status (plan D8). */
     protected willBookOnThisSave(): boolean {
         if (this.bookingInFlight) return true;
         if (!BOOKED_STATUSES.has(this.Status)) return false;
+        if (!this.IsSaved) return true;
+        const hasFields = Array.isArray((this as { Fields?: unknown }).Fields) || Object.prototype.hasOwnProperty.call(this, 'GetFieldByName');
+        const statusField = hasFields ? this.GetFieldByName('Status') : undefined;
+        if (statusField) {
+            const from = statusField.OldValue as string | undefined;
+            if (BOOKED_STATUSES.has(from ?? '')) return false;
+            const confirmedAtField = this.GetFieldByName('ConfirmedAt');
+            if (confirmedAtField && confirmedAtField.OldValue != null) return false;
+            return true;
+        }
+        const confirmedAtField = hasFields ? this.GetFieldByName('ConfirmedAt') : undefined;
+        if (confirmedAtField) return confirmedAtField.OldValue == null;
         if (this.ConfirmedAt) return false; // already booked — never re-book
         return true;
     }
@@ -298,6 +341,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
         this.refuseBookedMoneyEdits(result);
         this.refuseBookedAddressEdits(result);
         this.refuseBookedPaymentTermsEdit(result);
+        this.refuseCallerConfirmationStamp(result);
 
         const verdict = this.statusTransitionVerdict();
         if (!verdict.Allowed) {
@@ -509,6 +553,29 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
     }
 
     /**
+     * `ConfirmedAt` and `ConfirmedByUserID` are written only by the server's booking save.
+     * Refusing caller changes here prevents a Draft or Confirm save from pre-populating
+     * `ConfirmedAt` or forging the confirmer identity.
+     */
+    private refuseCallerConfirmationStamp(result: ValidationResult): void {
+        if (this.confirmationStamped) return;
+        for (const name of ['ConfirmedAt', 'ConfirmedByUserID'] as const) {
+            if (name === 'ConfirmedByUserID' && this.MoneyLocked) continue;
+            if (this.FieldIsDirty(name)) {
+                result.Success = false;
+                result.Errors.push(
+                    new ValidationErrorInfo(
+                        name,
+                        `${name} is stamped by the server when the order is confirmed and cannot be set directly.`,
+                        this.GetFieldByName(name)?.Value,
+                        ValidationErrorType.Failure,
+                    ),
+                );
+            }
+        }
+    }
+
+    /**
      * Set by the server subclass while it writes the address snapshots itself, so the rule below can
      * tell its own write from a caller's. Cleared once the save returns.
      */
@@ -662,10 +729,10 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
         const status = CanOfferConfirm(from);
         if (!status.Allowed) return status;
         if (!this.BillToPersonID && !this.BillToOrganizationID) {
-            return { Allowed: false, Reason: 'Need a bill-to party.' };
+            return { Allowed: false, Reason: 'A bill-to party is required.' };
         }
         if (this.Lines.Count === 0 && (!this.IsSaved || this.Lines.IsLoaded)) {
-            return { Allowed: false, Reason: 'Need a line.' };
+            return { Allowed: false, Reason: 'At least one line is required.' };
         }
         const undated = this.LinesMissingServicePeriod();
         if (undated.length > 0) {
@@ -673,7 +740,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
             const which = numbers.length > 0 ? `Line ${numbers.join(', ')}` : 'A line';
             return {
                 Allowed: false,
-                Reason: `${which} needs a service period (start and end date) before this can be confirmed.`,
+                Reason: `${which} requires a service period (start and end date) before this can be confirmed.`,
             };
         }
         const unpriced = this.UnpricedLinesRefusal();
@@ -797,15 +864,15 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      * seat, each with its own attendee record, and returns the added lines. Returns none when the
      * line needs no split. See {@link SplitIntoSeatLines}.
      *
-     * Reads `OrdersEngine`; the caller loads it.
+     * Each seat copies `ProductID` before calling zero-argument `EnsureISAChild()`, letting
+     * `OrderLine`'s declarative `SubtypeSelector` (`ProductID.ProductTypeID.OrderLineExtensionEntity`)
+     * resolve the extension entity from `OrdersEngine` metadata caches.
      */
     public async SplitLineIntoSeats(line: OrderHeaderEntity['Lines']['Items'][number]): Promise<OrderHeaderEntity['Lines']['Items']> {
-        const engine = OrdersEngine.Instance;
-        const product = engine.ProductByID(line.ProductID);
-        const extensionEntity = engine.ProductTypeByID(product?.ProductTypeID)?.OrderLineExtensionEntity ?? null;
         return SplitIntoSeatLines(line, async () => {
             const seat = await this.Lines.Create();
-            if (extensionEntity) await seat.EnsureISAChild(extensionEntity);
+            seat.ProductID = line.ProductID;
+            await seat.EnsureISAChild();
             return seat;
         });
     }

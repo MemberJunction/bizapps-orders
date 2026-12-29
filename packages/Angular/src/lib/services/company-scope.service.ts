@@ -12,6 +12,9 @@ const ROLES_ENTITY = 'MJ: Roles';
  * Roles that see all companies across Receivables surfaces: the same list the server worklist
  * operations enforce (#813). Users without one of these roles are scoped to the company of their
  * employee record, and to none when they have no such record.
+ *
+ * Intentionally excludes MJ's default `UI` role (assigned to every auto-created user), as well as
+ * `Developer` and `Integration`, matching server-side `RECEIVABLES_ALL_COMPANIES_ROLES`.
  */
 export const ORDERS_FINANCE_ROLES = RECEIVABLES_ALL_COMPANIES_ROLES;
 

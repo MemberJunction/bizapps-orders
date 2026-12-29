@@ -1,5 +1,5 @@
 -- =============================================================================
--- V202611161800 — OrderHeader.EngagementLeadUserID and post-go-live metadata cleanup
+-- V202612291900 — OrderHeader.EngagementLeadUserID and post-go-live metadata cleanup
 -- =============================================================================
 -- What this file does, in order:
 --   1. OrderHeader gains EngagementLeadUserID (nullable FK to User): the delivery
@@ -106,7 +106,7 @@ GO
 -- 4. JournalEntryType 'InstalmentInvoice' description (#800)
 -- -----------------------------------------------------------------------------
 UPDATE [${mjSchema}_BizAppsAccounting].[JournalEntryType]
-SET [Description] = N'Written when one instalment of an order''s payment schedule is invoiced (orders D92): the value entry the order would have booked at confirm, raised instead for that instalment''s share - debiting the receivable and crediting deferred revenue (or the contract asset where revenue was recognised first), with tax, charges and any discount in proportion. Distinct from Order Booking so a report can tell a booking from a bill, which matters once confirmation stops booking the whole contract. Seeded by bizapps-orders because the EVENT is an orders concept - accounting seeds only the ledger-mechanics types it originates itself.',
+SET [Description] = N'Written when one instalment of an order''s payment schedule is invoiced (orders D92): the value entry the order would have booked at confirm, raised instead for that instalment''s share - debiting the receivable and crediting deferred revenue (or the contract asset where revenue was recognised first), with tax and charges in proportion (carries no discount; discounts are already netted into the contract amount). Distinct from Order Booking so a report can tell a booking from a bill, which matters once confirmation stops booking the whole contract. Seeded by bizapps-orders because the EVENT is an orders concept - accounting seeds only the ledger-mechanics types it originates itself.',
     [__mj_UpdatedAt] = GETUTCDATE()
 WHERE [ID] = 'B2791781-FBBE-419F-9329-933E2223135B';
 GO
@@ -524,7 +524,7 @@ SELECT
     MJUser_EngagementLeadUserID.[Name] AS [EngagementLeadUser]
 FROM
     [${flyway:defaultSchema}].[OrderHeader] AS o
-INNER JOIN
+LEFT OUTER JOIN
     [${mjSchema}].[Company] AS MJCompany_CompanyID
   ON
     [o].[CompanyID] = MJCompany_CompanyID.[ID]
@@ -701,6 +701,12 @@ CREATE PROCEDURE [${flyway:defaultSchema}].[spCreateOrderHeader]
     @CardIssuingCountry char(2) = NULL,
     @InitialPaymentReceivedDate_Clear bit = 0,
     @InitialPaymentReceivedDate date = NULL,
+    @ExpectedPaymentDate_Clear bit = 0,
+    @ExpectedPaymentDate date = NULL,
+    @ExpectedPaymentSource_Clear bit = 0,
+    @ExpectedPaymentSource nvarchar(30) = NULL,
+    @ExpectedPaymentNote_Clear bit = 0,
+    @ExpectedPaymentNote nvarchar(500) = NULL,
     @EngagementLeadUserID_Clear bit = 0,
     @EngagementLeadUserID uniqueidentifier = NULL
 AS
@@ -753,6 +759,9 @@ BEGIN
                 [IPCountry],
                 [CardIssuingCountry],
                 [InitialPaymentReceivedDate],
+                [ExpectedPaymentDate],
+                [ExpectedPaymentSource],
+                [ExpectedPaymentNote],
                 [EngagementLeadUserID]
             )
         OUTPUT INSERTED.[ID] INTO @InsertedRow
@@ -798,6 +807,9 @@ BEGIN
                 CASE WHEN @IPCountry_Clear = 1 THEN NULL ELSE ISNULL(@IPCountry, NULL) END,
                 CASE WHEN @CardIssuingCountry_Clear = 1 THEN NULL ELSE ISNULL(@CardIssuingCountry, NULL) END,
                 CASE WHEN @InitialPaymentReceivedDate_Clear = 1 THEN NULL ELSE ISNULL(@InitialPaymentReceivedDate, NULL) END,
+                CASE WHEN @ExpectedPaymentDate_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentDate, NULL) END,
+                CASE WHEN @ExpectedPaymentSource_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentSource, NULL) END,
+                CASE WHEN @ExpectedPaymentNote_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentNote, NULL) END,
                 CASE WHEN @EngagementLeadUserID_Clear = 1 THEN NULL ELSE ISNULL(@EngagementLeadUserID, NULL) END
             )
     END
@@ -845,6 +857,9 @@ BEGIN
                 [IPCountry],
                 [CardIssuingCountry],
                 [InitialPaymentReceivedDate],
+                [ExpectedPaymentDate],
+                [ExpectedPaymentSource],
+                [ExpectedPaymentNote],
                 [EngagementLeadUserID]
             )
         OUTPUT INSERTED.[ID] INTO @InsertedRow
@@ -889,6 +904,9 @@ BEGIN
                 CASE WHEN @IPCountry_Clear = 1 THEN NULL ELSE ISNULL(@IPCountry, NULL) END,
                 CASE WHEN @CardIssuingCountry_Clear = 1 THEN NULL ELSE ISNULL(@CardIssuingCountry, NULL) END,
                 CASE WHEN @InitialPaymentReceivedDate_Clear = 1 THEN NULL ELSE ISNULL(@InitialPaymentReceivedDate, NULL) END,
+                CASE WHEN @ExpectedPaymentDate_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentDate, NULL) END,
+                CASE WHEN @ExpectedPaymentSource_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentSource, NULL) END,
+                CASE WHEN @ExpectedPaymentNote_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentNote, NULL) END,
                 CASE WHEN @EngagementLeadUserID_Clear = 1 THEN NULL ELSE ISNULL(@EngagementLeadUserID, NULL) END
             )
     END
@@ -988,6 +1006,12 @@ CREATE PROCEDURE [${flyway:defaultSchema}].[spUpdateOrderHeader]
     @CardIssuingCountry char(2) = NULL,
     @InitialPaymentReceivedDate_Clear bit = 0,
     @InitialPaymentReceivedDate date = NULL,
+    @ExpectedPaymentDate_Clear bit = 0,
+    @ExpectedPaymentDate date = NULL,
+    @ExpectedPaymentSource_Clear bit = 0,
+    @ExpectedPaymentSource nvarchar(30) = NULL,
+    @ExpectedPaymentNote_Clear bit = 0,
+    @ExpectedPaymentNote nvarchar(500) = NULL,
     @EngagementLeadUserID_Clear bit = 0,
     @EngagementLeadUserID uniqueidentifier = NULL
 AS
@@ -1035,7 +1059,11 @@ BEGIN
         [IPCountry] = CASE WHEN @IPCountry_Clear = 1 THEN NULL ELSE ISNULL(@IPCountry, [IPCountry]) END,
         [CardIssuingCountry] = CASE WHEN @CardIssuingCountry_Clear = 1 THEN NULL ELSE ISNULL(@CardIssuingCountry, [CardIssuingCountry]) END,
         [InitialPaymentReceivedDate] = CASE WHEN @InitialPaymentReceivedDate_Clear = 1 THEN NULL ELSE ISNULL(@InitialPaymentReceivedDate, [InitialPaymentReceivedDate]) END,
-        [EngagementLeadUserID] = CASE WHEN @EngagementLeadUserID_Clear = 1 THEN NULL ELSE ISNULL(@EngagementLeadUserID, [EngagementLeadUserID]) END
+        [ExpectedPaymentDate] = CASE WHEN @ExpectedPaymentDate_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentDate, [ExpectedPaymentDate]) END,
+        [ExpectedPaymentSource] = CASE WHEN @ExpectedPaymentSource_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentSource, [ExpectedPaymentSource]) END,
+        [ExpectedPaymentNote] = CASE WHEN @ExpectedPaymentNote_Clear = 1 THEN NULL ELSE ISNULL(@ExpectedPaymentNote, [ExpectedPaymentNote]) END,
+        [EngagementLeadUserID] = CASE WHEN @EngagementLeadUserID_Clear = 1 THEN NULL ELSE ISNULL(@EngagementLeadUserID, [EngagementLeadUserID]) END,
+        [__mj_UpdatedAt] = GETUTCDATE()
     WHERE
         [ID] = @ID
 

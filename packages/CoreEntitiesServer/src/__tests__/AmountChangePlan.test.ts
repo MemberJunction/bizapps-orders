@@ -186,7 +186,7 @@ function reduce(overrides: Partial<ReductionInput>) {
     return result;
 }
 
-describe('PlanReduction — blank: off the instalments not yet invoiced', () => {
+describe('PlanReduction — blank: off the installments not yet invoiced', () => {
     it('spreads pro rata and needs no customer document', () => {
         const r = reduce({});
         expect(r.Instalments.map((c) => [c.InstallmentNumber, c.NewAmount])).toEqual([[3, 135], [4, 135]]);
@@ -209,7 +209,7 @@ describe('PlanReduction — blank: off the instalments not yet invoiced', () => 
 });
 
 describe('PlanReduction — applies to an invoice', () => {
-    it('credits that invoice up to its open amount, and the rest comes off the uninvoiced instalments', () => {
+    it('credits that invoice up to its open amount, and the rest comes off the uninvoiced installments', () => {
         const r = reduce({ AppliesToInvoiceID: ID(2) });
         expect(r.Applied).toEqual([{ InstalmentID: ID(2), DocumentNumber: 'INV-2', Amount: 300 }]);
         expect(r.Instalments.map((c) => c.NewAmount)).toEqual([285, 285]);
@@ -223,7 +223,7 @@ describe('PlanReduction — applies to an invoice', () => {
         expect(r.CreditMemo).toBe(120);
     });
 
-    it('a paid invoice: the credit comes off the next instalment', () => {
+    it('a paid invoice: the credit comes off the next installment', () => {
         const r = reduce({ AppliesToInvoiceID: ID(1) });
         // 300 of the 330 would have credited INV-1: it cancels instalment 3; the other 30 comes off instalment 4.
         expect(r.Instalments.map((c) => [c.InstallmentNumber, c.NewAmount])).toEqual([[3, 0], [4, 270]]);
@@ -248,7 +248,7 @@ describe('PlanReduction — applies to an invoice', () => {
 
     it('refuses what it cannot apply', () => {
         expect(PlanReduction({ GrossReduction: 330, Instalments: quarters(), OrderBalance: 0, AppliesToInvoiceID: ID(3) })).toMatch(/has not been invoiced/);
-        expect(PlanReduction({ GrossReduction: 330, Instalments: quarters(), OrderBalance: 0, AppliesToInvoiceID: ID(9) })).toMatch(/is not one of this term's order's instalments/);
+        expect(PlanReduction({ GrossReduction: 330, Instalments: quarters(), OrderBalance: 0, AppliesToInvoiceID: ID(9) })).toMatch(/is not one of this term's order's installments/);
         expect(PlanReduction({ GrossReduction: 330, Instalments: quarters(), OrderBalance: 0, AppliesToInvoiceID: ID(2), RefundRequested: true })).toMatch(/still has 300\.00 open/);
         expect(PlanReduction({ GrossReduction: 330, Instalments: quarters(), OrderBalance: 0, RefundRequested: true })).toMatch(/name it in AppliesToInvoiceID/);
     });
@@ -267,7 +267,7 @@ describe('PlanReduction — an order billed as a whole', () => {
         expect(reduce({ Instalments: [], OrderBalance: 100, RefundRequested: true })).toMatchObject({ CreditMemo: 330, OpenCredit: 0, Refund: 230 });
     });
 
-    it('refuses an "applies to invoice", since there are no instalments to name', () => {
+    it('refuses an "applies to invoice", since there are no installments to name', () => {
         expect(PlanReduction({ GrossReduction: 330, Instalments: [], OrderBalance: 500, AppliesToInvoiceID: ID(1) })).toMatch(/billed as a whole/);
     });
 });
@@ -294,7 +294,7 @@ describe('PlanAmountChange — the catch-up entry', () => {
     });
 });
 
-describe('ReduceLineAmounts — a line as its later instalments bill it', () => {
+describe('ReduceLineAmounts — a line as its later installments bill it', () => {
     const line = {
         ID: 'LINE-1',
         Net: 1200,

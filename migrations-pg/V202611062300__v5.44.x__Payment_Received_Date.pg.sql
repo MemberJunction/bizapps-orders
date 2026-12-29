@@ -66,7 +66,7 @@ BEGIN
           AND i."PaymentDate" <> d."PaymentDate"
           AND EXISTS (
               SELECT 1
-              FROM __mj_BizAppsAccounting."JournalEntry" je
+              FROM __mj_bizappsaccounting."JournalEntry" je
               WHERE (je."Status" <> 'Pending' OR je."JournalEntryBatchID" IS NOT NULL)
                 AND (lower(je."LinkedRecordID") = d."ID"::text
                      OR lower(je."LinkedRecordID") IN (
@@ -155,7 +155,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderHeader_ConfirmedByUserID" ON _
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderHeadersGenerated';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderHeadersGenerated"
 AS SELECT

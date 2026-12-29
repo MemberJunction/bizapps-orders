@@ -26,7 +26,8 @@ import {
 
 import { ClassifyIssueFailure } from './ExternalInvoiceBehavior.js';
 import { BuildExternalInvoicingWorklist } from './GetExternalInvoicingWorklistOperation.js';
-import { IssueOneUnit } from './IssueExternalInvoiceOperation.js';
+import { CheckRailCallerPermissions } from './RailCallerPermission.js';
+import { ISSUE_EXTERNAL_INVOICE_PERMISSIONS, IssueOneUnit } from './IssueExternalInvoiceOperation.js';
 
 const DEFAULT_MAX = 25;
 
@@ -45,6 +46,10 @@ export class SendExternalInvoicesOperation extends OrdersSendExternalInvoicesOpe
         let failed = 0;
         let skipped = 0;
         try {
+            const denied = CheckRailCallerPermissions(provider, user, ISSUE_EXTERNAL_INVOICE_PERMISSIONS);
+            if (denied) {
+                return { Success: false, Message: denied, Sent: 0, Failed: 0, Skipped: 0, PreviewedOnly: preview, Results: [] };
+            }
             // The scheduled send runs as a job user that may be linked to no employee; it still sweeps every
             // company (#813). A caller placed in a company is still kept to it.
             const worklist = await BuildExternalInvoicingWorklist(

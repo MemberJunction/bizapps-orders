@@ -15,27 +15,27 @@ describe('NoScheduleARNote', () => {
 describe('InstalmentARLabel', () => {
     const invoicedAt = new Date('2026-10-02T15:00:00Z');
 
-    it('dates an invoiced instalment by its invoice', () => {
+    it('dates an invoiced installment by its invoice', () => {
         expect(InstalmentARLabel({ Status: 'Invoiced', InvoicedAt: invoicedAt, JournalEntryID: 'je-1' })).toBe(
             `Raised ${FormatInstantDate(invoicedAt)}`,
         );
     });
 
-    it('keeps the AR date once the instalment is paid', () => {
+    it('keeps the AR date once the installment is paid', () => {
         expect(InstalmentARLabel({ Status: 'Paid', InvoicedAt: invoicedAt, JournalEntryID: 'je-1' })).toBe(
             `Raised ${FormatInstantDate(invoicedAt)}`,
         );
     });
 
-    it('says a scheduled instalment raises AR when it is invoiced', () => {
+    it('says a scheduled installment raises AR when it is invoiced', () => {
         expect(InstalmentARLabel({ Status: 'Scheduled', InvoicedAt: null, JournalEntryID: null })).toBe('When invoiced');
     });
 
-    it('says an instalment canceled before invoicing raises none', () => {
+    it('says an installment canceled before invoicing raises none', () => {
         expect(InstalmentARLabel({ Status: 'Canceled', InvoicedAt: null, JournalEntryID: null })).toBe('Not raised');
     });
 
-    it('still reports AR raised for an instalment canceled after invoicing', () => {
+    it('still reports AR raised for an installment canceled after invoicing', () => {
         expect(InstalmentARLabel({ Status: 'Canceled', InvoicedAt: invoicedAt, JournalEntryID: 'je-1' })).toBe(
             `Raised ${FormatInstantDate(invoicedAt)}`,
         );

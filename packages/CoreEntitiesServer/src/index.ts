@@ -84,6 +84,7 @@ export {
     type ConcessionDecisionResult,
 } from './ConcessionApprovalListener.js';
 export {
+    ApplyShareLimitMixTiers,
     FindConcessionTier,
     LoadConcessionTiers,
     FindUnapprovedConcessions,
@@ -92,8 +93,11 @@ export {
     LineConcessionTerms,
     LinePriceConcessionFor,
     LoadConcessionAuthority,
+    LoadShareLimitMixTiers,
     OrderConcessionTotal,
+    OrderCatalogTotal,
     OrderNetTotal,
+    OrderProductTypeCount,
     type ConcessionLineFacts,
     type LineConcessionFacts,
     type LinePriceConcession,
@@ -163,7 +167,6 @@ export {
     ScheduledCompanyIDs,
 } from './PaymentScheduleBehavior.js';
 export type {
-    RecordedInstalmentCompanyPart,
     ScheduleCadence,
     ScheduleLineFacts,
     ScheduleRowDraft,
@@ -223,6 +226,20 @@ export {
     ComputeCatchUp,
 } from './RevenueRecognition.js';
 export type { RevRecContext, RevRecEntry, RevRecSchedule, ProgressMeasurement, CatchUp } from './RevenueRecognition.js';
+
+export {
+    VerifyRevRecScheduleExact,
+    BuildBridgeFromRevRecSchedule,
+    BuildOrderBridgeFromLines,
+} from './DeferredRevenueBridge.js';
+export type {
+    RevRecScheduleVerification,
+    RevRecScheduleBridgeLine,
+    BuildBridgeFromRevRecScheduleInput,
+    BuiltInRevRecDriverCode,
+    OrderLineBridgeSpec,
+    BuildOrderBridgeFromLinesInput,
+} from './DeferredRevenueBridge.js';
 
 export {
     SubscriptionBehavior,
@@ -373,6 +390,38 @@ export { RefundPaymentOperation, LoadRefundPaymentOperation } from './RefundPaym
 export { CapturePaymentOperation, LoadCapturePaymentOperation } from './CapturePaymentOperation.js';
 export { AdvanceOrderStateOperation, LoadAdvanceOrderStateOperation } from './AdvanceOrderStateOperation.js';
 export type { RefundPaymentInput, RefundPaymentOutput } from './RefundPaymentOperation.js';
+// Refund requests (bc-aidp-next-golive#355): no one approves their own refund.
+export {
+    IsProviderOriginatedRefund,
+    RefundApprovers,
+    RefundIssueRefusal,
+} from './RefundAuthority.js';
+export type { IssuableRefundRequest, RefundApproverBasis, RefundApproverFacts, RefundApproverResult, RefundIssueFacts } from './RefundAuthority.js';
+export {
+    ApplyRefundRequestDecision,
+    MarkRefundRequestIssued,
+    OpenRefundRequestFor,
+    RecordRefundRequestDecision,
+    REFUND_REQUEST_TASK_TYPE_CODE,
+    RefundDecisionRefusalFor,
+    RefundRequestOutcome,
+    RequestRefund,
+    WithdrawRefundRequest,
+} from './RefundRequest.js';
+export type {
+    RecordRefundRequestDecisionInput,
+    RefundRequestDecisionOutput,
+    RequestRefundInput,
+    RequestRefundOutput,
+    WithdrawRefundRequestInput,
+} from './RefundRequest.js';
+export {
+    LoadRefundRequestOperations,
+    RecordRefundRequestDecisionOperation,
+    RequestRefundOperation,
+    WithdrawRefundRequestOperation,
+} from './RefundRequestOperations.js';
+export { LoadRefundRequestEntityServer, RefundRequestEntityServer } from './RefundRequestEntityServer.js';
 export { ApplyAccountCreditOperation, LoadApplyAccountCreditOperation } from './ApplyAccountCreditOperation.js';
 // Pricing (D69): the pure engine, the resolver walk + its plugin seam, the dry run, and the
 // write-time guard that stops an ambiguous rule set reaching an order.

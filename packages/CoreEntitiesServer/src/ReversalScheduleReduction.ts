@@ -33,7 +33,8 @@ import { ReduceLineAmounts } from './AmountChangePlan.js';
 import { CalendarDayOrToday } from './calendar-day.js';
 import type { ApprovalTaskContext } from './ConcessionApprovalTask.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
-import { BilledSoFar, ReadInstalmentLineBillings } from './InstalmentBilledSoFar.js';
+import { FixedPiecesWhenAllocated, ReadInstalmentBillingFacts } from './InstalmentAllocation.js';
+import { BilledSoFar } from './InstalmentBilledSoFar.js';
 import { SliceLayout, TiedSlice, type InstalmentLineFacts } from './InstalmentInvoiceEntry.js';
 import { OrderJournalEntryFactory } from './OrderJournalEntryFactory.js';
 import { CompanySlices } from './PaymentScheduleBehavior.js';
@@ -187,15 +188,19 @@ export async function OrderStillToBill(orderHeaderID: string, ctx: ApprovalTaskC
     });
     const reductions = await AppliedScheduleReductions(orderID, ctx);
     const billedLines = [
-        ...(lines.Results ?? []).map((l) => ({ ID: String(l.ID), CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
-        ...reductions.map((r) => ({ ID: r.OrderLineID, CompanyID: r.CompanyID, LineTotalGross: -r.Gross })),
+        ...(lines.Results ?? []).map((l) => ({ CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
+        ...reductions.map((r) => ({ CompanyID: r.CompanyID, LineTotalGross: -r.Gross })),
     ];
-    const recorded = await ReadInstalmentLineBillings(orderID, ctx.Provider, ctx.User);
+    const liveRows = rows.filter((r) => r.Status !== 'Canceled');
+    const facts = await ReadInstalmentBillingFacts(orderID, ctx.Provider, ctx.User);
+    const recorded = facts.Recorded;
+    // On an order with allocations, an invoiced row is split between the companies as it was billed, and an allocated one as it is
+    // allocated (golive #505), so each company's instalments still tie to what its lines have left.
     const slices = CompanySlices(
-        rows.filter((r) => r.Status !== 'Canceled'),
+        liveRows,
         billedLines,
         order.CompanyID,
-        recorded,
+        FixedPiecesWhenAllocated(liveRows, (lines.Results ?? []).map((l) => ({ ID: String(l.ID), CompanyID: String(l.CompanyID) })), facts),
     );
     const factory = new OrderJournalEntryFactory(
         await BuildGLAccountResolver(ctx.Provider, ctx.User),

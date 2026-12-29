@@ -24,7 +24,8 @@
       "Name": "Orders",
       "Description": "Order entry, payments, receivables, subscriptions and the product catalog. The confirmed order is the receivable — there is no separate invoice — so billing, collections and revenue recognition all read the same record the order taker created.",
       "Icon": "fa-solid fa-cart-shopping",
-      "DefaultForNewUser": true,
+      "DefaultForNewUser": false,
+      "DefaultSequence": 520,
       "DefaultNavItems": [
         {
           "Label": "Orders",
@@ -63,12 +64,230 @@
         }
       ]
     },
+    "relatedEntities": {
+      "MJ: Components": [
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OrdersRevenuePipeline",
+            "Namespace": "Orders/Widgets",
+            "Version": "1.0.0",
+            "Title": "Orders Revenue Pipeline",
+            "Description": "Commercial order revenue pipeline across Draft, Quoted, Confirmed, and Overdue stages.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "OrdersRevenuePipelineWidget",
+            "Icon": "fa-solid fa-cart-shopping",
+            "Category": "Commerce",
+            "SupportedSurfaces": "home,dashboard,desktop-widget",
+            "Specification": {
+              "name": "OrdersRevenuePipeline",
+              "namespace": "Orders/Widgets",
+              "version": "1.0.0",
+              "title": "Orders Revenue Pipeline",
+              "description": "Commercial order revenue pipeline across Draft, Quoted, Confirmed, and Overdue stages.",
+              "type": "widget",
+              "driverClass": "OrdersRevenuePipelineWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "desktop-widget"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "9804E300-2425-47A0-B167-D9E42F71F00B"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OrdersFulfillmentExceptions",
+            "Namespace": "Orders/Widgets",
+            "Version": "1.0.0",
+            "Title": "Fulfillment Exceptions",
+            "Description": "Physical order lines pending fulfillment, partially fulfilled orders, and overdue shipping exceptions.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "OrdersFulfillmentExceptionsWidget",
+            "Icon": "fa-solid fa-triangle-exclamation",
+            "Category": "Commerce",
+            "SupportedSurfaces": "home,dashboard,mobile,tray",
+            "Specification": {
+              "name": "OrdersFulfillmentExceptions",
+              "namespace": "Orders/Widgets",
+              "version": "1.0.0",
+              "title": "Fulfillment Exceptions",
+              "description": "Physical order lines pending fulfillment, partially fulfilled orders, and overdue shipping exceptions.",
+              "type": "widget",
+              "driverClass": "OrdersFulfillmentExceptionsWidget",
+              "defaultColSpan": 4,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "mobile",
+                "tray"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "02CEDD3D-C388-41E1-96F0-51A8DDA9B006"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OrdersReviewQueue",
+            "Namespace": "Orders/Widgets",
+            "Version": "1.0.0",
+            "Title": "Order Review Queue",
+            "Description": "Orders awaiting approval review assigned to you or your roles, with inline review tasks and pending order metrics.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "OrdersReviewQueueWidget",
+            "Icon": "fa-solid fa-clipboard-check",
+            "Category": "Commerce",
+            "SupportedSurfaces": "home,dashboard,tray",
+            "Specification": {
+              "name": "OrdersReviewQueue",
+              "namespace": "Orders/Widgets",
+              "version": "1.0.0",
+              "title": "Order Review Queue",
+              "description": "Orders awaiting approval review assigned to you or your roles, with inline review tasks and pending order metrics.",
+              "type": "widget",
+              "driverClass": "OrdersReviewQueueWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "CE6D9170-1126-4ABA-991B-46B1ECF799A6"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OrdersPaymentsSummary",
+            "Namespace": "Orders/Widgets",
+            "Version": "1.0.0",
+            "Title": "Payments Summary",
+            "Description": "Cash received, pending capture, processing fees, and payment method mix across recent payments.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "OrdersPaymentsSummaryWidget",
+            "Icon": "fa-solid fa-money-check-dollar",
+            "Category": "Commerce",
+            "SupportedSurfaces": "home,dashboard,desktop-widget",
+            "Specification": {
+              "name": "OrdersPaymentsSummary",
+              "namespace": "Orders/Widgets",
+              "version": "1.0.0",
+              "title": "Payments Summary",
+              "description": "Cash received, pending capture, processing fees, and payment method mix across recent payments.",
+              "type": "widget",
+              "driverClass": "OrdersPaymentsSummaryWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "desktop-widget"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "46200124-198F-42E2-BEC3-A007587C4B21"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OrdersExternalInvoicingQueue",
+            "Namespace": "Orders/Widgets",
+            "Version": "1.0.0",
+            "Title": "External Invoicing Queue",
+            "Description": "Failed or in-flight external invoices and payment exceptions awaiting review or reconciliation.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "OrdersExternalInvoicingQueueWidget",
+            "Icon": "fa-solid fa-paper-plane",
+            "Category": "Commerce",
+            "SupportedSurfaces": "home,dashboard,mobile,tray",
+            "Specification": {
+              "name": "OrdersExternalInvoicingQueue",
+              "namespace": "Orders/Widgets",
+              "version": "1.0.0",
+              "title": "External Invoicing Queue",
+              "description": "Failed or in-flight external invoices and payment exceptions awaiting review or reconciliation.",
+              "type": "widget",
+              "driverClass": "OrdersExternalInvoicingQueueWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "mobile",
+                "tray"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "DE05D4AE-3589-4147-8B21-778B6053FCB6"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OrdersRecentOrders",
+            "Namespace": "Orders/Widgets",
+            "Version": "1.0.0",
+            "Title": "Recent Orders",
+            "Description": "Latest commercial orders with customer, status, fulfillment state, total, and open balance.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "OrdersRecentOrdersWidget",
+            "Icon": "fa-solid fa-clock-rotate-left",
+            "Category": "Commerce",
+            "SupportedSurfaces": "home,dashboard,desktop-widget",
+            "Specification": {
+              "name": "OrdersRecentOrders",
+              "namespace": "Orders/Widgets",
+              "version": "1.0.0",
+              "title": "Recent Orders",
+              "description": "Latest commercial orders with customer, status, fulfillment state, total, and open balance.",
+              "type": "widget",
+              "driverClass": "OrdersRecentOrdersWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "desktop-widget"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "7763B666-658E-4366-94CB-E100342893CC"
+          }
+        }
+      ]
+    },
     "primaryKey": {
       "ID": "D3E6A4C2-8F5B-4C31-9A74-2E3F7C03D501"
-    },
-    "sync": {
-      "lastModified": "2026-09-02T03:26:26.545Z",
-      "checksum": "3cf725102a33a8afb3a5a62bd1c0d8f09819894034324e417042d59c07136118"
     }
   }
 ]

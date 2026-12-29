@@ -43,6 +43,11 @@
  * because a row points at it. A replacement may carry the replaced observation's date, so a wrong
  * percent is corrected on the day it was attested. See `./ProgressSupersede.ts`.
  *
+ * WHOEVER RECORDS ON AN ORDER DOES NOT REPLACE ON IT, AND THE REVERSE (golive #397). Finance's rule:
+ * the Engagement Lead and the Orders Revenue Supervisor on an order are different people. A user who
+ * signed an ordinary posted observation on any line of the order is refused a supersede there; one who
+ * signed a replacement is refused an ordinary observation. See `./ProgressRoleSeparation.ts`.
+ *
  * A DATE IN A MONTH FINANCE HAS CLOSED IS REFUSED (golive #316), on preview and post, supersede
  * included. "Closed" is a day on or before the line's company's books-closed-through date
  * (accounting's `AccountingCompanyProfile.BooksClosedThroughDate`), read once per call. A read that
@@ -114,7 +119,9 @@ import {
     SupersedeRefusal,
 } from './ProgressSupersede.js';
 import { RaiseProgressJudgmentCall } from './ProgressJudgmentCall.js';
+import { RoleSeparationRefusal, type SignedObservation } from './ProgressRoleSeparation.js';
 import { ComputeCatchUp, ProgressRecognitionDriver } from './RevenueRecognition.js';
+import { MarkAsOrdersOwnWrite } from './OrderLineEntityServer.js';
 import { RequireDate, RequireUUID } from './sql-guards.js';
 import { ResolveRevenueRecognitionTypeID } from './SubscriptionBehavior.js';
 
@@ -155,7 +162,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
         // FIRST, BEFORE ANY READ OR WRITE. The attestation posts revenue, so who may make it is the
         // control; the entity permission on the observation row is only the second layer.
         if (!UserHasAuthorization(PROGRESS_ATTEST_AUTH, user, provider)) {
-            return this.refuse(!!input?.Preview, `Recording progress requires the ${PROGRESS_ATTEST_AUTH} authorization (the Engagement Lead role).`);
+            return this.refuse(!!input?.Preview, "You don't have permission to record progress. This is limited to the Engagement Lead role.");
         }
         // PAST THE GATE, THE OPERATION IS THE AUTHORITY. The attester holds create rights on the
         // observation entity and nothing in the ledger (Jeremy on #227: not a widened role), so the
@@ -169,6 +176,9 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
         const supersedesID = input?.SupersedesMeasurementID ? RequireUUID(input.SupersedesMeasurementID, 'SupersedesMeasurementID') : null;
 
         const line = await provider.GetEntityObject<mjBizAppsOrdersOrderLineEntity>(ORDER_LINE_ENTITY, ledger);
+        // The only write this makes to the line is its RecognizedToDate, Orders' own running total,
+        // so a freeze another app holds on the line (a closed deal's) does not refuse it.
+        MarkAsOrdersOwnWrite(line);
         if (!(await line.Load(lineID))) return this.refuse(preview, `No order line with ID ${lineID}.`);
         const order = await provider.GetEntityObject<mjBizAppsOrdersOrderHeaderEntity>(ORDER_HEADER_ENTITY, ledger);
         if (!(await order.Load(line.OrderHeaderID))) return this.refuse(preview, `Order line ${lineID} belongs to an order that could not be read.`);
@@ -227,6 +237,10 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
             );
             if (leadRefusal) return this.refuse(preview, leadRefusal, echo);
         }
+        // ONE PERSON DOES NOT BOTH RECORD AND REPLACE ON AN ORDER (golive #397). Checked after the
+        // supersede grant, so a user without it hears that first.
+        const separation = RoleSeparationRefusal(supersedesID ? 'Supersede' : 'Record', user.ID, order.OrderNumber, await this.ownPostedOnOrder(order.ID, user.ID, provider, ledger));
+        if (separation) return this.refuse(preview, separation, echo);
 
         // FINANCE'S CLOSE IS A REFUSAL, on the date entered — supersede included, so the catch-up never
         // has to move. Read once: the same date places a supersede's reversal below.
@@ -397,6 +411,36 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
             SupersedesMeasurementID: r.SupersedesMeasurementID ?? null,
             RecognitionAmount: money(Number(r.RecognitionAmount ?? 0)),
         }));
+    }
+
+    /**
+     * The posted observations `signerID` signed on any line of the order, for {@link RoleSeparationRefusal}.
+     *
+     * Two reads, lines then observations, because the observation row carries no order id. A read
+     * that fails throws: the rule is a control, and reading "nothing signed" from an error would pass
+     * the person it exists to stop.
+     */
+    private async ownPostedOnOrder(orderID: string, signerID: string, provider: IMetadataProvider, user: UserInfo): Promise<SignedObservation[]> {
+        const rv = RunView.FromMetadataProvider(provider);
+        const lines = await rv.RunView<{ ID: string }>(
+            { EntityName: ORDER_LINE_ENTITY, ExtraFilter: `OrderHeaderID = '${RequireUUID(orderID, 'OrderHeaderID')}'`, Fields: ['ID'], ResultType: 'simple', BypassCache: true },
+            user,
+        );
+        if (!lines.Success) throw new Error(`Could not read the order's lines: ${lines.ErrorMessage ?? 'unknown error'}`);
+        const lineIDs = (lines.Results ?? []).map((l) => `'${RequireUUID(l.ID, 'ID')}'`);
+        if (lineIDs.length === 0) return [];
+        const rows = await rv.RunView<SignedObservation>(
+            {
+                EntityName: ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY,
+                ExtraFilter: `OrderLineID IN (${lineIDs.join(',')}) AND Status = 'Posted' AND AttestedByUserID = '${RequireUUID(signerID, 'AttestedByUserID')}'`,
+                Fields: ['AttestedByUserID', 'SupersedesMeasurementID'],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        if (!rows.Success) throw new Error(`Could not read the order's progress observations: ${rows.ErrorMessage ?? 'unknown error'}`);
+        return rows.Results ?? [];
     }
 
     /**

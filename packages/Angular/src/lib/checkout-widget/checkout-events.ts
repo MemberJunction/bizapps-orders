@@ -39,6 +39,8 @@ export interface CheckoutCompleteDetail {
     amount: number | null;
     currency: string | null;
     coupon: string | null;
+    /** The booked order's id, present only when `/complete` returned one (MJ Pages revenue attribution). */
+    orderId?: string;
 }
 
 /**
@@ -68,6 +70,8 @@ export interface CheckoutCompleteSource {
     currency?: unknown;
     /** The promotion code the buyer applied, if any. */
     coupon?: unknown;
+    /** The booked order's id from `/complete`. Attached to the detail only when a non-empty string. */
+    orderId?: unknown;
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -75,7 +79,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 export function BuildCheckoutCompleteDetail(source: CheckoutCompleteSource): CheckoutCompleteDetail {
     const amount = typeof source.totalGross === 'number' && Number.isFinite(source.totalGross) ? source.totalGross : null;
     const currency = text(source.currency);
-    return {
+    const detail: CheckoutCompleteDetail = {
         sessionId: source.sessionId,
         orderNumber: text(source.orderNumber),
         productName: text(source.productName),
@@ -84,6 +88,12 @@ export function BuildCheckoutCompleteDetail(source: CheckoutCompleteSource): Che
         currency: currency === null ? null : currency.toUpperCase(),
         coupon: text(source.coupon),
     };
+    // Optional keys are added only when present, so a detail without them keeps its exact shape.
+    const orderId = text(source.orderId);
+    if (orderId !== null) {
+        detail.orderId = orderId;
+    }
+    return detail;
 }
 
 /** A bubbling, composed CustomEvent — the only shape the element dispatches. */
