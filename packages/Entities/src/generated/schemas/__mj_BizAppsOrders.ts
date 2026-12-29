@@ -1445,6 +1445,11 @@ export const mjBizAppsOrdersEventProductSchema = z.object({
         * * Field Name: VenueAddress
         * * Display Name: Venue Address Details
         * * SQL Data Type: nvarchar(400)`),
+    ParentProductID: z.string().nullable().describe(`
+        * * Field Name: ParentProductID
+        * * Display Name: Parent Product
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)`),
 });
 
 export type mjBizAppsOrdersEventProductEntityType = z.infer<typeof mjBizAppsOrdersEventProductSchema>;
@@ -3126,6 +3131,22 @@ export const mjBizAppsOrdersOrderLineChoiceSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    ProductOptionID: z.string().nullable().describe(`
+        * * Field Name: ProductOptionID
+        * * Display Name: Product Option
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Options (vwProductOptions.ID)
+        * * Description: For a product option pick, the option it answers; GroupKey is then the option code. Empty for a checkout-widget choice.`),
+    ProductOptionValueID: z.string().nullable().describe(`
+        * * Field Name: ProductOptionValueID
+        * * Display Name: Product Option Value
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Option Values (vwProductOptionValues.ID)
+        * * Description: For a product option pick, the value picked; OptionValue is then the value code. Set together with ProductOptionID.`),
+    ProductOption: z.string().nullable().describe(`
+        * * Field Name: ProductOption
+        * * Display Name: Product Option
+        * * SQL Data Type: nvarchar(100)`),
 });
 
 export type mjBizAppsOrdersOrderLineChoiceEntityType = z.infer<typeof mjBizAppsOrdersOrderLineChoiceSchema>;
@@ -5895,6 +5916,16 @@ export const mjBizAppsOrdersProductSchema = z.object({
         * * Field Name: SubscriptionFamily
         * * Display Name: Subscription Family
         * * SQL Data Type: nvarchar(200)`),
+    ParentProductID: z.string().nullable().describe(`
+        * * Field Name: ParentProductID
+        * * Display Name: Parent Product
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)
+        * * Description: For a variant SKU, the product it is a variant of. One level only. Not supported yet: refused on save until the pricing, tax and entitlement walks use it.`),
+    ParentProduct: z.string().nullable().describe(`
+        * * Field Name: ParentProduct
+        * * Display Name: Parent Product Name
+        * * SQL Data Type: nvarchar(200)`),
 });
 
 export type mjBizAppsOrdersProductEntityType = z.infer<typeof mjBizAppsOrdersProductSchema>;
@@ -7521,3 +7552,344 @@ export const mjBizAppsOrdersSubscriptionSchema = z.object({
 });
 
 export type mjBizAppsOrdersSubscriptionEntityType = z.infer<typeof mjBizAppsOrdersSubscriptionSchema>;
+
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Product Option Assignment Values
+ */
+export const mjBizAppsOrdersProductOptionAssignmentValueSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    ProductOptionAssignmentID: z.string().describe(`
+        * * Field Name: ProductOptionAssignmentID
+        * * Display Name: Product Option Assignment
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Option Assignments (vwProductOptionAssignments.ID)`),
+    ProductOptionValueID: z.string().describe(`
+        * * Field Name: ProductOptionValueID
+        * * Display Name: Product Option Value
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Option Values (vwProductOptionValues.ID)`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+});
+
+export type mjBizAppsOrdersProductOptionAssignmentValueEntityType = z.infer<typeof mjBizAppsOrdersProductOptionAssignmentValueSchema>;
+
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Product Option Assignments
+ */
+export const mjBizAppsOrdersProductOptionAssignmentSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    ProductTypeID: z.string().nullable().describe(`
+        * * Field Name: ProductTypeID
+        * * Display Name: Product Type ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Types (vwProductTypes.ID)
+        * * Description: Set for a type-level default. Only a shared option may be assigned here. Exactly one of ProductTypeID, ProductCategoryID and ProductID is set.`),
+    ProductCategoryID: z.string().nullable().describe(`
+        * * Field Name: ProductCategoryID
+        * * Display Name: Product Category ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Categories (vwProductCategories.ID)
+        * * Description: Set for a category-level assignment, inherited by every subcategory and product below it.`),
+    ProductID: z.string().nullable().describe(`
+        * * Field Name: ProductID
+        * * Display Name: Product ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)
+        * * Description: Set for a product-level assignment, which has the final say.`),
+    ProductOptionID: z.string().describe(`
+        * * Field Name: ProductOptionID
+        * * Display Name: Product Option ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Options (vwProductOptions.ID)`),
+    IsExcluded: z.boolean().describe(`
+        * * Field Name: IsExcluded
+        * * Display Name: Is Excluded
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: Removes an inherited option at this level and below, until a more specific assignment offers it again.`),
+    IsRequired: z.boolean().describe(`
+        * * Field Name: IsRequired
+        * * Display Name: Is Required
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: A line for the product cannot be saved or priced without a pick for this option.`),
+    DefaultProductOptionValueID: z.string().nullable().describe(`
+        * * Field Name: DefaultProductOptionValueID
+        * * Display Name: Default Option Value
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Option Values (vwProductOptionValues.ID)
+        * * Description: Value a new line starts with; staff or the buyer can change it. Must be one of the allowed values.`),
+    SortOrder: z.number().describe(`
+        * * Field Name: SortOrder
+        * * Display Name: Sort Order
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Order in which this option is shown on a line.`),
+    Role: z.union([z.literal('LineOption'), z.literal('Variant')]).describe(`
+        * * Field Name: Role
+        * * Display Name: Role
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: LineOption
+    * * Value List Type: List
+    * * Possible Values 
+    *   * LineOption
+    *   * Variant
+        * * Description: LineOption: picked on the order line. Variant: the option defines a separate SKU; not supported yet and refused on save.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    ProductType: z.string().nullable().describe(`
+        * * Field Name: ProductType
+        * * Display Name: Product Type
+        * * SQL Data Type: nvarchar(100)`),
+    ProductCategory: z.string().nullable().describe(`
+        * * Field Name: ProductCategory
+        * * Display Name: Product Category
+        * * SQL Data Type: nvarchar(200)`),
+    Product: z.string().nullable().describe(`
+        * * Field Name: Product
+        * * Display Name: Product
+        * * SQL Data Type: nvarchar(200)`),
+    ProductOption: z.string().describe(`
+        * * Field Name: ProductOption
+        * * Display Name: Product Option
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersProductOptionAssignmentEntityType = z.infer<typeof mjBizAppsOrdersProductOptionAssignmentSchema>;
+
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Product Option Values
+ */
+export const mjBizAppsOrdersProductOptionValueSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    ProductOptionID: z.string().describe(`
+        * * Field Name: ProductOptionID
+        * * Display Name: Product Option
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Options (vwProductOptions.ID)`),
+    Code: z.string().describe(`
+        * * Field Name: Code
+        * * Display Name: Code
+        * * SQL Data Type: nvarchar(50)
+        * * Description: Stable code for the value, compared by price rules (Option.TIER eq PRO) and recorded as the OptionValue of a pick. Unique within its option.`),
+    Label: z.string().describe(`
+        * * Field Name: Label
+        * * Display Name: Label
+        * * SQL Data Type: nvarchar(200)
+        * * Description: Label shown to staff and buyers. Copied onto the pick when the line is recorded, so a later rename does not change past orders.`),
+    SortOrder: z.number().describe(`
+        * * Field Name: SortOrder
+        * * Display Name: Sort Order
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Order in which values are shown.`),
+    IsActive: z.boolean().describe(`
+        * * Field Name: IsActive
+        * * Display Name: Active
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: An inactive value can no longer be picked on a new line.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    ProductOption: z.string().describe(`
+        * * Field Name: ProductOption
+        * * Display Name: Product Option Name
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersProductOptionValueEntityType = z.infer<typeof mjBizAppsOrdersProductOptionValueSchema>;
+
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Product Options
+ */
+export const mjBizAppsOrdersProductOptionSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    CompanyID: z.string().nullable().describe(`
+        * * Field Name: CompanyID
+        * * Display Name: Company ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Companies (vwCompanies.ID)
+        * * Description: The company that owns this option. Empty for a shared option, usable by every company and the only kind a product type may assign.`),
+    Code: z.string().describe(`
+        * * Field Name: Code
+        * * Display Name: Code
+        * * SQL Data Type: nvarchar(50)
+        * * Description: Stable code for the option, used as the field name in price rules (Option.<Code>) and as the GroupKey of the picks recorded on a line. Unique among shared options, and within a company.`),
+    Name: z.string().describe(`
+        * * Field Name: Name
+        * * Display Name: Name
+        * * SQL Data Type: nvarchar(100)
+        * * Description: Name shown to staff and buyers.`),
+    Description: z.string().nullable().describe(`
+        * * Field Name: Description
+        * * Display Name: Description
+        * * SQL Data Type: nvarchar(MAX)`),
+    SortOrder: z.number().describe(`
+        * * Field Name: SortOrder
+        * * Display Name: Sort Order
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Order in which options are shown on a line.`),
+    IsActive: z.boolean().describe(`
+        * * Field Name: IsActive
+        * * Display Name: Is Active
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: An inactive option is no longer offered on new lines. Lines that picked it keep their picks.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Company: z.string().nullable().describe(`
+        * * Field Name: Company
+        * * Display Name: Company
+        * * SQL Data Type: nvarchar(50)`),
+});
+
+export type mjBizAppsOrdersProductOptionEntityType = z.infer<typeof mjBizAppsOrdersProductOptionSchema>;
+
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Product Successor Option Values
+ */
+export const mjBizAppsOrdersProductSuccessorOptionValueSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    ProductID: z.string().describe(`
+        * * Field Name: ProductID
+        * * Display Name: Product
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)
+        * * Description: The product being moved away from, whose SuccessorProductID names the product the renewal books on.`),
+    ProductOptionID: z.string().describe(`
+        * * Field Name: ProductOptionID
+        * * Display Name: Product Option ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Options (vwProductOptions.ID)`),
+    ProductOptionValueID: z.string().describe(`
+        * * Field Name: ProductOptionValueID
+        * * Display Name: Product Option Value ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Option Values (vwProductOptionValues.ID)`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Product: z.string().describe(`
+        * * Field Name: Product
+        * * Display Name: Product Name
+        * * SQL Data Type: nvarchar(200)`),
+    ProductOption: z.string().describe(`
+        * * Field Name: ProductOption
+        * * Display Name: Product Option
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersProductSuccessorOptionValueEntityType = z.infer<typeof mjBizAppsOrdersProductSuccessorOptionValueSchema>;
+
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Product Variant Values
+ */
+export const mjBizAppsOrdersProductVariantValueSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()`),
+    ProductID: z.string().describe(`
+        * * Field Name: ProductID
+        * * Display Name: Product ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)`),
+    ProductOptionID: z.string().describe(`
+        * * Field Name: ProductOptionID
+        * * Display Name: Product Option ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Options (vwProductOptions.ID)`),
+    ProductOptionValueID: z.string().describe(`
+        * * Field Name: ProductOptionValueID
+        * * Display Name: Product Option Value ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Product Option Values (vwProductOptionValues.ID)`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Product: z.string().describe(`
+        * * Field Name: Product
+        * * Display Name: Product
+        * * SQL Data Type: nvarchar(200)`),
+    ProductOption: z.string().describe(`
+        * * Field Name: ProductOption
+        * * Display Name: Product Option
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersProductVariantValueEntityType = z.infer<typeof mjBizAppsOrdersProductVariantValueSchema>;
