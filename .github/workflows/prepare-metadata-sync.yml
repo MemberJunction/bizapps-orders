@@ -92,7 +92,7 @@ jobs:
             else
               MJ_CORE_TAG="v${MJ_VERSION}"
             fi
-            APP_MAJOR=$(node -p "require('./package.json').version.split('.')[0]")
+            APP_MAJOR=$(node .github/scripts/release-lines.mjs main-line --file release-lines.json | jq -r '.appMajor')
           else
             if ! [[ "$INPUT_LINE" =~ ^[0-9]+\.[0-9]+$ ]]; then
               echo "::error::line must be empty, 'next', or look like 6.2 (got '$INPUT_LINE')."
@@ -240,6 +240,9 @@ jobs:
           DB_PORT: 1433
           DB_USERNAME: sa
           DB_PASSWORD: 'yourStrong(!)Password123'
+          CODEGEN_DB_USERNAME: sa
+          CODEGEN_DB_PASSWORD: 'yourStrong(!)Password123'
+          DB_TRUST_SERVER_CERTIFICATE: '1'
         run: |
           set -euo pipefail
           # Checkout the target branch's metadata and migrations into a clean working scratch dir
@@ -394,7 +397,6 @@ jobs:
             echo "-- ============================================================================="
             echo ""
             sed \
-              -e 's/\[\${flyway:defaultSchema}\]/[${mjSchema}]/g' \
               -e "s/\\[${APP_SCHEMA}\\]/[\${flyway:defaultSchema}]/g" \
               -e 's/\[__mj\]/[${mjSchema}]/g' \
               "$CAPTURED_SQL"
