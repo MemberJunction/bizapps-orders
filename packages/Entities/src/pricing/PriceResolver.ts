@@ -82,6 +82,30 @@ export class PriceResolutionError extends Error {
     }
 }
 
+/** True when `text` is a message about a line that needs a revenue band (the resolver's, or one naming the line). */
+export function IsRevenueBandMessage(text: string | null | undefined): boolean {
+    return /\bneeds? a revenue band\b/i.test(text ?? '');
+}
+
+/**
+ * Which of an order's lines need a revenue band: `Line 4 (Care Plus) needs a revenue band.` Only the
+ * lines of the product that are not on a price rule are named, so a line whose band is already picked
+ * is left out. A line with a hand-typed price still needs one: the band gives the list price a typed
+ * price is compared against.
+ */
+export function RevenueBandMessage(
+    lines: ReadonlyArray<{ ProductID: string | null; LineNumber: number | null; ProductPriceID?: string | null; Product?: string | null }>,
+    productID: string,
+): string {
+    const ofProduct = lines.filter((l) => (l.ProductID ?? '').toLowerCase() === productID.toLowerCase());
+    const undecided = ofProduct.filter((l) => !l.ProductPriceID);
+    const hits = undecided.length ? undecided : ofProduct;
+    if (!hits.length) return 'A line on this order needs a revenue band.';
+    const names = hits.map((l) => `Line ${l.LineNumber ?? '?'}${l.Product ? ` (${l.Product})` : ''}`);
+    const subject = names.length === 1 ? `${names[0]} needs` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} need`;
+    return `${subject} a revenue band.`;
+}
+
 /**
  * The product is priced by revenue band and the buyer's revenue is unknown, so the band cannot be
  * chosen automatically. Not a catalog fault: the rep picks one of `BandNames`, and that pick needs
@@ -94,8 +118,7 @@ export class RevenueBandRequiredError extends PriceResolutionError {
     ) {
         super(
             ProductID,
-            `This product is priced by the buyer's annual revenue, and the bill-to organization has no revenue on ` +
-                `record, so its band cannot be chosen automatically. Pick the band on the line: ${BandNames.join(', ')}.`,
+            `Needs a revenue band: the product is priced by the buyer's annual revenue, and the bill-to organization has none on record. Bands: ${BandNames.join(', ')}.`,
         );
         this.name = 'RevenueBandRequiredError';
     }
@@ -475,6 +498,25 @@ export class DefaultPriceResolver extends BasePriceResolver {
     ): Promise<Map<string, PriceTierRule[]>> {
         const out = new Map<string, PriceTierRule[]>();
         if (!priceIDs.length) return out;
+        if (await OrdersEngineReady(provider, user)) {
+            for (const priceId of priceIDs) {
+                const key = uuidKey(priceId);
+                if (!key || out.has(key)) continue;
+                const tiers = OrdersEngine.Instance.PriceTiersForPrice(priceId);
+                if (tiers.length) {
+                    out.set(
+                        key,
+                        tiers.map((t) => ({
+                            MinQuantity: Number(t.MinQuantity),
+                            MaxQuantity: t.MaxQuantity == null ? null : Number(t.MaxQuantity),
+                            Amount: Number(t.Amount),
+                            SortOrder: t.SortOrder,
+                        })),
+                    );
+                }
+            }
+            return out;
+        }
         const rv = new RunView(provider as unknown as IRunViewProvider);
         const quoted = priceIDs.map((id) => `'${id}'`).join(',');
         const res = await rv.RunView<TierRow>(
@@ -582,16 +624,32 @@ export async function ResolvePriceListsForCustomer(
         return (b.PersonID ? 1 : 0) - (a.PersonID ? 1 : 0);
     });
 
-    const listRes = await rv.RunView<{ ID: string; EffectiveFrom: Date | null; EffectiveTo: Date | null; Status: string }>(
-        {
-            EntityName: PRICE_LIST_ENTITY,
-            ExtraFilter: `ID IN (${live.map((a) => `'${a.PriceListID}'`).join(',')})`,
-            ResultType: 'simple',
-            BypassCache: true,
-        },
-        user,
-    );
-    const usable = new Map((listRes?.Results ?? []).map((l) => [uuidKey(l.ID), l]));
+    let usable: Map<string, { ID: string; EffectiveFrom: Date | null; EffectiveTo: Date | null; Status: string }>;
+    if (await OrdersEngineReady(provider, user)) {
+        usable = new Map();
+        for (const a of live) {
+            const list = OrdersEngine.Instance.PriceListByID(a.PriceListID);
+            if (list) {
+                usable.set(uuidKey(list.ID), {
+                    ID: list.ID,
+                    EffectiveFrom: list.EffectiveFrom,
+                    EffectiveTo: list.EffectiveTo,
+                    Status: list.Status,
+                });
+            }
+        }
+    } else {
+        const listRes = await rv.RunView<{ ID: string; EffectiveFrom: Date | null; EffectiveTo: Date | null; Status: string }>(
+            {
+                EntityName: PRICE_LIST_ENTITY,
+                ExtraFilter: `ID IN (${live.map((a) => `'${a.PriceListID}'`).join(',')})`,
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        usable = new Map((listRes?.Results ?? []).map((l) => [uuidKey(l.ID), l]));
+    }
     const ids: string[] = [];
     const seen = new Set<string>();
     for (const a of live) {

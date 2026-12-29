@@ -10,7 +10,7 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksTaskAssignmentEntity: class {},
 }));
 
-const { ApprovalTaskName, ApproverAssignees, ConcessionStatusForOutcome, ConcessionSummary, IsOpenApprovalTask } = await import(
+const { ApprovalTaskName, ApproverAssignees, CloseConcessionTasks, ConcessionStatusForOutcome, ConcessionSummary, IsOpenApprovalTask } = await import(
     '../ConcessionApprovalTask.js'
 );
 
@@ -95,5 +95,30 @@ describe('ApproverAssignees', () => {
 
     it('assigns no one when no holder has a person record', () => {
         expect(ApproverAssignees([{ UserID: 'u-1', PersonID: null }], REQUESTER).PersonIDs).toEqual([]);
+    });
+});
+
+describe('CloseConcessionTasks', () => {
+    it.each([
+        [undefined, 'The concession was withdrawn.'],
+        ['Withdrawn because line 2 was edited.', 'Withdrawn because line 2 was edited.'],
+    ])('says on the cancelled task why the concession was withdrawn (%s)', async (note, expected) => {
+        const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+        const { mjBizAppsTasksTaskEntity } = await import('@mj-biz-apps/tasks-entities');
+        const task = Object.assign(new (mjBizAppsTasksTaskEntity as unknown as new () => object)(), {
+            ID,
+            Status: 'Open',
+            CompletionNotes: null as string | null,
+            Load: async () => true,
+            Save: async () => true,
+        });
+        const provider = {
+            EntityByName: () => ({ ID }),
+            RunView: async () => ({ Success: true, Results: [{ TaskID: ID }] }),
+            GetEntityObject: async () => task,
+        };
+
+        await CloseConcessionTasks(ID, ID, 'Withdrawn', { Provider: provider, User: { ID } } as never, false, note);
+        expect(task).toMatchObject({ Status: 'Cancelled', CompletionNotes: expected });
     });
 });

@@ -71,7 +71,11 @@
 .mono   { font-family: var(--mj-font-family-mono); font-size: .92em; }
 .center { text-align: center; }
 .nowrap { white-space: nowrap; }
-.hidden { display: none !important; }
+/* No `.hidden` utility here: with `!important` it overrode MJ Explorer's own `.shell-container.hidden`
+   (visibility only, layout box kept) and collapsed the whole tab area to 0x0 while the shell loaded,
+   and it removed the "available field" rows (`column-item hidden`) from MJ's view-config panel
+   (MemberJunction/MJ#7515). No Orders template used it; the mockups' copy is in mockups/assets/app.css.
+   Guarded by __tests__/kit-host-collision.test.ts. */
 
 /* Numeric input modifier — pairs with `mj-input` on the five money fields
    (payment, refund, credit, return qty, allocation). Undefined until now, so
@@ -608,6 +612,16 @@ mjo-section-shell .mj-select:focus {
 :where(mjo-section-shell) .mj-table tbody tr.is-total td { border-bottom: none; border-top: 2px solid var(--mj-border-strong); }
 :where(mjo-section-shell) .mj-table .primary { font-weight: var(--mj-font-semibold); }
 :where(mjo-section-shell) .mj-table .secondary { font-size: var(--mj-text-xs); color: var(--mj-text-muted); }
+/* A worklist and the side panel for its open row (`mjo-side-panel`), side by side. Here and not in
+   the panel's own styles because the layout wraps the list whether or not a panel is open. The
+   panel drops below the list on a narrow screen. */
+:where(mjo-section-shell) .mjo-split { display: flex; gap: var(--mj-space-4); align-items: flex-start; }
+:where(mjo-section-shell) .mjo-split__main { flex: 1; min-width: 0; }
+:where(mjo-section-shell) .mjo-split__side { flex: 0 0 360px; min-width: 0; }
+@media (max-width: 1100px) {
+  :where(mjo-section-shell) .mjo-split { flex-direction: column; }
+  :where(mjo-section-shell) .mjo-split__main, :where(mjo-section-shell) .mjo-split__side { flex: 1 1 auto; width: 100%; }
+}
 :where(mjo-section-shell) .mj-table-wrap {
   background: var(--mj-bg-surface); border: 1px solid var(--mj-border-default);
   border-radius: var(--mj-radius-md); overflow: auto;
@@ -674,4 +688,85 @@ mjo-section-shell .mj-select:focus {
 .mjo-note > i {
     color: var(--mj-text-muted);
     flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  .mj-money-strip {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mj-money-strip > div {
+    padding: var(--mj-space-2) var(--mj-space-3);
+    border-right: none;
+    border-bottom: 1px solid var(--mj-border-default);
+  }
+  .mj-money-strip > div:nth-child(odd):not(:last-child) {
+    border-right: 1px solid var(--mj-border-default);
+  }
+  .mj-money-strip > div:last-child,
+  .mj-money-strip > div:nth-last-child(2):nth-child(odd) {
+    border-bottom: none;
+  }
+  .mj-money-strip > .mj-money-strip__status {
+    flex-wrap: wrap;
+  }
+  .mj-doc {
+    padding: var(--mj-space-5) var(--mj-space-4);
+  }
+  .mj-doc-head {
+    flex-direction: column;
+    gap: var(--mj-space-4);
+    margin-bottom: var(--mj-space-6);
+  }
+  .mj-doc-head .docmeta {
+    text-align: left;
+  }
+  .mj-doc-meta-grid {
+    text-align: left;
+    justify-content: start;
+  }
+  .mj-doc-parties {
+    grid-template-columns: 1fr;
+    gap: var(--mj-space-4);
+    margin-bottom: var(--mj-space-6);
+  }
+  .mj-doc-stamp {
+    position: static;
+    display: inline-block;
+    margin-bottom: var(--mj-space-3);
+    transform: none;
+    font-size: var(--mj-text-base);
+  }
+  .mj-card-head {
+    flex-wrap: wrap;
+  }
+  .mj-card-head .right {
+    flex-wrap: wrap;
+  }
+  .mjo-search {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  mjo-section-shell .mj-page-header .mj-page-header-text {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  mjo-section-shell .mj-page-header .mj-page-header-meta {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  mjo-section-shell .mj-page-header .mj-page-header-subtitle {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .mj-stat-grid {
+    grid-template-columns: 1fr;
+    gap: var(--mj-space-3);
+  }
+  .mj-doc-due {
+    flex-wrap: wrap;
+    gap: var(--mj-space-2);
+  }
 }
