@@ -163,6 +163,8 @@ export class PriceOrderOperation extends OrdersPriceOrderOperationBase {
                 IncludeDefaultsForStatedLines: true,
                 // A band still to pick on one line leaves that line unpriced, not the order (golive #470).
                 LeaveUndecidedBandsUnpriced: true,
+                // A discontinued product on one draft line warns on that line without blanking the order (golive #524).
+                RecordSellabilityAsLineError: true,
             });
 
             const priced: PricedLine[] = lines.map((line, i) => ({

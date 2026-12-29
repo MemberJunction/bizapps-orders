@@ -1,5 +1,127 @@
 # @mj-biz-apps/orders-integration-tests
 
+## 7.1.0
+
+### Patch Changes
+
+- Updated dependencies [ea4d3a3]
+- Updated dependencies [ab99352]
+  - @mj-biz-apps/orders-entities@7.1.0
+  - @mj-biz-apps/orders-core-entities-server@7.1.0
+  - @mj-biz-apps/orders-server@7.1.0
+
+## 7.0.0
+
+### Patch Changes
+
+- Updated dependencies [3547aba]
+- Updated dependencies [9f1c1de]
+- Updated dependencies [89aabea]
+- Updated dependencies [3ea2a82]
+- Updated dependencies [0ac8322]
+- Updated dependencies [f5c3a07]
+- Updated dependencies [5399272]
+- Updated dependencies [27e892b]
+- Updated dependencies [55f53d1]
+- Updated dependencies [588b413]
+- Updated dependencies [fbea264]
+- Updated dependencies [8d9092d]
+- Updated dependencies [0467baa]
+  - @mj-biz-apps/orders-server@7.0.0
+  - @mj-biz-apps/orders-entities@7.0.0
+  - @mj-biz-apps/orders-core-entities-server@7.0.0
+
+## 5.57.0
+
+### Patch Changes
+
+- Updated dependencies [4c78687]
+- Updated dependencies [3b3dd56]
+- Updated dependencies [832d8e3]
+- Updated dependencies [ffdb489]
+- Updated dependencies [dda9b23]
+  - @mj-biz-apps/orders-core-entities-server@5.57.0
+  - @mj-biz-apps/orders-entities@5.57.0
+  - @mj-biz-apps/orders-server@5.57.0
+
+## 5.56.0
+
+### Patch Changes
+
+- Updated dependencies [d01b471]
+  - @mj-biz-apps/orders-entities@5.56.0
+  - @mj-biz-apps/orders-core-entities-server@5.56.0
+  - @mj-biz-apps/orders-server@5.56.0
+
+## 5.55.0
+
+### Patch Changes
+
+- Updated dependencies [d392585]
+- Updated dependencies [49364e2]
+  - @mj-biz-apps/orders-entities@5.55.0
+  - @mj-biz-apps/orders-core-entities-server@5.55.0
+  - @mj-biz-apps/orders-server@5.55.0
+
+## 5.54.0
+
+### Patch Changes
+
+- Updated dependencies [7e0be9a]
+- Updated dependencies [49f81db]
+- Updated dependencies [a02554a]
+- Updated dependencies [7bb746d]
+  - @mj-biz-apps/orders-entities@5.54.0
+  - @mj-biz-apps/orders-core-entities-server@5.54.0
+  - @mj-biz-apps/orders-server@5.54.0
+
+## 5.53.0
+
+### Patch Changes
+
+- Updated dependencies [5935635]
+- Updated dependencies [301e0d3]
+- Updated dependencies [5fb6170]
+- Updated dependencies [71b84b9]
+- Updated dependencies [6e3da0f]
+  - @mj-biz-apps/orders-core-entities-server@5.53.0
+  - @mj-biz-apps/orders-entities@5.53.0
+  - @mj-biz-apps/orders-server@5.53.0
+
+## 5.52.0
+
+### Patch Changes
+
+- Updated dependencies [f1ba3a8]
+- Updated dependencies [3791a27]
+  - @mj-biz-apps/orders-core-entities-server@5.52.0
+  - @mj-biz-apps/orders-server@5.52.0
+  - @mj-biz-apps/orders-entities@5.52.0
+
+## 5.51.0
+
+### Minor Changes
+
+- 3caa683: Confirm no longer moves a subscription line to the next term without anyone deciding it. A direct order is refused while a line for a product its subscriber already holds has not chosen between renewing that subscription and "Create new subscription" (checkout and provider-payment orders keep the subscription type's rule). When a line's stated start does move to the next term, confirm refuses the order if its payment schedule still falls due before that term starts, naming the line, both periods and the instalments, instead of invoicing them early. The order line card warns about those instalments as soon as the renew choice is made, testing every moved line against the gross of the lines on screen. `orders-entities` exports `FindInstalmentsBeforeMovedTerms`, `DescribeInstalmentsBeforeMovedTerm`, `ExplainInstalmentsBeforeMovedTerms` and `ExplainUnansweredHeldLines`.
+
+### Patch Changes
+
+- Updated dependencies [35d4f3c]
+- Updated dependencies [05d15e9]
+- Updated dependencies [645dfa3]
+- Updated dependencies [3caa683]
+- Updated dependencies [aacb117]
+- Updated dependencies [dab3dc1]
+- Updated dependencies [b416a08]
+- Updated dependencies [f93cf40]
+- Updated dependencies [546f9be]
+- Updated dependencies [5162834]
+- Updated dependencies [9a4efdd]
+- Updated dependencies [c5d9e02]
+  - @mj-biz-apps/orders-core-entities-server@5.51.0
+  - @mj-biz-apps/orders-entities@5.51.0
+  - @mj-biz-apps/orders-server@5.51.0
+
 ## 5.50.2
 
 ### Patch Changes

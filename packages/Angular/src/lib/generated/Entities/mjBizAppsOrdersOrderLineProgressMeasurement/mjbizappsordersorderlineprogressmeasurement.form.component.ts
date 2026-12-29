@@ -16,7 +16,6 @@ export class mjBizAppsOrdersOrderLineProgressMeasurementFormComponent extends Ba
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'measurement', sectionName: 'Measurement', isExpanded: true },
             { sectionKey: 'revenueRecognition', sectionName: 'Revenue Recognition', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },

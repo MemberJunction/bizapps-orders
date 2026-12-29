@@ -167,6 +167,13 @@ export interface OrderPricingContext {
      * same way, for the same reason.
      */
     LeaveUndecidedBandsUnpriced?: boolean;
+    /**
+     * Record a sellability failure (e.g. a Discontinued product on a draft/quote line) in
+     * `LineErrors` instead of throwing and aborting the whole pricing pass (golive #524).
+     * Preview paths set this so the line still shows its stated price alongside the warning and
+     * other lines on the order still price; save/confirm leaves it off and still refuses.
+     */
+    RecordSellabilityAsLineError?: boolean;
 }
 
 /**
@@ -645,7 +652,14 @@ export class OrderPricingService {
         // draft whose product was retired since. Refusing here aborts the confirm before any line is
         // written.
         const product = await this.loadProductForPricing(line.ProductID);
-        if (product && !this.ctx.IgnoreSellability) this.assertProductSellable(line, product);
+        if (product && !this.ctx.IgnoreSellability) {
+            try {
+                this.assertProductSellable(line, product);
+            } catch (err) {
+                if (!this.ctx.RecordSellabilityAsLineError) throw err;
+                this.out.LineErrors.set(line, err instanceof Error ? err.message : String(err));
+            }
+        }
 
         // A stated price ends it. `UnitPrice` is NOT NULL with no sentinel, so "not stated" has to
         // be read from the field's dirty state rather than from its value — 0 is a legitimate price
@@ -894,6 +908,10 @@ export class OrderPricingService {
 
     /** Company policy, defaulting to REFUSE when no policy row exists. */
     private async refusesUnpricedLines(): Promise<boolean> {
+        if (await OrdersEngineReady(this.host.Provider, this.host.User)) {
+            const row = OrdersEngine.Instance.OrderCompanyPolicyByCompanyID(this.ctx.CompanyID);
+            return row ? row.RefuseUnpricedLines !== false : true;
+        }
         const rv = new RunView((this.host.Provider as unknown as IRunViewProvider));
         const res = await rv.RunView<{ RefuseUnpricedLines: boolean }>(
             {
@@ -982,6 +1000,13 @@ export class OrderPricingService {
 
     /** Stacking policy for this company, defaulting to no stacking and sequential maths. */
     private async loadCompanyPolicy(): Promise<{ AllowPromotionStacking: boolean; StackingMode: StackingMode }> {
+        if (await OrdersEngineReady(this.host.Provider, this.host.User)) {
+            const row = OrdersEngine.Instance.OrderCompanyPolicyByCompanyID(this.ctx.CompanyID);
+            return {
+                AllowPromotionStacking: row ? row.AllowPromotionStacking === true : false,
+                StackingMode: (row?.StackingMode as StackingMode) ?? 'Sequential',
+            };
+        }
         const rv = new RunView((this.host.Provider as unknown as IRunViewProvider));
         const res = await rv.RunView<{ AllowPromotionStacking: boolean; StackingMode: string }>(
             {

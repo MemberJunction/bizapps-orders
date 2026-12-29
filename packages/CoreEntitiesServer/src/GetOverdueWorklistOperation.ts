@@ -109,7 +109,7 @@ export class GetOverdueWorklistOperation extends OrdersGetOverdueWorklistOperati
     ): Promise<OrdersGetOverdueWorklistOutput> {
         await BusinessTimeZoneEngine.Instance.Config(false, user, provider);
         const asOf = RequireDate(input?.AsOfDate ?? BusinessTimeZoneEngine.Instance.Today(), 'AsOfDate');
-        const maxCount = input?.MaxCount ?? 500;
+        const maxCount = input?.MaxCount != null ? Math.max(1, Math.floor(Number(input.MaxCount))) : null;
 
         // ONE definition, shared with the layered base view's `IsOverdue` column. Retyping the
         // predicate here is how this repo ended up with three statements of it that disagreed about
@@ -135,9 +135,7 @@ export class GetOverdueWorklistOperation extends OrdersGetOverdueWorklistOperati
                 EntityName: ORDER_HEADER_ENTITY,
                 ExtraFilter: filters.join(' AND '),
                 OrderBy: 'DueDate',
-                // One more than the cap, so truncation can be reported honestly
-                // rather than silently presenting a partial list as complete.
-                MaxRows: maxCount + 1,
+                ...(maxCount != null ? { MaxRows: maxCount + 1 } : { IgnoreMaxRows: true }),
                 ResultType: 'simple',
             },
             user,
@@ -148,7 +146,7 @@ export class GetOverdueWorklistOperation extends OrdersGetOverdueWorklistOperati
         }
 
         let rows = overdue.Results ?? [];
-        const truncated = rows.length > maxCount;
+        const truncated = maxCount != null && rows.length > maxCount;
         if (truncated) rows = rows.slice(0, maxCount);
 
         // The MinDaysOverdue filter is applied here rather than in SQL: the

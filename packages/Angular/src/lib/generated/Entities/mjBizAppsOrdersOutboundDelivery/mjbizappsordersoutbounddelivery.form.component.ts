@@ -15,7 +15,6 @@ export class mjBizAppsOrdersOutboundDeliveryFormComponent extends BaseFormCompon
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'delivery', sectionName: 'Delivery', isExpanded: true },
             { sectionKey: 'attempts', sectionName: 'Attempts', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }

@@ -65,7 +65,9 @@ const PROVIDER_TYPE = '22222222-2222-4333-8444-555555555555';
 const ORDER = 'aaaaaaaa-2222-4333-8444-555555555555';
 const COMPANY = 'bbbbbbbb-2222-4333-8444-555555555555';
 
-const provider = { EntityByName: () => undefined } as unknown as IMetadataProvider;
+const provider = {
+    EntityByName: (name: string) => (name.includes('Payment Schedules') ? undefined : { Name: name, GetUserPermisions: () => ({ CanRead: true, CanCreate: true, CanUpdate: true, CanDelete: false }) }),
+} as unknown as IMetadataProvider;
 const user = {} as UserInfo;
 
 beforeEach(() => {

@@ -30,7 +30,7 @@ import { ListInvoiceRailProviderIDs } from './InvoiceRailResolver.js';
 import { ScheduleSupported, type ExternalInvoiceRow } from './IssueExternalInvoiceOperation.js';
 import { RequireUUID } from './sql-guards.js';
 
-const DEFAULT_MAX = 200;
+const ORDER_ID_CHUNK_SIZE = 500;
 const isoDate = (v: unknown): string | null => (v == null ? null : new Date(v as string).toISOString().slice(0, 10));
 const iso = (v: unknown): string | null => (v == null ? null : new Date(v as string).toISOString());
 
@@ -74,8 +74,8 @@ export class GetExternalInvoicingWorklistOperation extends OrdersGetExternalInvo
                 provider,
                 user,
             );
-            const maxCount = Math.max(1, Math.floor(Number(input?.MaxCount ?? DEFAULT_MAX)));
-            const truncated = rows.length > maxCount;
+            const maxCount = input?.MaxCount != null ? Math.max(1, Math.floor(Number(input.MaxCount))) : null;
+            const truncated = maxCount != null && rows.length > maxCount;
             const kept = truncated ? rows.slice(0, maxCount) : rows;
             return { Success: true, Rows: kept, RowCount: kept.length, Truncated: truncated };
         } catch (err) {
@@ -110,8 +110,15 @@ export async function BuildExternalInvoicingWorklist(
     const companyList = [...railCompanies.keys()].map((c) => `'${c}'`).join(',');
 
     // Every external-invoice row for those providers: history and state come from here.
+    // IgnoreMaxRows is mandatory (golive #523): truncating send history at 1,000 rows causes
+    // already-sent invoices past row 1,000 to reappear as unsent and risk duplicate invoicing.
     const history = await rv.RunView<ExternalInvoiceRow>(
-        { EntityName: EXTERNAL_INVOICE_ENTITY, ExtraFilter: `PaymentProviderID IN (${[...railCompanies.values()].map((id) => `'${id}'`).join(',')})`, ResultType: 'simple' },
+        {
+            EntityName: EXTERNAL_INVOICE_ENTITY,
+            ExtraFilter: `PaymentProviderID IN (${[...railCompanies.values()].map((id) => `'${id}'`).join(',')})`,
+            IgnoreMaxRows: true,
+            ResultType: 'simple',
+        },
         user,
     );
     if (!history.Success) throw new Error(`Could not read external invoices: ${history.ErrorMessage}`);
@@ -138,7 +145,12 @@ export async function BuildExternalInvoicingWorklist(
     const scheduledOrderIDs = new Set<string>();
     if (ScheduleSupported(provider)) {
         const all = await rv.RunView<ScheduleRow>(
-            { EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, ExtraFilter: `CompanyID IN (${companyList}) AND Status <> 'Canceled'`, ResultType: 'simple' },
+            {
+                EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+                ExtraFilter: `CompanyID IN (${companyList}) AND Status <> 'Canceled'`,
+                IgnoreMaxRows: true,
+                ResultType: 'simple',
+            },
             user,
         );
         if (!all.Success) throw new Error(`Could not read payment schedules: ${all.ErrorMessage}`);
@@ -175,7 +187,13 @@ export async function BuildExternalInvoicingWorklist(
 
     // Orders billed as a whole.
     const confirmed = await rv.RunView<OrderRow>(
-        { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `Status = 'Confirmed' AND Balance > 0`, OrderBy: 'ConfirmedAt', ResultType: 'simple' },
+        {
+            EntityName: ORDER_HEADER_ENTITY,
+            ExtraFilter: `Status = 'Confirmed' AND Balance > 0`,
+            OrderBy: 'ConfirmedAt',
+            IgnoreMaxRows: true,
+            ResultType: 'simple',
+        },
         user,
     );
     if (!confirmed.Success) throw new Error(`Could not read confirmed orders: ${confirmed.ErrorMessage}`);
@@ -221,11 +239,20 @@ export async function BuildExternalInvoicingWorklist(
 async function loadOrders(rv: RunView, user: UserInfo, ids: string[]): Promise<Map<string, OrderRow>> {
     const map = new Map<string, OrderRow>();
     if (!ids.length) return map;
-    const r = await rv.RunView<OrderRow>(
-        { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID IN (${ids.map((id) => `'${RequireUUID(id, 'OrderHeaderID')}'`).join(',')})`, ResultType: 'simple' },
-        user,
-    );
-    if (!r.Success) throw new Error(`Could not read orders: ${r.ErrorMessage}`);
-    for (const o of r.Results ?? []) map.set(String(o.ID).toLowerCase(), o);
+    const valid = ids.map((id) => RequireUUID(id, 'OrderHeaderID'));
+    for (let i = 0; i < valid.length; i += ORDER_ID_CHUNK_SIZE) {
+        const chunk = valid.slice(i, i + ORDER_ID_CHUNK_SIZE);
+        const r = await rv.RunView<OrderRow>(
+            {
+                EntityName: ORDER_HEADER_ENTITY,
+                ExtraFilter: `ID IN (${chunk.map((id) => `'${id}'`).join(',')})`,
+                IgnoreMaxRows: true,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        if (!r.Success) throw new Error(`Could not read orders: ${r.ErrorMessage}`);
+        for (const o of r.Results ?? []) map.set(String(o.ID).toLowerCase(), o);
+    }
     return map;
 }
