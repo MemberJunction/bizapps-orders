@@ -179,3 +179,9 @@ export * from './renewal-price.js';
 export * from './renewal-worklist.js';
 // The payment schedule as a person edits it, with the lines each instalment bills (golive #505, #507).
 export * from './payment-schedule-draft.js';
+
+// Exact Decimal.js financial math: money allocation, subscription proration, deal valuation, and deferred-revenue bridge.
+export * from './financial/decimal-money.js';
+export * from './financial/subscription-proration.js';
+export * from './financial/deal-valuation-schedule.js';
+export * from './financial/deferred-revenue-bridge.js';

@@ -97,6 +97,7 @@ import { MoveGiftCardBalance } from './GiftCardEngine.js';
 import { LoadOrdersEngine, OrdersEngine } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY } from './entity-names.js';
 import { ReconcilePaymentGatedGrants } from './PaymentGatedAccess.js';
+import { ClearExpectedPaymentDatesWhenPaid } from './ExpectedPaymentDateClearing.js';
 import { RequireUUID } from './sql-guards.js';
 import { OrderCustomerName, type OrderCustomerFields } from './JournalEntryCustomer.js';
 
@@ -355,22 +356,28 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
      */
     private async reconcileAccess(options?: EntitySaveOptions): Promise<void> {
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
-        const lines = await rv.RunView<{ OrderHeaderID: string | null }>(
+        const lines = await rv.RunView<{ OrderHeaderID: string | null; OrderHeaderPaymentScheduleID: string | null }>(
             {
                 EntityName: PAYMENT_LINE_ENTITY,
-                ExtraFilter: `PaymentHeaderID='${this.ID}'`,
-                Fields: ['OrderHeaderID'],
+                ExtraFilter: `PaymentHeaderID='${RequireUUID(this.ID, 'PaymentHeaderID')}'`,
+                Fields: ['OrderHeaderID', 'OrderHeaderPaymentScheduleID'],
                 ResultType: 'simple',
                 BypassCache: true,
             },
             this.ContextCurrentUser,
         );
         const orderIDs = (lines.Results ?? []).map((l) => l.OrderHeaderID).filter((id): id is string => !!id);
+        const scheduleIDs = (lines.Results ?? []).map((l) => l.OrderHeaderPaymentScheduleID).filter((id): id is string => !!id);
         await ReconcilePaymentGatedGrants(
             orderIDs,
             this.ProviderToUse as unknown as IMetadataProvider,
             this.ContextCurrentUser as UserInfo,
             { SaveOptions: options },
+        );
+        await ClearExpectedPaymentDatesWhenPaid(
+            { OrderHeaderIDs: orderIDs, PaymentScheduleIDs: scheduleIDs },
+            this.ProviderToUse as unknown as IMetadataProvider,
+            this.ContextCurrentUser as UserInfo,
         );
     }
 
