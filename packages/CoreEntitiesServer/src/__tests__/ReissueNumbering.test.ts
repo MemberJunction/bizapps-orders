@@ -61,7 +61,7 @@ describe('counting the numbers a unit has already spent', () => {
         expect(mocks.lastFilter).toContain('OrderHeaderPaymentScheduleID IS NULL');
     });
 
-    it('names the instalment when there is one', async () => {
+    it('names the installment when there is one', async () => {
         mocks.rows = [];
         await count({ OrderHeaderID: ORDER, CompanyID: COMPANY, OrderHeaderPaymentScheduleID: INSTALMENT });
         expect(mocks.lastFilter).toContain(`OrderHeaderPaymentScheduleID = '${INSTALMENT}'`);

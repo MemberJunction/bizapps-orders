@@ -1,9 +1,16 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RegisterOrderLineEditVeto } from '@mj-biz-apps/orders-entities';
 import { OrderEntityServer } from '../OrderEntityServer.js';
 import { OrderLineEntityServer } from '../OrderLineEntityServer.js';
+import { MarkDependentsCleared } from '../OrderLineDependents.js';
+
+// A removed line is deleted as the system user (golive #461); the unit tests have no user cache.
+vi.mock('@memberjunction/generic-database-provider', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@memberjunction/generic-database-provider')>();
+    return { ...actual, UserCache: { Instance: { GetSystemUser: () => ({ ID: 'system' }) } } };
+});
 
 /**
  * THE WHOLE-ORDER PATH IS NOT ENTITLED TO SKIP AN EXTERNAL FREEZE (golive#206 item 1, review 2).
@@ -85,6 +92,9 @@ function realLine(
         PriceOverridden: false,
         PriceOverrideReason: null,
         LineNumber: 1,
+        // Read by the whole-order save to see which lines' concessions to check (golive #511).
+        JournalEntryID: null,
+        GetFieldByName: (name: string) => dirty.find((f) => f.Name === name),
     })) {
         Object.defineProperty(line, k, { value: v, writable: true });
     }
@@ -124,6 +134,7 @@ function orderWith(line: unknown, booking: boolean) {
         _pendingPromotions: null,
         _pendingCharges: null,
         bookingInFlight: booking,
+        Status: 'Quoted',
         Lines: { Items: [line] },
     })) {
         Object.defineProperty(order, k, { value: v, writable: true });
@@ -329,7 +340,12 @@ describe('REMOVING a line through the order graph', () => {
         Object.defineProperty(order, 'bookingInFlight', { value: booking, writable: true });
         Object.defineProperty(order, 'Lines', { value: { Removed: [line], Items: [] }, writable: true });
         // Clearing the rows that point at a removed line is a different subject, and it runs first.
-        Object.defineProperty(order, 'deleteLineDependents', { value: async () => undefined, writable: true });
+        // Stubbed to keep its contract: once cleared, the line is marked, so its own Delete() goes
+        // straight to the row delete instead of clearing again (OrderLineDeleteDependents.test.ts).
+        Object.defineProperty(order, 'deleteLineDependents', {
+            value: async (l: unknown) => MarkDependentsCleared(l),
+            writable: true,
+        });
         return order;
     }
 

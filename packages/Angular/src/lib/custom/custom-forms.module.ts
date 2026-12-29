@@ -24,6 +24,7 @@ import { PartyFieldComponent, SellingCompanyFieldComponent } from '@mj-biz-apps/
 // Custom Form Components
 import { BizAppsProductSaveGuardFormComponent, LoadProductSaveGuardFormComponent } from './Product/product-save-guard-form.component';
 import { BizAppsProductPricingWidgetComponent } from './Product/widgets/product-pricing-widget.component';
+import { MJOCurrencyInputDirective } from './currency-input.directive';
 import { BizAppsProductPromotionsWidgetComponent } from './Product/widgets/product-promotions-widget.component';
 import { BizAppsProductAccountingWidgetComponent } from './Product/widgets/product-accounting-widget.component';
 import { BizAppsProductGLLinksComponent } from './Product/widgets/product-gl-links.component';
@@ -31,8 +32,12 @@ import { BizAppsProductEffectiveGLAccountsComponent } from './Product/widgets/pr
 import { BizAppsProductFulfillmentWidgetComponent } from './Product/widgets/product-fulfillment-widget.component';
 import { BizAppsProductSubscriptionWidgetComponent } from './Product/widgets/product-subscription-widget.component';
 import { BizAppsOrderHeaderFormComponent, LoadOrderHeaderFormComponent } from './OrderHeader/order-header-form.component';
+import { MJOConcessionRequestDialogComponent } from './OrderHeader/concession-request-dialog.component';
+import { MJOOrderConcessionsPanelComponent } from './OrderHeader/order-concessions-panel.component';
 import { MJOOrderLinesEditorComponent } from './OrderHeader/order-lines-editor.component';
 import { MJOPartyAddressPickerComponent } from './OrderHeader/party-address-picker.component';
+import { MJOPaymentScheduleEditorComponent } from './OrderHeader/payment-schedule-editor.component';
+import { BizAppsOrderConcessionFormComponent, LoadOrderConcessionFormComponent } from './OrderConcession/order-concession-form.component';
 import { BizAppsPaymentHeaderFormComponent, LoadPaymentHeaderFormComponent } from './PaymentHeader/payment-header-form.component';
 import { MJOChangePaymentDateComponent } from './PaymentHeader/change-payment-date.component';
 import { MJOOrderPaymentDatesComponent } from './PaymentHeader/order-payment-dates.component';
@@ -40,6 +45,7 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
 
 @NgModule({
     declarations: [
+        MJOCurrencyInputDirective,
         BizAppsProductSaveGuardFormComponent,
         BizAppsProductPricingWidgetComponent,
         BizAppsProductPromotionsWidgetComponent,
@@ -49,6 +55,7 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         BizAppsProductFulfillmentWidgetComponent,
         BizAppsProductSubscriptionWidgetComponent,
         BizAppsOrderHeaderFormComponent,
+        BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
     ],
@@ -66,7 +73,10 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         SharedGenericModule,
         FilterBuilderModule,
         MJOOrderLinesEditorComponent,
+        MJOConcessionRequestDialogComponent,
+        MJOOrderConcessionsPanelComponent,
         MJOPartyAddressPickerComponent,
+        MJOPaymentScheduleEditorComponent,
         MJOChangePaymentDateComponent,
         MJOOrderPaymentDatesComponent,
         DeferredRevenueWaterfallModule,
@@ -75,6 +85,7 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         PartyFieldComponent,
     ],
     exports: [
+        MJOCurrencyInputDirective,
         BizAppsProductSaveGuardFormComponent,
         BizAppsProductPricingWidgetComponent,
         BizAppsProductPromotionsWidgetComponent,
@@ -84,6 +95,7 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         BizAppsProductFulfillmentWidgetComponent,
         BizAppsProductSubscriptionWidgetComponent,
         BizAppsOrderHeaderFormComponent,
+        BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
     ],
@@ -94,6 +106,7 @@ export class CustomFormsModule {}
 export function LoadCustomForms(): void {
     LoadProductSaveGuardFormComponent();
     LoadOrderHeaderFormComponent();
+    LoadOrderConcessionFormComponent();
     LoadPaymentHeaderFormComponent();
     LoadEventOrderLineFormComponent();
 }

@@ -32,6 +32,22 @@ export interface CheckoutHostPageOptions {
      * the renewal order the token names instead of selling the widget's product.
      */
     renewalToken?: string;
+    /**
+     * Framed by an MJ Pages island on this same origin (`?embed=1`). Stamps `data-embed="1"`, drops the
+     * full-viewport layout and adds the bridge script that reports height and the checkout funnel to
+     * the parent — posted only to this page's own origin.
+     */
+    embed?: boolean;
+    /** Compact spacing (`?compact=1`), stamped as `data-compact="1"`. Only meaningful with `embed`. */
+    compact?: boolean;
+}
+
+export interface CheckoutHostSecurityOptions {
+    /**
+     * Allow framing by this same origin only (`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`).
+     * Every other directive is unchanged. Default: no framing at all.
+     */
+    embed?: boolean;
 }
 
 export interface CheckoutHostErrorOptions {
@@ -42,13 +58,14 @@ export interface CheckoutHostErrorOptions {
 }
 
 /** Headers for the public checkout host / error pages (CSP is nonce-based). */
-export function checkoutHostSecurityHeaders(nonce: string): Record<string, string> {
+export function checkoutHostSecurityHeaders(nonce: string, options?: CheckoutHostSecurityOptions): Record<string, string> {
     const n = nonce.replace(/[^A-Za-z0-9+/=_-]/g, '');
+    const embed = options?.embed === true;
     const csp = [
         "default-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        "frame-ancestors 'none'",
+        embed ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
         `script-src 'nonce-${n}' 'self' https://js.stripe.com https://challenges.cloudflare.com`,
         `style-src 'nonce-${n}' 'self'`,
         "img-src 'self' data: https://*.stripe.com",
@@ -57,7 +74,7 @@ export function checkoutHostSecurityHeaders(nonce: string): Record<string, strin
     ].join('; ');
     return {
         'Content-Security-Policy': csp,
-        'X-Frame-Options': 'DENY',
+        'X-Frame-Options': embed ? 'SAMEORIGIN' : 'DENY',
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
@@ -84,6 +101,11 @@ export function renderCheckoutHostPage(options: CheckoutHostPageOptions): string
     const nonceAttr = ` nonce="${escapeAttr(options.cspNonce)}"`;
     const elementSrc = options.elementSrc ? escapeAttr(options.elementSrc) : '';
     const renewal = options.renewalToken ? ` renewal-token="${escapeAttr(options.renewalToken)}"` : '';
+    const embed = options.embed === true;
+    // Fixed literals only: request values never reach these attributes or the bridge script.
+    const embedAttrs = embed ? ` data-embed="1"${options.compact === true ? ' data-compact="1"' : ''}` : '';
+    const bridge = embed ? `\n  <script${nonceAttr}>${EMBED_BRIDGE_SCRIPT}</script>` : '';
+    const elementCompact = embed && options.compact === true ? ' compact="true"' : '';
     if (elementSrc) {
         return `<!doctype html>
 <html lang="en">
@@ -95,10 +117,10 @@ export function renderCheckoutHostPage(options: CheckoutHostPageOptions): string
   <style${nonceAttr}>${PAGE_CSS}</style>
   <script type="module" src="${elementSrc}"${nonceAttr}></script>
 </head>
-<body>
-  <main class="mj-co">
-    <mj-orders-checkout slug="${slug}" api-root="${apiRoot}" csp-nonce="${escapeAttr(options.cspNonce)}"${renewal}></mj-orders-checkout>
-  </main>
+<body${embedAttrs}>
+  <main class="mj-co"${embedAttrs}>
+    <mj-orders-checkout slug="${slug}" api-root="${apiRoot}" csp-nonce="${escapeAttr(options.cspNonce)}"${renewal}${elementCompact}></mj-orders-checkout>
+  </main>${bridge}
 </body>
 </html>`;
     }
@@ -111,12 +133,12 @@ export function renderCheckoutHostPage(options: CheckoutHostPageOptions): string
   <title>${title}</title>
   <style${nonceAttr}>${PAGE_CSS}</style>
 </head>
-<body>
-  <main class="mj-co" id="mj-co" data-slug="${slug}" data-api-root="${apiRoot}">
+<body${embedAttrs}>
+  <main class="mj-co" id="mj-co" data-slug="${slug}" data-api-root="${apiRoot}"${embedAttrs}>
     <p class="mj-co__status" role="status">Loading checkout…</p>
   </main>
   <div id="mj-co-turnstile"></div>
-  <script${nonceAttr}>${BOOT_SCRIPT}</script>
+  <script${nonceAttr}>${BOOT_SCRIPT}</script>${bridge}
 </body>
 </html>`;
 }
@@ -202,6 +224,11 @@ body {
 .mj-co__unit { border: 1px solid var(--mj-border-default, #d0d5dd); border-radius: 6px; margin: 1rem 0 0; padding: 0.5rem 1rem 1rem; }
 .mj-co__unit legend { font-weight: 600; padding: 0 0.25rem; }
 #mj-co-card { margin-top: 1rem; }
+body[data-embed="1"] { background: transparent; min-height: 0; }
+body[data-embed="1"] .mj-co { padding: 1rem; }
+body[data-embed="1"][data-compact="1"] .mj-co { padding: 0.5rem; }
+body[data-embed="1"][data-compact="1"] .mj-co h1 { font-size: 1.25rem; }
+body[data-embed="1"][data-compact="1"] .mj-co label { margin: 0.5rem 0 0.2rem; }
 `;
 
 /**
@@ -552,13 +579,17 @@ const BOOT_SCRIPT = `
 
     var submit = document.createElement('button');
     submit.type = 'submit';
-    submit.textContent = 'Continue';
+    // An embedding MJ Pages block may relabel the button (the embed bridge stamps the label here).
+    submit.textContent = host.getAttribute('data-button-label') || 'Continue';
+    submit.className = 'mj-co__submit';
     form.appendChild(submit);
     host.appendChild(form);
 
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       submit.disabled = true;
+      // The same funnel events <mj-orders-checkout> dispatches, so an embedding page sees one contract.
+      host.dispatchEvent(new CustomEvent('checkout-state-change', { bubbles: true, composed: true, detail: { state: 'PROCESSING' } }));
       status.textContent = 'Pricing…';
       // By id: a per-unit form can hold an attendee field also named email.
       var emailEl = document.getElementById('mj-co-email');
@@ -637,6 +668,16 @@ const BOOT_SCRIPT = `
         if (!done.Success) {
           throw new Error(done.ErrorMessage || 'Could not complete checkout.');
         }
+        // An outbound DOM event for the embedding page, never a request: no personal data, only ids,
+        // the order number, the SERVER's charged total (from /complete) and the currency.
+        var completeDetail = {
+          sessionId: sessionId,
+          orderId: typeof done.OrderID === 'string' ? done.OrderID : null,
+          orderNumber: done.OrderNumber ? String(done.OrderNumber) : null,
+          currency: typeof config.currency === 'string' && config.currency.trim() ? config.currency.trim().toUpperCase() : null
+        };
+        completeDetail.amount = typeof done.TotalGross === 'number' ? done.TotalGross : null;
+        host.dispatchEvent(new CustomEvent('checkout-complete', { bubbles: true, composed: true, detail: completeDetail }));
         host.innerHTML = '';
         var ok = document.createElement('p');
         ok.className = 'mj-co__ok';
@@ -671,6 +712,89 @@ const BOOT_SCRIPT = `
   }).catch(function (err) {
     var msg = err && /human verification/i.test(err.message || '') ? err.message : 'Checkout is temporarily unavailable. Please try again.';
     showError(msg);
+  });
+})();
+`;
+
+
+/**
+ * Embed bridge (`?embed=1` only). Reports the page height and the checkout funnel to the MJ Pages
+ * island that framed this page. Posts ONLY to this page's own origin — never `'*'` — so nothing
+ * reaches a parent on another origin (which `frame-ancestors 'self'` already refuses to render).
+ * Reads the slug from the element's / host's attributes; no request value is spliced in here.
+ */
+const EMBED_BRIDGE_SCRIPT = `
+(function () {
+  if (!window.parent || window.parent === window) return;
+  var origin = window.location.origin;
+  var element = document.querySelector('mj-orders-checkout');
+  var fallbackHost = document.getElementById('mj-co');
+  var slug = (element && element.getAttribute('slug')) || (fallbackHost && fallbackHost.getAttribute('data-slug')) || '';
+  function send(message) {
+    message.source = 'mj-orders-checkout';
+    message.slug = slug;
+    try { window.parent.postMessage(message, origin); } catch (e) {}
+  }
+  function text(value) { return typeof value === 'string' && value ? value : null; }
+  function amount(value) { return typeof value === 'number' && isFinite(value) ? value : null; }
+  var lastHeight = 0;
+  function reportHeight() {
+    // Observers can fire while the frame is torn down, after its document is gone.
+    if (typeof document === 'undefined' || !document || !document.body || !document.documentElement) return;
+    var height = Math.ceil(document.body.getBoundingClientRect().height || document.body.scrollHeight || 0);
+    if (height > 0 && height !== lastHeight) {
+      lastHeight = height;
+      send({ type: 'resize', height: height });
+    }
+  }
+  if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.body);
+  if (window.MutationObserver) new MutationObserver(reportHeight).observe(document.body, { childList: true, subtree: true, attributes: true });
+  window.addEventListener('load', reportHeight);
+  reportHeight();
+  var started = false;
+  var completed = {};
+  function checkoutStarted() {
+    if (started) return;
+    started = true;
+    send({ type: 'checkout-started' });
+  }
+  document.addEventListener('checkout-state-change', function (ev) {
+    if (ev.detail && ev.detail.state === 'PROCESSING') checkoutStarted();
+  }, true);
+  // First focus inside the checkout starts the funnel, for the element and the vanilla form alike.
+  if (element) element.addEventListener('focusin', checkoutStarted);
+  if (fallbackHost) fallbackHost.addEventListener('focusin', checkoutStarted);
+  document.addEventListener('checkout-complete', function (ev) {
+    var d = ev.detail || {};
+    // One per order (else session): a reset checkout that completes a second order reports it.
+    var key = text(d.orderId) || text(d.sessionId) || '__default__';
+    if (completed[key]) return;
+    completed[key] = true;
+    checkoutStarted();
+    var currency = text(d.currency);
+    send({
+      type: 'checkout-completed',
+      orderId: text(d.orderId),
+      orderNumber: text(d.orderNumber),
+      sessionId: text(d.sessionId),
+      amount: amount(d.amount),
+      currency: currency ? currency.toUpperCase() : null
+    });
+  }, true);
+  // The island's presentation settings. Only from the parent window on this origin; the label is
+  // applied as an attribute or textContent, never as markup.
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== origin || ev.source !== window.parent) return;
+    var data = ev.data;
+    if (!data || typeof data !== 'object' || data.source !== 'mj-orders-checkout-host' || data.type !== 'configure') return;
+    var label = typeof data.buttonLabel === 'string' ? data.buttonLabel.trim().slice(0, 80) : '';
+    if (!label) return;
+    if (element) element.setAttribute('button-label', label);
+    if (fallbackHost) {
+      fallbackHost.setAttribute('data-button-label', label);
+      var submit = fallbackHost.querySelector('button.mj-co__submit');
+      if (submit) submit.textContent = label;
+    }
   });
 })();
 `;

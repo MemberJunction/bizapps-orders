@@ -1,40 +1,29 @@
+/*
+ * The Accounting tab: three cards with one look. The two child components (accounts in use,
+ * product-level links) render their own header inside their card; the shared `.mjo-acct-*`
+ * rules below reach them through ::ng-deep, so the tab reads as one surface rather than three
+ * bolted-on widgets.
+ */
+
 .mjo-acct-widget-wrap {
     display: flex;
     flex-direction: column;
-    gap: var(--mj-space-4, 16px);
+    gap: var(--mj-space-5, 20px);
     width: 100%;
+    font-size: 14px;
+    line-height: 1.5;
 }
 
-.mjo-acct-card {
-    background: var(--mj-bg-surface-card, rgba(255, 255, 255, 0.05));
-    border: 1px solid var(--mj-border-default, rgba(255, 255, 255, 0.12));
-    border-radius: var(--mj-radius-lg, 10px);
-    overflow: hidden;
-}
+/* Card chrome for the two panels is in product-gl-cards.css, shared with the New product dialog. */
 
-.mjo-card-head {
-    padding: 12px 16px;
-    background: var(--mj-bg-surface-sunken, rgba(0, 0, 0, 0.1));
-    border-bottom: 1px solid var(--mj-border-default, rgba(255, 255, 255, 0.1));
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--mj-text-primary, #0f172a);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
+/* ── The projected fields ──────────────────────────────────────────────────────── */
 
-.mjo-card-head i {
-    color: var(--mj-brand-primary, #0284c7);
-}
-
-.mjo-card-body {
-    padding: 16px;
+.mjo-acct-fields {
     display: grid;
     /* 380px, not 260px: MJ's own `.mj-forms-field` is a `200px 1fr` label/value grid, so a
        narrower cell leaves the value ~79px and wraps it mid-word. See the note below. */
     grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-    gap: 16px;
+    gap: 12px 24px;
 }
 
 /*
@@ -45,14 +34,18 @@
  * puts each field back in one cell; `min-width: 0` lets that cell shrink instead of overflowing.
  * The cell then has to be wide enough for MJ's internal `200px 1fr` label/value grid, which is why
  * the columns above widened to 380px at the same time.
- */
-/*
+ *
  * `::ng-deep` because the fields are projected from the panel template (see the .html), so
- * they carry the panel's encapsulation attribute, not this widget's — a scoped
- * `.mjo-card-body > mj-form-field` stops matching them. `.mjo-acct-fields` keeps the rule off
- * the GL-links card body below.
+ * they carry the panel's encapsulation attribute, not this widget's.
  */
 :host ::ng-deep .mjo-acct-fields > mj-form-field {
     display: block;
     min-width: 0;
+}
+
+@media (max-width: 768px) {
+    .mjo-acct-fields {
+        grid-template-columns: 1fr;
+        gap: var(--mj-space-3);
+    }
 }

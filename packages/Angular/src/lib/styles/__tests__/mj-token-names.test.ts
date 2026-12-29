@@ -16,6 +16,11 @@
  *     (`--mj-primary-color`, `--mj-bg-color`, …), which the widget sets on its own root from the
  *     theme record so an embedding page can restyle it.
  *
+ *   - MJ Pages Brand Kit tokens (`--mj-page-*`), emitted by MJ's `@memberjunction/public-pages-core`
+ *     (`brand-css.ts`) on every MJ Pages document, read ONLY by the Pages island adapter
+ *     (`packages/Server/src/checkout-page-island.ts`), which only ever runs inside such a page. Anywhere
+ *     else they are as undefined as any other unknown name.
+ *
  * A fallback does not exempt a name. `var(--mj-color-border, #e2e8f0)` always renders the fallback,
  * which is a hardcoded light-mode colour wearing a token's name.
  */
@@ -55,11 +60,32 @@ for (const { text } of files) {
 
 const defined = new Set<string>([...snapshot.tokens, ...declaredLocally]);
 
+/** MJ Pages Brand Kit tokens (public-pages-core `brand-css.ts`), and the only file allowed to read them. */
+const MJ_PAGES_BRAND_TOKENS = new Set<string>([
+    '--mj-page-primary',
+    '--mj-page-accent',
+    '--mj-page-bg',
+    '--mj-page-surface',
+    '--mj-page-text',
+    '--mj-page-text-muted',
+    '--mj-page-border',
+    '--mj-page-font-body',
+    '--mj-page-font-heading',
+    '--mj-page-font-mono',
+    '--mj-page-radius',
+    '--mj-page-button-radius',
+    '--mj-page-section-spacing',
+    '--mj-page-on-primary',
+    '--mj-page-on-accent',
+]);
+const MJ_PAGES_ISLAND_FILE = join('packages', 'Server', 'src', 'checkout-page-island.ts');
+
 const undefinedReads = (): string[] => {
     const found: string[] = [];
     for (const { path, text } of files) {
         for (const m of text.matchAll(/var\(\s*(--mj-[a-z0-9-]+)/g)) {
             if (defined.has(m[1])) continue;
+            if (MJ_PAGES_BRAND_TOKENS.has(m[1]) && relative(REPO, path) === MJ_PAGES_ISLAND_FILE) continue;
             const line = text.slice(0, m.index).split('\n').length;
             found.push(`${m[1]} — ${relative(REPO, path)}:${line}`);
         }

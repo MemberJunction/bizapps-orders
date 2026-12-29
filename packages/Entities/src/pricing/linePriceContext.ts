@@ -9,11 +9,12 @@
  */
 import { RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { loadApplicabilityContext } from './applicability.js';
-import { isEnginePrice, isNamedListPick } from './priceOverride.js';
+import { isEnginePrice, isNamedListPick, moneyEqual } from './priceOverride.js';
 import {
     ListApplicablePrices,
     NoApplicablePriceRuleError,
     ResolvePrice,
+    RevenueBandRequiredError,
     type PriceResolutionContext,
     type ResolvedPrice,
 } from './PriceResolver.js';
@@ -99,6 +100,15 @@ export interface LinePriceStanding {
  * with no price does (bc-aidp-next-golive#437): a price entered today for a product sold on an
  * earlier-dated order has nothing to measure a stated price against. Every other refusal still
  * throws, and the pricing pass for a line with no stated price still refuses.
+ *
+ * A revenue band the rep picked because the buyer has no revenue on record is the rules' price
+ * (golive #470): the rules could not choose the band, and the rep's choice stands in for theirs, as
+ * the save-time override gate already reads it (`OrderLineEntity`). When the rep also typed a
+ * negotiated price against that band (golive #509), the band still supplies the list price
+ * (`EngineUnitPrice`), and `IsEnginePrice` is false so the concession gate and order review judge
+ * the difference against that band. A line on a band product with no undecided band on
+ * `ProductPriceID` (such as a typed amount with no band) still throws, since nothing supplies a list
+ * price to measure it against.
  */
 export async function ResolveLinePriceStanding(
     line: PricedLineFacts,
@@ -107,7 +117,20 @@ export async function ResolveLinePriceStanding(
 ): Promise<LinePriceStanding | null> {
     const ctx = await BuildLinePriceContext(line, provider, user);
     if (!ctx) return null;
-    const engine = await resolveEngineForStatedPrice(ctx, provider, user);
+    let engine: ResolvedPrice | null;
+    try {
+        engine = await resolveEngineForStatedPrice(ctx, provider, user);
+    } catch (err) {
+        if (!(err instanceof RevenueBandRequiredError)) throw err;
+        const applicable = await ListApplicablePrices(ctx, provider, user);
+        const band = ReferencedUndecidedBand(line, applicable);
+        if (!band) throw err;
+        return {
+            EngineUnitPrice: band.UnitPrice,
+            IsEnginePrice: moneyEqual(Number(line.UnitPrice ?? 0), band.UnitPrice),
+            IsNamedListPick: false,
+        };
+    }
     if (engine && isEnginePrice(line, engine)) {
         return { EngineUnitPrice: engine.UnitPrice, IsEnginePrice: true, IsNamedListPick: false };
     }
@@ -117,6 +140,34 @@ export async function ResolveLinePriceStanding(
         IsEnginePrice: false,
         IsNamedListPick: isNamedListPick(line, applicable),
     };
+}
+
+/**
+ * The undecided revenue band named by `line.ProductPriceID` (the buyer's revenue is unknown),
+ * whether or not `UnitPrice` still equals the band's own price; null when `ProductPriceID` is empty
+ * or does not name an undecided band (golive #509).
+ */
+export function ReferencedUndecidedBand<T extends { ID: string; UnitPrice: number; BandUndecided?: boolean }>(
+    line: Pick<PricedLineFacts, 'ProductPriceID'>,
+    applicable: readonly T[],
+): T | null {
+    const id = String(line.ProductPriceID ?? '').trim().toLowerCase();
+    if (!id) return null;
+    return applicable.find((p) => p.BandUndecided === true && p.ID.trim().toLowerCase() === id) ?? null;
+}
+
+/**
+ * The revenue band a line is on when that band was offered for the rep to pick (the buyer's revenue
+ * is unknown), AT THE BAND'S OWN PRICE; null otherwise. Used by the save-time override gate so a
+ * user with no override grant may pick a band at its price, while typing a different price against
+ * the band still requires `OverrideAny` (golive #470, #509).
+ */
+export function PickedUndecidedBand<T extends { ID: string; UnitPrice: number; BandUndecided?: boolean }>(
+    line: Pick<PricedLineFacts, 'UnitPrice' | 'ProductPriceID'>,
+    applicable: readonly T[],
+): T | null {
+    const band = ReferencedUndecidedBand(line, applicable);
+    return band && moneyEqual(Number(line.UnitPrice ?? 0), band.UnitPrice) ? band : null;
 }
 
 async function resolveEngineForStatedPrice(

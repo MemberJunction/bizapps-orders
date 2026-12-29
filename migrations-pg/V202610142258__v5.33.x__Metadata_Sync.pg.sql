@@ -47,7 +47,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM ${flyway:defaultSchema}."PaymentProviderType" WHERE "ID" = p_ID_7dd3d4435560 OR "Name" = p_Name_7dd3d4435560) THEN
     IF EXISTS (
       SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = '__mj_BizAppsOrders' AND p.proname = 'spCreatePaymentProviderType'
+       WHERE n.nspname = '__mj_bizappsorders' AND p.proname = 'spCreatePaymentProviderType'
          AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype
     ) THEN
       PERFORM __mj_BizAppsOrders."spCreatePaymentProviderType"(p_data := jsonb_build_object(
@@ -106,7 +106,7 @@ BEGIN
   p_ID_79fd1fea70e4 := '9EFE875F-C8BE-47A6-8E7B-633FA2587094';
   IF EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-     WHERE n.nspname = '__mj_BizAppsOrders' AND p.proname = 'spUpdateProductType'
+     WHERE n.nspname = '__mj_bizappsorders' AND p.proname = 'spUpdateProductType'
        AND p.pronargs = 1 AND p.proargtypes[0] = 'jsonb'::regtype
   ) THEN
     PERFORM __mj_BizAppsOrders."spUpdateProductType"(p_data := jsonb_build_object(
