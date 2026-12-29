@@ -56,6 +56,8 @@ import { CancelSubscriptionOperation, type CancelSubscriptionOutput } from '../C
 import { RevokeGrantsForCanceledSubscription } from '../EntitlementEngine.js';
 
 const SUB = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const OH1 = '3f2504e0-4f89-41d3-9a0c-0305e82c3311';
+const OH2 = '3f2504e0-4f89-41d3-9a0c-0305e82c3312';
 const T1 = 'term-1';
 const T2 = 'term-2';
 const L1 = 'line-1';
@@ -94,8 +96,12 @@ function seed(rules: Record<string, unknown>, terms = [T1, T2]): void {
     ];
     mocks.rows.set('Subscription Terms', all.filter((t) => terms.includes(t.ID)));
     mocks.rows.set('Order Lines', [
-        { ID: L1, OrderHeaderID: 'oh-1', ProductID: 'p-1', Quantity: 1, UnitPrice: 1200, DiscountPct: 0 },
-        { ID: L2, OrderHeaderID: 'oh-2', ProductID: 'p-1', Quantity: 1, UnitPrice: 1300, DiscountPct: 0 },
+        { ID: L1, OrderHeaderID: OH1, ProductID: 'p-1', Quantity: 1, UnitPrice: 1200, DiscountPct: 0 },
+        { ID: L2, OrderHeaderID: OH2, ProductID: 'p-1', Quantity: 1, UnitPrice: 1300, DiscountPct: 0 },
+    ]);
+    mocks.rows.set('Order Headers', [
+        { ID: OH1, BillToOrganizationID: 'org-1', BillToPersonID: null },
+        { ID: OH2, BillToOrganizationID: 'org-1', BillToPersonID: null },
     ]);
 }
 
@@ -258,7 +264,7 @@ describe('cancelling a subscription with a later term (#406)', () => {
         expect([later.ReversesOrderLineID, later.Quantity]).toEqual([L2, -1]);
         expect(day(later.ServicePeriodStart)).toBe('2027-01-01');
         expect(day(later.ServicePeriodEnd)).toBe('2027-12-31');
-        expect(rec.orders[0].ReversesOrderHeaderID).toBe('oh-2');
+        expect(rec.orders[0].ReversesOrderHeaderID).toBe(OH2);
         expect(rec.terms.get(T2)?.Status).toBe('Canceled');
         expect(out.TotalRefundAmount).toBe(1300);
     });
@@ -302,7 +308,53 @@ describe('cancelling a subscription with a later term (#406)', () => {
         seed(PRORATE_NOW);
         const { rec } = await cancel({ RequestDate: '2026-07-01' });
 
-        expect(rec.orders[0].ReversesOrderHeaderID).toBe('oh-1');
+        expect(rec.orders[0].ReversesOrderHeaderID).toBe(OH1);
+    });
+
+    it('bills the cancellation reversal to the reversed order’s customer when the subscription holder differs', async () => {
+        // Person-billed order whose subscriber was auto-populated with the person's affiliated organization:
+        // the credit belongs to the person billed on the origin order, not the inferred organization.
+        seed(PRORATE_NOW, [T1]);
+        mocks.rows.set('Subscriptions', [
+            {
+                ID: SUB,
+                CompanyID: 'co-1',
+                SubscriptionTypeID: 'st-1',
+                ProductID: 'p-1',
+                Status: 'Active',
+                HolderOrganizationID: 'org-inferred',
+                BeneficiaryPersonID: 'person-1',
+            },
+        ]);
+        mocks.rows.set('Order Headers', [{ ID: OH1, BillToOrganizationID: null, BillToPersonID: 'person-1' }]);
+
+        const { out, rec } = await cancel({ RequestDate: '2026-07-01' });
+
+        expect(out.Success, out.Message).toBe(true);
+        expect(rec.orders[0].BillToOrganizationID).toBeNull();
+        expect(rec.orders[0].BillToPersonID).toBe('person-1');
+    });
+
+    it('bills the cancellation reversal to the buying organization when an org bought a subscription for a person', async () => {
+        seed(PRORATE_NOW, [T1]);
+        mocks.rows.set('Subscriptions', [
+            {
+                ID: SUB,
+                CompanyID: 'co-1',
+                SubscriptionTypeID: 'st-1',
+                ProductID: 'p-1',
+                Status: 'Active',
+                HolderOrganizationID: null,
+                BeneficiaryPersonID: 'person-recipient',
+            },
+        ]);
+        mocks.rows.set('Order Headers', [{ ID: OH1, BillToOrganizationID: 'org-buyer', BillToPersonID: null }]);
+
+        const { out, rec } = await cancel({ RequestDate: '2026-07-01' });
+
+        expect(out.Success, out.Message).toBe(true);
+        expect(rec.orders[0].BillToOrganizationID).toBe('org-buyer');
+        expect(rec.orders[0].BillToPersonID).toBeNull();
     });
 
     it('with no later term, behaves as before: one line, one term stamped', async () => {
