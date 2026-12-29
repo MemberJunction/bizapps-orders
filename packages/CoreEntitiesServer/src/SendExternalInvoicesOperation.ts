@@ -50,7 +50,13 @@ export class SendExternalInvoicesOperation extends OrdersSendExternalInvoicesOpe
             if (denied) {
                 return { Success: false, Message: denied, Sent: 0, Failed: 0, Skipped: 0, PreviewedOnly: preview, Results: [] };
             }
-            const worklist = await BuildExternalInvoicingWorklist({ CompanyIDs: input?.CompanyIDs ?? null, IncludeFailed: retryTransient }, provider, user);
+            // The scheduled send runs as a job user that may be linked to no employee; it still sweeps every
+            // company (#813). A caller placed in a company is still kept to it.
+            const worklist = await BuildExternalInvoicingWorklist(
+                { CompanyIDs: input?.CompanyIDs ?? null, IncludeFailed: retryTransient, UnplacedUserSeesAll: true },
+                provider,
+                user,
+            );
             const eligible = worklist.filter((row) => {
                 if (row.State === 'Unsent') return true;
                 if (row.State === 'Failed') return retryTransient && ClassifyIssueFailure(row.LastError) === 'Transient';

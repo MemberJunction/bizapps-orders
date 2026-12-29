@@ -129,6 +129,9 @@ const PRESET_LABELS: Record<ARPreset, string> = {
         MJOStatTileComponent,
     ],
     template: `
+        @if (ScopeNote) {
+            <mj-alert Variant="info" Icon="fa-solid fa-circle-info">{{ ScopeNote }}</mj-alert>
+        }
         <div class="mjo-ar" [class.is-detail]="IsDetail" (keydown.escape)="OnEscape($event)">
             <!-- ── Filters ── -->
             <div class="mjo-ar__bar">
@@ -1109,6 +1112,11 @@ export class MJOCustomerARPageComponent implements OnInit, OnDestroy {
     private readonly confirm = inject(MJConfirmService);
     /** Absent in a host that is not the Explorer shell; the action that needs it is then not offered. */
     private readonly navigation = inject(NavigationService, { optional: true });
+
+    /** Why this page is empty when the user is scoped to no company (#813). */
+    public get ScopeNote(): string | null {
+        return this.companyScope.ScopeNote;
+    }
 
     @Output() OrderOpened = new EventEmitter<mjBizAppsOrdersOrderHeaderEntity>();
     /** A subscription or a payment in the customer's detail was chosen; the section opens the record. */

@@ -185,6 +185,9 @@ const PRESET_LABELS: Record<BillingPreset, string> = { all: 'All', pastdue: 'Pas
                 (Clicked)="OnPreset('week')" />
         </div>
 
+        @if (ScopeNote) {
+            <mj-alert Variant="info" Icon="fa-solid fa-circle-info" class="mjo-bl__note">{{ ScopeNote }}</mj-alert>
+        }
         @if (LoadError) {
             <mj-alert Variant="error" Icon="fa-solid fa-triangle-exclamation" class="mjo-bl__note">
                 <strong>The billing worklist did not load.</strong>
@@ -332,6 +335,11 @@ export class MJOBillingPageComponent implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly confirm = inject(MJConfirmService);
     private readonly companyScope = inject(CompanyScopeService);
+
+    /** Why this page is empty when the user is scoped to no company (#813). */
+    public get ScopeNote(): string | null {
+        return this.companyScope.ScopeNote;
+    }
 
     @Output() OrderOpened = new EventEmitter<{ ID: string }>();
     /** The company choice or the window changed: the section writes it to the tab's address. A null value removes the key. */
