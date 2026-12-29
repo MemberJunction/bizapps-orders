@@ -348,10 +348,20 @@ export function RenewalHeaderCarry(
 interface DueRow extends RenewalSubjectRow {
     TermStatus?: string;
     ProviderSubscriptionID?: string | null;
+    CancelAtPeriodEnd?: boolean | number | null;
+}
+
+/** True when the installed Subscription entity metadata includes CancelAtPeriodEnd (V202612271200). */
+function hasCancelAtPeriodEndColumn(provider: IMetadataProvider): boolean {
+    const entity = typeof provider?.EntityByName === 'function'
+        ? provider.EntityByName('MJ_BizApps_Orders: Subscriptions')
+        : (provider?.Entities ?? []).find((e) => e.Name === 'MJ_BizApps_Orders: Subscriptions');
+    return (entity?.Fields ?? []).some((f) => f.Name === 'CancelAtPeriodEnd');
 }
 
 /** The columns both selections read, under the aliases the rest of the file uses. */
-const SUBJECT_COLUMNS = `
+function subjectColumns(includeCancelAtPeriodEnd: boolean): string {
+    return `
                 s.ID                  AS SubscriptionID,
                 s.SubscriptionNumber,
                 s.Status              AS SubscriptionStatus,
@@ -360,7 +370,7 @@ const SUBJECT_COLUMNS = `
                 s.ProductID,
                 s.HolderOrganizationID,
                 s.BeneficiaryPersonID,
-                s.AutoRenew,
+                s.AutoRenew,${includeCancelAtPeriodEnd ? '\n                s.CancelAtPeriodEnd,' : ''}
                 s.ProviderSubscriptionID,
                 s.RenewalLeadDays     AS SubscriptionRenewalLeadDays,
                 t.RenewalLeadDays     AS TypeRenewalLeadDays,
@@ -376,6 +386,7 @@ const SUBJECT_COLUMNS = `
                 l.Quantity            AS TermQuantity,
                 l.OrderLineID,
                 ${LineFirstTermStartSql('l')} AS LineFirstTermStartDate`;
+}
 
 @RegisterClass(BaseRemotableOperation, 'Orders.SpawnRenewals')
 export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
@@ -574,16 +585,18 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const asOfDate = asOf.toISOString().slice(0, 10);
         const only = subscriptionID ? `AND s.ID = '${subscriptionID}'` : '';
 
+        const includeCancelAtPeriodEnd = hasCancelAtPeriodEndColumn(provider);
         const rows = (await db.ExecuteSQL(`
             WITH latest AS (
                 SELECT st.*, ROW_NUMBER() OVER (PARTITION BY st.SubscriptionID ORDER BY st.TermNumber DESC) AS rn
                 FROM __mj_BizAppsOrders.SubscriptionTerm st
             )
-            SELECT${SUBJECT_COLUMNS}
+            SELECT${subjectColumns(includeCancelAtPeriodEnd)}
             FROM __mj_BizAppsOrders.Subscription s
             JOIN __mj_BizAppsOrders.SubscriptionType t ON t.ID = s.SubscriptionTypeID
             JOIN latest l ON l.SubscriptionID = s.ID AND l.rn = 1
             WHERE s.AutoRenew = 1
+              ${includeCancelAtPeriodEnd ? 'AND s.CancelAtPeriodEnd = 0' : ''}
               AND s.Status IN ('Active','Trialing')
               AND l.Status IN ('Scheduled','Active')
               -- Due when the expiry falls inside the lead window. The lower bound keeps a long-
@@ -610,12 +623,13 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
         const wanted = [...new Set(ids.map((id) => id.toLowerCase()))];
         const list = wanted.map((id) => `'${id}'`).join(',');
+        const includeCancelAtPeriodEnd = hasCancelAtPeriodEndColumn(provider);
         const rows = (await db.ExecuteSQL(`
             WITH latest AS (
                 SELECT st.*, ROW_NUMBER() OVER (PARTITION BY st.SubscriptionID ORDER BY st.TermNumber DESC) AS rn
                 FROM __mj_BizAppsOrders.SubscriptionTerm st
             )
-            SELECT${SUBJECT_COLUMNS}
+            SELECT${subjectColumns(includeCancelAtPeriodEnd)}
             FROM __mj_BizAppsOrders.Subscription s
             JOIN __mj_BizAppsOrders.SubscriptionType t ON t.ID = s.SubscriptionTypeID
             LEFT JOIN latest l ON l.SubscriptionID = s.ID AND l.rn = 1
@@ -1099,9 +1113,13 @@ export function SelectedRenewalRefusal(row: {
     TermID?: string | null;
     TermStatus?: string | null;
     ProviderSubscriptionID?: string | null;
+    CancelAtPeriodEnd?: boolean | number | null;
 }): string | null {
     if (!RENEWABLE_STATUSES.includes(row.SubscriptionStatus)) {
         return `the subscription is ${row.SubscriptionStatus}, not Active or Trialing, so nothing renews it`;
+    }
+    if (row.CancelAtPeriodEnd === true || row.CancelAtPeriodEnd === 1) {
+        return 'the subscription is marked cancel at period end, so no renewal order can be placed until that flag is cleared';
     }
     if (IsProviderBilled(row)) {
         return 'a payment gateway bills this subscription, so Orders places no renewal order for it';

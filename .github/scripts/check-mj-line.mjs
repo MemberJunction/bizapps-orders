@@ -35,26 +35,14 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LoadRecordFromFile, LoadRecordFromRef, Lines, MainLine, MjRange, ResolveBranch } from './release-lines.mjs';
+import { CompareSemver, LoadRecordFromFile, LoadRecordFromRef, Lines, MainLine, MjRange, ResolveBranch } from './release-lines.mjs';
 
 const MJ_SCOPE = '@memberjunction/';
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 const LOCK_ENTRY = /^ {2}'?(@memberjunction\/[^@'\s]+)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/;
 
 /** -1 / 0 / 1. A prerelease sorts before its release. */
-export function CompareVersions(a, b) {
-  const pa = SEMVER.exec(a);
-  const pb = SEMVER.exec(b);
-  for (let i = 1; i <= 3; i++) {
-    const d = Number(pa[i]) - Number(pb[i]);
-    if (d !== 0) {
-      return Math.sign(d);
-    }
-  }
-  if (pa[4] && !pb[4]) return -1;
-  if (!pa[4] && pb[4]) return 1;
-  return 0;
-}
+export const CompareVersions = CompareSemver;
 
 /** True when a spec names a 0.x version: a scope package versioned on its own, not with MJ. */
 export function OwnVersioned(spec) {
@@ -64,11 +52,17 @@ export function OwnVersioned(spec) {
 /** True when `version` is an exact release inside the line: same minor, at or above the floor. */
 export function InLine(version, line) {
   const v = SEMVER.exec(version);
-  if (!v || v[4]) {
+  const floorHasPre = Boolean(SEMVER.exec(line.mjVersion ?? '')?.[4]);
+  if (!v || (v[4] && !floorHasPre)) {
     return false;
   }
   const [major, minor] = line.key.split('.');
   return v[1] === major && v[2] === minor && CompareVersions(version, line.mjVersion) >= 0;
+}
+
+/** True when a line releasing directly from `next` uses a caret pin inside the line. */
+function caretInLine(value, line) {
+  return line.branch === 'next' && value.startsWith('^') && InLine(value.slice(1), line);
 }
 
 function manifestPaths(root) {
@@ -100,7 +94,7 @@ export function CheckManifest(json, line, fix = false) {
       }
       const ok = section === 'peerDependencies'
         ? value === range
-        : value === range || InLine(value.replace(/^=/, ''), line);
+        : value === range || InLine(value.replace(/^=/, ''), line) || caretInLine(value, line);
       if (ok) {
         continue;
       }

@@ -64,6 +64,7 @@ import {
     PAYMENT_PROVIDER_SYNC_STATE_ENTITY,
 } from './entity-names.js';
 import { ListPaymentSourceProviderIDs, ResolveInvoiceRail } from './InvoiceRailResolver.js';
+import { CheckRailCallerPermissions } from './RailCallerPermission.js';
 import { LoadExternalInvoicesByRef, updateExternalInvoice, type ExternalInvoiceRow } from './IssueExternalInvoiceOperation.js';
 import { IsNewlyWaiting, SendPaymentReviewNotices, type PaymentReviewItem } from './PaymentReviewNotices.js';
 import { EscapeText, RequireUUID } from './sql-guards.js';
@@ -141,8 +142,14 @@ export class PollExternalPaymentsOperation extends OrdersPollExternalPaymentsOpe
         // and it does so per provider (`ClassifyPollJobsFor`): a provider whose job is Disabled or not
         // installed is skipped, one whose job is in Preview runs as a preview, and only a provider
         // whose job is live records cash. The run fails only when every provider was skipped. A run
-        // that asked for a preview writes nothing and needs no permission.
+        // that asked for a preview skips the scheduled-job gate and writes nothing, but still checks
+        // the caller's External Payments write permissions before the gateway elevates to read the rail.
         try {
+            const denied = CheckRailCallerPermissions(provider, user, [
+                { EntityName: EXTERNAL_PAYMENT_ENTITY, Action: 'Create' },
+                { EntityName: EXTERNAL_PAYMENT_ENTITY, Action: 'Update' },
+            ]);
+            if (denied) return { ...out, Success: false, ResultCode: 'ERROR', Message: denied };
             const jobs = preview ? null : await LoadPollJobs(user, provider as unknown as IRunViewProvider);
             const providers = input?.PaymentProviderID
                 ? [{ ID: RequireUUID(input.PaymentProviderID, 'PaymentProviderID'), CompanyID: '' }]

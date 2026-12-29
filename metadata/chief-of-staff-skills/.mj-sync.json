@@ -1,0 +1,18 @@
+{
+  "entity": "MJ: AI Skills",
+  "filePattern": "**/.*.json",
+  "ignoreFiles": [".mj-sync.json"],
+  "pull": {
+    "filter": "Name IN ('Orders, Billing & Subscriptions')",
+    "relatedEntities": {
+      "MJ: AI Agent Skills": {
+        "entity": "MJ: AI Agent Skills",
+        "foreignKey": "SkillID"
+      },
+      "MJ: AI Skill Actions": {
+        "entity": "MJ: AI Skill Actions",
+        "foreignKey": "SkillID"
+      }
+    }
+  }
+}

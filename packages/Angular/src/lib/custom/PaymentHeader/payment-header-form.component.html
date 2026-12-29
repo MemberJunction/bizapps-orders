@@ -416,7 +416,7 @@
                                             <tr>
                                                 <td>
                                                     <button type="button" class="mjo-link" (click)="OpenAppliedOrder(line, $event)">
-                                                        <strong>{{ line.OrderNumber }}</strong>
+                                                        <strong>{{ line.OrderNumber || 'Order' }}</strong>
                                                     </button>
                                                 </td>
                                                 <td>{{ line.OrderLineLabel || 'Whole order' }}</td>

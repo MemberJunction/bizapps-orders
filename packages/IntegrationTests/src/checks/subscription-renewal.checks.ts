@@ -618,7 +618,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                      JOIN ${ACCT_SCHEMA}.vwJournalEntries je ON je.ID = ps.JournalEntryID
                      WHERE ps.OrderHeaderID = '${renewalOrderID}'`,
                 );
-                AssertEqual(billing.EntryType, 'InstalmentInvoice', 'the renewal is billed by its instalment invoice');
+                AssertEqual(billing.EntryType, 'InstalmentInvoice', 'the renewal is billed by its installment invoice');
                 AssertEqual(Number(billing.D), 1200, 'billed amount');
 
                 // Recognition anchors to the NEW term and is dated into its window (D14/D46) —
@@ -1032,9 +1032,9 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                 AssertEqual(rows.length, companies.length, 'exactly one schedule row per company on the renewal');
                 const row = rows[0];
                 Assert(SameID(row.CompanyID, companies[0].CompanyID), 'the row bills the line company');
-                AssertEqual(Number(row.InstallmentNumber), 1, 'a single instalment');
+                AssertEqual(Number(row.InstallmentNumber), 1, 'a single installment');
                 AssertEqual(Number(row.Amount), 1200, 'for the whole renewal');
-                AssertEqual(row.DueDate, dayBeforeTerm, 'and so is its instalment, not the invoice day plus Net 30');
+                AssertEqual(row.DueDate, dayBeforeTerm, 'and so is its installment, not the invoice day plus Net 30');
                 AssertEqual(row.Status, 'Invoiced', 'issued inside the confirm');
                 Assert(!!row.DocumentNumber, 'with an invoice number');
                 Assert(row.InvoicedAt != null, 'and an invoice timestamp');
@@ -1089,7 +1089,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                      WHERE ps.OrderHeaderID = '${late.Candidates[0].OrderID}'`,
                 );
                 AssertEqual(lateRow.DueDate, isoDate(second.Term.EndDate), 'due the day before the new term starts');
-                AssertEqual(lateRow.HeaderDueDate, lateRow.DueDate, 'on the order as on its instalment');
+                AssertEqual(lateRow.HeaderDueDate, lateRow.DueDate, 'on the order as on its installment');
                 AssertEqual(lateRow.Status, 'Invoiced', 'and confirm still issued it');
             }),
     },

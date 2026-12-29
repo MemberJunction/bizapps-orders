@@ -152,12 +152,12 @@ describe('invoices after an amount change', () => {
         expect(doc.AmountDue).toBe(825);
         expect(doc.Ladder.filter((r) => r.Kind === 'Payment').map((r) => [r.Label, r.Amount])).toEqual([
             ['Credit memo ORD-1005-CM1', -220],
-            ['Lower amount on instalments not yet invoiced', -55],
+            ['Lower amount on installments not yet invoiced', -55],
         ]);
         expect(doc.PaymentStatusLabel).toBe('Partly paid');
     });
 
-    it('an instalment invoice shows the credit and asks for its balance, keeping its amount', () => {
+    it('an installment invoice shows the credit and asks for its balance, keeping its amount', () => {
         const instalment: InvoiceInstalmentFacts = {
             CompanyID: CO_A,
             InstallmentNumber: 2,
@@ -169,7 +169,7 @@ describe('invoices after an amount change', () => {
             AmountCredited: 150,
             Payments: [{ Label: 'Credit memo ORD-1005-CM1', Amount: 150 }],
         };
-        const [doc] = build({ Instalment: instalment, Credits: [{ Label: 'ignored on an instalment', Amount: 999 }] });
+        const [doc] = build({ Instalment: instalment, Credits: [{ Label: 'ignored on an installment', Amount: 999 }] });
         expect(doc.AmountDue).toBe(125);
         expect(doc.Ladder.find((r) => r.Kind === 'Instalment')?.Amount).toBe(275);
         expect(doc.Ladder.find((r) => r.Kind === 'Payment')?.Label).toBe('Credit memo ORD-1005-CM1');
@@ -182,8 +182,8 @@ describe('invoices after an amount change', () => {
     });
 });
 
-describe('a return against an instalment-billed order', () => {
-    it('credits only the memo: the rest came off the origin\'s instalments not yet invoiced', () => {
+describe('a return against an installment-billed order', () => {
+    it('credits only the memo: the rest came off the origin\'s installments not yet invoiced', () => {
         const credits = ReturnScheduleCredits(
             [
                 { ReversesOrderLineID: 'origin-line', LineTotalGross: -600, CreditMemoAmount: 0 },
@@ -191,7 +191,7 @@ describe('a return against an instalment-billed order', () => {
             ],
             'ORD-1005',
         );
-        expect(credits).toEqual([{ Label: 'Taken off the instalments of ORD-1005 not yet invoiced', Amount: -820 }]);
+        expect(credits).toEqual([{ Label: 'Taken off the installments of ORD-1005 not yet invoiced', Amount: -820 }]);
     });
 
     it('adds nothing for a return whose lines booked no memo split', () => {

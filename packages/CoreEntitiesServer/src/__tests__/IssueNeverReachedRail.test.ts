@@ -104,7 +104,7 @@ const LINE = 'ffffffff-2222-4333-8444-555555555555';
 
 let loadedID: string | null = null;
 const fakeProvider = {
-    EntityByName: () => undefined,
+    EntityByName: (name: string) => (name.includes('Payment Schedules') ? undefined : { Name: name, GetUserPermisions: () => ({ CanRead: true, CanCreate: true, CanUpdate: true, CanDelete: false }) }),
     GetEntityObject: async () => ({
         InnerLoad: async (key: { KeyValuePairs?: Array<{ Value: string }> }) => {
             loadedID = key?.KeyValuePairs?.[0]?.Value ?? null;
