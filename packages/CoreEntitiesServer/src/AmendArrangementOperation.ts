@@ -59,6 +59,7 @@ import {
 import { ORDER_CONCESSION_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { RequireOptionalDay, RequireUUID } from './sql-guards.js';
 import { CheckAmountChange } from './AmountChange.js';
+import { ReversalGate } from './ReversalAuthority.js';
 import { CheckTermsChange } from './PaymentTermsChange.js';
 import { CheckReferralProgram, type ReferralProgramVerdict } from './ReferralProgram.js';
 import { AsDay, CheckTermExtension, IsoDay } from './TermExtension.js';
@@ -228,6 +229,11 @@ export class AmendArrangementOperation extends OrdersAmendArrangementOperationBa
         provider: IMetadataProvider,
         user: UserInfo,
     ): Promise<AmendArrangementOutput> {
+        // FIRST, BEFORE ANY READ OR WRITE: lowering an agreed amount credits the customer, which is
+        // finance's (bc-aidp-next-golive#454). Extensions, shifts and payment terms are not reversals and
+        // keep their own approval routing.
+        const refusal = ReversalGate('Changing an agreed amount', provider, user);
+        if (refusal) return { Success: false, Message: refusal };
         let checked: Awaited<ReturnType<typeof CheckAmountChange>>;
         try {
             checked = await CheckAmountChange(
@@ -281,7 +287,7 @@ export class AmendArrangementOperation extends OrdersAmendArrangementOperationBa
                 Message:
                     `Term ${checked.TermNumber} of ${checked.SubscriptionNumber} would go from ${checked.CurrentAmount.toFixed(2)} to ` +
                     `${checked.NewAmount.toFixed(2)}: ${plan.CatchUp.toFixed(2)} taken back from revenue already earned, ` +
-                    `${checked.ScheduleReduction.toFixed(2)} off the instalments not yet invoiced, ` +
+                    `${checked.ScheduleReduction.toFixed(2)} off the installments not yet invoiced, ` +
                     `${billing.CreditMemo.toFixed(2)} credited on a credit memo` +
                     (billing.Refund > 0 ? `, of which ${billing.Refund.toFixed(2)} is refunded.` : '.'),
             };

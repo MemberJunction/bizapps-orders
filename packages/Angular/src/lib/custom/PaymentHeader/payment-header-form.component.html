@@ -171,6 +171,10 @@
                                 [FormContext]="formContext"
                                 (Navigate)="OnFormNavigate($event)">
                             </mj-form-field>
+                            <!-- bc-aidp-next-golive#448: finance corrects a captured payment's date; its entries move with it. -->
+                            @if (!ComposeMode) {
+                                <mjo-change-payment-date [Payment]="record" (Changed)="OnPaymentDateChanged()"></mjo-change-payment-date>
+                            }
 
                             <div class="mjo-field">
                                 <label class="mjo-label">Payment Type <span class="mjo-required-mark" title="Required to capture and book">*</span></label>
@@ -412,7 +416,7 @@
                                             <tr>
                                                 <td>
                                                     <button type="button" class="mjo-link" (click)="OpenAppliedOrder(line, $event)">
-                                                        <strong>{{ line.OrderNumber }}</strong>
+                                                        <strong>{{ line.OrderNumber || 'Order' }}</strong>
                                                     </button>
                                                 </td>
                                                 <td>{{ line.OrderLineLabel || 'Whole order' }}</td>
@@ -531,7 +535,7 @@
                                                     <td class="font-bold">{{ order.BillToOrganization || order.BillToPerson || '—' }}</td>
                                                 }
                                                 <td>
-                                                    <button type="button" class="mjo-link" (click)="OpenOrderRecord(order, $event)">
+                                                    <button type="button" class="mjo-link" mjRecordLink [EntityName]="OrderHeaderEntity" [RecordID]="order.ID || ''" [DisplayName]="order.OrderNumber" [HandleClick]="false" (click)="OpenOrderRecord(order, $event)">
                                                         <strong>{{ order.OrderNumber }}</strong>
                                                     </button>
                                                     @if (order.Description) {

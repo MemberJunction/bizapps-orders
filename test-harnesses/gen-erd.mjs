@@ -155,7 +155,7 @@ makes one order line produce one booking entry and \`N\` forward-dated release e
     {
         key: 'pricing', title: 'What it costs — price, promotion and who may discount',
         tables: ['ProductPrice', 'PriceList', 'PriceListAssignment', 'PriceTier', 'Promotion', 'PromotionCode',
-            'PromotionTarget', 'PromotionType', 'ChargeType', 'SalesAuthority', 'SalesRule', 'OrderConcession', 'ReferralProgram'],
+            'PromotionTarget', 'PromotionType', 'ChargeType', 'SalesAuthority', 'SalesAuthorityMixTier', 'SalesRule', 'OrderConcession', 'ReferralProgram'],
         blurb: () => `**Price is resolved, not stored on the product.** The price walk reads no price from \`Product\`; its
 \`StandaloneSellingPrice\` is used only by bundle expansion, to price \`SumOfParts\` components and to
 split a bundle's price across its \`Bundled\` ones. \`ProductPrice\` rows carry the money: each hangs on
@@ -166,10 +166,12 @@ tiered and volume models. The walk that reads all this is in §6.
 
 **\`Promotion\` is separated from \`PromotionCode\` on purpose**: one promotion can have many codes
 (per-campaign, per-partner, single-use), and \`PromotionTarget\` scopes what a promotion may apply to.
-\`SalesAuthority\` and \`SalesRule\` are the guardrails — who is allowed to give value away, and how much.
+\`SalesAuthority\` and \`SalesRule\` are the guardrails — who is allowed to give value away, and how much. A
+\`SalesAuthorityMixTier\` raises an authority's share limit on an order that spans several product types.
 \`OrderConcession\` records each concession on an order, whatever form it takes (price, duration, seats,
 scope or payment terms), with its computed value and the approval decision. An order cannot be
-confirmed, nor its documents sent, while a concession on it is \`Pending\`.`,
+confirmed, nor its documents sent, while a concession on it is \`Pending\`. A withdrawn concession stays on
+the order as \`Withdrawn\`, with who withdrew it and when, and counts toward nothing.`,
     },
     {
         key: 'order', title: 'The order itself',
@@ -661,7 +663,7 @@ const TRIGGER_NOTE = {
     'trg_OrderLine_RollupTotals': "The order's `TotalGross`, `Balance` and `FulfillmentStatus`, and its instalment rollups, are recomputed from the lines by the database, so a client cannot supply a total that disagrees with what was booked.",
     'trg_OrderLineProgressMeasurement_Immutable': 'A posted progress observation cannot be changed or deleted (51030), and nothing may promote a Draft one to Posted (51031): `Orders.RecordProgress` writes a row Posted in the same transaction as its journal entry. A correction is a new observation that supersedes the old one.',
     'trg_PaymentDetail_Immutable': "Once written, an instrument's company, payment type, provider customer and instrument references, brand, last four, expiry, bank name, routing and account tails, reference number and stored-value account cannot change (51009). Not covered: `HolderName`, `BankAccountType`, `InstrumentDate`, `PaymentProviderID`, `SourceCustomerPaymentMethodID`, `SourceOrderHeaderID` and `Notes`. The trigger fires on UPDATE only; the foreign keys from a payment, an order or a saved method keep a referenced detail from being deleted.",
-    'trg_PaymentHeader_ImmutableAfterCapture': 'Captured money is frozen. A captured payment cannot be deleted (51004), its amount, fees, type, date, receiving company and customer cannot change (51005), a set `JournalEntryID` is never cleared or replaced (51006), and its status cannot go back (51007).',
+    'trg_PaymentHeader_ImmutableAfterCapture': 'Captured money is frozen. A captured payment cannot be deleted (51004), its amount, fees, type, receiving company and customer cannot change (51005), its date changes only while none of its journal entries is batched or posted (51033, bc-aidp-next-golive#448), a set `JournalEntryID` is never cleared or replaced (51006), and its status cannot go back (51007).',
     'trg_PaymentHeader_RollupTotals': 'A payment status change (Pending to Captured, say) changes what counts as paid, so the orders its lines touch are recomputed.',
     'trg_PaymentLine_ImmutableAfterCapture': "Once its payment is captured, an applied payment line cannot be deleted (51010), and its amount, order and order line cannot change (51011); the instalment it names (`OrderHeaderPaymentScheduleID`) is not covered. A set `BookedAt` is never cleared or replaced (51012).",
     'trg_PaymentLine_RollupTotals': "The order's `AmountPaid` and `Balance`, and its instalments', are recomputed from the lines of its captured payments.",
@@ -680,7 +682,7 @@ p();
 const WALKS = [
     ['**GL account**', 'product → its category → that category\'s ancestors → its product type → the line\'s company', '**Refuses the confirm.** Booked money with nowhere to go is worse than no order.'],
     ['**Price**', 'stated `UnitPrice` → a pricing plugin registered for the product, its category or an ancestor, or the company → the default resolver, which picks by `Priority` among the `ProductPrice` rows on the product or inherited from its category chain, from the customer\'s price lists and the base prices', 'When no price rule is found, the line is refused unless the company\'s `OrderCompanyPolicy.RefuseUnpricedLines` is off, and then it books at zero. Rules that exist but do not apply to the quantity or date, or two that tie, are refused either way.'],
-    ['**Payment terms**', 'stated `DueDate` → stated `PaymentTermsTypeID` → `CustomerPaymentTerms` → the selling company\'s default, `OrderCompanyPolicy.DefaultPaymentTermsTypeID` → due on receipt', 'Falls through to due on receipt.'],
+    ['**Payment terms**', 'stated `DueDate` → stated `PaymentTermsTypeID` → `CustomerPaymentTerms` → on a renewal draft, the terms of the order it renews → the selling company\'s default, `OrderCompanyPolicy.DefaultPaymentTermsTypeID` → due on receipt', 'Falls through to due on receipt.'],
     ['**GL dimensions**', 'the tag stated on the line (`OrderLine.DimensionID` / `DimensionValueID`) → tags derived from the line itself (ARR type from its subscription action, vintage from its event\'s start year) → `DimensionDefault` rows on the product → its category → that category\'s ancestors → its product type → the line\'s company, nearest level per dimension; derived tags are written as `OrderLineDimension` rows', 'The line books untagged on that dimension. The booking is refused only where the GL account\'s link requires the dimension.'],
 ];
 p(`## 6. The rules that are not in the schema at all`);

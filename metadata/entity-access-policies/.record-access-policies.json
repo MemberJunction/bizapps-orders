@@ -1,0 +1,1728 @@
+[
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Product Categories",
+      "Name": "Product Categories - Company Isolation",
+      "Description": "Product Categories - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Product Categories",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "6900D572-43AE-542B-812B-7074FD9A6EE8"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products",
+      "Name": "Products - Company Isolation",
+      "Description": "Products - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "23AD7BB5-D50E-5067-9F64-BED78D21195A"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "Name": "Order Headers - Company Isolation",
+      "Description": "Order Headers - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "60EE29FD-AB67-545B-9897-4F62B9F66954"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "Name": "Order Headers - Sales Rep Owner",
+      "Description": "Order Headers - Sales Rep Owner (Owner)",
+      "PolicyKind": "Owner",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "PrincipalSourceType": "User",
+      "PrincipalIDField": "SalesRepUserID"
+    },
+    "primaryKey": {
+      "ID": "94DDEF10-ECD0-5824-887E-871E0F5664D4"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "Name": "Order Lines - Company Isolation",
+      "Description": "Order Lines - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "A265229D-C48E-57B1-ADEE-695272FF65B5"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "Name": "Order Lines - Inherit From Order Header",
+      "Description": "Order Lines - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "01DF8A30-91A2-5E90-AF6A-F0D40DFEFDB0"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules",
+      "Name": "Order Header Payment Schedules - Company Isolation",
+      "Description": "Order Header Payment Schedules - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "56643E33-F1A6-53E5-B2AE-2019E50451A2"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules",
+      "Name": "Order Header Payment Schedules - Inherit From Order Header",
+      "Description": "Order Header Payment Schedules - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "A8D0E7D2-AAF7-5EC6-B385-ED39340305EE"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Details",
+      "Name": "Payment Details - Company Isolation",
+      "Description": "Payment Details - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Details",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "DB153C64-A058-5BF1-BBBE-DC5EDA563B8A"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "Name": "Payment Providers - Company Isolation",
+      "Description": "Payment Providers - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "9426C677-8E2F-56AA-B96C-CD1F4277EC06"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Headers",
+      "Name": "Payment Headers - Receiving Company Isolation",
+      "Description": "Payment Headers - Receiving Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "ReceivingCompanyID"
+    },
+    "primaryKey": {
+      "ID": "A3D2C31C-7E31-504B-BDC2-1FC4A5371CD7"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions",
+      "Name": "Subscriptions - Company Isolation",
+      "Description": "Subscriptions - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "4565E913-8808-5139-A5A4-4FB33D2C74A3"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Stored Value Accounts",
+      "Name": "Stored Value Accounts - Issuing Company Isolation",
+      "Description": "Stored Value Accounts - Issuing Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Stored Value Accounts",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "IssuingCompanyID"
+    },
+    "primaryKey": {
+      "ID": "4C450FCD-C6E7-59EF-89A8-52F865A95DD2"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: External Invoices",
+      "Name": "External Invoices - Company Isolation",
+      "Description": "External Invoices - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: External Invoices",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "E87D5346-9647-51D1-AEF1-21A12A1EA9C1"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: External Invoices",
+      "Name": "External Invoices - Inherit From Order Header",
+      "Description": "External Invoices - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "9613F9A6-3460-5386-AA02-04F9BB595494"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Widgets",
+      "Name": "Checkout Widgets - Company Isolation",
+      "Description": "Checkout Widgets - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Widgets",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "AD732FE4-DF05-58E5-9C17-0C5FA1AEA4A8"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscription Families",
+      "Name": "Subscription Families - Company Isolation",
+      "Description": "Subscription Families - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscription Families",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "3C27C1C2-C825-5F2A-AB48-C60D1D3CE47D"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Referral Programs",
+      "Name": "Referral Programs - Company Isolation",
+      "Description": "Referral Programs - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Referral Programs",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "E332CE4A-93A5-58FB-899C-4792BC888EA7"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Company Policies",
+      "Name": "Order Company Policies - Company Isolation",
+      "Description": "Order Company Policies - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Company Policies",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "ID"
+    },
+    "primaryKey": {
+      "ID": "726C9850-C021-563C-A270-3FF63BE34487"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Sales Authorities",
+      "Name": "Sales Authorities - Sales Rep Owner",
+      "Description": "Sales Authorities - Sales Rep Owner (Owner)",
+      "PolicyKind": "Owner",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Sales Authorities",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "User",
+      "PrincipalIDField": "SalesRepUserID"
+    },
+    "primaryKey": {
+      "ID": "1C9D3030-C0A6-5D6D-98CE-54DA47E2205B"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotions",
+      "Name": "Promotions - Company Isolation",
+      "Description": "Promotions - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "88BF7D29-AD53-5E0E-A9FA-3ABFDAD3A0FF"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotions",
+      "Name": "Promotions - Global Broadcast When Company Unscoped",
+      "Description": "Promotions - Global Broadcast When Company Unscoped (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 3,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "PrincipalSourceType": "Public",
+      "ConditionRulesJSON": "[{\"Field\":\"CompanyID\",\"Op\":\"IS NULL\"}]"
+    },
+    "primaryKey": {
+      "ID": "47A7B575-2483-5A18-87E8-7B5D42562DFA"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Payment Terms",
+      "Name": "Customer Payment Terms - Company Isolation",
+      "Description": "Customer Payment Terms - Company Isolation (Company)",
+      "PolicyKind": "Company",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Payment Terms",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Company",
+      "PrincipalIDField": "CompanyID"
+    },
+    "primaryKey": {
+      "ID": "4BFB0BED-9C3E-5A2F-ABC9-DF498A09D2B2"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Payment Terms",
+      "Name": "Customer Payment Terms - Organization Scope",
+      "Description": "Customer Payment Terms - Organization Scope (Organization)",
+      "PolicyKind": "Organization",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Payment Terms",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "PrincipalSourceType": "Organization",
+      "PrincipalIDField": "OrganizationID"
+    },
+    "primaryKey": {
+      "ID": "4C43CC8B-F25B-552E-8B9A-2E2107BE8C1A"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Payment Terms",
+      "Name": "Customer Payment Terms - Person Scope",
+      "Description": "Customer Payment Terms - Person Scope (Owner)",
+      "PolicyKind": "Owner",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Payment Terms",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 30,
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "PersonID"
+    },
+    "primaryKey": {
+      "ID": "421E52B7-4444-5CD5-9FA0-918F928F7AA6"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Tax Exemptions",
+      "Name": "Customer Tax Exemptions - Organization Scope",
+      "Description": "Customer Tax Exemptions - Organization Scope (Organization)",
+      "PolicyKind": "Organization",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Tax Exemptions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Organization",
+      "PrincipalIDField": "OrganizationID"
+    },
+    "primaryKey": {
+      "ID": "F3CC96A6-5610-515E-B54E-E40111AB0C24"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Tax Exemptions",
+      "Name": "Customer Tax Exemptions - Person Scope",
+      "Description": "Customer Tax Exemptions - Person Scope (Owner)",
+      "PolicyKind": "Owner",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Tax Exemptions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "PersonID"
+    },
+    "primaryKey": {
+      "ID": "40835DCF-83C6-59A8-9361-55F28D65BBCE"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Price List Assignments",
+      "Name": "Price List Assignments - Organization Scope",
+      "Description": "Price List Assignments - Organization Scope (Organization)",
+      "PolicyKind": "Organization",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Price List Assignments",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "PrincipalSourceType": "Organization",
+      "PrincipalIDField": "OrganizationID"
+    },
+    "primaryKey": {
+      "ID": "C00B4A8A-7D26-53AC-A169-4F795AC98ADB"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Price List Assignments",
+      "Name": "Price List Assignments - Person Scope",
+      "Description": "Price List Assignments - Person Scope (Owner)",
+      "PolicyKind": "Owner",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Price List Assignments",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "PersonID"
+    },
+    "primaryKey": {
+      "ID": "E9BC70EC-357B-591D-ADB4-C3A41399412E"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Intents",
+      "Name": "Payment Intents - Inherit From Payment Provider",
+      "Description": "Payment Intents - Inherit From Payment Provider (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentProviderID"
+    },
+    "primaryKey": {
+      "ID": "6E8000A6-5F4F-56DC-9DD0-0CFE04A3C506"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Intents",
+      "Name": "Payment Intents - Inherit From Order Header",
+      "Description": "Payment Intents - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "2023B23C-FC5D-555C-B1D9-967EE090204A"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Lines",
+      "Name": "Payment Lines - Inherit From Payment Header",
+      "Description": "Payment Lines - Inherit From Payment Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentHeaderID"
+    },
+    "primaryKey": {
+      "ID": "4B9A4913-D781-5F80-A934-5FF3F81B0ABD"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Lines",
+      "Name": "Payment Lines - Inherit From Order Header",
+      "Description": "Payment Lines - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "C5B7D04E-8455-51E2-802A-E1C3460476D7"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Adjustments",
+      "Name": "Order Adjustments - Inherit From Order Header",
+      "Description": "Order Adjustments - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "6885CC77-6FA2-5350-9F18-8E0E2B2B3543"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Charges",
+      "Name": "Order Charges - Inherit From Order Header",
+      "Description": "Order Charges - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "5476EA41-9643-54D8-8667-3687C57A87CF"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Checkout Answers",
+      "Name": "Order Checkout Answers - Inherit From Order Header",
+      "Description": "Order Checkout Answers - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "539DDCD0-2049-5673-B4B4-6A1F67DDCA36"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Entitlement Access Overrides",
+      "Name": "Entitlement Access Overrides - Inherit From Order Header",
+      "Description": "Entitlement Access Overrides - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "57EFD277-7029-5AB8-A5FB-2FC3C37E7B25"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Concessions",
+      "Name": "Order Concessions - Inherit From Order Header",
+      "Description": "Order Concessions - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "B37DFA04-6AE9-5095-A28F-6B91DF824FCB"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Outbound Events",
+      "Name": "Outbound Events - Inherit From Order Header",
+      "Description": "Outbound Events - Inherit From Order Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderID"
+    },
+    "primaryKey": {
+      "ID": "FD4A40C6-762E-5B0E-831D-C2EE51BDDDD6"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Event Order Lines",
+      "Name": "Event Order Lines - Inherit From Order Line",
+      "Description": "Event Order Lines - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "ID"
+    },
+    "primaryKey": {
+      "ID": "7468613C-1D18-5BF7-8A6D-9C912984B13A"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Line Dimensions",
+      "Name": "Order Line Dimensions - Inherit From Order Line",
+      "Description": "Order Line Dimensions - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "C88D91DC-DA0D-53CD-A8C7-DD5821475BB2"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Line Price Components",
+      "Name": "Order Line Price Components - Inherit From Order Line",
+      "Description": "Order Line Price Components - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "677F725F-BD72-580E-8AA1-BC0664DC1A71"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Line Progress Measurements",
+      "Name": "Order Line Progress Measurements - Inherit From Order Line",
+      "Description": "Order Line Progress Measurements - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "C7BDC2C5-E9EF-5432-89A1-35BEAB06793F"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Line Choices",
+      "Name": "Order Line Choices - Inherit From Order Line",
+      "Description": "Order Line Choices - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "E627482A-4F83-599F-B102-1F05B7E68979"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Adjustment Allocations",
+      "Name": "Order Adjustment Allocations - Inherit From Order Line",
+      "Description": "Order Adjustment Allocations - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "0F978B21-A190-5B08-A16B-2A49201CDFC6"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Charge Allocations",
+      "Name": "Order Charge Allocations - Inherit From Order Line",
+      "Description": "Order Charge Allocations - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "4F55FB6A-2D77-502A-BBE9-E6631312D3B9"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Billings",
+      "Name": "Instalment Line Billings - Inherit From Payment Schedule",
+      "Description": "Instalment Line Billings - Inherit From Payment Schedule (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderPaymentScheduleID"
+    },
+    "primaryKey": {
+      "ID": "F7AAABFF-7B33-5DB0-986A-8F6539207C4A"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Billings",
+      "Name": "Instalment Line Billings - Inherit From Order Line",
+      "Description": "Instalment Line Billings - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "BF4C5DBA-A8D8-5868-80D5-9BA4BA187FCC"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Allocations",
+      "Name": "Instalment Line Allocations - Inherit From Payment Schedule",
+      "Description": "Instalment Line Allocations - Inherit From Payment Schedule (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderHeaderPaymentScheduleID"
+    },
+    "primaryKey": {
+      "ID": "E22872C6-5ADD-54BF-A95A-252B1B5896BA"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Allocations",
+      "Name": "Instalment Line Allocations - Inherit From Order Line",
+      "Description": "Instalment Line Allocations - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "AC0E0283-B2F2-5ED7-8E63-3D39046B8B79"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Entitlement Grants",
+      "Name": "Entitlement Grants - Inherit From Order Line",
+      "Description": "Entitlement Grants - Inherit From Order Line (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "OrderLineID"
+    },
+    "primaryKey": {
+      "ID": "75788E25-FB20-584C-8B3B-4ECB32086973"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Entitlement Grants",
+      "Name": "Entitlement Grants - Inherit From Subscription",
+      "Description": "Entitlement Grants - Inherit From Subscription (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "SubscriptionID"
+    },
+    "primaryKey": {
+      "ID": "4A07F8AB-8C11-5568-84B4-C0FD49812250"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Refund Requests",
+      "Name": "Refund Requests - Inherit From Payment Header",
+      "Description": "Refund Requests - Inherit From Payment Header (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentHeaderID"
+    },
+    "primaryKey": {
+      "ID": "A4C00082-7CEF-526F-9E54-58C8B4CED7A8"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: External Customers",
+      "Name": "External Customers - Inherit From Payment Provider",
+      "Description": "External Customers - Inherit From Payment Provider (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentProviderID"
+    },
+    "primaryKey": {
+      "ID": "0CA63E61-0D19-51AA-B4B4-AECC5D769EE4"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: External Payments",
+      "Name": "External Payments - Inherit From Payment Provider",
+      "Description": "External Payments - Inherit From Payment Provider (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentProviderID"
+    },
+    "primaryKey": {
+      "ID": "68BE66BE-A742-59B4-AFF5-22EE19D50085"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Provider Sync States",
+      "Name": "Payment Provider Sync States - Inherit From Payment Provider",
+      "Description": "Payment Provider Sync States - Inherit From Payment Provider (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentProviderID"
+    },
+    "primaryKey": {
+      "ID": "11489FB0-06EC-5023-8C86-A3430F7C6BFD"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Webhook Deliveries",
+      "Name": "Payment Webhook Deliveries - Inherit From Payment Provider",
+      "Description": "Payment Webhook Deliveries - Inherit From Payment Provider (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentProviderID"
+    },
+    "primaryKey": {
+      "ID": "4673527E-902A-521B-9869-09907D9398DE"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Provider Prices",
+      "Name": "Payment Provider Prices - Inherit From Payment Provider",
+      "Description": "Payment Provider Prices - Inherit From Payment Provider (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Providers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentProviderID"
+    },
+    "primaryKey": {
+      "ID": "156C5437-5B80-526E-8DBE-6F70AAD88AB2"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Customer Payment Methods",
+      "Name": "Customer Payment Methods - Inherit From Payment Detail",
+      "Description": "Customer Payment Methods - Inherit From Payment Detail (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Details",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PaymentDetailID"
+    },
+    "primaryKey": {
+      "ID": "0FE7BD53-5C54-5BFE-8A45-0EA6AB7005DB"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscription Terms",
+      "Name": "Subscription Terms - Inherit From Subscription",
+      "Description": "Subscription Terms - Inherit From Subscription (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "SubscriptionID"
+    },
+    "primaryKey": {
+      "ID": "89662784-080A-5CBB-845F-8E7239B9B47D"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscription Events",
+      "Name": "Subscription Events - Inherit From Subscription",
+      "Description": "Subscription Events - Inherit From Subscription (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "SubscriptionID"
+    },
+    "primaryKey": {
+      "ID": "C5F3062F-10AF-5040-ACCE-7C7EB5203F63"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Stored Value Transactions",
+      "Name": "Stored Value Transactions - Inherit From Stored Value Account",
+      "Description": "Stored Value Transactions - Inherit From Stored Value Account (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Stored Value Accounts",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "StoredValueAccountID"
+    },
+    "primaryKey": {
+      "ID": "FE1C1294-0DE1-5C36-9AAF-D587CDB374AB"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Widget Distributions",
+      "Name": "Checkout Widget Distributions - Inherit From Checkout Widget",
+      "Description": "Checkout Widget Distributions - Inherit From Checkout Widget (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Widgets",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "CheckoutWidgetID"
+    },
+    "primaryKey": {
+      "ID": "801490B0-9CA7-5F26-8534-347B82DF3038"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Sessions",
+      "Name": "Checkout Sessions - Inherit From Checkout Widget",
+      "Description": "Checkout Sessions - Inherit From Checkout Widget (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Widgets",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "CheckoutWidgetID"
+    },
+    "primaryKey": {
+      "ID": "081FACAF-982F-52C7-8898-EAAADAD8A33D"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Sales Authority Mix Tiers",
+      "Name": "Sales Authority Mix Tiers - Inherit From Sales Authority",
+      "Description": "Sales Authority Mix Tiers - Inherit From Sales Authority (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Sales Authorities",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "SalesAuthorityID"
+    },
+    "primaryKey": {
+      "ID": "D3B173A1-09BE-5C49-A032-FCCEDB1ED8AC"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotion Targets",
+      "Name": "Promotion Targets - Inherit From Promotion",
+      "Description": "Promotion Targets - Inherit From Promotion (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PromotionID"
+    },
+    "primaryKey": {
+      "ID": "7571CFEF-9387-563A-8517-0772ACE908B4"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotion Codes",
+      "Name": "Promotion Codes - Inherit From Promotion",
+      "Description": "Promotion Codes - Inherit From Promotion (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Promotions",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "PromotionID"
+    },
+    "primaryKey": {
+      "ID": "13A041FA-BF77-54F9-9D8A-56B7ACEEAEF0"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Product Bundle Items",
+      "Name": "Product Bundle Items - Inherit From Product",
+      "Description": "Product Bundle Items - Inherit From Product (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "BundleProductID"
+    },
+    "primaryKey": {
+      "ID": "8B8BFCA0-F0FC-564A-93B5-F6B22F0594DF"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Product Entitlements",
+      "Name": "Product Entitlements - Inherit From Product",
+      "Description": "Product Entitlements - Inherit From Product (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "ProductID"
+    },
+    "primaryKey": {
+      "ID": "371801AB-3FDE-5185-B90A-DF5ACDF0847B"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Event Products",
+      "Name": "Event Products - Inherit From Product",
+      "Description": "Event Products - Inherit From Product (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "ID"
+    },
+    "primaryKey": {
+      "ID": "B8E93262-6EA0-52E4-88FD-13950997E3FE"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Product Prices",
+      "Name": "Product Prices - Inherit From Product",
+      "Description": "Product Prices - Inherit From Product (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10,
+      "ParentEntityField": "ProductID"
+    },
+    "primaryKey": {
+      "ID": "B164FA4C-C4B4-5D12-9B33-FDCFFCD43C3E"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Product Prices",
+      "Name": "Product Prices - Inherit From Product Category",
+      "Description": "Product Prices - Inherit From Product Category (ParentInherit)",
+      "PolicyKind": "ParentInherit",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Product Categories",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 20,
+      "ParentEntityField": "ProductCategoryID"
+    },
+    "primaryKey": {
+      "ID": "52699FAC-CE26-52BD-A608-FF36C8C8968A"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Session Steps",
+      "Name": "Checkout Session Steps - Scope Via Checkout Session Widget",
+      "Description": "Inherits multi-company access from CheckoutWidget via CheckoutSessionID.",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Checkout Widgets",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    },
+    "primaryKey": {
+      "ID": "2EC38321-3443-5212-B74A-7EF2BD3201DB"
+    }
+  },
+  {
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Outbound Deliveries",
+      "Name": "Outbound Deliveries - Scope Via Outbound Event Order",
+      "Description": "Inherits multi-company access from OrderHeader via OutboundEventID.",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers",
+      "TargetRecordField": "ID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    },
+    "primaryKey": {
+      "ID": "550BB883-EDD8-50BD-AA67-F9FA469E6FCC"
+    }
+  }
+]

@@ -47,10 +47,13 @@
  *   PM24 an invoice posted between the mistake and the supersede: revenue nets to zero on the
  *        mistaken date, the contra legs need not, and the line's end balances match a control line
  *        that was never mistyped
- *   PM25 a supersede whose replaced month is already in a Posted batch books its reversal AND the
- *        replacement's catch-up on day 1 of the first later month with none — skipping every posted
- *        month in between — while the replacement row keeps the date the supervisor chose, and
- *        preview and post agree on the dates
+ *   PM25 finance's books-closed-through date (golive #316): a measurement date on or before it is
+ *        refused on preview and post, supersede included; a supersede of an observation in a closed
+ *        month books its reversal on the first open day, while the replacement's catch-up posts on
+ *        the date entered, and preview and post agree on the dates
+ *
+ *   PM26 progress is recorded on a line another app has frozen (a closed deal's): the line's
+ *        RecognizedToDate is Orders' own running total, not an edit to what was sold
  *
  * Every attestation here is made as an Engagement Lead-only user, never the System owner, so each
  * check also proves the role is enough on its own.
@@ -84,7 +87,7 @@ import {
     TxOne,
     TxQuery,
 } from '../fixture.js';
-import { Today } from '@mj-biz-apps/orders-entities';
+import { RegisterOrderLineEditVeto, Today } from '@mj-biz-apps/orders-entities';
 import { ConfirmOrder } from '../order-builder.js';
 import { ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
 import { issue, scheduledOrder, type Instalment } from './payment-schedule.checks.js';
@@ -203,24 +206,36 @@ const observations = (ctx: IntegrationCheckContext, lineID: string) =>
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * An attester who can also supersede: the context user holding Engagement Lead AND Orders Revenue
- * Supervisor, built the way {@link withOnlyRole} builds a single-role user. The supervisor role is
- * additive — a supersede is itself an attestation, so it needs Attest as well.
+ * An attester who can also supersede, holding Engagement Lead AND Orders Revenue Supervisor, built the
+ * way {@link withOnlyRole} builds a single-role user. The supervisor role is additive — a supersede is
+ * itself an attestation, so it needs Attest as well.
+ *
+ * ANOTHER ACTIVE USER, not the context user (golive #397): the person who records progress on an
+ * order may not replace it there, and every other check records as the context user.
  */
-function supervisor(ctx: IntegrationCheckContext): UserInfo {
+async function supervisor(ctx: IntegrationCheckContext): Promise<UserInfo> {
+    const other = await TxOne<{ ID: string }>(ctx, `SELECT TOP 1 ID FROM __mj.[User] WHERE IsActive = 1 AND ID <> '${ctx.User.ID}' ORDER BY ID`);
+    Assert(other != null, 'the supervisor needs a second active user');
     const roles = ['Engagement Lead', 'Orders Revenue Supervisor'].map((name) => {
         const role = ctx.Provider.Roles.find((r) => r.Name === name);
         Assert(role != null, `role '${name}' is not in metadata — run mj sync push for this app`);
-        return new UserRoleInfo({ UserID: ctx.User.ID, RoleID: role!.ID, Role: role!.Name });
+        return new UserRoleInfo({ UserID: other!.ID, RoleID: role!.ID, Role: role!.Name });
     });
-    return new UserInfo(ctx.Provider, { ...ctx.User, UserRoles: roles });
+    return new UserInfo(ctx.Provider, { ...ctx.User, ID: other!.ID, Name: 'Revenue Supervisor', UserRoles: roles });
 }
 
 interface WorklistOutput {
     Success: boolean;
     Message?: string;
     CanSupersede: boolean;
-    Rows: Array<{ OrderLineID: string; LastMeasurementID?: string | null; LastMeasurementDate?: string | null; LastPercentComplete: number }>;
+    Rows: Array<{
+        OrderLineID: string;
+        LastMeasurementID?: string | null;
+        LastMeasurementDate?: string | null;
+        LastPercentComplete: number;
+        RecordBlockedReason?: string | null;
+        SupersedeBlockedReason?: string | null;
+    }>;
 }
 
 /** The worklist's whole output, including the supersede flag the rows-only helper below drops. */
@@ -232,6 +247,20 @@ async function worklistOutput(ctx: IntegrationCheckContext, user = withOnlyRole(
 
 const lineTotal = (ctx: IntegrationCheckContext, lineID: string) =>
     TxOne<{ RecognizedToDate: number }>(ctx, `SELECT RecognizedToDate FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineID}'`);
+
+/** The refusal for a date in a month finance has closed (golive #316). */
+const CLOSED_BOOKS = 'This month has already been closed by finance. Please contact them to proceed.';
+
+/** Set the line's company's books-closed-through date, or clear it. Rolled back with the check. */
+async function closeBooksThrough(ctx: IntegrationCheckContext, lineID: string, date: string | null): Promise<void> {
+    const { CompanyID } = await TxOne<{ CompanyID: string }>(ctx, `SELECT CompanyID FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineID}'`);
+    const rows = await TxQuery<{ ID: string }>(ctx, `SELECT ID FROM ${ACCT_SCHEMA}.AccountingCompanyProfile WHERE ID = '${CompanyID}'`);
+    AssertEqual(rows.length, 1, "the line's company has an accounting profile");
+    await TxQuery(
+        ctx,
+        `UPDATE ${ACCT_SCHEMA}.AccountingCompanyProfile SET BooksClosedThroughDate = ${date ? `'${date}'` : 'NULL'} WHERE ID = '${CompanyID}'`,
+    );
+}
 
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -279,7 +308,7 @@ interface ScenarioStep {
 }
 
 const SCENARIO_4: ScenarioStep[] = [
-    { Kind: 'invoice', Label: 'Order confirmed — instalment 1 issued', Instalment: 1, AR: 25_000, Deferred: -25_000, Unbilled: 0, Billed: 25_000, Recognized: 0 },
+    { Kind: 'invoice', Label: 'Order confirmed — installment 1 issued', Instalment: 1, AR: 25_000, Deferred: -25_000, Unbilled: 0, Billed: 25_000, Recognized: 0 },
     { Kind: 'attest', Label: 'Month 1, attested 40%', Date: '2026-07-31', Percent: 0.4, Sales: -40_000, Deferred: 25_000, Unbilled: 15_000, Billed: 25_000, Recognized: 40_000 },
     { Kind: 'invoice', Label: 'Quarter 2 invoice', Instalment: 2, AR: 25_000, Deferred: -10_000, Unbilled: -15_000, Billed: 50_000, Recognized: 40_000 },
     { Kind: 'attest', Label: 'Month 5, attested 45%', Date: '2026-11-30', Percent: 0.45, Sales: -5_000, Deferred: 5_000, Unbilled: 0, Billed: 50_000, Recognized: 45_000 },
@@ -307,7 +336,7 @@ async function invoiceStep(ctx: IntegrationCheckContext, scheduleID: string): Pr
     // Instalment 1 is already Invoiced: confirm issues everything due on or before the order date,
     // through this same path. Issuing it again would be refused, quite correctly (PS-E).
     if (before.Status !== 'Scheduled') {
-        Assert(!!before.JournalEntryID, 'an instalment issued at confirm carries its billing entry');
+        Assert(!!before.JournalEntryID, 'an installment issued at confirm carries its billing entry');
         return before.JournalEntryID!;
     }
     await issue(ctx, scheduleID);
@@ -315,7 +344,7 @@ async function invoiceStep(ctx: IntegrationCheckContext, scheduleID: string): Pr
         ctx,
         `SELECT JournalEntryID FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE ID = '${scheduleID}'`,
     );
-    Assert(!!after.JournalEntryID, 'invoicing an instalment writes its billing entry');
+    Assert(!!after.JournalEntryID, 'invoicing an installment writes its billing entry');
     return after.JournalEntryID!;
 }
 
@@ -559,7 +588,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
     },
     {
         Id: 'progress-measurement.PM9',
-        Name: 'PM9: a POC project billed by instalment APPEARS on the attestation screen — the case the screen exists for',
+        Name: 'PM9: a POC project billed by installment APPEARS on the attestation screen — the case the screen exists for',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -854,7 +883,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 const before = await counts();
                 const out = await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-07-31', PercentComplete: 0.4 }, withOnlyRole(ctx, roleName));
                 Assert(!out.Success, `a ${roleName} user must not be able to attest`);
-                Assert(/MJ\.BizApps\.Orders\.Progress\.Attest/.test(out.Message ?? ''), `the refusal names the authorization: ${out.Message}`);
+                Assert(/Engagement Lead role/.test(out.Message ?? ''), `the refusal names the role that can: ${out.Message}`);
                 const after = await counts();
                 AssertEqual(after.Obs, before.Obs, 'no observation row was written');
                 AssertEqual(after.JE, before.JE, 'no journal entry was written');
@@ -903,13 +932,13 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 const fixed = await record(
                     ctx,
                     { OrderLineID: lineID, MeasurementDate: '2026-08-31', PercentComplete: 0.55, SupersedesMeasurementID: typo.OrderLineProgressMeasurementID },
-                    supervisor(ctx),
+                    await supervisor(ctx),
                 );
                 Assert(fixed.Success, `the supersede must post: ${fixed.Message}`);
                 AssertEqual(fixed.SupersededMeasurementID?.toLowerCase(), typo.OrderLineProgressMeasurementID?.toLowerCase(), 'it names the row it replaced');
                 AssertEqual(fixed.ReversalAmount, -300.01, "the reversal is the typo's own delta, negated");
-                AssertEqual(fixed.ReversalDate, '2027-08-31', "no batch has posted the typo's month, so the reversal keeps its date");
-                AssertEqual(fixed.CatchUpDate, '2026-08-31', 'and the catch-up keeps the date the supervisor chose');
+                AssertEqual(fixed.ReversalDate, '2027-08-31', "finance has not closed the typo's month, so the reversal keeps its date");
+                AssertEqual(fixed.CatchUpDate, '2026-08-31', 'and the catch-up posts on the date the supervisor entered');
                 Assert(!!fixed.ReversalJournalEntryID && !!fixed.JournalEntryID, 'two entries: the reversal and the catch-up');
                 AssertEqual(fixed.RecognizedToDateBefore, 400, 'the catch-up starts from what July left');
                 AssertEqual(fixed.RecognitionAmount, 150.01, 'and posts only its own delta');
@@ -959,7 +988,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 Assert(july.Success && august.Success, 'two observations');
 
                 {
-                    const lead = supervisor(ctx);
+                    const lead = await supervisor(ctx);
                     const older = await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-08-15', PercentComplete: 0.45, SupersedesMeasurementID: july.OrderLineProgressMeasurementID }, lead);
                     AssertEqual(older.Success, false, 'an observation with a later one on top of it cannot be superseded');
                     Assert(/Only the latest observation/.test(older.Message ?? ''), older.Message ?? '');
@@ -996,11 +1025,11 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 Assert(typo.Success, typo.Message ?? '');
                 AssertEqual((await worklistOutput(ctx)).CanSupersede, false, 'the screen is told the attester cannot supersede');
 
-                AssertEqual((await worklistOutput(ctx, supervisor(ctx))).CanSupersede, true, 'and the supervisor can');
+                AssertEqual((await worklistOutput(ctx, await supervisor(ctx))).CanSupersede, true, 'and the supervisor can');
                 const fixed = await record(
                     ctx,
                     { OrderLineID: lineID, MeasurementDate: '2026-07-31', PercentComplete: 0.4, SupersedesMeasurementID: typo.OrderLineProgressMeasurementID },
-                    supervisor(ctx),
+                    await supervisor(ctx),
                 );
                 Assert(fixed.Success, fixed.Message ?? '');
 
@@ -1025,14 +1054,14 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 // The screen's default list omits a line at 100%; the complete list is where it is found.
                 const onDefault = (await worklist(ctx)).some((r) => r.OrderLineID.toLowerCase() === lineID.toLowerCase());
                 AssertEqual(onDefault, false, 'a line attested at 100% leaves the default worklist');
-                const onComplete = (await worklistOutput(ctx, supervisor(ctx))).Rows.find((r) => r.OrderLineID.toLowerCase() === lineID.toLowerCase());
+                const onComplete = (await worklistOutput(ctx, await supervisor(ctx))).Rows.find((r) => r.OrderLineID.toLowerCase() === lineID.toLowerCase());
                 AssertEqual(onComplete?.LastMeasurementID?.toLowerCase(), typo.OrderLineProgressMeasurementID?.toLowerCase(), 'but is on the complete one, naming the row to supersede');
 
                 // Same date, right percent: a wrong percent is corrected on the day it was attested.
                 const fixed = await record(
                     ctx,
                     { OrderLineID: lineID, MeasurementDate: '2026-08-31', PercentComplete: 0.55, SupersedesMeasurementID: typo.OrderLineProgressMeasurementID },
-                    supervisor(ctx),
+                    await supervisor(ctx),
                 );
                 Assert(fixed.Success, `a replacement may carry the replaced date: ${fixed.Message}`);
                 AssertEqual(fixed.ReversalAmount, -600.01, "the 100%'s own delta, negated");
@@ -1092,7 +1121,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 const typo = await attest(mistyped, '2027-11-30', 0.45);
                 // Billing moves between the mistake and its correction: 25,000 → 50,000.
                 mistyped.entries.push(await invoiceStep(ctx, mistyped.ids[1]));
-                const fixed = await attest(mistyped, '2026-11-30', 0.45, supervisor(ctx), typo.OrderLineProgressMeasurementID);
+                const fixed = await attest(mistyped, '2026-11-30', 0.45, await supervisor(ctx), typo.OrderLineProgressMeasurementID);
 
                 // Revenue on the mistaken date nets to zero; the contra legs do not have to, because
                 // the reversal is split from billing as it stands at the supersede.
@@ -1111,55 +1140,131 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
     },
     {
         Id: 'progress-measurement.PM25',
-        Name: 'PM25: a replaced month already in a posted batch books the reversal and the catch-up in the first later month with none',
+        Name: "PM25: a date on or before finance's books-closed-through date is refused, supersede included; a closed reversal moves to the first open day",
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                const { lineID } = await bookedProjectLine(ctx);
-                const companyID = (await TxOne<{ CompanyID: string }>(ctx, `SELECT CompanyID FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineID}'`)).CompanyID;
-                const postBatch = (number: string, postingDate: string) =>
-                    TxQuery(
-                        ctx,
-                        `INSERT INTO ${ACCT_SCHEMA}.JournalEntryBatch (JournalEntryBatchNumber, CompanyID, PostingDate, TargetSystem, BatchedByUserID, Status, PostedAt)
-                         VALUES ('${number}', '${companyID}', '${postingDate}', 'BusinessCentral', '${ctx.User.ID}', 'Posted', SYSDATETIMEOFFSET())`,
-                    );
+                // An ordinary attestation into a closed month is refused on both paths and writes nothing.
+                const fresh = await bookedProjectLine(ctx);
+                await closeBooksThrough(ctx, fresh.lineID, '2026-08-31');
+                for (const preview of [true, false]) {
+                    const out = await record(ctx, { OrderLineID: fresh.lineID, MeasurementDate: '2026-08-31', PercentComplete: 0.4, Preview: preview });
+                    AssertEqual(out.Success, false, `a closed-month date is refused (preview ${preview})`);
+                    AssertEqual(out.Message, CLOSED_BOOKS, 'with the agreed message');
+                }
+                AssertEqual((await observations(ctx, fresh.lineID)).length, 0, 'nothing was written');
+                const open = await record(ctx, { OrderLineID: fresh.lineID, MeasurementDate: '2026-09-01', PercentComplete: 0.4, Preview: true });
+                Assert(open.Success, `the first open day is accepted: ${open.Message}`);
+                // Reopened, so the next line can be attested in July and August before August closes.
+                await closeBooksThrough(ctx, fresh.lineID, null);
+                const reopened = await record(ctx, { OrderLineID: fresh.lineID, MeasurementDate: '2026-08-31', PercentComplete: 0.4, Preview: true });
+                Assert(reopened.Success, `with nothing closed the same date is accepted: ${reopened.Message}`);
 
+                const { lineID } = await bookedProjectLine(ctx);
                 Assert((await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-07-31', PercentComplete: 0.4 })).Success, 'July at 40%');
-                // August typed at 70% instead of 55%, and then August closes.
+                // August typed at 70% instead of 55%, and then finance closes August.
                 const typo = await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-08-31', PercentComplete: 0.7 });
                 Assert(typo.Success, typo.Message ?? '');
-                await postBatch('PM25-AUG', '2026-08-31');
+                await closeBooksThrough(ctx, lineID, '2026-08-31');
 
-                const supersede = (preview: boolean) =>
+                const lead = await supervisor(ctx);
+                const supersede = (date: string, preview: boolean) =>
                     record(
                         ctx,
-                        { OrderLineID: lineID, MeasurementDate: '2026-08-31', PercentComplete: 0.55, SupersedesMeasurementID: typo.OrderLineProgressMeasurementID, Preview: preview },
-                        supervisor(ctx),
+                        { OrderLineID: lineID, MeasurementDate: date, PercentComplete: 0.55, SupersedesMeasurementID: typo.OrderLineProgressMeasurementID, Preview: preview },
+                        lead,
                     );
-                const preview = await supersede(true);
-                Assert(preview.Success, `the preview must succeed: ${preview.Message}`);
-                AssertEqual(preview.ReversalDate, '2026-09-01', 'August is posted, so the reversal moves to 1 September');
-                AssertEqual(preview.CatchUpDate, '2026-09-01', 'and the catch-up follows it, so nothing new posts into August');
-                Assert(/2026-09-01/.test(String(preview.Message ?? '')), `the preview message states the reversal date: ${preview.Message}`);
-                Assert(/revenue on 2026-09-01 \(2026-08 is in a posted batch\)\.$/.test(String(preview.Message ?? '')), `the preview message states the catch-up date: ${preview.Message}`);
+                for (const preview of [true, false]) {
+                    const intoAugust = await supersede('2026-08-31', preview);
+                    AssertEqual(intoAugust.Success, false, `a supersede dated into closed August is refused (preview ${preview})`);
+                    AssertEqual(intoAugust.Message, CLOSED_BOOKS, 'with the agreed message');
+                }
 
-                // September closes too before the supervisor posts: the reversal skips it as well.
-                await postBatch('PM25-SEP', '2026-09-30');
-                const fixed = await supersede(false);
+                const preview = await supersede('2026-09-30', true);
+                Assert(preview.Success, `the preview must succeed: ${preview.Message}`);
+                AssertEqual(preview.ReversalDate, '2026-09-01', 'August is closed, so the reversal moves to the first open day');
+                AssertEqual(preview.CatchUpDate, '2026-09-30', 'and the catch-up posts on the date entered');
+                Assert(/revenue on 2026-09-01 \(moved from 2026-08-31: finance has closed the books through 2026-08-31/.test(String(preview.Message ?? '')), `the preview message says the reversal moved and why: ${preview.Message}`);
+                Assert(!/posted batch/.test(String(preview.Message ?? '')), 'and does not mention a posted batch');
+
+                const fixed = await supersede('2026-09-30', false);
                 Assert(fixed.Success, `the supersede must post: ${fixed.Message}`);
-                AssertEqual(fixed.ReversalDate, '2026-10-01', 'every consecutive posted month is skipped');
-                AssertEqual(fixed.CatchUpDate, '2026-10-01', 'by the catch-up too');
+                AssertEqual(fixed.ReversalDate, '2026-09-01', 'preview and post agree on the reversal date');
+                AssertEqual(fixed.CatchUpDate, '2026-09-30', 'and on the catch-up date');
                 AssertEqual(fixed.ReversalAmount, -300.01, "the reversal is the typo's own delta, negated");
                 AssertEqual(fixed.RecognitionAmount, 150.01, 'the replacement catches up from the restored 40%');
 
                 const entries = await recognitionEntries(ctx, lineID);
                 const on = (date: string) => entries.filter((e) => e.EffectiveDate === date).map((e) => cents(Number(e.Signed))).sort((a, b) => a - b);
-                AssertEqual(JSON.stringify(on('2026-10-01')), JSON.stringify([-300.01, 150.01]), 'the reversal and the catch-up are both booked in the first open month');
+                AssertEqual(JSON.stringify(on('2026-09-01')), JSON.stringify([-300.01]), 'the reversal is booked on the first open day');
+                AssertEqual(JSON.stringify(on('2026-09-30')), JSON.stringify([150.01]), 'the catch-up on the date entered');
                 AssertEqual(JSON.stringify(on('2026-08-31')), JSON.stringify([300.01]), 'nothing new posts into closed August: only the typo is there');
-                const replacement = (await observations(ctx, lineID)).find((o) => o.ID === fixed.OrderLineProgressMeasurementID);
-                AssertEqual(replacement?.MeasurementDate, '2026-08-31', 'the replacement row keeps the date the supervisor chose');
                 AssertEqual(cents(entries.reduce((sum, e) => sum + Number(e.Signed), 0)), 550.01, 'the ledger holds exactly 55%');
                 AssertEqual(Number((await lineTotal(ctx, lineID)).RecognizedToDate), 550.01, "and so does the line's running total");
+            }),
+    },
+    {
+        Id: 'progress-measurement.PM26',
+        Name: "PM26: progress is recorded on a line another app has frozen, and the line's RecognizedToDate moves",
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // A deal closed Won freezes its order's lines through the line-edit veto. Recording
+                // progress advances the line's RecognizedToDate, which is Orders' own bookkeeping. The
+                // veto goes on after the order books, and refuses everything it is asked.
+                const { lineID } = await bookedProjectLine(ctx);
+                let asked = 0;
+                RegisterOrderLineEditVeto({
+                    MayEdit: async () => {
+                        asked++;
+                        return 'This deal is closed. Set the status back to Open before changing what was sold.';
+                    },
+                });
+                try {
+                    const out = await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-07-31', PercentComplete: 0.4 });
+                    Assert(out.Success, `progress must record with the line frozen: ${out.Message}`);
+                    AssertEqual(cents(Number((await lineTotals(ctx, lineID)).RecognizedToDate)), 400, 'the line carries what was recognised');
+                    AssertEqual(asked, 0, 'the veto was never asked: this is not an edit to what was sold');
+                } finally {
+                    RegisterOrderLineEditVeto(null);
+                }
+            }),
+    },
+    {
+        Id: 'progress-measurement.PM27',
+        Name: 'PM27: one person does not both record and replace progress on the same order (golive #397)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const lead = await supervisor(ctx);
+                const rowFor = async (lineID: string) => (await worklistOutput(ctx, lead)).Rows.find((r) => r.OrderLineID.toLowerCase() === lineID.toLowerCase());
+
+                // The supervisor recorded progress on this order, so may not replace it.
+                const mine = (await bookedProjectLine(ctx)).lineID;
+                const recorded = await record(ctx, { OrderLineID: mine, MeasurementDate: '2026-07-31', PercentComplete: 0.4 }, lead);
+                Assert(recorded.Success, recorded.Message ?? '');
+                const refused = await record(ctx, { OrderLineID: mine, MeasurementDate: '2026-07-31', PercentComplete: 0.45, SupersedesMeasurementID: recorded.OrderLineProgressMeasurementID }, lead);
+                AssertEqual(refused.Success, false, 'the recorder may not replace on the same order');
+                Assert(/You recorded progress on order/.test(refused.Message ?? ''), `the refusal says why: ${refused.Message}`);
+                AssertEqual((await observations(ctx, mine)).length, 1, 'no observation written');
+                const mineRow = await rowFor(mine);
+                Assert(!!mineRow?.SupersedeBlockedReason, 'the worklist tells the screen to hide Replace');
+                AssertEqual(mineRow?.RecordBlockedReason ?? null, null, 'and still lets them record');
+
+                // The attester recorded on this order and the supervisor replaced it, so the supervisor may not record there.
+                const theirs = (await bookedProjectLine(ctx)).lineID;
+                const attested = await record(ctx, { OrderLineID: theirs, MeasurementDate: '2026-07-31', PercentComplete: 0.4 });
+                Assert(attested.Success, attested.Message ?? '');
+                const replaced = await record(ctx, { OrderLineID: theirs, MeasurementDate: '2026-07-31', PercentComplete: 0.45, SupersedesMeasurementID: attested.OrderLineProgressMeasurementID }, lead);
+                Assert(replaced.Success, `a different person may replace: ${replaced.Message}`);
+                const after = await record(ctx, { OrderLineID: theirs, MeasurementDate: '2026-08-31', PercentComplete: 0.5 }, lead);
+                AssertEqual(after.Success, false, 'the replacer may not record on the same order');
+                Assert(/You replaced a progress entry on order/.test(after.Message ?? ''), `the refusal says why: ${after.Message}`);
+                const theirsRow = await rowFor(theirs);
+                Assert(!!theirsRow?.RecordBlockedReason, 'the worklist tells the screen why posting is off');
+                AssertEqual(theirsRow?.SupersedeBlockedReason ?? null, null, 'and still lets them replace');
+                const attesterAgain = await record(ctx, { OrderLineID: theirs, MeasurementDate: '2026-08-31', PercentComplete: 0.5 });
+                Assert(attesterAgain.Success, `the attester keeps recording: ${attesterAgain.Message}`);
             }),
     },
 ];

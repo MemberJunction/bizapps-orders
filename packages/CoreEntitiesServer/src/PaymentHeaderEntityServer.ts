@@ -48,6 +48,7 @@
  *   OP:         'Accounting.CreateJournalEntries' — the same op OrderEntityServer uses
  *   TABLE:      __mj_BizAppsOrders.PaymentHeader
  */
+import { WeightOrderLinesForCash } from './InstalmentCashWeights.js';
 import {
     BaseEntity,
     BaseEntityResult,
@@ -64,14 +65,28 @@ import {
     ValidationResult,
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
-import { PaymentHeaderEntity, mjBizAppsOrdersPaymentLineEntity } from '@mj-biz-apps/orders-entities';
-import { BuildGLAccountResolver, BuildIntercompanyLookup, BuildLegalEntityLookup, EntityIDFor, ResolveAccountingOperation } from './AccountingBridge.js';
+import {
+    IsPaymentDateCorrection,
+    PaymentDateCorrectionRefusal,
+    PaymentHeaderEntity,
+    ToISODate,
+    mjBizAppsOrdersPaymentLineEntity,
+} from '@mj-biz-apps/orders-entities';
+import {
+    BuildGLAccountResolver,
+    BuildIntercompanyLookup,
+    BuildLegalEntityLookup,
+    EntityIDFor,
+    RedatePaymentJournalEntries,
+    ResolveAccountingOperation,
+    type PaymentEntrySource,
+} from './AccountingBridge.js';
 import { CalendarDayOrToday } from './calendar-day.js';
 import { ResolvePaymentProvider } from './PaymentProviderResolver.js';
 import { ShouldHoldForLateSettlement, SplitCapturedAmount } from './PaymentProviderBehavior.js';
 import { PaymentJournalEntryFactory, type PaymentJEDraft } from './PaymentJournalEntryFactory.js';
 import { AllocateByCompany, PaymentAllocationFactory } from './PaymentAllocationFactory.js';
-import { LoadGiftCardAccountID, LoadGiftCardSale, LoadInstalmentCashFacts, LoadOrderLineShares } from './PaymentAllocationInputs.js';
+import { LoadGiftCardAccountID, LoadGiftCardSale, LoadInstalmentCashFacts, LoadIsAccountCredit, LoadOrderLineShares } from './PaymentAllocationInputs.js';
 import {
     PlanLineDeposits,
     ReversalDepositWorking,
@@ -82,6 +97,7 @@ import { MoveGiftCardBalance } from './GiftCardEngine.js';
 import { LoadOrdersEngine, OrdersEngine } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY } from './entity-names.js';
 import { ReconcilePaymentGatedGrants } from './PaymentGatedAccess.js';
+import { ClearExpectedPaymentDatesWhenPaid } from './ExpectedPaymentDateClearing.js';
 import { RequireUUID } from './sql-guards.js';
 import { OrderCustomerName, type OrderCustomerFields } from './JournalEntryCustomer.js';
 
@@ -125,12 +141,27 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
             );
         }
 
+        // Correcting a captured payment's date moves its journal entries (bc-aidp-next-golive#448),
+        // which is finance's to do. Save checks this before it opens the correction's transaction
+        // (saveDateCorrection), so a save never reaches accounting's own check of the same
+        // authorization; this copy reports it to a caller that validates without saving.
+        const dateRefusal = PaymentDateCorrectionRefusal(this, this.ContextCurrentUser, this.ProviderToUse as unknown as IMetadataProvider);
+        if (dateRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('PaymentDate', dateRefusal, this.PaymentDate, ValidationErrorType.Failure));
+        }
+
         return result;
     }
 
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         if (!this.PaymentNumber) {
             this.PaymentNumber = await this.assignPaymentNumber();
+        }
+
+        // A date correction on a captured payment moves its entries in the same transaction.
+        if (IsPaymentDateCorrection(this)) {
+            return this.saveDateCorrection(options);
         }
 
         // A rail that settles on somebody else's schedule may not reach Captured here, whoever asked.
@@ -251,6 +282,70 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
     }
 
     /**
+     * Save a captured payment's corrected date and move its journal entries to the same day, in one
+     * transaction (bc-aidp-next-golive#448, g448.1 A). The entries are the header's own (cash, fee)
+     * and each allocation's; accounting refuses, with its own message, once any of them is batched,
+     * and then nothing is written. A correction never comes with other changes to a captured
+     * payment: trigger 51005 freezes the rest of its money.
+     */
+    private async saveDateCorrection(options?: EntitySaveOptions): Promise<boolean> {
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const dbProvider = this.ProviderToUse as unknown as DatabaseProviderBase;
+        const user = this.ContextCurrentUser;
+        // A person without the authorization gets a sentence about the payment, not accounting's
+        // refusal about journal entries, and nothing is opened or written.
+        const refusal = PaymentDateCorrectionRefusal(this, user, provider);
+        if (refusal) {
+            this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(refusal)));
+            return false;
+        }
+        const day = ToISODate(this.PaymentDate);
+        if (!day) {
+            this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(`Payment ${this.PaymentNumber} needs a payment date.`)));
+            return false;
+        }
+        await dbProvider.BeginTransaction();
+        try {
+            const sources: PaymentEntrySource[] = [
+                { EntityName: PAYMENT_HEADER_ENTITY, RecordIDs: [this.ID] },
+                { EntityName: PAYMENT_LINE_ENTITY, RecordIDs: await this.loadSavedLineIDs() },
+            ];
+            await RedatePaymentJournalEntries(sources, day, this.PaymentNumber, provider, user);
+            if (!(await super.Save(options))) {
+                throw new Error(`Failed to save payment ${this.PaymentNumber}: ${this.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+            }
+            await dbProvider.CommitTransaction();
+            return true;
+        } catch (err) {
+            LogError(`PaymentHeaderEntityServer.saveDateCorrection failed for ${this.PaymentNumber ?? this.ID}: ${err}`);
+            try {
+                await dbProvider.RollbackTransaction();
+            } catch (rollbackErr) {
+                LogError(`Rollback failed after payment date correction error: ${rollbackErr}`);
+            }
+            this.RegisterResultHistoryEntry(this.buildFailureResult(err));
+            return false;
+        }
+    }
+
+    /** The IDs of this payment's saved allocations, whose entries are booked against them. */
+    private async loadSavedLineIDs(): Promise<string[]> {
+        const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
+        const res = await rv.RunView<{ ID: string }>(
+            {
+                EntityName: PAYMENT_LINE_ENTITY,
+                ExtraFilter: `PaymentHeaderID = '${RequireUUID(this.ID, 'PaymentHeaderID')}'`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+                IgnoreMaxRows: true,
+            },
+            this.ContextCurrentUser,
+        );
+        if (!res.Success) throw new Error(`Could not read payment ${this.PaymentNumber}'s allocations: ${res.ErrorMessage ?? 'unknown error'}`);
+        return (res.Results ?? []).map((r) => r.ID);
+    }
+
+    /**
      * Move payment-gated grants on the orders this payment touched (bc-aidp-next-golive#223).
      *
      * Here, inside the booking transaction, because this is the one point every capture and every
@@ -261,22 +356,28 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
      */
     private async reconcileAccess(options?: EntitySaveOptions): Promise<void> {
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
-        const lines = await rv.RunView<{ OrderHeaderID: string | null }>(
+        const lines = await rv.RunView<{ OrderHeaderID: string | null; OrderHeaderPaymentScheduleID: string | null }>(
             {
                 EntityName: PAYMENT_LINE_ENTITY,
-                ExtraFilter: `PaymentHeaderID='${this.ID}'`,
-                Fields: ['OrderHeaderID'],
+                ExtraFilter: `PaymentHeaderID='${RequireUUID(this.ID, 'PaymentHeaderID')}'`,
+                Fields: ['OrderHeaderID', 'OrderHeaderPaymentScheduleID'],
                 ResultType: 'simple',
                 BypassCache: true,
             },
             this.ContextCurrentUser,
         );
         const orderIDs = (lines.Results ?? []).map((l) => l.OrderHeaderID).filter((id): id is string => !!id);
+        const scheduleIDs = (lines.Results ?? []).map((l) => l.OrderHeaderPaymentScheduleID).filter((id): id is string => !!id);
         await ReconcilePaymentGatedGrants(
             orderIDs,
             this.ProviderToUse as unknown as IMetadataProvider,
             this.ContextCurrentUser as UserInfo,
             { SaveOptions: options },
+        );
+        await ClearExpectedPaymentDatesWhenPaid(
+            { OrderHeaderIDs: orderIDs, PaymentScheduleIDs: scheduleIDs },
+            this.ProviderToUse as unknown as IMetadataProvider,
+            this.ContextCurrentUser as UserInfo,
         );
     }
 
@@ -545,6 +646,8 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
             user,
             this.PaymentDetailID,
         );
+        // A credit spent on another order moves a receivable and no cash; the allocation posts it so.
+        const accountCredit = await LoadIsAccountCredit(provider as unknown as IRunViewProvider, user, this.PaymentDetailID);
 
         for (const line of unbookedLines) {
             const orderLines = await LoadOrderLineShares(
@@ -574,8 +677,24 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 .map((l) => l.OrderHeaderPaymentScheduleID);
             const working =
                 workingByOrder.get(orderKey) ?? (await this.depositWorkingFor(orderKey, before, isReversal, namedRowIDs));
+            // Cash on an instalment settles the lines that instalment bills, not every line by gross (golive #505).
+            const weightedLines = await WeightOrderLinesForCash({
+                OrderHeaderID: line.OrderHeaderID,
+                OrderLines: orderLines,
+                Amount: line.Amount ?? 0,
+                NamedRowID: line.OrderHeaderPaymentScheduleID ?? null,
+                TargetOrderLineID: line.OrderLineID ?? null,
+                IsReversal: isReversal,
+                // An earlier line of this payment on the same order has already filled its instalments.
+                Before: isReversal ? before : working.Facts,
+                After: isReversal && before.length && !line.OrderHeaderPaymentScheduleID
+                    ? await LoadInstalmentCashFacts(provider as unknown as IRunViewProvider, user, orderKey)
+                    : null,
+                Provider: provider,
+                User: user,
+            });
             const plan = PlanLineDeposits(
-                AllocateByCompany(Math.abs(line.Amount ?? 0), orderLines, line.OrderLineID ?? null),
+                AllocateByCompany(Math.abs(line.Amount ?? 0), weightedLines, line.OrderLineID ?? null),
                 isReversal,
                 line.OrderHeaderPaymentScheduleID ?? null,
                 working,
@@ -589,7 +708,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 CustomerName: order.CustomerName,
                 Amount: line.Amount ?? 0,
                 ReceivingCompanyID: this.ReceivingCompanyID,
-                OrderLines: orderLines,
+                OrderLines: weightedLines,
                 TargetOrderLineID: line.OrderLineID ?? null,
                 Deposits: plan.Deposits,
                 // The allocation entry's `EffectiveDate` comes from this (#209): a day, so the
@@ -597,14 +716,16 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 PaymentDate: await CalendarDayOrToday(this.PaymentDate, provider, user),
                 IsReversal: isReversal,
                 GiftCardSale: giftCardSale,
+                AccountCredit: accountCredit,
             });
 
             allDrafts.push(...Drafts);
         }
 
-        if (allDrafts.length === 0) return;
-
-        const result = await this.createJournalEntries(allDrafts, provider, user);
+        // No drafts is a real outcome, not an early exit: an account credit applied inside one set of
+        // books moves nothing between accounts. Its lines are still stamped booked below, or every
+        // later save of this payment would find them unbooked and plan them again.
+        const result = allDrafts.length > 0 ? await this.createJournalEntries(allDrafts, provider, user) : { Success: true, Results: [] };
         if ((result.Results?.length ?? 0) !== allDrafts.length) {
             throw new Error(
                 `Accounting returned ${result.Results?.length ?? 0} journal entries for allocations that ` +

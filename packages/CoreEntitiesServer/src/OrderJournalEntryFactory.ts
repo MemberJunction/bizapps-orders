@@ -723,7 +723,7 @@ export class OrderJournalEntryFactory {
         if (isScheduled && isGiftCard) {
             throw new Error(
                 `Order ${order.OrderNumber} line ${line.LineNumber} sells a gift card for a company ` +
-                    `billed by instalment. That combination has no defined accounting treatment — a ` +
+                    `billed by installment. That combination has no defined accounting treatment — a ` +
                     `card's liability arises in full at issue, not in billing slices. Remove the payment ` +
                     `schedule for this company, or sell the gift card on its own order.`,
             );

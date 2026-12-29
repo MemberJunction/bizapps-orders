@@ -42,7 +42,7 @@ function stillToBill(lines: ReturnType<typeof line>[], schedule: SlicedInstalmen
 }
 
 describe('StillToBillByLine', () => {
-    it('sums the uninvoiced instalments’ slices of each line', () => {
+    it('sums the uninvoiced installments’ slices of each line', () => {
         const still = stillToBill([line(A, 600), line(B, 600)], rows([300, 300, 300, 300], 1));
         expect(still.get(A.toLowerCase())).toEqual({ Net: 450, Tax: 0 });
         expect(still.get(B.toLowerCase())).toEqual({ Net: 450, Tax: 0 });
@@ -53,7 +53,7 @@ describe('StillToBillByLine', () => {
         expect(still.get(A.toLowerCase())).toEqual({ Net: 450, Tax: 45 });
     });
 
-    it('bills nothing more once every instalment is invoiced', () => {
+    it('bills nothing more once every installment is invoiced', () => {
         const still = stillToBill([line(A, 600)], rows([300, 300], 2));
         expect(still.get(A.toLowerCase())).toEqual({ Net: 0, Tax: 0 });
     });
@@ -91,7 +91,7 @@ describe('SplitReturnReduction', () => {
     });
 });
 
-describe('a partial return on an order billed in four instalments', () => {
+describe('a partial return on an order billed in four installments', () => {
     // Two subscription lines billed in four instalments; instalment 1 invoiced; half of line A returned.
     const lines = [line(A, 600, 60), line(B, 600, 60)];
     const schedule = rows([330, 330, 330, 330], 1);
@@ -114,7 +114,7 @@ describe('a partial return on an order billed in four instalments', () => {
     const split = SplitReturnReduction(gross, { Net: 600, Tax: 60 });
     const reduced = lines.map((l) => ReduceLineAmounts(l, [{ OrderLineID: A, ...split }]));
 
-    it('lowers only the uninvoiced instalments, by the whole reduction', () => {
+    it('lowers only the uninvoiced installments, by the whole reduction', () => {
         expect(gross).toBe(247.5);
         expect(plan.CreditMemo).toBe(0);
         expect(lowered[0]).toBe(330);
@@ -124,7 +124,7 @@ describe('a partial return on an order billed in four instalments', () => {
     const loweredRows = schedule.map((r, i) => ({ ...r, Amount: lowered[i] }));
     const billed = { Amounts: BilledSoFar(reduced, lines, loweredRows, []), Invoiced: loweredRows.map((r) => !!r.DocumentNumber) };
 
-    it('still ties, so every remaining instalment can be invoiced', () => {
+    it('still ties, so every remaining installment can be invoiced', () => {
         const layout = reduced.map(SliceLayout).flat();
         for (let index = 1; index < lowered.length; index++) {
             const pieces = TiedSlice(layout, lowered, index, billed);

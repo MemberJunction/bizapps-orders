@@ -24,21 +24,25 @@ import type { mjBizAppsCommonPersonEntity } from '@mj-biz-apps/common-entities';
     selector: 'mjo-person-orders-overview-panel',
     template: `
         @if (Record && Record.IsSaved) {
-            <mj-collapsible-panel
-                SectionKey="overview"
-                SectionName="Overview"
-                Icon="fa-solid fa-chart-pie"
-                [Form]="FormComponent"
-                [FormContext]="FormContext"
-                [DefaultExpanded]="true">
-                <mjo-party-orders-overview
-                    Mode="person"
-                    [PartyID]="Record.ID"
-                    [FormComponent]="FormComponent"
-                    [Provider]="FormComponent.ProviderToUse"
-                    [RunQueryProvider]="FormComponent.RunQueryToUse">
-                </mjo-party-orders-overview>
-            </mj-collapsible-panel>
+            <mj-surface Level="bare" [Frameless]="true" Padding="none">
+                <div mjSurfaceBody>
+                    <mj-collapsible-panel
+                        SectionKey="overview"
+                        SectionName="Overview"
+                        Icon="fa-solid fa-chart-pie"
+                        [Form]="FormComponent"
+                        [FormContext]="FormContext"
+                        [DefaultExpanded]="true">
+                        <mjo-party-orders-overview
+                            Mode="person"
+                            [PartyID]="Record.ID"
+                            [FormComponent]="FormComponent"
+                            [Provider]="FormComponent.ProviderToUse"
+                            [RunQueryProvider]="FormComponent.RunQueryToUse">
+                        </mjo-party-orders-overview>
+                    </mj-collapsible-panel>
+                </div>
+            </mj-surface>
         }
     `,
 })

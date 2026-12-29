@@ -158,7 +158,9 @@ const mocks = vi.hoisted(() => {
                 { Name: 'CustomCount', Type: 'int', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false },
                 { Name: 'IsVIP', Type: 'bit', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false },
                 { Name: 'AttendanceStatus', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: false, HasDefaultValue: true },
-                { Name: 'BadgeName', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: false, HasDefaultValue: false }
+                { Name: 'BadgeName', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: false, HasDefaultValue: false },
+                { Name: 'BadgeCompany', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: true, HasDefaultValue: false },
+                { Name: 'BadgeTitle', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: true, HasDefaultValue: false }
             ]
         };
     }
@@ -1082,6 +1084,43 @@ describe('CheckoutSessionService', () => {
                 expect(fields.find(f => f.name === 'nickname')?.type).toBe('text');
                 expect(fields.find(f => f.name === 'nickname')?.options).toBeUndefined();
             });
+
+            it('applies ProductTypeConfiguration.fieldOverrides (hidden, label, required, order) and inherits unitLabel', async () => {
+                mocks.mockProductTypeInstance.Configuration = JSON.stringify({
+                    unitMode: 'perUnit',
+                    unitLabel: 'Attendee',
+                    fieldOverrides: {
+                        AttendanceStatus: { hidden: true },
+                        BadgeName: { label: 'Preferred Badge Name', required: true, order: 1 },
+                        DietaryPreferences: { label: 'Dietary Needs', order: 2 },
+                    },
+                });
+                mocks.mockWidgetInstance.Configuration = JSON.stringify({
+                    productId: 'prod-1',
+                    allowDifferentBuyer: true,
+                });
+                mocks.extensionFieldsOverride = [
+                    { ...base, Name: 'AttendanceStatus', Type: 'nvarchar', MaxLength: 20, DefaultValue: 'Registered', HasDefaultValue: true },
+                    { ...base, Name: 'DietaryPreferences', Type: 'nvarchar', MaxLength: 500, AllowsNull: true },
+                    { ...base, Name: 'BadgeName', Type: 'nvarchar', MaxLength: 100, AllowsNull: true },
+                ];
+                try {
+                    const res = await CheckoutSessionService.InitializeSession('summit-2026', KEY);
+                    expect(res.Success).toBe(true);
+                    expect(res.Configuration?.unitLabel).toBe('Attendee');
+                    expect(res.Configuration?.allowDifferentBuyer).toBe(true);
+                    const extFields = res.Configuration?.extensionFields as Array<{ name: string; label: string; required?: boolean }>;
+                    expect(extFields.find(f => f.name === 'attendanceStatus')).toBeUndefined();
+                    const badgeIdx = extFields.findIndex(f => f.name === 'badgeName');
+                    const dietIdx = extFields.findIndex(f => f.name === 'dietaryPreferences');
+                    expect(badgeIdx).toBeGreaterThanOrEqual(0);
+                    expect(dietIdx).toBeGreaterThan(badgeIdx);
+                    expect(extFields[badgeIdx].label).toBe('Preferred Badge Name');
+                    expect(extFields[badgeIdx].required).toBe(true);
+                } finally {
+                    mocks.extensionFieldsOverride = undefined;
+                }
+            });
         });
 
         it('writes a SKU-resolved productId onto Configuration so the public host can draft a line', async () => {
@@ -1498,13 +1537,13 @@ describe('CheckoutSessionService', () => {
             expect(mocks.mockSessionInstance.Save).toHaveBeenCalled();
             expect(res.Lines[0].Description).toContain('Bob Jones');
 
-            // Assert catalog entity was used for EnsureISAChild, NOT the client override
+            // Assert SubtypeSelector-backed zero-arg EnsureISAChild was used, NOT the client override
             const orderLine = mocks.mockOrderInstance.Lines.Items[0] as unknown as {
                 EnsureISAChild: ReturnType<typeof vi.fn>;
                 Extension: { EnsureEntity: ReturnType<typeof vi.fn> };
                 extensionInstance: { Set: ReturnType<typeof vi.fn> };
             };
-            expect(orderLine.EnsureISAChild).toHaveBeenCalledWith('MJ_BizApps_Orders: Event Order Lines');
+            expect(orderLine.EnsureISAChild).toHaveBeenCalledWith();
             expect(orderLine.EnsureISAChild).not.toHaveBeenCalledWith('AttackerMaliciousEntityOverride');
 
             // Assert blocked fields were never passed to Set
@@ -1548,6 +1587,42 @@ describe('CheckoutSessionService', () => {
             expect(set).not.toHaveBeenCalledWith('AttendanceStatus', expect.anything());
             expect(set).not.toHaveBeenCalledWith('CustomCount', expect.anything());
             expect(set).toHaveBeenCalledWith('BadgeName', 'Bob');
+        });
+
+        it('blocks writes to columns hidden by ProductTypeConfiguration.fieldOverrides', async () => {
+            mocks.mockProductTypeInstance.Configuration = JSON.stringify({
+                fieldOverrides: { Comments: { hidden: true } },
+            });
+            const set = await draftWithFields({ Comments: 'injected', CustomCount: '5' });
+            expect(set).not.toHaveBeenCalledWith('Comments', expect.anything());
+            expect(set).toHaveBeenCalledWith('CustomCount', 5);
+        });
+
+        it('maps auto-discovered company and title onto BadgeCompany and BadgeTitle', async () => {
+            const set = await draftWithFields({ company: 'Sidecar', title: 'VP Innovation' });
+            expect(set).toHaveBeenCalledWith('BadgeCompany', 'Sidecar');
+            expect(set).toHaveBeenCalledWith('BadgeTitle', 'VP Innovation');
+        });
+
+        it('preserves explicit BadgeCompany and BadgeTitle over auto-discovered company and title', async () => {
+            const set = await draftWithFields({ company: 'Fallback Co', BadgeCompany: 'Explicit Co', title: 'Fallback Title', BadgeTitle: 'Explicit Title' });
+            expect(set).toHaveBeenCalledWith('BadgeCompany', 'Explicit Co');
+            expect(set).toHaveBeenCalledWith('BadgeTitle', 'Explicit Title');
+        });
+
+        it('persists BuyerContact on the session snapshot when registering on behalf of someone else', async () => {
+            const res = await CheckoutSessionService.UpdateDraft(
+                'sess-123',
+                KEY,
+                'ea@example.com',
+                [{ ProductID: 'prod-1', Quantity: 1, ExtensionData: { Fields: { FirstName: 'Taylor', LastName: 'Exec', Email: 'ceo@example.com' } } }],
+                BILLING,
+                undefined,
+                { BuyerContact: { FirstName: 'Morgan', LastName: 'Assistant' } }
+            );
+            expect(res.Success).toBe(true);
+            const snap = JSON.parse(mocks.mockSessionInstance.MetadataJSON) as { BuyerContact?: { FirstName?: string; LastName?: string } };
+            expect(snap.BuyerContact).toEqual({ FirstName: 'Morgan', LastName: 'Assistant' });
         });
 
         it('rejects invalid or out-of-range quantities in UpdateDraft', async () => {
@@ -1771,6 +1846,38 @@ describe('CheckoutSessionService', () => {
 
         it('drops an attribution it cannot read rather than refusing the checkout', async () => {
             const res = await draft({ source: 'not valid!' });
+            expect(res.Success).toBe(true);
+            expect(stored()).toBeUndefined();
+        });
+    });
+
+    describe('UpdateDraft — tracking', () => {
+        const draft = (tracking?: unknown) =>
+            CheckoutSessionService.UpdateDraft('sess-123', KEY, 'a@b.com', [{ ProductID: 'prod-1', Quantity: 1 }], BILLING, undefined, { Tracking: tracking });
+        const stored = () => JSON.parse(mocks.mockSessionInstance.MetadataJSON ?? '{}').Tracking;
+
+        it('keeps the page URL and captured cookies with the draft', async () => {
+            const res = await draft({ pageUrl: 'https://example.com/pricing', cookies: { visitor: 'abc' } });
+            expect(res.Success).toBe(true);
+            expect(stored()).toEqual({ PageURL: 'https://example.com/pricing', Cookies: { visitor: 'abc' }, ReferrerHost: null });
+        });
+
+        it('merges a cookie set after the first draft with what that draft stored', async () => {
+            await draft({ pageUrl: 'https://example.com/pricing', cookies: {} });
+            await draft({ pageUrl: 'https://example.com/pricing', cookies: { visitor: 'abc' } });
+            await draft(undefined);
+            expect(stored()).toEqual({ PageURL: 'https://example.com/pricing', Cookies: { visitor: 'abc' }, ReferrerHost: null });
+        });
+
+        it('keeps the referrer host across drafts, and strips personal data from the page URL', async () => {
+            await draft({ pageUrl: 'https://example.com/pricing?email=a%40b.com&utm_source=ad', referrer: 'https://www.google.com/search?q=x', cookies: {} });
+            await draft({ pageUrl: 'https://example.com/pricing', cookies: { visitor: 'abc' } });
+            expect(stored()).toEqual({ PageURL: 'https://example.com/pricing', Cookies: { visitor: 'abc' }, ReferrerHost: 'www.google.com' });
+            expect(mocks.mockSessionInstance.MetadataJSON).not.toContain('a%40b.com');
+        });
+
+        it('drops tracking it cannot read rather than refusing the checkout', async () => {
+            const res = await draft({ pageUrl: 'javascript:void(0)', cookies: { 'bad name': 'x' } });
             expect(res.Success).toBe(true);
             expect(stored()).toBeUndefined();
         });
@@ -2607,6 +2714,21 @@ describe('CheckoutSessionService', () => {
 
                     expect(res.Success).toBe(true);
                     expect(stored.OrderHeaderID).toBe('order-999');
+                });
+
+                it('does not move a Succeeded intent back when the gateway read returns a non-settled status (#943)', async () => {
+                    unpaidSession();
+                    retrieve.mockImplementation(async () => {
+                        webhookStamps();
+                        return { Success: true, Status: 'Processing', Amount: 100 };
+                    });
+
+                    const res = await CheckoutSessionService.CompleteCheckout('sess-123', KEY, testUser);
+
+                    expect(res.Success).toBe(true);
+                    expect(stored.Status).toBe('Succeeded');
+                    expect(stored.ProviderEventID).toBe('evt_page_race');
+                    expect(stored.LastEventAt).toEqual(EVENT_AT);
                 });
             });
         });
