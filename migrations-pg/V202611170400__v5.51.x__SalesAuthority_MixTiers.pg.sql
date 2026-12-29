@@ -84,7 +84,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_SalesAuthorityMixTier_SalesAuthorit
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwSalesAuthorityMixTiers';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwSalesAuthorityMixTiers"
 AS SELECT
@@ -179,13 +179,13 @@ $do$;
 
 -- SKIPPED: trigger (auto-conversion not supported)
 -- CREATE TRIGGER [__mj_BizAppsOrders].trgUpdateSalesAuthorityMixTier
-ON "__mj_BizAppsOrders"."SalesAuthorityMixTier"
-AFTER UPDATE
-AS
-BEGIN
-    SET NOCOUNT ON;
-    UPDATE
-        "__mj_BizAppsOrders".[Sa
+-- ON "__mj_BizAppsOrders"."SalesAuthorityMixTier"
+-- AFTER UPDATE
+-- AS
+-- BEGIN
+--     SET NOCOUNT ON;
+--     UPDATE
+--         "__mj_BizAppsOrders".[Sa
 
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
@@ -221,17 +221,17 @@ INSERT INTO ${mjSchema}."Entity" (
          NULL,
          'SalesAuthorityMixTier',
          'vwSalesAuthorityMixTiers',
-         '__mj_BizAppsOrders',
-         1,
-         1,
-         0,
-         1,
-         0,
-         0,
-         0,
-         1,
-         1,
-         1,
+         '__mj_bizappsorders',
+         TRUE,
+         TRUE,
+         FALSE,
+         TRUE,
+         FALSE,
+         FALSE,
+         FALSE,
+         TRUE,
+         TRUE,
+         TRUE,
          1000
          , NOW()
          , NOW()
@@ -247,7 +247,7 @@ INSERT INTO ${mjSchema}."ApplicationEntity"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 0, 0, 0, NOW(), NOW()
+              SELECT CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, FALSE, FALSE, FALSE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -257,7 +257,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -267,7 +267,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('e49f94da-17ac-428c-8956-c3a760fc71d7' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -276,7 +276,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders."SalesAuthorityMixTier" */
 
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders."SalesAuthorityMixTier" */
-UPDATE "__mj_BizAppsOrders"."SalesAuthorityMixTier" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
+UPDATE __mj_BizAppsOrders."SalesAuthorityMixTier" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
 
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders.SalesAuthorityMixTier */
 ALTER TABLE __mj_BizAppsOrders."SalesAuthorityMixTier" ALTER COLUMN "__mj_CreatedAt" SET NOT NULL;
@@ -285,7 +285,7 @@ ALTER TABLE __mj_BizAppsOrders."SalesAuthorityMixTier"
   ALTER COLUMN "__mj_CreatedAt" SET DEFAULT NOW();
 
 /* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsOrders."SalesAuthorityMixTier" */
-UPDATE "__mj_BizAppsOrders"."SalesAuthorityMixTier" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
+UPDATE __mj_BizAppsOrders."SalesAuthorityMixTier" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
 
 /* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsOrders.SalesAuthorityMixTier */
 ALTER TABLE __mj_BizAppsOrders."SalesAuthorityMixTier" ALTER COLUMN "__mj_UpdatedAt" SET NOT NULL;
@@ -340,20 +340,20 @@ BEGIN
         16,
         0,
         0,
-        0,
+        FALSE,
         'gen_random_uuid()',
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        1,
-        1,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        TRUE,
         'Search',
         NOW(),
         NOW()
@@ -408,20 +408,20 @@ BEGIN
         16,
         0,
         0,
-        0,
+        FALSE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         '29E748BF-E356-4AC1-BCE5-71E05279BAF8',
         'ID',
-        0,
-        0,
-        1,
-        0,
-        0,
-        1,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        TRUE,
         'Search',
         NOW(),
         NOW()
@@ -476,20 +476,20 @@ BEGIN
         4,
         10,
         0,
-        0,
+        FALSE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        1,
-        0,
-        1,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        TRUE,
         'Search',
         NOW(),
         NOW()
@@ -544,20 +544,20 @@ BEGIN
         5,
         7,
         4,
-        0,
+        FALSE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -612,20 +612,20 @@ BEGIN
         10,
         34,
         7,
-        0,
+        FALSE,
         'NOW()',
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -680,20 +680,20 @@ BEGIN
         10,
         34,
         7,
-        0,
+        FALSE,
         'NOW()',
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -707,7 +707,7 @@ BEGIN
         SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = 'a1abea7f-a61a-4121-ac08-76f00ec7cbb2' OR ("EntityID" = '29E748BF-E356-4AC1-BCE5-71E05279BAF8' AND "RelatedEntityID" = 'E49F94DA-17AC-428C-8956-C3A760FC71D7' AND "RelatedEntityJoinField" = 'SalesAuthorityID')
     ) THEN
         INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('a1abea7f-a61a-4121-ac08-76f00ec7cbb2', '29E748BF-E356-4AC1-BCE5-71E05279BAF8', 'E49F94DA-17AC-428C-8956-C3A760FC71D7', 'SalesAuthorityID', 'One To Many', 1, 1, 3, NOW(), NOW());
+        VALUES ('a1abea7f-a61a-4121-ac08-76f00ec7cbb2', '29E748BF-E356-4AC1-BCE5-71E05279BAF8', 'E49F94DA-17AC-428C-8956-C3A760FC71D7', 'SalesAuthorityID', 'One To Many', TRUE, TRUE, 3, NOW(), NOW());
     END IF;
 END $$;
 

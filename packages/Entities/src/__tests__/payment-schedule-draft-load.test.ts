@@ -78,4 +78,20 @@ describe('LoadPaymentScheduleDraft', () => {
         expect(Filters.filter((f) => f.includes('1 = 0')).length).toBe(3);
         for (const filter of Filters) expect(filter).not.toMatch(/IN \(\s*\)/);
     });
+
+    it('loads per-allocation and order-line invoice text onto the draft (golive #510)', async () => {
+        const { Provider } = provider({
+            Header: HEADER,
+            Rows: ROWS,
+            Lines: [
+                { ID: TEAM, LineNumber: 1, Product: 'Team', Description: null, InvoiceText: 'Team Line Default', LineTotalGross: 200 },
+                { ID: LICENCE, LineNumber: 2, Product: 'Licence', Description: null, InvoiceText: null, LineTotalGross: 100 },
+            ],
+            Allocations: [{ OrderHeaderPaymentScheduleID: ROW_1, OrderLineID: TEAM, Amount: 200, Percent: 100, InvoiceText: 'Q1 Team Milestone' }],
+        });
+        const draft = await LoadPaymentScheduleDraft(ORDER, Provider);
+        expect(draft.Lines[0].InvoiceText).toBe('Team Line Default');
+        expect(draft.Lines[1].InvoiceText).toBeUndefined();
+        expect(draft.Rows[0].Allocations).toEqual([{ OrderLineID: TEAM, Amount: 200, Percent: 100, InvoiceText: 'Q1 Team Milestone' }]);
+    });
 });

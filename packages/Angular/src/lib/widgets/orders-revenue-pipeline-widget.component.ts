@@ -892,7 +892,24 @@ export function BuildRevenuePipelineSummary(options: {
                 font-size: var(--mj-text-xs);
                 color: var(--mj-text-secondary);
             }
-        `,
+
+            @media (max-width: 640px) {
+                .orpw-header {
+                    align-items: flex-start;
+                }
+
+                .orpw-metrics-strip,
+                .orpw-stage-grid,
+                .orpw-compact .orpw-stage-grid {
+                    grid-template-columns: 1fr;
+                }
+
+                .orpw-order-trailing {
+                    justify-content: flex-start;
+                    max-width: 100%;
+                }
+            }
+        `
     ],
 })
 export class OrdersRevenuePipelineWidgetComponent

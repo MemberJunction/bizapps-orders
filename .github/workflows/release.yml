@@ -85,6 +85,12 @@ jobs:
               echo "::error::line must look like 6.1 (got '$LINE')."; exit 1
             fi
             RECORD=$(node .github/scripts/release-lines.mjs resolve "lts/$LINE" --file release-lines.json)
+            if [ "$RECORD" = "{}" ]; then
+              MAIN=$(node .github/scripts/release-lines.mjs main-line --file release-lines.json)
+              if [ "$(jq -r '.key // ""' <<< "$MAIN")" = "$LINE" ]; then
+                RECORD="$MAIN"
+              fi
+            fi
           fi
           if [ "$RECORD" = "{}" ]; then
             echo "::error::No such line in release-lines.json on next ('${LINE:-the line released through main}')."; exit 1

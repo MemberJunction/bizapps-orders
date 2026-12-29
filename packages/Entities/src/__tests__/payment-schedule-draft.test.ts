@@ -11,6 +11,7 @@ import {
     ScheduleDraftProblems,
     ScheduleGap,
     SetAllocationAmount,
+    SetAllocationInvoiceText,
     SetAllocationPercent,
     SetAmountToAllocated,
     ToReplaceScheduleInput,
@@ -189,5 +190,25 @@ describe('the payment schedule draft', () => {
         const issues = ScheduleDraftIssues(draft([first, second]));
         expect(issues.filter((i) => i.MismatchedRow !== null)).toEqual([{ Text: 'Installment 1 is $100.00, but its lines total $90.00.', MismatchedRow: 0 }]);
         expect(issues.map((i) => i.Text)).toEqual(ScheduleDraftProblems(draft([first, second])));
+    });
+
+    it('stores per-allocation invoice text, preserves it when adjusting amount/percent, and sends it in ReplacePaymentSchedule input (golive #510)', () => {
+        const first = row({ Amount: 90 });
+        const d = draft([first]);
+        SetAllocationAmount(first, LICENCE, 90);
+        SetAllocationInvoiceText(first, LICENCE, '  Licence\n  50%  ');
+        expect(first.Allocations[0].InvoiceText).toBe('Licence 50%');
+
+        // Changing percent or amount keeps the typed allocation invoice text.
+        SetAllocationPercent(d, first, LICENCE, 25);
+        expect(first.Allocations[0].InvoiceText).toBe('Licence 50%');
+        expect(ToReplaceScheduleInput(d).Rows[0].Allocations).toEqual([
+            { OrderLineID: LICENCE, Amount: 45, Percent: 25, InvoiceText: 'Licence 50%' },
+        ]);
+
+        // Clearing the text drops InvoiceText from the payload.
+        SetAllocationInvoiceText(first, LICENCE, '   ');
+        expect(first.Allocations[0].InvoiceText).toBeUndefined();
+        expect(ToReplaceScheduleInput(d).Rows[0].Allocations).toEqual([{ OrderLineID: LICENCE, Amount: 45, Percent: 25 }]);
     });
 });

@@ -100,6 +100,7 @@ import { PollExternalPaymentsOperation } from '../PollExternalPaymentsOperation.
 import { IsNewlyWaiting, PAYMENT_NEEDS_REVIEW_NOTIFICATION_TYPE } from '../PaymentReviewNotices.js';
 
 const fakeProvider = {
+    EntityByName: (name: string) => ({ Name: name, GetUserPermisions: () => ({ CanRead: true, CanCreate: true, CanUpdate: true, CanDelete: false }) }),
     GetEntityObject: async () => ({
         InnerLoad: async () => true,
         NewRecord: () => undefined,

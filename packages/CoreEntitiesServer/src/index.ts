@@ -225,6 +225,20 @@ export {
 export type { RevRecContext, RevRecEntry, RevRecSchedule, ProgressMeasurement, CatchUp } from './RevenueRecognition.js';
 
 export {
+    VerifyRevRecScheduleExact,
+    BuildBridgeFromRevRecSchedule,
+    BuildOrderBridgeFromLines,
+} from './DeferredRevenueBridge.js';
+export type {
+    RevRecScheduleVerification,
+    RevRecScheduleBridgeLine,
+    BuildBridgeFromRevRecScheduleInput,
+    BuiltInRevRecDriverCode,
+    OrderLineBridgeSpec,
+    BuildOrderBridgeFromLinesInput,
+} from './DeferredRevenueBridge.js';
+
+export {
     SubscriptionBehavior,
     LoadSubscriptionBehavior,
     ResolveSubscriptionTypeID,

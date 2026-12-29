@@ -32,9 +32,12 @@ import { BizAppsProductEffectiveGLAccountsComponent } from './Product/widgets/pr
 import { BizAppsProductFulfillmentWidgetComponent } from './Product/widgets/product-fulfillment-widget.component';
 import { BizAppsProductSubscriptionWidgetComponent } from './Product/widgets/product-subscription-widget.component';
 import { BizAppsOrderHeaderFormComponent, LoadOrderHeaderFormComponent } from './OrderHeader/order-header-form.component';
+import { MJOConcessionRequestDialogComponent } from './OrderHeader/concession-request-dialog.component';
+import { MJOOrderConcessionsPanelComponent } from './OrderHeader/order-concessions-panel.component';
 import { MJOOrderLinesEditorComponent } from './OrderHeader/order-lines-editor.component';
 import { MJOPartyAddressPickerComponent } from './OrderHeader/party-address-picker.component';
 import { MJOPaymentScheduleEditorComponent } from './OrderHeader/payment-schedule-editor.component';
+import { BizAppsOrderConcessionFormComponent, LoadOrderConcessionFormComponent } from './OrderConcession/order-concession-form.component';
 import { BizAppsPaymentHeaderFormComponent, LoadPaymentHeaderFormComponent } from './PaymentHeader/payment-header-form.component';
 import { MJOChangePaymentDateComponent } from './PaymentHeader/change-payment-date.component';
 import { MJOOrderPaymentDatesComponent } from './PaymentHeader/order-payment-dates.component';
@@ -56,6 +59,7 @@ import { ProductTypeDimensionDefaultsPanel } from './ProductType/product-type-di
         BizAppsProductFulfillmentWidgetComponent,
         BizAppsProductSubscriptionWidgetComponent,
         BizAppsOrderHeaderFormComponent,
+        BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
         BizAppsCheckoutSessionStepFormComponent,
@@ -78,6 +82,8 @@ import { ProductTypeDimensionDefaultsPanel } from './ProductType/product-type-di
         SharedGenericModule,
         FilterBuilderModule,
         MJOOrderLinesEditorComponent,
+        MJOConcessionRequestDialogComponent,
+        MJOOrderConcessionsPanelComponent,
         MJOPartyAddressPickerComponent,
         MJOPaymentScheduleEditorComponent,
         MJOChangePaymentDateComponent,
@@ -98,6 +104,7 @@ import { ProductTypeDimensionDefaultsPanel } from './ProductType/product-type-di
         BizAppsProductFulfillmentWidgetComponent,
         BizAppsProductSubscriptionWidgetComponent,
         BizAppsOrderHeaderFormComponent,
+        BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
         BizAppsCheckoutSessionStepFormComponent,
@@ -112,6 +119,7 @@ export class CustomFormsModule {}
 export function LoadCustomForms(): void {
     LoadProductSaveGuardFormComponent();
     LoadOrderHeaderFormComponent();
+    LoadOrderConcessionFormComponent();
     LoadPaymentHeaderFormComponent();
     LoadEventOrderLineFormComponent();
     LoadCheckoutSessionStepFormComponent();

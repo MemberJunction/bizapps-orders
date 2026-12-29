@@ -1,8 +1,12 @@
 -- One-row party lifetime for the Person / Organization form header.
 -- PartyKind is only used in Nunjucks branches — it never touches SQL text.
 -- PartyID is quoted via sqlString.
--- Years are counted to the BUSINESS day (fnBusinessToday), not the UTC one, which turns the year
+-- Years are counted to the BUSINESS day, not the UTC one, which turns the year
 -- over on Dec 31 evening for anyone west of Greenwich.
+-- Today comes from the scalar fnBusinessDayOf(now) in a derived table, not FROM fnBusinessToday():
+-- MJ 6.3's saved-query relation gate lets a non-admin read only registered entities and refuses a
+-- table function in FROM, so the run was refused before it read a row (#1225). fnBusinessDayOf
+-- reads the zone from fnBusinessToday itself, so the two name the same day.
 SELECT
     ISNULL(o.OrderCount, 0) AS OrderCount,
     ISNULL(o.OpenCount, 0) AS OpenCount,
@@ -14,8 +18,7 @@ SELECT
         ELSE DATEDIFF(year, o.FirstOrderDate, bt.Today)
     END AS YearsAsCustomer,
     ISNULL(s.ActiveSubCount, 0) AS ActiveSubCount
-FROM (SELECT 1 AS OneRow) AS seed
-CROSS JOIN [__mj_BizAppsCommon].[fnBusinessToday]() AS bt
+FROM (SELECT [__mj_BizAppsCommon].[fnBusinessDayOf](SYSDATETIMEOFFSET()) AS Today) AS bt
 OUTER APPLY (
     SELECT
         COUNT(*) AS OrderCount,

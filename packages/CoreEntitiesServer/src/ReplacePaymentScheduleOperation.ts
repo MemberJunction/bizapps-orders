@@ -106,7 +106,10 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
         const existingAllocations = new Map<string, ScheduleReplacementAllocation[]>();
         for (const a of allocations) {
             const key = a.OrderHeaderPaymentScheduleID.toLowerCase();
-            existingAllocations.set(key, [...(existingAllocations.get(key) ?? []), { OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent ?? null }]);
+            existingAllocations.set(key, [
+                ...(existingAllocations.get(key) ?? []),
+                { OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent ?? null, ...(a.InvoiceText ? { InvoiceText: a.InvoiceText } : {}) },
+            ]);
         }
         const plan = PlanScheduleReplacement(order, rows, supplied, existingAllocations);
         if ('Refused' in plan) return empty({ ...echo, Code: plan.Code, Message: plan.Message });
@@ -151,7 +154,12 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 DocumentNumber: r.DocumentNumber,
                 InvoiceText: r.InvoiceText,
                 Kept: r.Kept,
-                Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: a.Percent ?? null })),
+                Allocations: r.Allocations.map((a) => ({
+                    OrderLineID: a.OrderLineID,
+                    Amount: a.Amount,
+                    Percent: a.Percent ?? null,
+                    ...(a.InvoiceText ? { InvoiceText: a.InvoiceText } : {}),
+                })),
             })),
             Warning:
                 [
@@ -416,6 +424,7 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
                 allocation.Set('OrderLineID', RequireUUID(a.OrderLineID, 'OrderLineID'));
                 allocation.Set('Amount', a.Amount);
                 allocation.Set('Percent', a.Percent ?? null);
+                allocation.Set('InvoiceText', a.InvoiceText ?? null);
                 if (!(await allocation.Save())) {
                     throw new Error(`installment ${row.InstallmentNumber}'s line allocation could not be saved: ${allocation.LatestResult?.CompleteMessage ?? 'unknown error'}`);
                 }

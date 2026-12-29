@@ -60,6 +60,11 @@ export interface ProductTypeConfiguration {
      */
     unitMode?: 'perUnit' | 'perLine';
     /**
+     * Singular label used for unit cards in self-service checkout (e.g. 'Attendee', 'Ticket', 'Seat').
+     * Defaults to 'Attendee' for Event Order Lines and 'Item' otherwise.
+     */
+    unitLabel?: string;
+    /**
      * Maximum quantity allowed per order or line.
      */
     maxQuantity?: number;
@@ -105,6 +110,16 @@ export interface CheckoutWidgetConfiguration {
     unitPrice?: number;
     currency?: string;
     unitMode?: 'perUnit' | 'perLine';
+    /**
+     * Singular label used for unit cards in self-service checkout (e.g. 'Attendee', 'Ticket').
+     * Inherited from ProductTypeConfiguration when unset; defaults to 'Attendee' for Event Order Lines.
+     */
+    unitLabel?: string;
+    /**
+     * When true, offers a "Registering on behalf of someone else" toggle so the billing contact
+     * (order BillToPerson / receipt recipient) can differ from Attendee 1.
+     */
+    allowDifferentBuyer?: boolean;
     allowQuantity?: boolean;
     maxQuantity?: number;
     stripePublishableKey?: string;
