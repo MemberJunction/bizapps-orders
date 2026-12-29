@@ -6,7 +6,9 @@
  * shadow root. These builders are the element's public contract, kept pure so it is testable.
  *
  * NO PERSONAL DATA IN ANY DETAIL. The events reach every script on the host page, so no detail
- * carries the buyer's e-mail, name or anything they typed beyond the promotion code.
+ * carries the buyer's e-mail, name or anything they typed beyond the promotion code. The one
+ * free-text field, `checkout-error`'s `message`, is the buyer-facing text and can carry server or
+ * gateway wording; its `stage` is what a host should track.
  */
 
 /** The element's state, as `checkout-state-change` reports it. */
@@ -36,9 +38,26 @@ export interface CheckoutCompleteDetail {
     amount: number | null;
     currency: string | null;
     coupon: string | null;
+    /** The booked order's id, present only when `/complete` returned one (MJ Pages revenue attribution). */
+    orderId?: string;
+    /** The booked order's number, present only when the caller supplied one. */
+    orderNumber?: string;
 }
 
+/**
+ * Where the checkout failed, for a host page that tracks the funnel (#860): `initialize` (the
+ * checkout could not load), `draft` (pricing the order), `payment` (starting or confirming the
+ * payment), `complete` (booking the paid order) or `card` (loading card entry).
+ */
+export type CheckoutErrorStage = 'initialize' | 'draft' | 'payment' | 'complete' | 'card';
+
 export interface CheckoutErrorDetail {
+    /** A stable value to track and forward. */
+    stage: CheckoutErrorStage;
+    /**
+     * The text shown to the buyer. It can include text the server or the payment gateway returned,
+     * so it is for display only: do not forward it to analytics.
+     */
     message: string;
 }
 
@@ -51,6 +70,10 @@ export interface CheckoutCompleteSource {
     currency?: unknown;
     /** The promotion code the buyer applied, if any. */
     coupon?: unknown;
+    /** The booked order's id from `/complete`. Attached to the detail only when a non-empty string. */
+    orderId?: unknown;
+    /** The booked order's number. Attached to the detail only when a non-empty string. */
+    orderNumber?: unknown;
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -58,7 +81,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 export function BuildCheckoutCompleteDetail(source: CheckoutCompleteSource): CheckoutCompleteDetail {
     const amount = typeof source.totalGross === 'number' && Number.isFinite(source.totalGross) ? source.totalGross : null;
     const currency = text(source.currency);
-    return {
+    const detail: CheckoutCompleteDetail = {
         sessionId: source.sessionId,
         productName: text(source.productName),
         productId: text(source.productId),
@@ -66,6 +89,16 @@ export function BuildCheckoutCompleteDetail(source: CheckoutCompleteSource): Che
         currency: currency === null ? null : currency.toUpperCase(),
         coupon: text(source.coupon),
     };
+    // Optional keys are added only when present, so a detail without them keeps its exact shape.
+    const orderId = text(source.orderId);
+    if (orderId !== null) {
+        detail.orderId = orderId;
+    }
+    const orderNumber = text(source.orderNumber);
+    if (orderNumber !== null) {
+        detail.orderNumber = orderNumber;
+    }
+    return detail;
 }
 
 /** A bubbling, composed CustomEvent — the only shape the element dispatches. */

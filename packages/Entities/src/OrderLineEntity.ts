@@ -5,6 +5,7 @@
  */
 import {
     BaseEntity,
+    EntitySavePlan,
     Metadata,
     ValidationErrorInfo,
     ValidationErrorType,
@@ -17,14 +18,14 @@ import { mjBizAppsOrdersOrderLineEntity } from './generated/entity_subclasses';
 import { OrderLineExtensionCompanion } from './OrderLineExtensionCompanion';
 import { ORDER_LINE_MONEY_FIELDS } from './booked-money';
 import { anyFieldIsDirty } from './field-dirty';
-import { BuildLinePriceContext } from './pricing/linePriceContext';
+import { BuildLinePriceContext, PickedUndecidedBand } from './pricing/linePriceContext';
 import {
     isEnginePrice,
     isNamedListPick,
     priceOverrideCatalogInstalled,
     userPriceOverrideKind,
 } from './pricing/priceOverride';
-import { ListApplicablePrices, PriceResolutionError, ResolvePrice } from './pricing/PriceResolver';
+import { ListApplicablePrices, PriceResolutionError, ResolvePrice, RevenueBandRequiredError } from './pricing/PriceResolver';
 
 @RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Order Lines')
 export class OrderLineEntity extends mjBizAppsOrdersOrderLineEntity {
@@ -32,6 +33,26 @@ export class OrderLineEntity extends mjBizAppsOrdersOrderLineEntity {
      * Extension entity (e.g. `EventOrderLine`) companion riding with this line.
      */
     public readonly Extension = this.RegisterCompanion(new OrderLineExtensionCompanion(this));
+
+    /**
+     * A line is deleted as ONE record; the server's line delete takes its choices.
+     *
+     * The generated class declares `Choices` with `OnRemove: 'delete'`, so MJ's plan puts every LOADED
+     * choice ahead of the line: in the browser one mutation per choice, not atomically. On the server
+     * every delete of a saved line clears its Order Line Choices by query first (`OrderLineDependents.ts`,
+     * the same list for a line deleted on its own, removed from its order, or deleted with it), so a
+     * loaded collection would then delete those rows a second time. The plan leaves them out on both
+     * tiers, as `OrderHeaderEntity.BuildDeletePlan` does for the order's children; the extension leg
+     * (an `EventOrderLine`) stays where MJ put it.
+     */
+    protected override BuildDeletePlan(): EntitySavePlan {
+        const ownedByServerDelete = new Set<unknown>([...this.Choices.Items, ...this.Choices.Removed]);
+        const plan = new EntitySavePlan(this);
+        for (const node of super.BuildDeletePlan().Nodes) {
+            if (!ownedByServerDelete.has(node.Entity)) plan.Add(node);
+        }
+        return plan;
+    }
 
     /**
      * True when any of the named fields has unsaved changes. See {@link anyFieldIsDirty}.
@@ -126,13 +147,24 @@ export class OrderLineEntity extends mjBizAppsOrdersOrderLineEntity {
                 new ValidationErrorInfo(
                     'UnitPrice',
                     engine
-                        ? `This line's price is not the engine price (${engine.PriceName ?? engine.ProductPriceID} · ${engine.UnitPrice}). Changing it requires MJ.BizApps.Orders.Price.OverrideList or OverrideAny.`
-                        : 'This line has a stated price and no engine price. Typing an amount requires MJ.BizApps.Orders.Price.OverrideAny.',
+                        ? `This price differs from the standard price (${engine.PriceName ?? engine.ProductPriceID} · ${engine.UnitPrice}). You don't have permission to override prices.`
+                        : "This product has no standard price, and you don't have permission to enter a custom price.",
                     this.UnitPrice,
                     ValidationErrorType.Failure,
                 ),
             );
         } catch (err) {
+            if (err instanceof RevenueBandRequiredError) {
+                // The buyer's revenue is unknown, so the band is the rep's to choose; any band is
+                // allowed without a grant. Anything else still needs OverrideAny.
+                try {
+                    const ctx = await BuildLinePriceContext(this, provider, user);
+                    const applicable = ctx ? await ListApplicablePrices(ctx, provider, user) : [];
+                    if (PickedUndecidedBand(this, applicable)) return;
+                } catch {
+                    // Fall through to the refusal below.
+                }
+            }
             if (err instanceof PriceResolutionError) {
                 if (userPriceOverrideKind(user, provider) === 'any') return;
                 result.Success = false;

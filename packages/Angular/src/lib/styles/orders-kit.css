@@ -71,7 +71,11 @@
 .mono   { font-family: var(--mj-font-family-mono); font-size: .92em; }
 .center { text-align: center; }
 .nowrap { white-space: nowrap; }
-.hidden { display: none !important; }
+/* No `.hidden` utility here: with `!important` it overrode MJ Explorer's own `.shell-container.hidden`
+   (visibility only, layout box kept) and collapsed the whole tab area to 0x0 while the shell loaded,
+   and it removed the "available field" rows (`column-item hidden`) from MJ's view-config panel
+   (MemberJunction/MJ#7515). No Orders template used it; the mockups' copy is in mockups/assets/app.css.
+   Guarded by __tests__/kit-host-collision.test.ts. */
 
 /* Numeric input modifier — pairs with `mj-input` on the five money fields
    (payment, refund, credit, return qty, allocation). Undefined until now, so
@@ -569,13 +573,19 @@ mjo-section-shell .mj-select:focus {
 
    The one base property worth keeping is the SIZE: MJ's `--mj-text-sm` is 14px, and a dense
    worklist reads better a step down. That is a deliberate deviation, so it is written as a token
-   rather than as 13px. */
-.mj-table { font-size: var(--mj-text-xs); }
+   rather than as 13px.
+
+   SCOPED TO THE ORDERS SECTIONS (#904). The shell loads this sheet with ViewEncapsulation.None, so
+   it stays in the document once any Orders section renders; unscoped, these rules restyled every
+   `.mj-table` in Explorer, MJ's and other apps' included. Every Orders `.mj-table` renders inside
+   `<mjo-section-shell>`. `:where()` adds the scope without adding specificity, so the
+   `.mj-table--compact` padding and the `.mj-doc table.mj-table` header still win as before. */
+:where(mjo-section-shell) .mj-table { font-size: var(--mj-text-xs); }
 
 /* Additive, not a restatement: MJ's header has no sticky behaviour, and a worklist that scrolls
    inside a card needs one — losing the column names on row 20 is what makes a long queue
    unreadable. */
-.mj-table thead th {
+:where(mjo-section-shell) .mj-table thead th {
   text-align: left; font-size: var(--mj-text-xs); font-weight: var(--mj-font-bold);
   letter-spacing: .06em; text-transform: uppercase; color: var(--mj-text-muted);
   padding: var(--mj-space-2) var(--mj-space-3);
@@ -583,10 +593,10 @@ mjo-section-shell .mj-select:focus {
   background: var(--mj-bg-surface); position: sticky; top: 0; z-index: 1;
   white-space: nowrap;
 }
-.mj-table thead th.num, .mj-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.mj-table thead th .sortable { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-.mj-table thead th .sortable i { font-size: var(--mj-text-xs); opacity: .5; }
-.mj-table tbody td {
+:where(mjo-section-shell) .mj-table thead th.num, :where(mjo-section-shell) .mj-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+:where(mjo-section-shell) .mj-table thead th .sortable { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+:where(mjo-section-shell) .mj-table thead th .sortable i { font-size: var(--mj-text-xs); opacity: .5; }
+:where(mjo-section-shell) .mj-table tbody td {
   padding: var(--mj-space-3); border-bottom: 1px solid var(--mj-border-subtle);
   vertical-align: middle;
 }
@@ -595,14 +605,24 @@ mjo-section-shell .mj-select:focus {
    EVERY table highlighted on hover — including read-only ones — which is a
    promise of interactivity the row cannot keep. A highlight is the same
    affordance as a lift: offer it only where a click does something. */
-.mj-table tbody tr.is-clickable:hover { background: var(--mj-bg-surface-hover); }
-.mj-table tbody tr.is-selected { background: color-mix(in srgb, var(--mj-brand-primary) 8%, transparent); }
-.mj-table tbody tr.is-clickable { cursor: pointer; }
-.mj-table tbody tr.is-total { background: var(--mj-bg-surface-card); font-weight: var(--mj-font-semibold); }
-.mj-table tbody tr.is-total td { border-bottom: none; border-top: 2px solid var(--mj-border-strong); }
-.mj-table .primary { font-weight: var(--mj-font-semibold); }
-.mj-table .secondary { font-size: var(--mj-text-xs); color: var(--mj-text-muted); }
-.mj-table-wrap {
+:where(mjo-section-shell) .mj-table tbody tr.is-clickable:hover { background: var(--mj-bg-surface-hover); }
+:where(mjo-section-shell) .mj-table tbody tr.is-selected { background: color-mix(in srgb, var(--mj-brand-primary) 8%, transparent); }
+:where(mjo-section-shell) .mj-table tbody tr.is-clickable { cursor: pointer; }
+:where(mjo-section-shell) .mj-table tbody tr.is-total { background: var(--mj-bg-surface-card); font-weight: var(--mj-font-semibold); }
+:where(mjo-section-shell) .mj-table tbody tr.is-total td { border-bottom: none; border-top: 2px solid var(--mj-border-strong); }
+:where(mjo-section-shell) .mj-table .primary { font-weight: var(--mj-font-semibold); }
+:where(mjo-section-shell) .mj-table .secondary { font-size: var(--mj-text-xs); color: var(--mj-text-muted); }
+/* A worklist and the side panel for its open row (`mjo-side-panel`), side by side. Here and not in
+   the panel's own styles because the layout wraps the list whether or not a panel is open. The
+   panel drops below the list on a narrow screen. */
+:where(mjo-section-shell) .mjo-split { display: flex; gap: var(--mj-space-4); align-items: flex-start; }
+:where(mjo-section-shell) .mjo-split__main { flex: 1; min-width: 0; }
+:where(mjo-section-shell) .mjo-split__side { flex: 0 0 360px; min-width: 0; }
+@media (max-width: 1100px) {
+  :where(mjo-section-shell) .mjo-split { flex-direction: column; }
+  :where(mjo-section-shell) .mjo-split__main, :where(mjo-section-shell) .mjo-split__side { flex: 1 1 auto; width: 100%; }
+}
+:where(mjo-section-shell) .mj-table-wrap {
   background: var(--mj-bg-surface); border: 1px solid var(--mj-border-default);
   border-radius: var(--mj-radius-md); overflow: auto;
 }
@@ -668,4 +688,85 @@ mjo-section-shell .mj-select:focus {
 .mjo-note > i {
     color: var(--mj-text-muted);
     flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  .mj-money-strip {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mj-money-strip > div {
+    padding: var(--mj-space-2) var(--mj-space-3);
+    border-right: none;
+    border-bottom: 1px solid var(--mj-border-default);
+  }
+  .mj-money-strip > div:nth-child(odd):not(:last-child) {
+    border-right: 1px solid var(--mj-border-default);
+  }
+  .mj-money-strip > div:last-child,
+  .mj-money-strip > div:nth-last-child(2):nth-child(odd) {
+    border-bottom: none;
+  }
+  .mj-money-strip > .mj-money-strip__status {
+    flex-wrap: wrap;
+  }
+  .mj-doc {
+    padding: var(--mj-space-5) var(--mj-space-4);
+  }
+  .mj-doc-head {
+    flex-direction: column;
+    gap: var(--mj-space-4);
+    margin-bottom: var(--mj-space-6);
+  }
+  .mj-doc-head .docmeta {
+    text-align: left;
+  }
+  .mj-doc-meta-grid {
+    text-align: left;
+    justify-content: start;
+  }
+  .mj-doc-parties {
+    grid-template-columns: 1fr;
+    gap: var(--mj-space-4);
+    margin-bottom: var(--mj-space-6);
+  }
+  .mj-doc-stamp {
+    position: static;
+    display: inline-block;
+    margin-bottom: var(--mj-space-3);
+    transform: none;
+    font-size: var(--mj-text-base);
+  }
+  .mj-card-head {
+    flex-wrap: wrap;
+  }
+  .mj-card-head .right {
+    flex-wrap: wrap;
+  }
+  .mjo-search {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  mjo-section-shell .mj-page-header .mj-page-header-text {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  mjo-section-shell .mj-page-header .mj-page-header-meta {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  mjo-section-shell .mj-page-header .mj-page-header-subtitle {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .mj-stat-grid {
+    grid-template-columns: 1fr;
+    gap: var(--mj-space-3);
+  }
+  .mj-doc-due {
+    flex-wrap: wrap;
+    gap: var(--mj-space-2);
+  }
 }

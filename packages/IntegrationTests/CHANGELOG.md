@@ -1,5 +1,333 @@
 # @mj-biz-apps/orders-integration-tests
 
+## 7.1.0
+
+### Patch Changes
+
+- Updated dependencies [ea4d3a3]
+- Updated dependencies [ab99352]
+  - @mj-biz-apps/orders-entities@7.1.0
+  - @mj-biz-apps/orders-core-entities-server@7.1.0
+  - @mj-biz-apps/orders-server@7.1.0
+
+## 7.0.0
+
+### Patch Changes
+
+- Updated dependencies [3547aba]
+- Updated dependencies [9f1c1de]
+- Updated dependencies [89aabea]
+- Updated dependencies [3ea2a82]
+- Updated dependencies [0ac8322]
+- Updated dependencies [f5c3a07]
+- Updated dependencies [5399272]
+- Updated dependencies [27e892b]
+- Updated dependencies [55f53d1]
+- Updated dependencies [588b413]
+- Updated dependencies [fbea264]
+- Updated dependencies [8d9092d]
+- Updated dependencies [0467baa]
+  - @mj-biz-apps/orders-server@7.0.0
+  - @mj-biz-apps/orders-entities@7.0.0
+  - @mj-biz-apps/orders-core-entities-server@7.0.0
+
+## 5.57.0
+
+### Patch Changes
+
+- Updated dependencies [4c78687]
+- Updated dependencies [3b3dd56]
+- Updated dependencies [832d8e3]
+- Updated dependencies [ffdb489]
+- Updated dependencies [dda9b23]
+  - @mj-biz-apps/orders-core-entities-server@5.57.0
+  - @mj-biz-apps/orders-entities@5.57.0
+  - @mj-biz-apps/orders-server@5.57.0
+
+## 5.56.0
+
+### Patch Changes
+
+- Updated dependencies [d01b471]
+  - @mj-biz-apps/orders-entities@5.56.0
+  - @mj-biz-apps/orders-core-entities-server@5.56.0
+  - @mj-biz-apps/orders-server@5.56.0
+
+## 5.55.0
+
+### Patch Changes
+
+- Updated dependencies [d392585]
+- Updated dependencies [49364e2]
+  - @mj-biz-apps/orders-entities@5.55.0
+  - @mj-biz-apps/orders-core-entities-server@5.55.0
+  - @mj-biz-apps/orders-server@5.55.0
+
+## 5.54.0
+
+### Patch Changes
+
+- Updated dependencies [7e0be9a]
+- Updated dependencies [49f81db]
+- Updated dependencies [a02554a]
+- Updated dependencies [7bb746d]
+  - @mj-biz-apps/orders-entities@5.54.0
+  - @mj-biz-apps/orders-core-entities-server@5.54.0
+  - @mj-biz-apps/orders-server@5.54.0
+
+## 5.53.0
+
+### Patch Changes
+
+- Updated dependencies [5935635]
+- Updated dependencies [301e0d3]
+- Updated dependencies [5fb6170]
+- Updated dependencies [71b84b9]
+- Updated dependencies [6e3da0f]
+  - @mj-biz-apps/orders-core-entities-server@5.53.0
+  - @mj-biz-apps/orders-entities@5.53.0
+  - @mj-biz-apps/orders-server@5.53.0
+
+## 5.52.0
+
+### Patch Changes
+
+- Updated dependencies [f1ba3a8]
+- Updated dependencies [3791a27]
+  - @mj-biz-apps/orders-core-entities-server@5.52.0
+  - @mj-biz-apps/orders-server@5.52.0
+  - @mj-biz-apps/orders-entities@5.52.0
+
+## 5.51.0
+
+### Minor Changes
+
+- 3caa683: Confirm no longer moves a subscription line to the next term without anyone deciding it. A direct order is refused while a line for a product its subscriber already holds has not chosen between renewing that subscription and "Create new subscription" (checkout and provider-payment orders keep the subscription type's rule). When a line's stated start does move to the next term, confirm refuses the order if its payment schedule still falls due before that term starts, naming the line, both periods and the instalments, instead of invoicing them early. The order line card warns about those instalments as soon as the renew choice is made, testing every moved line against the gross of the lines on screen. `orders-entities` exports `FindInstalmentsBeforeMovedTerms`, `DescribeInstalmentsBeforeMovedTerm`, `ExplainInstalmentsBeforeMovedTerms` and `ExplainUnansweredHeldLines`.
+
+### Patch Changes
+
+- Updated dependencies [35d4f3c]
+- Updated dependencies [05d15e9]
+- Updated dependencies [645dfa3]
+- Updated dependencies [3caa683]
+- Updated dependencies [aacb117]
+- Updated dependencies [dab3dc1]
+- Updated dependencies [b416a08]
+- Updated dependencies [f93cf40]
+- Updated dependencies [546f9be]
+- Updated dependencies [5162834]
+- Updated dependencies [9a4efdd]
+- Updated dependencies [c5d9e02]
+  - @mj-biz-apps/orders-core-entities-server@5.51.0
+  - @mj-biz-apps/orders-entities@5.51.0
+  - @mj-biz-apps/orders-server@5.51.0
+
+## 5.50.2
+
+### Patch Changes
+
+- Updated dependencies [543e594]
+  - @mj-biz-apps/orders-entities@5.50.2
+  - @mj-biz-apps/orders-core-entities-server@5.50.2
+  - @mj-biz-apps/orders-server@5.50.2
+
+## 5.50.1
+
+### Patch Changes
+
+- Updated dependencies [c8eedb2]
+  - @mj-biz-apps/orders-entities@5.50.1
+  - @mj-biz-apps/orders-core-entities-server@5.50.1
+  - @mj-biz-apps/orders-server@5.50.1
+
+## 5.50.0
+
+### Minor Changes
+
+- f950cc2: A concession is withdrawn by setting its Status to `Withdrawn`, and stays on the order as a record (golive #403). `OrderConcession` gains `WithdrawnByUserID` and `WithdrawnAt`, set exactly when it is Withdrawn; a concession withdrawn after approval keeps its approver and decision date. A Pending concession can be withdrawn, and so can an Approved one while its order is not confirmed and it names no booked term. Its requester may withdraw it without Update permission on Order Concessions, so a role with Create and Read only can replace one; anyone else needs Update. Withdrawing closes the concession's open tasks. A Withdrawn concession counts toward nothing: not the order's concession share, not the confirm gate, not the order's totals. Withdrawn is final. Deleting a concession works as before.
+
+### Patch Changes
+
+- Updated dependencies [f950cc2]
+  - @mj-biz-apps/orders-entities@5.50.0
+  - @mj-biz-apps/orders-core-entities-server@5.50.0
+  - @mj-biz-apps/orders-server@5.50.0
+
+## 5.49.0
+
+### Patch Changes
+
+- Updated dependencies [b3089be]
+- Updated dependencies [d5579c3]
+  - @mj-biz-apps/orders-entities@5.49.0
+  - @mj-biz-apps/orders-core-entities-server@5.49.0
+  - @mj-biz-apps/orders-server@5.49.0
+
+## 5.48.0
+
+### Patch Changes
+
+- Updated dependencies [c2060b4]
+- Updated dependencies [f6c0da6]
+  - @mj-biz-apps/orders-entities@5.48.0
+  - @mj-biz-apps/orders-core-entities-server@5.48.0
+  - @mj-biz-apps/orders-server@5.48.0
+
+## 5.47.1
+
+### Patch Changes
+
+- Updated dependencies [d790722]
+  - @mj-biz-apps/orders-entities@5.47.1
+  - @mj-biz-apps/orders-core-entities-server@5.47.1
+  - @mj-biz-apps/orders-server@5.47.1
+
+## 5.47.0
+
+### Patch Changes
+
+- Updated dependencies [c0ea095]
+  - @mj-biz-apps/orders-entities@5.47.0
+  - @mj-biz-apps/orders-core-entities-server@5.47.0
+  - @mj-biz-apps/orders-server@5.47.0
+
+## 5.46.0
+
+### Patch Changes
+
+- Updated dependencies [6426e7b]
+- Updated dependencies [bde9dcc]
+  - @mj-biz-apps/orders-core-entities-server@5.46.0
+  - @mj-biz-apps/orders-entities@5.46.0
+  - @mj-biz-apps/orders-server@5.46.0
+
+## 5.45.0
+
+### Patch Changes
+
+- Updated dependencies [90b45a9]
+- Updated dependencies [38ecc01]
+  - @mj-biz-apps/orders-core-entities-server@5.45.0
+  - @mj-biz-apps/orders-entities@5.45.0
+  - @mj-biz-apps/orders-server@5.45.0
+
+## 5.44.0
+
+### Patch Changes
+
+- Updated dependencies [3f9d524]
+- Updated dependencies [4480151]
+- Updated dependencies [a4dba56]
+- Updated dependencies [5c9cdd5]
+- Updated dependencies [a48a6e2]
+- Updated dependencies [a17a7bf]
+- Updated dependencies [fbf3ad4]
+- Updated dependencies [d2a22a0]
+- Updated dependencies [7b693a7]
+- Updated dependencies [cc62ad9]
+- Updated dependencies [de11edd]
+  - @mj-biz-apps/orders-entities@5.44.0
+  - @mj-biz-apps/orders-core-entities-server@5.44.0
+  - @mj-biz-apps/orders-server@5.44.0
+
+## 5.43.0
+
+### Patch Changes
+
+- Updated dependencies [d45e6ae]
+- Updated dependencies [534b368]
+  - @mj-biz-apps/orders-entities@5.43.0
+  - @mj-biz-apps/orders-core-entities-server@5.43.0
+  - @mj-biz-apps/orders-server@5.43.0
+
+## 5.42.0
+
+### Patch Changes
+
+- Updated dependencies [5529725]
+- Updated dependencies [72787da]
+  - @mj-biz-apps/orders-entities@5.42.0
+  - @mj-biz-apps/orders-core-entities-server@5.42.0
+  - @mj-biz-apps/orders-server@5.42.0
+
+## 5.41.0
+
+### Patch Changes
+
+- Updated dependencies [0caaeb0]
+- Updated dependencies [0045f58]
+  - @mj-biz-apps/orders-entities@5.41.0
+  - @mj-biz-apps/orders-core-entities-server@5.41.0
+  - @mj-biz-apps/orders-server@5.41.0
+
+## 5.40.0
+
+### Minor Changes
+
+- ce26b74: Orders now hears what a gateway that bills a subscription did, and books it (option E, E3 + E4 + E6).
+
+  - **The sync.** `SyncProviderSubscription` reads the gateway subscription and its invoices since the latest term
+    began, plans with the pure `PlanProviderSubscriptionSync`, and brings Orders in line, reporting every difference.
+    Events only trigger a re-read; the gateway's records are the truth.
+  - **Renewals booked (E4).** A renewal the gateway charged becomes a confirmed renewal order on the subscription's own
+    product at what was charged, its payment captured keyed by the gateway charge (only for a period Orders has not
+    booked: an imported subscriber's current year is never booked again; a taxed renewal goes to a person), `PaymentSucceeded` and
+    `RenewalOrderSpawned` events, and the next term; any refund the gateway already made is booked after the capture.
+    Only this order may renew a gateway-billed subscription (`SanctionGatewayRenewal`); a cancelled one is reactivated,
+    keeping its gateway id, with a Task for support. A $0 renewal is booked at the last price, 100% off.
+  - **A gateway refund of a renewal (D20)** is a money-only credit order applied to the renewal (`Orders.ApplyAccountCredit`),
+    so the renewal owes nothing, full refund or partial; access is unchanged; a Task per credit. The refund door and a
+    cancel decide under one subscription lock and never credit one refund twice. **A cancel follows the same per-term
+    figure for every renewal the gateway charged and has refunded any of** (what it refunded less what Orders already
+    credited, applied to the renewal), on every path: a recorded gateway end, the term D19 skips, an `Immediate` cancel
+    and a backdated request alike; the type's refund rule no longer credits such a renewal on top of the gateway's refund.
+    A renewal the gateway refunded nothing of, and every term Orders billed, follow the type's rule as before. A $0
+    renewal (100% off) is never read as refunded in full.
+  - **Spending a return's credit.** An order's applied total may go below zero by the credit the order itself carries
+    (a return or cancellation), never by cash; `Orders.ApplyAccountCredit` now settles only the credit's own customer's
+    orders, only between CONFIRMED orders (a Draft, Quoted or Voided order holds no credit and owes nothing), and locks
+    both orders, so one credit is spent once. The Account Credit page lists the same (orders-ng: Credits Held and the
+    targets leave out Draft, Quoted and Voided orders).
+  - **End of term on a subscription the gateway still bills (D19)** ends with the latest booked term the gateway had
+    charged by the request day and has not refunded in full: a cancel on the renewal day keeps the paid year; a
+    request dated before the renewal (recorded later) and a fully refunded renewal keep the term covering the request,
+    the refunded term reversing what the gateway refunded. Terms ridden past are stamped Completed at their own end.
+  - **Failures and the end state.** Each failed attempt is a `PaymentFailed` event; no order until paid; access is kept
+    to the end of the gateway's next retry day (capped at 45 days past coverage). A portal cancel turns automatic renewal
+    off (and back on when withdrawn); a subscription the gateway ended is cancelled in Orders.
+  - **The webhook endpoint check** (at every server start, and the hourly job) now judges the subscription event kinds
+    too, so an endpoint that predates this release reports `Drift` with the ten kinds it does not send.
+  - **The webhook** routes the driver's subscription event kinds to the sync (500 on failure so the gateway redelivers);
+    a gateway subscription no Orders subscription records is classified (`not_ours`, `unknown_subscription` with one
+    Task); the third failed delivery for one subscription raises an urgent `GatewaySyncFailed` Task. The account's
+    `BillsSubscriptions` switch gates new hand-overs only; subscriptions the gateway already bills are always followed.
+  - **New actions:** `Orders.SyncProviderSubscriptions` (nightly job, ships Disabled and in Preview) and
+    `Orders.LinkProviderSubscription` (checked link of an existing subscription, then a sync: the account must be the
+    subscription's company's, the gateway subscription must not name another Orders subscription, an existing
+    provider is never overwritten, a customer e-mail that differs refuses and one that cannot be compared needs a person's `CustomerConfirmed`,
+    and an older price is linked with `AllowPriceOfAnotherProduct`).
+  - **Entity (orders-entities):** `Linking` now covers a NEW subscription created already carrying a gateway id (the
+    same write and the same guess as a saved one gaining it), so that too is refused from any form or API unless a
+    server door sanctioned it.
+  - **Driver:** `HandledSubscriptionEventKinds`, `ListProviderSubscriptionInvoices` and a richer
+    `DescribeProviderSubscription` (price, quantity, customer, e-mail, metadata, `EndedAt`); Stripe implements them.
+
+  No migration. Integration checks SR75–SR98-OT (subscription-renewal) and AC-OT1 (account-credit).
+
+### Patch Changes
+
+- 8bc53d1: The gateway subscription sync no longer reports a false difference for an imported subscriber in its first year. Their current gateway invoice is the creation invoice (`subscription_create`), and the importer's term-1 payment already records its charge, yet the planner reported "charged … at creation" for each one (372 of 509 in a full-size import rehearsal), so a nightly preview could never show 0 differences. `PlanProviderSubscriptionSync` now checks whether the invoice's charge is booked before classifying any paid invoice that is not a renewal: a booked creation charge is in line, and an unbooked one (the gateway charging on top of checkout) is still reported. A booked charge now means one recorded on a payment that did not fail and sits on THIS subscription's orders (`BookedChargeFilter`, also used for renewals); before, any payment anywhere recording the charge counted. A one-off invoice whose charge someone booked by hand no longer raises `GatewayChargeNotBooked`; a proration still raises `GatewayPlanChanged`, worded "the charge is booked, but the plan changed: <old> → <new>" when it is booked.
+- Updated dependencies [fb48fbb]
+- Updated dependencies [78b298a]
+- Updated dependencies [135f01f]
+- Updated dependencies [1f58444]
+- Updated dependencies [ce26b74]
+- Updated dependencies [367a402]
+- Updated dependencies [8bc53d1]
+  - @mj-biz-apps/orders-entities@5.40.0
+  - @mj-biz-apps/orders-core-entities-server@5.40.0
+  - @mj-biz-apps/orders-server@5.40.0
+
 ## 5.39.0
 
 ### Patch Changes

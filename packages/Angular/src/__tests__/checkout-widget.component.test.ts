@@ -3,7 +3,7 @@
  */
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { MJCheckoutWidgetComponent, type CheckoutWidgetConfig } from '../lib/checkout-widget/checkout-widget.component';
+import { IsPerPersonCheckoutField, MJCheckoutWidgetComponent, type CheckoutWidgetConfig } from '../lib/checkout-widget/checkout-widget.component';
 
 // Setup window polyfill for Node.js test runner
 if (typeof globalThis.window === 'undefined') {
@@ -52,6 +52,39 @@ describe('MJCheckoutWidgetComponent', () => {
             component.quantity.set(3);
             expect(component.isSingleUnit()).toBe(false);
             expect(component.isMultiUnit()).toBe(true);
+        });
+    });
+
+    describe('presentation inputs from an MJ Pages block', () => {
+        it('relabels the paid button but keeps the priced total, and relabels the free one outright', () => {
+            component.config = { unitPrice: 49.5, currency: 'USD' } as CheckoutWidgetConfig;
+            expect(component.submitButtonLabel()).toBe('Pay $49.50');
+            component.buttonLabel = '  Register now  ';
+            expect(component.submitButtonLabel()).toBe('Register now · $49.50');
+            component.config = { unitPrice: 0 } as CheckoutWidgetConfig;
+            expect(component.submitButtonLabel()).toBe('Register now');
+            component.buttonLabel = '';
+            expect(component.submitButtonLabel()).toBe('Complete Free Registration');
+            component.buttonLabel = 'x'.repeat(200);
+            expect(component.buttonLabel).toHaveLength(80);
+        });
+
+        it('coerces compact from boolean-attribute forms', () => {
+            for (const [value, expected] of [[true, true], ['', true], ['true', true], [false, false], ['false', false], [null, false], [undefined, false]] as const) {
+                component.compact = value;
+                expect(component.isCompact()).toBe(expected);
+            }
+        });
+
+        it('sets only the theme properties the widget actually defines, so a Brand Kit is inherited otherwise', () => {
+            component.config = { unitPrice: 10 } as CheckoutWidgetConfig;
+            expect(component.themeStyles()).toEqual({
+                primaryColor: null, accentColor: null, borderRadius: null, backgroundColor: null, textColor: null, fontFamily: null,
+            });
+            component.config = { unitPrice: 10, customUI: { theme: { primaryColor: ' #112233 ', textColor: '', fontFamily: '   ' } } } as CheckoutWidgetConfig;
+            expect(component.themeStyles()).toEqual({
+                primaryColor: '#112233', accentColor: null, borderRadius: null, backgroundColor: null, textColor: null, fontFamily: null,
+            });
         });
     });
 
@@ -142,6 +175,53 @@ describe('MJCheckoutWidgetComponent', () => {
         });
     });
 
+    describe('notice banner (#819)', () => {
+        it('shows a notice only while no error shows', () => {
+            component.noticeMessage = 'The total is 107.50, including 7.50 sales tax. Review it and press Pay again.';
+            expect(component.displayNoticeMessage()).toContain('107.50');
+            component.errorMessage = 'Your card was declined.';
+            expect(component.displayNoticeMessage()).toBeNull();
+            expect(component.displayErrorMessage()).toBe('Your card was declined.');
+        });
+    });
+
+    describe('copy primary info to all (#780)', () => {
+        it('leaves per-person custom fields alone and copies shared detail', () => {
+            component.config = {
+                isEvent: true,
+                extensionFields: [
+                    { name: 'attendeeEmail', label: 'Attendee email', type: 'text' },
+                    { name: 'badgeName', label: 'Badge name', type: 'text' },
+                    { name: 'studentId', label: 'Student ID', type: 'text' },
+                    { name: 'dietaryPreferences', label: 'Dietary needs', type: 'text' },
+                    { name: 'seatSection', label: 'Seat section', type: 'text', perPerson: true },
+                ],
+            } as CheckoutWidgetConfig;
+            component.onQuantityChange(2);
+            for (const [field, value] of Object.entries({
+                attendeeEmail: 'a@example.com', badgeName: 'Al', studentId: 'S1', dietaryPreferences: 'Vegan', seatSection: 'B',
+            })) {
+                component.updateUnitField(0, field, value);
+            }
+
+            component.copyPrimaryToAll();
+
+            const second = component.units()[1];
+            expect(second['dietaryPreferences']).toBe('Vegan');
+            expect(second['attendeeEmail']).toBe('');
+            expect(second['badgeName']).toBe('');
+            expect(second['studentId']).toBe('');
+            expect(second['seatSection']).toBe('');
+        });
+
+        it('lets a field definition override the name rule', () => {
+            expect(IsPerPersonCheckoutField('companyName', [{ name: 'companyName', perPerson: false }])).toBe(false);
+            expect(IsPerPersonCheckoutField('companyName', [])).toBe(true);
+            expect(IsPerPersonCheckoutField('company', [])).toBe(false);
+            expect(IsPerPersonCheckoutField('FirstName', [])).toBe(true);
+        });
+    });
+
     describe('custom JS lifecycle hooks and validation', () => {
         it('executes onValidate hook and blocks submission if hook returns false or error message', () => {
             window.MJCheckoutHooks = {
@@ -160,6 +240,37 @@ describe('MJCheckoutWidgetComponent', () => {
 
             expect(emitSpy).not.toHaveBeenCalled();
             expect(component.displayErrorMessage()).toBe('Domain @competitor.com is not allowed.');
+        });
+
+        it('keeps each widget’s customUI.js hooks to that widget, and drops them on destroy (#779)', () => {
+            const first = new MJCheckoutWidgetComponent();
+            first.config = { unitPrice: 0, customJS: 'window.MJCheckoutHooks = { onValidate: () => "first" };' } as CheckoutWidgetConfig;
+            first.ngOnInit();
+            const second = new MJCheckoutWidgetComponent();
+            second.config = { unitPrice: 0, customJS: 'widgetContext.hooks.onValidate = () => "second";' } as CheckoutWidgetConfig;
+            second.ngOnInit();
+
+            // A legacy page-wide assignment is moved to its widget; the page-wide object is untouched.
+            expect(window.MJCheckoutHooks).toBeUndefined();
+            expect(first.executeLifecycleHook('onValidate', {})).toBe('first');
+            expect(second.executeLifecycleHook('onValidate', {})).toBe('second');
+
+            first.ngOnDestroy();
+            expect(first.executeLifecycleHook('onValidate', {})).toBeUndefined();
+            expect(second.executeLifecycleHook('onValidate', {})).toBe('second');
+        });
+
+        it('falls back to the host page’s own hooks and leaves them in place', () => {
+            const hostHook = vi.fn().mockReturnValue('host');
+            window.MJCheckoutHooks = { onValidate: hostHook };
+            const widget = new MJCheckoutWidgetComponent();
+            widget.config = { unitPrice: 0, customJS: 'window.MJCheckoutHooks.onQuantityChange = () => "mine";' } as CheckoutWidgetConfig;
+            widget.ngOnInit();
+
+            expect(window.MJCheckoutHooks).toEqual({ onValidate: hostHook });
+            expect(widget.executeLifecycleHook('onValidate', {})).toBe('host');
+            expect(widget.executeLifecycleHook('onQuantityChange', {})).toBe('mine');
+            expect(new MJCheckoutWidgetComponent().executeLifecycleHook('onQuantityChange', {})).toBeUndefined();
         });
 
         it('executes onBeforeSubmit hook to enrich payload before emission', () => {
@@ -640,6 +751,90 @@ describe('MJCheckoutWidgetComponent', () => {
             expect(component.isLockedEmail(0, 'Email')).toBe(true);
             expect(component.isLockedEmail(0, 'firstName')).toBe(false);
             expect(component.isLockedEmail(1, 'email')).toBe(false);
+        });
+    });
+
+    describe('event registration UX and 100% comp discounts', () => {
+        it('bypasses payment readiness when a 100% promo code reduces totalGross to 0', () => {
+            component.config = { unitPrice: 275, allowCoupons: true, allowQuantity: true } as CheckoutWidgetConfig;
+            component.email.set('speaker@example.com');
+            component.firstName.set('Alex');
+            component.lastName.set('Speaker');
+            component.syncUnits();
+            fillLocation(component);
+            component.isPaymentReady = false;
+
+            // Before promo code: payment is required
+            expect(component.isFree()).toBe(false);
+            expect(component.requiresPayment()).toBe(true);
+            expect(component.isFormValid()).toBe(false);
+
+            // Apply 100% comp code: total drops to 0, card no longer blocks submit
+            component.appliedPromotion = { code: 'SPEAKER100', discount: 275, total: 0, quantity: 1 };
+            expect(component.isFree()).toBe(false);
+            expect(component.allowsPromotionCodes()).toBe(true);
+            expect(component.totalGross()).toBe(0);
+            expect(component.requiresPayment()).toBe(false);
+            expect(component.submitButtonLabel()).toBe('Complete Registration');
+            expect(component.isFormValid()).toBe(true);
+
+            const submitted = vi.spyOn(component.submitted, 'emit');
+            component.handleSubmit();
+            expect(submitted).toHaveBeenCalledTimes(1);
+            expect(submitted.mock.calls[0][0].totalGross).toBe(0);
+            expect(submitted.mock.calls[0][0].stripePaymentMethodId).toBeUndefined();
+
+            // Changing quantity invalidates the comp code and re-enables payment requirement
+            component.onQuantityChange(2);
+            expect(component.requiresPayment()).toBe(true);
+            expect(component.isFormValid()).toBe(false);
+        });
+
+        it('uses event-aware unit labels by default and honors explicit unitLabel', () => {
+            component.config = { unitPrice: 50 } as CheckoutWidgetConfig;
+            expect(component.isEventWidget()).toBe(false);
+            expect(component.unitLabel()).toBe('Item');
+            expect(component.singleUnitSectionTitle()).toBe('Details');
+
+            component.config = { unitPrice: 275, extensionEntityName: 'MJ_BizApps_Orders: Event Order Lines' } as CheckoutWidgetConfig;
+            expect(component.isEventWidget()).toBe(true);
+            expect(component.unitLabel()).toBe('Attendee');
+            expect(component.singleUnitSectionTitle()).toBe('Attendee Details');
+
+            component.config = { unitPrice: 275, isEvent: true, unitLabel: 'Participant' } as CheckoutWidgetConfig;
+            expect(component.unitLabel()).toBe('Participant');
+            expect(component.singleUnitSectionTitle()).toBe('Participant Details');
+        });
+
+        it('supports registering on behalf of someone else with a separate billing contact', () => {
+            component.config = { unitPrice: 0, isEvent: true, allowDifferentBuyer: true } as CheckoutWidgetConfig;
+            component.updateUnitField(0, 'firstName', 'Taylor');
+            component.updateUnitField(0, 'lastName', 'Exec');
+            component.updateUnitField(0, 'email', 'ceo@example.com');
+            fillLocation(component);
+
+            expect(component.isFormValid()).toBe(true);
+
+            // Toggle separate billing contact on: incomplete buyer fields block submission
+            component.onDifferentBuyerChange(true);
+            expect(component.isFormValid()).toBe(false);
+
+            component.buyerFirstName.set('Morgan');
+            component.buyerLastName.set('Assistant');
+            component.onBuyerEmailChange('ea@example.com');
+            expect(component.isFormValid()).toBe(true);
+
+            const submitted = vi.spyOn(component.submitted, 'emit');
+            component.handleSubmit();
+            expect(submitted).toHaveBeenCalledTimes(1);
+            const payload = submitted.mock.calls[0][0];
+            expect(payload.email).toBe('ea@example.com');
+            expect(payload.buyerContact).toEqual({
+                firstName: 'Morgan',
+                lastName: 'Assistant',
+                email: 'ea@example.com',
+            });
+            expect(payload.extensionData.units?.[0]?.['email']).toBe('ceo@example.com');
         });
     });
 });

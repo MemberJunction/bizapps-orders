@@ -12,6 +12,8 @@ import {
     DepositReleasedByCompany,
     HeldDeposit,
     PlanLineDeposits,
+    ReversalDepositWorking,
+    ScheduleSliceKey,
     SplitCashForCompany,
     type InstalmentCashFacts,
 } from '../PaymentScheduleBehavior.js';
@@ -45,7 +47,7 @@ describe('SplitCashForCompany', () => {
         expect(SplitCashForCompany(120, CO_A, rows)).toEqual({ Receivable: 0, Deposit: 120 });
     });
 
-    it('settles the invoiced instalments first and holds the rest as a deposit', () => {
+    it('settles the invoiced installments first and holds the rest as a deposit', () => {
         const rows = [invoiced('1', 100), row({ ID: '2', Amount: 200 })];
         expect(SplitCashForCompany(150, CO_A, rows)).toEqual({ Receivable: 100, Deposit: 50 });
     });
@@ -64,7 +66,7 @@ describe('SplitCashForCompany', () => {
         expect(SplitCashForCompany(50, CO_A, [invoiced('1', 100, 100)])).toEqual({ Receivable: 50, Deposit: 0 });
     });
 
-    it("Jeremy's overpayment: 400 on a 300 schedule with instalment 1 issued is AR 200, deposit 200", () => {
+    it("Jeremy's overpayment: 400 on a 300 schedule with installment 1 issued is AR 200, deposit 200", () => {
         const rows = [invoiced('1', 100), row({ ID: '2' }), row({ ID: '3' })];
         expect(SplitCashForCompany(400, CO_A, rows)).toEqual({ Receivable: 200, Deposit: 200 });
     });
@@ -82,12 +84,12 @@ describe('SplitCashForCompany', () => {
         expect(SplitCashForCompany(30, CO_A, [invoiced('1', 100)])).toEqual({ Receivable: 30, Deposit: 0 });
     });
 
-    it('naming a Scheduled instalment makes the whole payment a deposit, however much is owed elsewhere', () => {
+    it('naming a Scheduled installment makes the whole payment a deposit, however much is owed elsewhere', () => {
         const rows = [invoiced('1', 100), row({ ID: '2', Amount: 200 })];
         expect(SplitCashForCompany(150, CO_A, rows, '2')).toEqual({ Receivable: 0, Deposit: 150 });
     });
 
-    it('naming an Invoiced instalment settles it and deposits the overpayment', () => {
+    it('naming an Invoiced installment settles it and deposits the overpayment', () => {
         const rows = [invoiced('1', 100), invoiced('2', 200)];
         expect(SplitCashForCompany(150, CO_A, rows, '1')).toEqual({ Receivable: 100, Deposit: 50 });
     });
@@ -162,7 +164,7 @@ describe('HeldDeposit', () => {
 });
 
 describe('DepositReleasedByCompany', () => {
-    it('PM2 refunded: the 50 held on instalment 2 is released', () => {
+    it('PM2 refunded: the 50 held on installment 2 is released', () => {
         const before = [invoiced('1', 100, 100), row({ ID: '2', Amount: 200, AmountPaid: 50 })];
         const after = [invoiced('1', 100, 0), row({ ID: '2', Amount: 200, AmountPaid: 0 })];
         expect(DepositReleasedByCompany(before, after).get(CO_A)).toBe(50);
@@ -228,5 +230,46 @@ describe('PlanLineDeposits', () => {
         const start = { Facts: [row({ ID: '1' })], Released: new Map<string, number>() };
         const plan = PlanLineDeposits([{ CompanyID: CO_A.toUpperCase(), Amount: 60 }], false, null, start);
         expect(plan.Deposits.get(CO_A)).toBe(60);
+    });
+});
+
+describe('reversal deposits follow the row each line named (#812)', () => {
+    // Pay 100 naming invoiced instalment 1 and 150 naming scheduled instalment 2; refund all 250.
+    const before = [invoiced('1', 100, 100), row({ ID: '2', Amount: 200, AmountPaid: 150 })];
+    const after = [invoiced('1', 100, 0), row({ ID: '2', Amount: 200, AmountPaid: 0 })];
+
+    it('the line naming the invoiced installment un-clears AR; the line naming installment 2 takes the deposit', () => {
+        const start = ReversalDepositWorking(before, after, ['1', '2']);
+        const first = PlanLineDeposits([{ CompanyID: CO_A, Amount: 100 }], true, '1', start);
+        expect(first.Deposits.get(CO_A)).toBeUndefined();
+        const second = PlanLineDeposits([{ CompanyID: CO_A, Amount: 150 }], true, '2', first.Working);
+        expect(second.Deposits.get(CO_A)).toBe(150);
+    });
+
+    it('gives the same answer whichever line comes first', () => {
+        const start = ReversalDepositWorking(before, after, ['1', '2']);
+        const first = PlanLineDeposits([{ CompanyID: CO_A, Amount: 150 }], true, '2', start);
+        expect(first.Deposits.get(CO_A)).toBe(150);
+        const second = PlanLineDeposits([{ CompanyID: CO_A, Amount: 100 }], true, '1', first.Working);
+        expect(second.Deposits.get(CO_A)).toBeUndefined();
+    });
+
+    it('an unnamed line does not take the release of a row another line names', () => {
+        // 50 unnamed cash sat on instalment 3; 150 named instalment 2. Refund both, unnamed line first.
+        const b = [row({ ID: '2', Amount: 200, AmountPaid: 150 }), row({ ID: '3', Amount: 200, AmountPaid: 50 })];
+        const a = [row({ ID: '2', Amount: 200 }), row({ ID: '3', Amount: 200 })];
+        const start = ReversalDepositWorking(b, a, [null, '2']);
+        const unnamed = PlanLineDeposits([{ CompanyID: CO_A, Amount: 50 }], true, null, start);
+        expect(unnamed.Deposits.get(CO_A)).toBe(50);
+        // It came off instalment 3, which nobody named, so instalment 2's release is intact.
+        expect(unnamed.Working.ReleasedByRow?.get(ScheduleSliceKey('2', CO_A))).toBe(150);
+        const named = PlanLineDeposits([{ CompanyID: CO_A, Amount: 150 }], true, '2', unnamed.Working);
+        expect(named.Deposits.get(CO_A)).toBe(150);
+    });
+
+    it('never debits more deposit than the company released in total', () => {
+        const start = ReversalDepositWorking(before, after, []);
+        const plan = PlanLineDeposits([{ CompanyID: CO_A, Amount: 400 }], true, null, start);
+        expect(plan.Deposits.get(CO_A)).toBe(150);
     });
 });

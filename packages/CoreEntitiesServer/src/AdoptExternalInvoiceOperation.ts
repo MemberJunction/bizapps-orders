@@ -33,7 +33,8 @@ import {
 
 import { DecideAdoption, money } from './ExternalInvoiceBehavior.js';
 import { ResolveInvoiceRail } from './InvoiceRailResolver.js';
-import { ORDER_HEADER_ENTITY } from './entity-names.js';
+import { CheckRailCallerPermissions } from './RailCallerPermission.js';
+import { EXTERNAL_INVOICE_ENTITY, ORDER_HEADER_ENTITY } from './entity-names.js';
 import {
     LoadExternalInvoiceByID,
     stampHeaderDocumentNumber,
@@ -80,6 +81,20 @@ export class AdoptExternalInvoiceOperation extends OrdersAdoptExternalInvoiceOpe
                     ResultCode: 'NOT_CLAIMED',
                     Message: `${row.DocumentNumber} is ${row.Status}, not a claimed send. This operation resolves a send that was never confirmed; a ${row.Status.toLowerCase()} unit is issued again instead.`,
                     ExternalInvoiceID: row.ID,
+                    DocumentNumber: row.DocumentNumber,
+                };
+            }
+
+            const denied = CheckRailCallerPermissions(provider, user, [
+                { EntityName: EXTERNAL_INVOICE_ENTITY, Action: 'Update' },
+            ]);
+            if (denied) {
+                return {
+                    Success: false,
+                    ResultCode: 'ERROR',
+                    Message: denied,
+                    ExternalInvoiceID: row.ID,
+                    ExternalInvoiceRef: ref,
                     DocumentNumber: row.DocumentNumber,
                 };
             }

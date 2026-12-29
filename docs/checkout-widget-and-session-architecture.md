@@ -175,7 +175,8 @@ The diagram shows a few columns; discovery lists every column the rules below ke
    - `ntext` / `text`, `nvarchar(max)` / `varchar(max)` (stored as `Length` -1), and strings longer than 255 characters (`EntityField.MaxLength`; `Length` is bytes) ➔ `textarea`
    - Any other string ➔ `text`
 3. **Exclusions**: System audit fields (`__mj_CreatedAt`, `__mj_UpdatedAt`), primary keys (`ID`), parent `OrderLine` fields, `PersonID` (replaced by the contact inputs), `CheckInAt`, virtual fields and fields the API cannot update are excluded.
-4. **Required**: a discovered field is required when its column is `NOT NULL` and has no default. A column with a default (Event Order Lines' `AttendanceStatus`, default `Registered`) is optional, since the database fills it.
+4. **Required**: a discovered field is required when its column is `NOT NULL` and has no default. A column with a default (Event Order Lines' `AttendanceStatus`, default `Registered`) is optional, since the database fills it. A blank answer to such a field, or to a nullable one, is not written, so the default applies; a number that does not parse is dropped.
+5. **What the server writes**: draft and completion write only the extension columns the widget presents: its authored `extensionFields` when it has them, otherwise the columns these rules discover. Any other key a request sends is ignored, so a column added to the extension entity later is never writable through a widget that lists its own fields.
 
 ---
 
@@ -201,6 +202,8 @@ Both `ProductType` and `CheckoutWidget` have a `Configuration` column holding JS
 | `unitPrice` | Price per unit the widget displays. Unset or 0 shows the checkout as free, with no card form. The amount charged is the server's price. A paid product a promotion code brings to zero also hides the card form and asks for no agreement; its subscriptions are set not to renew on their own, since no card was kept. |
 | `currency` | Currency of the payment. Unset means USD; a payment intent in any other currency is refused, because orders do not yet record one. |
 | `unitMode` | `'perUnit'` collects details for each unit; `'perLine'` collects one set for the line. Booking splits by the product type's `unitMode` and the unit details sent, not by the widget's `unitMode`. When the product type is `'perUnit'`, a line that sends unit details must send one set per unit, so a `'perLine'` widget on a per-unit product is refused at quantity above 1 (see [Multi-Unit Discrete Expansion](#multi-unit-discrete-expansion-unitmode)). |
+| `unitLabel` | Singular label for unit headings and cards (e.g. `'Attendee'`, `'Ticket'`). Inherited from `ProductType.Configuration.unitLabel` when unset; defaults to `'Attendee'` for Event Order Lines and `'Item'` otherwise. |
+| `allowDifferentBuyer` | When true, offers a "Registering on behalf of someone else" checkbox that collects a separate Billing First Name, Last Name and Email so the order's Bill-To Person and receipt recipient can differ from Attendee 1. |
 | `allowQuantity` | Shows the quantity selector. |
 | `maxQuantity` | Highest quantity the selector offers (default 50). The server's cap comes from the product and product type instead. |
 | `stripePublishableKey` | Stripe publishable key the widget mounts its card form with. The payment provider's `<CredentialsRef>_PUBLISHABLE_KEY`, when the server has it, takes its place (see [Step 2](#step-2-create-a-checkout-widget-record)). |
@@ -212,7 +215,7 @@ Both `ProductType` and `CheckoutWidget` have a `Configuration` column holding JS
 | `redirectUrl` | Where the public checkout sends the buyer once the order is confirmed, with `order=<order number>` appended. |
 | `sendReceipt` | Asks the payment gateway to e-mail its own receipt to the buyer (Stripe `receipt_email`). Off by default. Server-side only. |
 | `extensionEntityName` | The order-line extension entity; `/initialize` fills it from the product type when it discovers the fields. |
-| `extensionFields` | Form fields for the extension entity (`name`, `label`, `type`, `required`, `placeholder`, `options`). Discovered from metadata when not authored (see [Metadata Reflection & Auto-Discovery](#metadata-reflection--auto-discovery)). |
+| `extensionFields` | Form fields for the extension entity (`name`, `label`, `type`, `required`, `placeholder`, `options`, `perPerson`). Discovered from metadata when not authored (see [Metadata Reflection & Auto-Discovery](#metadata-reflection--auto-discovery)). |
 | `questions` | Questions the buyer answers before paying (see [Questions at Checkout](#questions-at-checkout-questions)). |
 | `choiceGroups` | "Choose N of these M options" groups (see [Choice Groups at Checkout](#choice-groups-at-checkout-choicegroups)). |
 | `paymentProviderId` | The Payment Provider row that opens payment intents for this widget's sessions. Never taken from the client; required before a paid checkout can complete. Server-side only. |
@@ -224,7 +227,7 @@ Both `ProductType` and `CheckoutWidget` have a `Configuration` column holding JS
 
 `/initialize` sends the browser only an allowlist of these keys (`PUBLIC_CONFIGURATION_KEYS` in `packages/CoreEntitiesServer/src/CheckoutSessionService.ts`); `allowedProductIds`, `allowAnyProduct`, `sendReceipt`, `paymentProviderId`, `tenderCode` and `memberDiscountResolver` stay on the server.
 
-**`ProductTypeConfiguration`** (a product type's `Configuration`): `unitMode`, `allowQuantity`, `maxQuantity` and `customUI` are defaults for widgets that sell the type. At completion a `'perUnit'` type also splits a line into one line per set of unit details, and `maxQuantity` is the server's per-line cap when the product sets no `MaxQuantityPerLine`. `fieldOverrides` is declared, but nothing reads it yet.
+**`ProductTypeConfiguration`** (a product type's `Configuration`): `unitMode`, `unitLabel`, `allowQuantity`, `maxQuantity`, `fieldOverrides` and `customUI` are defaults for widgets that sell the type. At completion a `'perUnit'` type also splits a line into one line per set of unit details, and `maxQuantity` is the server's per-line cap when the product sets no `MaxQuantityPerLine`. `fieldOverrides` controls auto-discovered fields (`hidden`, `label`, `placeholder`, `required`, `options`, `order`), and columns marked `hidden: true` are also excluded from client writes when the widget relies on auto-discovery. When an Event checkout collects auto-discovered `company` or `title` inputs without explicit `BadgeCompany`/`BadgeTitle` values, completion preserves them on `EventOrderLine.BadgeCompany` / `BadgeTitle`.
 
 **`customUI`**: `js` (lifecycle hooks, below), `css` (added as a style element), `theme` (`primaryColor`, `accentColor`, `borderRadius`, `fontFamily`, `backgroundColor`, `textColor`, applied as the CSS variables below) and `componentOverrideKey`, which the widget reads but nothing renders yet.
 
@@ -243,10 +246,10 @@ When rendered, the checkout component applies theme tokens directly as CSS varia
 If `customUI.css` is supplied in the widget or product type configuration, the rules are injected into a custom style tag for granular design customization.
 
 ### Client-Side Lifecycle JavaScript Hooks
-Custom JS defined in `customUI.js` executes within the widget context:
+Custom JS defined in `customUI.js` executes within the widget context and registers its hooks on `widgetContext.hooks`, which belong to that widget alone:
 
 ```javascript
-window.MJCheckoutHooks = {
+Object.assign(widgetContext.hooks, {
     onInit({ config, distributionSlug }) {
         console.log("Widget initialized for distribution:", distributionSlug);
     },
@@ -264,10 +267,10 @@ window.MJCheckoutHooks = {
     onDestroy({ component }) {
         console.log("Widget instance unmounted");
     }
-};
+});
 ```
 
-The widget calls whatever `window.MJCheckoutHooks` holds, so the host page's own script can set it too. `customUI.js` runs through `new Function`, which a Content-Security-Policy without `'unsafe-eval'` blocks. The public checkout page MJAPI serves has such a policy, so there `customUI.js` does not run and the widget shows a notice instead.
+A widget calls its own hooks first, then any the host page's own script set on `window.MJCheckoutHooks`, which every widget on the page shares. A `customUI.js` written for `window.MJCheckoutHooks` still works: what it assigns there while it runs moves to its widget, and the page-wide object is put back, so two widgets on one page never call each other's hooks. A destroyed widget's hooks stop running. `customUI.js` runs through `new Function`, which a Content-Security-Policy without `'unsafe-eval'` blocks. The public checkout page MJAPI serves has such a policy, so there `customUI.js` does not run and the widget shows a notice instead.
 
 ---
 
@@ -280,7 +283,7 @@ Products represent different purchasing units:
 ### UI Behavior
 When `unitMode === 'perUnit'` (or the Angular config sets `isEvent`) and the quantity is above 1:
 - The form shows one card per unit, **Item 1** to **Item N**, under **Item Details (N)**.
-- A **Copy Primary Info to All** button copies the first card's fields, except name and e-mail, into the others.
+- A **Copy Primary Info to All** button copies the first card's shared fields (company, dietary needs) into the others. Fields that identify one attendee stay as they are: a field whose definition sets `perPerson: true`, or, when `perPerson` is unset, one whose name holds "email" or "name" or ends in "id".
 
 ### Database Persistence
 In `CheckoutSessionService.CompleteCheckout`:
@@ -630,13 +633,13 @@ Reference the class from the server bootstrap so the decorator is not tree-shake
 
 **Flow.**
 1. `POST /checkout/complete` confirms the order and answers straight away, without calling the host. When a step is registered the response carries `AccountStep: true`.
-2. The widget then calls `POST /checkout/account` with `{ sessionId, clientSessionKey }`, showing "Setting up your account…". Orders calls `EnsureAccount` with the buyer's e-mail, name, Person, order, company, session id and when the session began, and answers `Account: { Outcome, Message?, CanSetPassword, VerificationRequired, VerificationNote?, PasswordSetMessage? }`, where `VerificationRequired` is true for every `Created` account and the last two carry the host's wording when it gave any. The wording is kept with the session, so a reload shows the same text. A step that throws, or doesn't answer within `HostTimeoutSeconds` (default 10), is reported as `Failed`. It never changes the confirmed order.
+2. The widget then calls `POST /checkout/account` with `{ sessionId, clientSessionKey }`, showing "Setting up your account…". Orders calls `EnsureAccount` with the buyer's e-mail, name, Person, order, company, session id and when the session began, and answers `Account: { Outcome, Message?, CanSetPassword, VerificationRequired, VerificationNote?, PasswordSetMessage? }`, where `VerificationRequired` is true for every `Created` account and the last two carry the host's wording when it gave any. With `Account` comes `Confirmation: { OrderNumber, RedirectUrl, SuccessMessage }`, the order number and the widget's settings, which a reload needs because it skips `/initialize`. The wording is kept with the session, so a reload shows the same text. A step that throws, or doesn't answer within `HostTimeoutSeconds` (default 10), is reported as `Failed`. It never changes the confirmed order.
 3. `Created`: the widget shows a password form with the verification note, and after the password is set tells the buyer to verify the e-mail before signing in, or shows the host's wording instead. `POST /checkout/account/password` with `{ sessionId, clientSessionKey, password }` passes the password to `SetPassword`. The password is never stored or logged.
 4. `Exists`: the widget shows the step's message, or a default telling the buyer to sign in.
 5. `Failed`: the widget says the order is confirmed and offers "Try again", which calls `/checkout/account` again. "Not now" follows the redirect.
 6. `NotApplicable`: the session has no account step. The response carries no `Account`, exactly as when no step is registered.
 
-The widget's `redirectUrl` is followed once the step is settled, or when the buyer chooses "Not now". The widget remembers the completing session in `sessionStorage`, so a reload in the same tab after payment returns to an unsettled account step instead of starting a new checkout.
+The widget's `redirectUrl` is followed once the step is settled, or when the buyer chooses "Not now". The widget remembers the completing session in `sessionStorage`, so a reload in the same tab after payment returns to an unsettled account step instead of starting a new checkout. That screen shows the order number and follows the redirect from `/account`'s `Confirmation`.
 
 **Rules.**
 - The outcome is recorded in the session's `MetadataJSON`. `Created`, `Exists` and `NotApplicable` are final; asking again returns them without calling the host. Only `Failed` is asked again.
@@ -701,7 +704,7 @@ Example: `http://localhost:4103/checkout/summit-2027`
 
 That route returns a small, first-party HTML page (nonce-based CSP, no Explorer shell, no login) that talks only to the POST edge below (`initialize` → `draft` → `payment-intent` if required → `complete`; after the sale the element also calls `access-status`, and `account` and `account/password` when a host registered an account step). What the page contains depends on whether the element bundle was built:
 
-- **Bundle built (the normal case):** the page loads the `<mj-orders-checkout>` Angular Element from `GET {MJAPI}/checkout/element/main.js` and renders `<mj-orders-checkout slug="…" api-root="/checkout">`. The buyer gets the full reusable widget — `customUI` theming and the introspected extension fields. MJAPI finds the bundle in `@mj-biz-apps/orders-ng`'s `dist/checkout-element` (`resolveCheckoutElementDir` in `CheckoutServerExtension.ts`).
+- **Bundle built (the normal case):** the page loads the `<mj-orders-checkout>` Angular Element from `GET {MJAPI}/checkout/element/main.js` and renders `<mj-orders-checkout slug="…" api-root="/checkout">`. The buyer gets the full reusable widget — `customUI` theming and the introspected extension fields. MJAPI finds the bundle in `@mj-biz-apps/orders-ng`'s `dist/checkout-element` (`resolveCheckoutElementDir` in `CheckoutServerExtension.ts`). The `CHECKOUT_ELEMENT_DIR` environment variable, when set, names the one directory to serve it from instead.
 - **Bundle not found:** the page falls back to a minimal vanilla form driven by an inline boot script, against the same POST edge.
 
 Either way it is not an Explorer route. The element bundle itself is public static code, served to every origin, so a third-party site can load the same `main.js` and embed `<mj-orders-checkout>` directly (see *Embedding the checkout inside another widget* below).
@@ -717,8 +720,8 @@ When Orders is installed as an Open App (`dynamicPackages.server[]` includes `@m
 | Event | When | `detail` |
 |---|---|---|
 | `checkout-state-change` | each change of state: `LOADING`, `CHECKOUT`, `PROCESSING`, `SUCCESS`, `PASSWORD`, `ERROR`. `PASSWORD` is sent while the account step's password form shows after a sale (after `SUCCESS`, or on a reload that returns to the form); `SUCCESS` follows once the password is set or skipped | `{ state }` |
-| `checkout-complete` | the order is confirmed, before any `redirectUrl` is followed | `{ sessionId, productName, productId, amount, currency, coupon }` — `amount` is the order's total in major units; `currency` is the widget's `currency` upper-cased, or `null` when the widget sets none; `coupon` is the promotion code the draft applied, or `null` when none was |
-| `checkout-error` | the checkout could not load, or a step failed | `{ message }` |
+| `checkout-complete` | the order is confirmed, before any `redirectUrl` is followed | `{ sessionId, productName, productId, amount, currency, coupon, orderId? }` — `orderId` is the booked order's id, present only when `/complete` returned one (an MJ Pages island uses it to attribute the revenue); `amount` is the order's total in major units; `currency` is the widget's `currency` upper-cased, or `null` when the widget sets none; `coupon` is the promotion code the draft applied, or `null` when none was |
+| `checkout-error` | the checkout could not load, or a step failed | `{ stage, message }` — `stage` is where it failed: `initialize`, `draft`, `payment`, `complete` or `card` (card entry did not load). `message` is the text shown to the buyer, which can include server or payment-gateway wording: show it, but track `stage` and do not forward `message` to analytics |
 | `checkout-cancel` | the buyer pressed Cancel; the form has been reset to blank | `{}` |
 | `checkout-close` | sent with `checkout-cancel`, for a container such as a modal to close itself | `{}` |
 | `checkout-reset-refused` | a host's `checkout-reset` arrived while a payment was in flight or the account step was unsettled | `{ state }` |
@@ -728,7 +731,7 @@ With a `redirectUrl`, the page navigates away soon after `checkout-complete` (on
 
 Cancel clears every field, the error banner and the card entry; the checkout session stays open, so the buyer can start again. It is ignored while a payment is in flight.
 
-No detail carries the buyer's e-mail, name or any other personal data: the events reach every script on the host page. `productName` is the widget's `productName`, which `/initialize` fills from the product's name, or else its `title`.
+No detail is built from the buyer's e-mail, name or any other personal data: the events reach every script on the host page. The one free-text field is `checkout-error`'s `message`, buyer-facing text that is not meant for analytics. `productName` is the widget's `productName`, which `/initialize` fills from the product's name, or else its `title`.
 
 ```javascript
 document.addEventListener('checkout-complete', (e) => {
@@ -742,19 +745,85 @@ A host that opens the checkout inside its own panel (a chat or voice agent, say)
 
 ```html
 <mj-orders-checkout slug="annual-plan-voice" api-root="https://api.example.com/checkout"
-    email="caller@example.com" source="voice_agent" source-ref="conv-8f2c"></mj-orders-checkout>
+    email="caller@example.com" source="voice_agent" source-ref="conv-8f2c"
+    capture-cookies="visitor_id"></mj-orders-checkout>
 ```
 
 - **`slug`** picks the distribution, and with it the widget and product. Give each channel its own distribution to tell sales apart by slug.
 - **`email`** fills the e-mail field while it is empty; the buyer can still change it.
 - **`source`** and **`source-ref`** say where the checkout came from. They are kept on the checkout session as `MetadataJSON.Attribution` `{ Source, Reference }`, and the session's `DraftOrderID` names the order once it confirms — so an outbound consumer handling `OrderConfirmed` can read them by order. The order confirms a moment before `DraftOrderID` is stamped, so a consumer that finds no session for the order should retry the lookup shortly after. `source` is letters, digits and `_ - . :` up to 50 characters, `source-ref` up to 200 printable characters; an attribution that cannot be read is dropped, never a reason to refuse the checkout. The browser supplies it and anyone can set it, so it is reporting data only: nothing that pays out, such as a commission, may rely on it unless the server can verify it.
-- **Reset:** dispatch `checkout-reset` on the element to return it to a blank form (no `checkout-cancel` / `checkout-close`, since the host started it). It is refused with `checkout-reset-refused` `{ state }` while a payment is in flight, and after a sale while the account step still waits on the buyer (a password form showing, or a failed step not yet dismissed). Every reset starts a new session, before a sale as well as after one, so nothing about the previous buyer carries into the next. The reset reads `email`, `source` and `source-ref` again, so a host starting a new conversation sets them on the element first, then dispatches `checkout-reset`.
+- **`capture-cookies`** names first-party cookies on the host page (comma or space separated, at most 10) for the widget to send with each draft, for example a marketing tool's visitor cookie so an outbound consumer can tie the buyer to their earlier browsing. The widget also sends the page URL it is embedded on and the page that linked to it (`document.referrer`), with or without this attribute. They are kept on the checkout session as `MetadataJSON.Tracking` `{ PageURL, Cookies, ReferrerHost }` and read by order the same way as the attribution. Only what attribution needs is kept, because a URL can carry personal data: the page URL keeps its origin, path and the standard tracking parameters (`utm_*`, `gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`, `li_fat_id`), and the referrer only its host. A host page that stores structured data in a cookie (for example JSON about the visitor's first and latest visits) writes it with `encodeURIComponent`: the widget decodes it, and the 512-character cap and the no-`;` rule apply to the decoded value, so a value over the cap is dropped whole, never cut. They are read at each draft, not when the element loads, because a tracker can set its cookie after that; a later draft's values replace an earlier one's, and a cookie a later draft lacks is kept. The page URL and the referrer are `http(s)` up to 2000 characters; a cookie name is letters, digits and `_ . -` up to 64 characters, and its value up to 512 printable characters with no `;`. Anything that cannot be read is dropped, never a reason to refuse the checkout. Like the attribution, it comes from the browser and is reporting data only.
+- **Reset:** dispatch `checkout-reset` on the element to return it to a blank form (no `checkout-cancel` / `checkout-close`, since the host started it). It is refused with `checkout-reset-refused` `{ state }` while a payment is in flight, and after a sale while the account step still waits on the buyer (a password form showing, or a failed step not yet dismissed). Every reset starts a new session, before a sale as well as after one, so nothing about the previous buyer carries into the next. The reset reads `email`, `source`, `source-ref` and `capture-cookies` again, so a host starting a new conversation sets them on the element first, then dispatches `checkout-reset`.
 
 ```javascript
 const el = document.querySelector('mj-orders-checkout');
 el.addEventListener('checkout-reset-refused', () => { /* keep the panel open */ });
 el.dispatchEvent(new CustomEvent('checkout-reset'));
 ```
+
+### Embedding in MJ Pages / Web Studio (`mj-orders-checkout` Page Widget Type)
+
+`metadata/page-widget-types/.mj-orders-checkout-widget.json` registers the checkout as an MJ Pages
+Page Widget Type (`Code` `mj-orders-checkout`, island kind `checkout`, `ConversionEventType`
+`Checkout Complete`). A page author drops the block in the Page Composer and picks a published
+checkout in its config driver, `MJOrdersCheckoutPageWidgetConfig` (`@mj-biz-apps/orders-ng`,
+`lib/page-widgets/`): it lists every Active widget reached through an Active distribution (name,
+slug, what it sells, status), with search, and edits the block props `WidgetSlug`, `Headline`,
+`Subheadline`, `ButtonLabel`, `CompactMode` and `CheckoutRootPath` (default `/checkout`). Product
+names come from the `OrdersEngine` catalog (`LoadOrdersEngine`); when it cannot load for the author
+the checkouts are still listed, unnamed. A widget whose `Configuration` is not a JSON object, or names
+no product (`productId`, `productSku`, `allowedProductIds` or `allowAnyProduct`), is listed with a
+"Not embeddable" badge and the reason, and cannot be selected.
+
+Slugs follow one rule on the edge (`isValidCheckoutSlug`), the island and the picker: a letter or
+digit, then up to 127 letters, digits, `.`, `_` or `-`, and not one of the path segments mounted on the
+root (`initialize`, `draft`, `payment-intent`, `complete`, `account`, `access-status`, `element`,
+`renew`, `page-island.js`). The island emits the edge's pattern and list verbatim; the picker keeps a
+copy, and shared test vectors in the three suites hold them together.
+
+On the published page the island imports `GET {RootPath}/page-island.js`
+(`packages/Server/src/checkout-page-island.ts`), a public ES module served before `/:slug` with the
+element bundle's any-origin CORS grant and a five-minute public cache. Its `mount(el, ctx)`:
+
+- validates the slug (`ctx.Config.WidgetSlug`, else the island key) and resolves the root path: a
+  root-relative `CheckoutRootPath` other than the stock `/checkout` wins; otherwise the path the
+  module was served from (same origin), so a deployment at `/shop/checkout` works with the default
+  props; then the configured value, then the edge's RootPath. It shows a `role="alert"` message when
+  the slug is missing or invalid;
+- maps the page's Brand Kit onto the element's theme hooks: `--mj-page-primary` → `--mj-primary-color`,
+  `--mj-page-surface`/`--mj-page-bg` → `--mj-bg-color`, `--mj-page-text` → `--mj-text-color`,
+  `--mj-page-font-body` → `--mj-font-family`, `--mj-page-radius` → `--mj-border-radius`. The element
+  has no hooks for the Brand Kit's border colour or button radius;
+- mounts `<mj-orders-checkout>` when its bundle is built (or already defined), waiting up to 6 s for
+  the definition, with `button-label` and `compact="true"` when the block sets them; otherwise it
+  frames `{RootPath}/{slug}?embed=1` (`&compact=1`) on the same origin and, on the frame's `load`,
+  sends the button label as a same-origin `postMessage` (`source: 'mj-orders-checkout-host'`,
+  `type: 'configure'`), never in the URL;
+- reports the funnel: `mj-page-checkout-start` `{ IslandID, WidgetSlug, CheckoutKey }` once, on the
+  first focus inside the checkout or on submit, and `mj-page-checkout-complete`
+  `{ IslandID, WidgetSlug, OrderID, OrderNumber, SessionID, Amount, Currency }` once per order (keyed
+  by order id, else session id), so a reset checkout that sells again reports again. `Currency` is
+  upper-case. Both are bubbling DOM events on the island, plus the `Checkout Start` /
+  `Checkout Complete` beacons through `ctx.EmitBeacon`, or the consented `<mj-pages-beacon>` when the
+  host gives none. No personal data;
+- returns a disposer and keeps one live mount per element. Mounting the same element again disposes
+  the previous mount; a mount superseded, disposed or removed from the DOM while the element bundle
+  loads attaches nothing; the island leaving the DOM disposes it; nothing is emitted after disposal.
+
+The element's `button-label` replaces the pay button's wording while keeping the priced total
+(`Register · $25.00`), and `Processing...` still shows while paying; `compact` tightens the widget's
+padding and spacing. Both are presentation only. The widget sets a theme custom property inline only
+when its own `customUI.theme` gives it a value, so an unthemed widget inherits the page's Brand Kit.
+
+`?embed=1` (exactly `1`: not `true`, not a repeated parameter) on `GET /checkout/:slug` (and its
+error pages) relaxes framing to this same origin only
+(`frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`); every other header is unchanged. The page
+then carries a nonce-protected bridge (its height reporter tolerates a torn-down document) that posts
+`resize`, `checkout-started` and `checkout-completed` messages (`source: 'mj-orders-checkout'`) to `window.location.origin` only, and
+the island accepts a message only from that origin, from the frame it created, with that source tag.
+The vanilla fallback page dispatches the element's `checkout-state-change` (`PROCESSING`) and
+`checkout-complete` events from `#mj-co`, so both hosts speak one contract. Nothing new is sent to the
+edge: prices, amounts and providers stay server-side.
 
 ### 3. Headless & Custom Frontend Integration — the anonymous checkout edge
 
@@ -763,7 +832,7 @@ The app ships its own public REST edge: **`CheckoutServerExtension`** (`@mj-biz-
 1. `GET /checkout/:slug` — first-party HTML host page for the distribution (404 if the slug is reserved or not an Active distribution)
    - `GET /checkout/renew/:token` — the update-card link's page ([Paying a renewal through the checkout](#paying-a-renewal-through-the-checkout-the-update-card-link)): the same host page in the pay-renewal mode
 2. `POST /checkout/initialize` — body `{ slug, clientSessionKey, turnstileToken?, renewalToken? }`
-3. `POST /checkout/draft` — body `{ sessionId, clientSessionKey, email, lines, billingAddress, attribution?, answers?, choices?, promotionCodes?, memberToken? }`
+3. `POST /checkout/draft` — body `{ sessionId, clientSessionKey, email, lines, billingAddress, attribution?, tracking?, answers?, choices?, promotionCodes?, memberToken? }`
 4. `POST /checkout/payment-intent` — body `{ sessionId, clientSessionKey, autoRenewConsent? }` → returns the gateway `ClientSecret` for Stripe.js confirmation
 5. `POST /checkout/complete` — body `{ sessionId, clientSessionKey, turnstileToken? }` → the confirmation, with `AccountStep: true` when a host registered an account step
 6. `POST /checkout/account` — body `{ sessionId, clientSessionKey }` → the account step's outcome (see [Account Step After Payment](#account-step-after-payment-checkoutaccountstep))
@@ -841,7 +910,7 @@ Initializes a new checkout session (or reuses the caller's open, unexpired one).
 The sample is abbreviated: the response also carries `ClientSessionKey`, `WidgetID`, `CompanyID`, `CustomCSS`, `CustomJS` and `ExpiresAt`, each discovered field has a `placeholder`, and `extensionFields` lists every column discovery keeps (see [Auto-Discovery Rules](#auto-discovery-rules)).
 
 ### 2. `UpdateDraft(sessionID, clientSessionKey, email, lines, billingAddress, contextUser?, options?)`
-Recalculates draft pricing in memory and persists the priced snapshot to the session. `options.Answers` carries the buyer's answers to the widget's `questions` (see [Questions at Checkout](#questions-at-checkout-questions)); `options.Choices` carries their picks from its `choiceGroups` (see [Choice Groups at Checkout](#choice-groups-at-checkout-choicegroups)); `options.Attribution` carries the checkout's source; `options.PromotionCodes` carries codes the buyer typed, refused unless the widget sets `allowCoupons`; `options.MemberToken` applies a [verified-member discount](#verified-member-discount), and the response then carries `MemberDiscountApplied` and, when no discount applied, `MemberDiscountMessage`.
+Recalculates draft pricing in memory and persists the priced snapshot to the session. `options.Answers` carries the buyer's answers to the widget's `questions` (see [Questions at Checkout](#questions-at-checkout-questions)); `options.Choices` carries their picks from its `choiceGroups` (see [Choice Groups at Checkout](#choice-groups-at-checkout-choicegroups)); `options.Attribution` carries the checkout's source; `options.Tracking` carries the embedding page URL, its referrer and captured cookies (see `capture-cookies` above); `options.PromotionCodes` carries codes the buyer typed, refused unless the widget sets `allowCoupons`; `options.MemberToken` applies a [verified-member discount](#verified-member-discount), and the response then carries `MemberDiscountApplied` and, when no discount applied, `MemberDiscountMessage`.
 
 The billing location is required. `Country` is an ISO 3166-1 alpha-2 code; `StateProvince` is an ISO 3166-2 subdivision code without its country prefix (`IL`, not `US-IL`), required for US, CA and AU; `PostalCode` is required and shape-checked for those three. Free text such as `"Illinois"` is refused. The lists and the check live in `@mj-biz-apps/orders-entities` (`billing-location.ts`), shared by the widget's pickers and the server. Tax is priced from the location inline (nothing is saved for it at draft), and the result's `Tax` is the tax resolved; `TotalGross` includes it. Resolves (but never creates) the payer Person by email so person-specific pricing applies to drafts, and resolves it again when the email changes; runs the [pre-purchase checks](#pre-purchase-checks); detaches a previously opened payment intent when the total changes. Quantities are capped per line (`Product.MaxQuantityPerLine`, `ProductType.Configuration.maxQuantity`, or the server default of 100), and a checkout carries at most 50 lines.
 

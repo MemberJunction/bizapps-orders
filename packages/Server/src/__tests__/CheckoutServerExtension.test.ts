@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { Application, Request, Response } from 'express';
 
 const mockRunView = vi.fn();
@@ -67,7 +70,32 @@ import {
     SetCheckoutAccountPassword,
 } from '@mj-biz-apps/orders-core-entities-server';
 import { LogStatus } from '@memberjunction/core';
-import { CheckoutServerExtension, shouldServeCheckoutElementSourceMap, turnstileConfigGap } from '../CheckoutServerExtension.js';
+import {
+    CheckoutServerExtension,
+    resolveCheckoutElementDir,
+    shouldServeCheckoutElementSourceMap,
+    turnstileConfigGap,
+} from '../CheckoutServerExtension.js';
+
+// The routes the extension registers depend on whether a built element bundle exists. Point it at a
+// stub bundle so these tests do not depend on `packages/Angular` having been built (#795).
+const builtElementDir = mkdtempSync(path.join(tmpdir(), 'checkout-element-'));
+writeFileSync(path.join(builtElementDir, 'main.js'), '// stub element bundle\n');
+writeFileSync(path.join(builtElementDir, 'main.js.map'), '{}');
+const unbuiltElementDir = mkdtempSync(path.join(tmpdir(), 'checkout-element-none-'));
+const previousElementDir = process.env.CHECKOUT_ELEMENT_DIR;
+beforeAll(() => {
+    process.env.CHECKOUT_ELEMENT_DIR = builtElementDir;
+});
+afterAll(() => {
+    if (previousElementDir === undefined) {
+        delete process.env.CHECKOUT_ELEMENT_DIR;
+    } else {
+        process.env.CHECKOUT_ELEMENT_DIR = previousElementDir;
+    }
+    rmSync(builtElementDir, { recursive: true, force: true });
+    rmSync(unbuiltElementDir, { recursive: true, force: true });
+});
 
 type RouteMap = {
     get: Record<string, (req: Request, res: Response) => void>;
@@ -156,7 +184,7 @@ describe('CheckoutServerExtension', () => {
         mockRunView.mockResolvedValue({ Success: true, Results: [{ ID: 'dist-1', CheckoutWidgetID: 'widget-1' }] });
     });
 
-    it('registers POST verbs plus GET /:slug and reports both in RegisteredRoutes', async () => {
+    it('registers POST verbs plus GET /page-island.js and GET /:slug and reports them in RegisteredRoutes', async () => {
         const { app, routes } = mockApp();
         const ext = new CheckoutServerExtension();
         const result = await ext.Initialize(app, {
@@ -176,8 +204,11 @@ describe('CheckoutServerExtension', () => {
             '/checkout/initialize',
             '/checkout/payment-intent',
         ]);
-        expect(Object.keys(routes.get).sort()).toEqual(['/checkout/:slug', '/checkout/element/main.js', '/checkout/renew/:token'].sort());
+        expect(Object.keys(routes.get).sort()).toEqual(['/checkout/:slug', '/checkout/element/main.js', '/checkout/page-island.js', '/checkout/renew/:token'].sort());
         expect(routes.get['/checkout/element/main.js.map']).toBeUndefined();
+        // Registered before `/:slug`, which would otherwise take `page-island.js` as a slug.
+        const getOrder = Object.keys(routes.get);
+        expect(getOrder.indexOf('/checkout/page-island.js')).toBeLessThan(getOrder.indexOf('/checkout/:slug'));
         expect(result.RegisteredRoutes).toEqual([
             'POST /checkout/initialize',
             'POST /checkout/draft',
@@ -187,8 +218,152 @@ describe('CheckoutServerExtension', () => {
             'POST /checkout/account/password',
             'POST /checkout/access-status',
             'GET /checkout/renew/:token',
+            'GET /checkout/page-island.js',
             'GET /checkout/:slug',
         ]);
+    });
+
+    describe('the MJ Pages island adapter (GET /page-island.js)', () => {
+        async function getIsland(rootPath = '/checkout'): Promise<ReturnType<typeof mockRes>> {
+            const { app, routes } = mockApp();
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: rootPath, Settings: {} });
+            const res = mockRes();
+            const route = `${rootPath.replace(/\/+$/, '')}/page-island.js`;
+            await routes.get[route]({ headers: { origin: 'https://pages.example' }, socket: {} } as unknown as Request, res as unknown as Response);
+            return res;
+        }
+
+        it('serves a public, briefly cacheable ES module to any origin, before any auth or distribution lookup', async () => {
+            mockGetSystemUser.mockReturnValue(undefined);
+            const res = await getIsland();
+            expect(res.statusCode).toBe(200);
+            expect(res.headers['content-type']).toBe('application/javascript; charset=utf-8');
+            expect(res.headers['x-content-type-options']).toBe('nosniff');
+            expect(res.headers['cache-control']).toBe('public, max-age=300');
+            expect(res.headers['access-control-allow-origin']).toBe('*');
+            expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+            expect(res.body).toContain('export async function mount(el, ctx)');
+            expect(res.body).toContain('export const hydrate = mount;');
+            expect(mockRunView).not.toHaveBeenCalled();
+        });
+
+        it('names the mounted root path and whether the element bundle is built', async () => {
+            const res = await getIsland('/shop/checkout/');
+            expect(res.body).toContain('const DEFAULT_ROOT_PATH = "/shop/checkout";');
+            expect(res.body).toContain('const ELEMENT_AVAILABLE = true;');
+            process.env.CHECKOUT_ELEMENT_DIR = unbuiltElementDir;
+            try {
+                const unbuilt = await getIsland();
+                expect(unbuilt.body).toContain('const ELEMENT_AVAILABLE = false;');
+            } finally {
+                process.env.CHECKOUT_ELEMENT_DIR = builtElementDir;
+            }
+        });
+    });
+
+    describe('GET /:slug?embed=1 — the framed fallback of the MJ Pages island', () => {
+        async function getHost(query: Record<string, string | string[]>, slug = 'summit-2027'): Promise<ReturnType<typeof mockRes>> {
+            const { app, routes } = mockApp();
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
+            const res = mockRes();
+            await routes.get['/checkout/:slug'](
+                { params: { slug }, query, headers: {}, socket: { remoteAddress: '127.0.0.42' } } as unknown as Request,
+                res as unknown as Response
+            );
+            return res;
+        }
+
+        it('allows framing by this same origin only, and keeps every other protection', async () => {
+            for (const embed of ['1']) {
+                const res = await getHost({ embed });
+                expect(res.statusCode).toBe(200);
+                expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+                const csp = res.headers['content-security-policy'];
+                expect(csp).toContain("frame-ancestors 'self'");
+                expect(csp).not.toContain("frame-ancestors 'none'");
+                expect(csp).toContain("default-src 'none'");
+                expect(csp).toContain("base-uri 'none'");
+                expect(csp).toContain("form-action 'none'");
+                expect(res.headers['referrer-policy']).toBe('no-referrer');
+                expect(res.headers['cache-control']).toBe('no-store');
+                expect(res.body).toContain('<body data-embed="1">');
+                expect(res.body).toContain("window.parent.postMessage(message, origin)");
+            }
+        });
+
+        it('stamps compact only when asked, and ignores any other embed value', async () => {
+            const compact = await getHost({ embed: '1', compact: '1' });
+            expect(compact.body).toContain('<body data-embed="1" data-compact="1">');
+            const notEmbedded = await getHost({ embed: 'yes', compact: '1' });
+            expect(notEmbedded.headers['x-frame-options']).toBe('DENY');
+            expect(notEmbedded.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+            expect(notEmbedded.body).not.toMatch(/<(body|main)[^>]* data-embed=/);
+            expect(notEmbedded.body).not.toMatch(/<(body|main)[^>]* data-compact=/);
+        });
+
+        function expectFramed(res: ReturnType<typeof mockRes>, framed: boolean): void {
+            expect(res.headers['x-frame-options']).toBe(framed ? 'SAMEORIGIN' : 'DENY');
+            expect(res.headers['content-security-policy']).toContain(framed ? "frame-ancestors 'self'" : "frame-ancestors 'none'");
+        }
+
+        it.each([
+            ['embed=1', { embed: '1' }, true],
+            ['embed=true', { embed: 'true' }, false],
+            ['embed omitted', {}, false],
+            ['embed repeated', { embed: ['1', '1'] }, false],
+        ] as Array<[string, Record<string, string | string[]>, boolean]>)('treats %s as framed=%s on the success page', async (_label, query, framed) => {
+            const res = await getHost(query);
+            expect(res.statusCode).toBe(200);
+            expectFramed(res, framed);
+            if (framed) {
+                expect(res.body).toContain('<body data-embed="1">');
+            } else {
+                expect(res.body).not.toMatch(/<(body|main)[^>]* data-embed=/);
+                expect(res.body).not.toContain('postMessage');
+            }
+        });
+
+        it.each([
+            ['embed=1', { embed: '1' }, true],
+            ['embed=true', { embed: 'true' }, false],
+            ['embed omitted', {}, false],
+            ['embed repeated', { embed: ['1', '1'] }, false],
+        ] as Array<[string, Record<string, string | string[]>, boolean]>)('treats %s as framed=%s on the error pages', async (_label, query, framed) => {
+            const invalid = await getHost(query, 'renew');
+            expect(invalid.statusCode).toBe(404);
+            expectFramed(invalid, framed);
+            mockRunView.mockResolvedValueOnce({ Success: true, Results: [] });
+            const missing = await getHost(query, 'missing-event');
+            expect(missing.statusCode).toBe(404);
+            expectFramed(missing, framed);
+        });
+
+        it('reads compact only as exactly 1, and only with embed', async () => {
+            for (const compact of ['true', 'yes', ['1', '1']] as Array<string | string[]>) {
+                const res = await getHost({ embed: '1', compact });
+                expect(res.body).toContain('<body data-embed="1">');
+                expect(res.body).not.toMatch(/<(body|main)[^>]* data-compact=/);
+                expect(res.body).not.toMatch(/<mj-orders-checkout [^>]*compact=/);
+            }
+            const res = await getHost({ embed: '1', compact: '1' });
+            expect(res.body).toContain('<mj-orders-checkout slug="summit-2027" api-root="/checkout"');
+            expect(res.body).toMatch(/<mj-orders-checkout [^>]* compact="true">/);
+        });
+
+        it('lets the island frame show its error page too, rather than a refused frame', async () => {
+            mockRunView.mockResolvedValueOnce({ Success: true, Results: [] });
+            const res = await getHost({ embed: '1' }, 'missing-event');
+            expect(res.statusCode).toBe(404);
+            expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+            expect(res.headers['content-security-policy']).toContain("frame-ancestors 'self'");
+        });
+
+        it('stays unframeable without the flag', async () => {
+            const res = await getHost({});
+            expect(res.headers['x-frame-options']).toBe('DENY');
+            expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+            expect(res.body).not.toContain('postMessage');
+        });
     });
 
     it('warns at startup when Turnstile is not configured, naming the missing setting', async () => {
@@ -249,11 +424,6 @@ describe('CheckoutServerExtension', () => {
             renewalEdge.loadOrder.mockResolvedValueOnce({ SourceCheckoutWidgetID: 'widget-1' });
             mockRunView.mockResolvedValueOnce({ Success: true, Results: [{ Slug: 'annual-plan' }] });
             const res = await get(routes, 'payload.signature');
-            // Without a built element bundle the page cannot host the mode, and says so.
-            if (res.statusCode === 503) {
-                expect(res.body).toContain('not available on this server');
-                return;
-            }
             expect(res.statusCode).toBe(200);
             expect(res.body).toContain('slug="annual-plan"');
             expect(res.body).toContain('renewal-token="payload.signature"');
@@ -287,6 +457,46 @@ describe('CheckoutServerExtension', () => {
         );
         expect(CheckoutSessionService.UpdateDraft).toHaveBeenCalledWith('s-1', 'k', 'a@b.com', [], null, expect.anything(), {
             PromotionCodes: ['SAVE10'],
+        });
+    });
+
+    describe('with no element bundle built', () => {
+        beforeEach(() => {
+            process.env.CHECKOUT_ELEMENT_DIR = unbuiltElementDir;
+        });
+        afterEach(() => {
+            process.env.CHECKOUT_ELEMENT_DIR = builtElementDir;
+        });
+
+        it('resolves no element directory', () => {
+            expect(resolveCheckoutElementDir()).toBeNull();
+            expect(resolveCheckoutElementDir({ CHECKOUT_ELEMENT_DIR: builtElementDir })).toBe(builtElementDir);
+        });
+
+        it('registers no element route and serves the fallback page', async () => {
+            const { app, routes } = mockApp();
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
+            expect(Object.keys(routes.get).sort()).toEqual(['/checkout/:slug', '/checkout/page-island.js', '/checkout/renew/:token'].sort());
+            const res = mockRes();
+            await routes.get['/checkout/:slug'](
+                { params: { slug: 'summit-2027' }, headers: {}, socket: { remoteAddress: '127.0.0.1' } } as unknown as Request,
+                res as unknown as Response
+            );
+            expect(res.statusCode).toBe(200);
+            expect(res.body).not.toContain('/checkout/element/main.js');
+        });
+
+        it('answers an update-card link with 503, since only the element hosts pay-renewal mode', async () => {
+            const { app, routes } = mockApp();
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
+            renewalEdge.verify.mockResolvedValueOnce({ Valid: true, OrderID: 'aaaaaaaa-0000-4000-8000-000000000001', SubscriptionID: 's', ExpiresAt: new Date() });
+            const res = mockRes();
+            await routes.get['/checkout/renew/:token'](
+                { params: { token: 'p.s' }, headers: {}, socket: { remoteAddress: '127.0.0.9' } } as unknown as Request,
+                res as unknown as Response
+            );
+            expect(res.statusCode).toBe(503);
+            expect(res.body).toContain('not available on this server');
         });
     });
 
@@ -682,6 +892,22 @@ describe('CheckoutServerExtension', () => {
             res as unknown as Response
         );
         expect(CheckoutSessionService.UpdateDraft).toHaveBeenCalledWith('sess-1', 'k', 'a@b.com', [], null, user, { Attribution: attribution, Answers: undefined });
+    });
+
+    it('passes the draft body tracking through to UpdateDraft', async () => {
+        const user = { ID: 'svc-1', Email: 'svc@example.com' };
+        mockGetSystemUser.mockReturnValue(user);
+        vi.mocked(CheckoutSessionService.UpdateDraft).mockResolvedValue({
+            Success: true, SessionID: 'sess-1', Subtotal: 0, Tax: 0, Adjustments: 0, TotalGross: 0, RequiresPayment: false, Lines: [],
+        });
+        const ext = new CheckoutServerExtension();
+        const res = mockRes();
+        const tracking = { pageUrl: 'https://example.com/pricing', cookies: { visitor: 'abc' } };
+        await (ext as unknown as { handleDraft(req: Request, res: Response): Promise<void> }).handleDraft(
+            { body: { sessionId: 'sess-1', clientSessionKey: 'k', email: 'a@b.com', lines: [], tracking } } as unknown as Request,
+            res as unknown as Response
+        );
+        expect(CheckoutSessionService.UpdateDraft).toHaveBeenCalledWith('sess-1', 'k', 'a@b.com', [], null, user, expect.objectContaining({ Tracking: tracking }));
     });
 
     it('passes the buyer answers from the draft body to UpdateDraft (#322)', async () => {

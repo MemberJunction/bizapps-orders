@@ -33,6 +33,7 @@ import {
     TodayAsDateValue,
     type BillingLocation,
     type CheckoutWidgetConfiguration,
+    type FieldOverrideConfiguration,
     type ProductTypeConfiguration,
     type TaxAddress,
     CheckAnswersAgainstQuestions,
@@ -43,6 +44,10 @@ import {
     type ResolvedCheckoutAnswer,
     NormalizeCheckoutAttribution,
     type CheckoutAttribution,
+    MergeCheckoutTracking,
+    NormalizeCheckoutTracking,
+    NormalizeStoredCheckoutTracking,
+    type CheckoutTracking,
     CheckCheckoutChoices,
     ChoicesForStorage,
     ReadCheckoutChoiceGroups,
@@ -105,6 +110,9 @@ const PRODUCT_ENTITY = 'MJ_BizApps_Orders: Products';
 const PRODUCT_TYPE_ENTITY = 'MJ_BizApps_Orders: Product Types';
 const PERSON_ENTITY = 'MJ_BizApps_Common: People';
 const ADDRESS_ENTITY = 'MJ_BizApps_Common: Addresses';
+
+/** Shown when no checkout session could be created or resumed for a widget and client key. */
+const SESSION_START_RETRY_MESSAGE = 'Checkout could not start just now. Please try again in a minute.';
 const ADDRESS_LINK_ENTITY = 'MJ_BizApps_Common: Address Links';
 const ADDRESS_TYPE_ENTITY = 'MJ_BizApps_Common: Address Types';
 const BILLING_ADDRESS_TYPE = 'Billing';
@@ -197,14 +205,26 @@ export interface CheckoutBillingAddressInput {
     PostalCode?: string;
 }
 
+/**
+ * Optional billing contact name sent when the buyer is registering on behalf of someone else
+ * (so a new payer Person for `session.Email` does not inherit Attendee 1's name).
+ */
+export interface CheckoutBuyerContactInput {
+    FirstName?: string;
+    LastName?: string;
+}
+
 /** What a session's MetadataJSON holds between draft and completion. */
 interface CheckoutSnapshot {
     Lines?: CheckoutLineInput[];
     PricedLines?: CheckoutLineSummary[];
     TotalGross?: number;
     BillingAddress?: BillingLocation;
+    BuyerContact?: CheckoutBuyerContactInput;
     Answers?: CheckoutAnswersInput;
     Attribution?: CheckoutAttribution;
+    /** The embedding page and the cookies the host asked the widget to capture. */
+    Tracking?: CheckoutTracking;
     Choices?: CheckoutChoicesInput;
     /**
      * Promotion code a verified member token earned. The token itself is never stored. A draft
@@ -466,20 +486,10 @@ export class CheckoutSessionService {
             return { Success: false, ErrorMessage: 'The requested checkout widget is currently unavailable' };
         }
 
-        // Check for existing unexpired session for this client. An ISO-8601 literal compares
-        // correctly on both SQL Server and PostgreSQL — GETUTCDATE() is T-SQL-only.
-        const escapedKey = EscapeText(clientSessionKey.trim());
-        const nowUtc = new Date().toISOString();
-        const sessRes = await rv.RunView<mjBizAppsOrdersCheckoutSessionEntity>({
-            EntityName: CHECKOUT_SESSION_ENTITY,
-            ExtraFilter: `CheckoutWidgetID = '${widget.ID}' AND ClientSessionKey = '${escapedKey}' AND Status = 'Open' AND ExpiresAt > '${nowUtc}'`,
-            ResultType: 'entity_object'
-        }, contextUser);
-
-        let session: mjBizAppsOrdersCheckoutSessionEntity;
-        if (sessRes.Success && sessRes.Results && sessRes.Results.length > 0) {
-            session = sessRes.Results[0];
-        } else {
+        // One open sale session per widget and client key: a unique index holds it (#782), so an
+        // overlapping second call's insert fails and that call resumes the first call's session.
+        let session = await this.findOpenSaleSession(widget.ID, clientSessionKey, contextUser);
+        if (!session) {
             session = await md.GetEntityObject<mjBizAppsOrdersCheckoutSessionEntity>(CHECKOUT_SESSION_ENTITY, contextUser);
             session.NewRecord();
             session.CheckoutWidgetID = widget.ID;
@@ -491,9 +501,20 @@ export class CheckoutSessionService {
             expires.setHours(expires.getHours() + 2); // 2 hour checkout session TTL
             session.ExpiresAt = expires;
 
-            const saved = await session.Save();
+            let saved = false;
+            try {
+                saved = await session.Save();
+            } catch (err) {
+                LogError(`[CheckoutSessionService] Checkout session insert failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
             if (!saved) {
-                return { Success: false, ErrorMessage: 'Failed to initialize checkout session record' };
+                const concurrent = await this.findOpenSaleSession(widget.ID, clientSessionKey, contextUser);
+                if (!concurrent) {
+                    // Most likely an expired session that could not be marked Expired still holds
+                    // the index; ReapExpiredOpenSessions clears it within a minute.
+                    return { Success: false, ErrorMessage: SESSION_START_RETRY_MESSAGE };
+                }
+                session = concurrent;
             }
         }
 
@@ -535,6 +556,35 @@ export class CheckoutSessionService {
             CustomJS: configObj.customUI.js || widget.CustomJS,
             ExpiresAt: session.ExpiresAt.toISOString()
         };
+    }
+
+    /**
+     * The open, unexpired sale session for this widget and client key, or null. A sale session has
+     * no DraftOrderID while open; a pay-renewal session for the same key is not resumed here. An
+     * open session past its expiry is marked Expired on the way, so it no longer holds the
+     * one-open-session index against the new session the caller is about to create.
+     */
+    private static async findOpenSaleSession(
+        widgetID: string,
+        clientSessionKey: string,
+        contextUser?: UserInfo
+    ): Promise<mjBizAppsOrdersCheckoutSessionEntity | null> {
+        const res = await new RunView().RunView<mjBizAppsOrdersCheckoutSessionEntity>({
+            EntityName: CHECKOUT_SESSION_ENTITY,
+            ExtraFilter: `CheckoutWidgetID = '${EscapeText(widgetID)}' AND ClientSessionKey = '${EscapeText(clientSessionKey.trim())}' AND Status = 'Open' AND DraftOrderID IS NULL`,
+            OrderBy: 'ExpiresAt DESC',
+            ResultType: 'entity_object'
+        }, contextUser);
+        if (!res.Success) {
+            return null;
+        }
+        let open: mjBizAppsOrdersCheckoutSessionEntity | null = null;
+        for (const candidate of res.Results ?? []) {
+            if (await this.enforceSessionExpiry(candidate)) {
+                open ??= candidate;
+            }
+        }
+        return open;
     }
 
     /**
@@ -696,6 +746,8 @@ export class CheckoutSessionService {
         'unitPrice',
         'currency',
         'unitMode',
+        'unitLabel',
+        'allowDifferentBuyer',
         'allowQuantity',
         'maxQuantity',
         'stripePublishableKey',
@@ -889,7 +941,9 @@ export class CheckoutSessionService {
         if (session.ExpiresAt && new Date(session.ExpiresAt).getTime() <= Date.now()) {
             if (session.Status === 'Open') {
                 session.Status = 'Expired';
-                const saved = await session.Save();
+                // Retried once: a session left Open holds the one-open-session index (#782), so
+                // a new session for the same key cannot start until the reaper expires it.
+                const saved = (await session.Save()) || (await session.Save());
                 if (!saved) {
                     LogError(`[CheckoutSessionService] Failed to mark session ${session.ID} Expired: ${session.LatestResult?.CompleteMessage ?? 'unknown error'}`);
                 }
@@ -906,25 +960,36 @@ export class CheckoutSessionService {
      * ProductType.Configuration is the reusable presentation layer (customUI CSS/JS/theme,
      * unitMode, quantity). Widget Configuration overlays it; widget wins on conflict.
      */
+    private static parseProductTypeConfig(
+        productType: mjBizAppsOrdersProductTypeEntity
+    ): ProductTypeConfiguration | null {
+        if (!productType.Configuration) {
+            return null;
+        }
+        try {
+            const parsed = JSON.parse(productType.Configuration);
+            if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                return null;
+            }
+            return parsed as ProductTypeConfiguration;
+        } catch {
+            return null;
+        }
+    }
+
     private static mergeProductTypePresentation(
         configObj: CheckoutWidgetConfiguration,
         productType: mjBizAppsOrdersProductTypeEntity
     ): void {
-        if (!productType.Configuration) {
-            return;
-        }
-        let pTypeConfig: ProductTypeConfiguration;
-        try {
-            const parsed = JSON.parse(productType.Configuration);
-            if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                return;
-            }
-            pTypeConfig = parsed as ProductTypeConfiguration;
-        } catch {
+        const pTypeConfig = this.parseProductTypeConfig(productType);
+        if (!pTypeConfig) {
             return;
         }
         if (!configObj.unitMode && pTypeConfig.unitMode) {
             configObj.unitMode = pTypeConfig.unitMode;
+        }
+        if (!configObj.unitLabel && pTypeConfig.unitLabel) {
+            configObj.unitLabel = pTypeConfig.unitLabel;
         }
         if (configObj.allowQuantity === undefined && pTypeConfig.allowQuantity !== undefined) {
             configObj.allowQuantity = pTypeConfig.allowQuantity;
@@ -999,34 +1064,38 @@ export class CheckoutSessionService {
             type: 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'select';
             required: boolean;
             placeholder?: string;
-            options?: Array<{ label: string; value: string }>;
+            options?: Array<{ label: string; value: string | number }>;
+            _order?: number;
         }> = [];
+
+        const fieldOverrides = this.normalizedFieldOverrides(this.parseProductTypeConfig(productType)?.fieldOverrides);
 
         // Check if extension links to a Person
         const hasPerson = extEntityInfo.Fields.some(f => f.Name.toLowerCase() === 'personid');
         if (hasPerson) {
-            discoveredFields.push(
+            const personDefaults: Array<{ name: string; label: string; type: 'text'; required: boolean; placeholder: string }> = [
                 { name: 'firstName', label: 'First Name', type: 'text', required: true, placeholder: 'Jane' },
                 { name: 'lastName', label: 'Last Name', type: 'text', required: true, placeholder: 'Doe' },
                 { name: 'email', label: 'Email Address', type: 'text', required: true, placeholder: 'jane.doe@example.com' },
                 { name: 'company', label: 'Company / Organization', type: 'text', required: false, placeholder: 'Acme Corp' },
                 { name: 'title', label: 'Job Title', type: 'text', required: false, placeholder: 'Director' }
-            );
-        }
-
-        const excluded = new Set(['id', 'personid', 'checkinat']);
-        const parentFields = new Set<string>();
-        if (extEntityInfo.ParentEntityFieldNames) {
-            for (const n of extEntityInfo.ParentEntityFieldNames) {
-                parentFields.add(n.toLowerCase());
+            ];
+            for (const pf of personDefaults) {
+                const ov = fieldOverrides.get(pf.name.toLowerCase());
+                if (ov?.hidden) continue;
+                discoveredFields.push({
+                    ...pf,
+                    label: ov?.label ?? pf.label,
+                    placeholder: ov?.placeholder ?? pf.placeholder,
+                    required: ov?.required ?? pf.required,
+                    ...(typeof ov?.order === 'number' ? { _order: ov.order } : {})
+                });
             }
         }
 
-        for (const f of extEntityInfo.Fields) {
-            const lower = f.Name.toLowerCase();
-            if (excluded.has(lower) || parentFields.has(lower) || lower.startsWith('__mj_') || f.IsPrimaryKey || f.IsVirtual || !f.AllowUpdateAPI) {
-                continue;
-            }
+        for (const f of this.buyerExtensionFields(extEntityInfo)) {
+            const ov = fieldOverrides.get(f.Name.toLowerCase());
+            if (ov?.hidden) continue;
 
             let fieldType: 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'select' = 'text';
             const sqlType = (f.Type || '').toLowerCase();
@@ -1045,27 +1114,124 @@ export class CheckoutSessionService {
                 // MaxLength is characters, which is what the 255 threshold means.
                 fieldType = 'textarea';
             }
-            const options = fieldType === 'select'
-                ? [...(f.EntityFieldValues ?? [])]
-                    .sort((a, b) => a.Sequence - b.Sequence)
-                    .map(v => ({ label: v.Value, value: v.Value }))
-                : undefined;
+            const options = ov?.options
+                ? ov.options
+                : fieldType === 'select'
+                    ? [...(f.EntityFieldValues ?? [])]
+                        .sort((a, b) => a.Sequence - b.Sequence)
+                        .map(v => ({ label: v.Value, value: v.Value }))
+                    : undefined;
+            if (ov?.options && fieldType === 'text') {
+                fieldType = 'select';
+            }
 
             const camelName = f.Name.charAt(0).toLowerCase() + f.Name.slice(1);
-            const label = f.DisplayName?.trim() || f.Name.replace(/([a-z])([A-Z])/g, '$1 $2');
+            const label = ov?.label ?? (f.DisplayName?.trim() || f.Name.replace(/([a-z])([A-Z])/g, '$1 $2'));
 
             discoveredFields.push({
                 name: camelName,
                 label,
                 type: fieldType,
                 // A column with a default is filled by the database when the buyer leaves it blank.
-                required: !f.AllowsNull && !f.HasDefaultValue,
-                placeholder: f.Description || label,
-                ...(options ? { options } : {})
+                required: ov?.required ?? (!f.AllowsNull && !f.HasDefaultValue),
+                placeholder: ov?.placeholder ?? (f.Description || label),
+                ...(options ? { options } : {}),
+                ...(typeof ov?.order === 'number' ? { _order: ov.order } : {})
             });
         }
 
-        configObj.extensionFields = discoveredFields;
+        if (discoveredFields.some(f => typeof f._order === 'number')) {
+            discoveredFields.sort((a, b) => (a._order ?? Number.MAX_SAFE_INTEGER) - (b._order ?? Number.MAX_SAFE_INTEGER));
+        }
+
+        configObj.extensionFields = discoveredFields.map(({ _order: _unused, ...field }) => field);
+    }
+
+    /** Case-insensitive lookup map of `ProductTypeConfiguration.fieldOverrides`. */
+    private static normalizedFieldOverrides(
+        overrides: Record<string, FieldOverrideConfiguration> | undefined
+    ): Map<string, FieldOverrideConfiguration> {
+        const map = new Map<string, FieldOverrideConfiguration>();
+        if (!overrides || typeof overrides !== 'object') {
+            return map;
+        }
+        for (const [key, value] of Object.entries(overrides)) {
+            if (value && typeof value === 'object') {
+                map.set(key.toLowerCase(), value);
+            }
+        }
+        return map;
+    }
+
+    /**
+     * Normalises an optional billing-contact name supplied when the buyer registers on behalf of
+     * someone else. Blank or non-object inputs return undefined; strings are trimmed and capped.
+     */
+    private static normalizeBuyerContact(input: unknown): CheckoutBuyerContactInput | undefined {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+            return undefined;
+        }
+        const raw = input as Record<string, unknown>;
+        const firstRaw = raw['FirstName'] ?? raw['firstName'];
+        const lastRaw = raw['LastName'] ?? raw['lastName'];
+        const FirstName = typeof firstRaw === 'string' ? firstRaw.trim().slice(0, 100) : '';
+        const LastName = typeof lastRaw === 'string' ? lastRaw.trim().slice(0, 100) : '';
+        if (!FirstName && !LastName) {
+            return undefined;
+        }
+        return {
+            ...(FirstName ? { FirstName } : {}),
+            ...(LastName ? { LastName } : {})
+        };
+    }
+
+    /**
+     * The extension columns a buyer may fill: what discovery shows when the widget names no fields
+     * of its own. Not the key, not virtual, updatable through the API, not inherited from the
+     * parent entity, not an `__mj_` audit column, and not one the checkout sets itself.
+     */
+    private static buyerExtensionFields(extEntityInfo: { Fields: EntityFieldInfo[]; ParentEntityFieldNames?: Iterable<string> | null }): EntityFieldInfo[] {
+        const excluded = new Set(['id', 'personid', 'checkinat']);
+        const parentFields = new Set([...(extEntityInfo.ParentEntityFieldNames ?? [])].map((n) => n.toLowerCase()));
+        return (extEntityInfo.Fields ?? []).filter((f) => {
+            const lower = f.Name.toLowerCase();
+            return !excluded.has(lower) && !parentFields.has(lower) && !lower.startsWith('__mj_') && !f.IsPrimaryKey && !f.IsVirtual && f.AllowUpdateAPI;
+        });
+    }
+
+    /** The widget's own `extensionFields`, or undefined when it names none or its JSON does not parse. */
+    private static configuredExtensionFields(widget: { Configuration?: string | null }): CheckoutWidgetConfiguration['extensionFields'] | undefined {
+        if (!widget.Configuration) return undefined;
+        try {
+            const parsed: unknown = JSON.parse(widget.Configuration);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+            return (parsed as CheckoutWidgetConfiguration).extensionFields;
+        } catch {
+            return undefined;
+        }
+    }
+
+    /**
+     * Lower-cased names of the extension columns a checkout writes from the buyer's input: the
+     * fields the widget presents (#781). A widget that lists its own `extensionFields` presents only
+     * those; otherwise it presents what discovery finds. Any other column (a staff-only flag, a
+     * column the widget does not list) is never written from a request.
+     */
+    private static writableExtensionFieldNames(
+        extEntityInfo: { Fields: EntityFieldInfo[]; ParentEntityFieldNames?: Iterable<string> | null },
+        configuredFields: CheckoutWidgetConfiguration['extensionFields'] | undefined,
+        fieldOverrides?: Record<string, FieldOverrideConfiguration>
+    ): Set<string> {
+        const discovered = new Set(this.buyerExtensionFields(extEntityInfo).map((f) => f.Name.toLowerCase()));
+        if (!Array.isArray(configuredFields) || configuredFields.length === 0) {
+            const overrides = this.normalizedFieldOverrides(fieldOverrides);
+            if (overrides.size === 0) {
+                return discovered;
+            }
+            return new Set([...discovered].filter((n) => !overrides.get(n)?.hidden));
+        }
+        const shown = new Set(configuredFields.map((f) => String(f?.name ?? '').toLowerCase()).filter(Boolean));
+        return new Set([...discovered].filter((n) => shown.has(n)));
     }
 
     /**
@@ -1290,32 +1456,20 @@ export class CheckoutSessionService {
         }
     }
 
-    private static async createOrderLine(
-        order: OrderHeaderEntity,
-        targetExtensionEntity: string | null,
-        _md: Metadata,
-        _contextUser?: UserInfo
-    ): Promise<OrderLineEntity> {
-        const line = (await order.Lines.Create()) as OrderLineEntity;
-        if (targetExtensionEntity) {
-            await line.EnsureISAChild(targetExtensionEntity);
-        } else {
-            await line.EnsureISAChild();
-        }
-        return line;
-    }
-
     /**
      * Dynamically populates and coerces extension companion properties from a field map.
+     * Resolves the extension subtype from `line.ProductID` via `OrderLine`'s declarative
+     * `SubtypeSelector` (`ProductID.ProductTypeID.OrderLineExtensionEntity`) — never from client payload.
      * Returns the Person it resolved (null when none) and the extension row, so a caller that
      * resolved without creating can create the Person later and set it with `setExtensionPerson`.
      */
     private static async hydrateLineExtension(
         line: OrderLineEntity,
-        extensionEntityName: string | null | undefined,
         fieldValues: Record<string, unknown>,
         contextUser?: UserInfo,
-        createPersons = true
+        createPersons = true,
+        configuredFields?: CheckoutWidgetConfiguration['extensionFields'],
+        fieldOverrides?: Record<string, FieldOverrideConfiguration>
     ): Promise<{ PersonID: string | null; Extension: BaseEntity | null }> {
         if (!fieldValues || Object.keys(fieldValues).length === 0) {
             return { PersonID: null, Extension: null };
@@ -1351,21 +1505,48 @@ export class CheckoutSessionService {
             '__mj_updatedat'
         ]);
 
-        const ext = await line.EnsureISAChild(extensionEntityName ?? undefined);
+        const ext = await line.EnsureISAChild();
         if (ext) {
                 const extFieldsByName = new Map<string, EntityFieldInfo>(
                     (ext.EntityInfo?.Fields ?? []).map((f: EntityFieldInfo) => [f.Name.toLowerCase(), f])
                 );
+                const writable = this.writableExtensionFieldNames(
+                    { Fields: ext.EntityInfo?.Fields ?? [], ParentEntityFieldNames: ext.EntityInfo?.ParentEntityFieldNames },
+                    configuredFields,
+                    fieldOverrides
+                );
                 if (resolvedPersonID) {
                     this.setExtensionPerson(ext, resolvedPersonID);
                 }
-                for (const [key, rawValue] of Object.entries(fieldValues)) {
+                // Auto-discovered Person inputs collect `company` and `title`, which have no
+                // direct Company column on Person. When the extension carries BadgeCompany /
+                // BadgeTitle (e.g. EventOrderLine) and the buyer did not supply them separately,
+                // preserve the entered company/title on the badge fields instead of dropping them.
+                const effectiveValues: Record<string, unknown> = { ...fieldValues };
+                const hasKey = (target: string): boolean =>
+                    Object.keys(effectiveValues).some((k) => k.toLowerCase() === target && String(effectiveValues[k] ?? '').trim() !== '');
+                const companyVal = fieldValues['company'] ?? fieldValues['Company'];
+                if (typeof companyVal === 'string' && companyVal.trim() && !hasKey('badgecompany') && writable.has('badgecompany')) {
+                    effectiveValues['BadgeCompany'] = companyVal.trim();
+                }
+                const titleVal = fieldValues['title'] ?? fieldValues['Title'];
+                if (typeof titleVal === 'string' && titleVal.trim() && !hasKey('badgetitle') && writable.has('badgetitle')) {
+                    effectiveValues['BadgeTitle'] = titleVal.trim();
+                }
+                for (const [key, rawValue] of Object.entries(effectiveValues)) {
                     const lowerKey = key.toLowerCase();
-                    if (excludedClientFields.has(lowerKey) || lowerKey.startsWith('__mj_')) {
+                    // The deny list stays as a second guard behind the writable set.
+                    if (excludedClientFields.has(lowerKey) || lowerKey.startsWith('__mj_') || !writable.has(lowerKey)) {
                         continue;
                     }
                     const field = extFieldsByName.get(lowerKey);
                     if (field && !field.IsPrimaryKey && !field.IsVirtual && field.AllowUpdateAPI) {
+                        // A blank answer to an optional field is left out, so the column keeps its
+                        // database default (or stays null) instead of holding '' (#877).
+                        const blank = rawValue == null || (typeof rawValue === 'string' && rawValue.trim() === '');
+                        if (blank && (field.HasDefaultValue || field.AllowsNull)) {
+                            continue;
+                        }
                         let coerced = rawValue;
                         if (field.Type.toLowerCase().includes('int') && typeof rawValue === 'string') {
                             coerced = parseInt(rawValue, 10);
@@ -1373,6 +1554,10 @@ export class CheckoutSessionService {
                             coerced = parseFloat(rawValue);
                         } else if (field.Type.toLowerCase() === 'bit' && typeof rawValue === 'string') {
                             coerced = rawValue === 'true' || rawValue === '1';
+                        }
+                        // An unparseable number is not an answer; writing NaN fails the save after payment.
+                        if (typeof coerced === 'number' && Number.isNaN(coerced)) {
+                            continue;
                         }
                         ext.Set(field.Name, coerced);
                     }
@@ -1436,6 +1621,16 @@ export class CheckoutSessionService {
         return [];
     }
 
+    /** The tracking an earlier draft of this session stored, read back through the same bounds. */
+    private static storedTracking(metadataJSON: string | null): CheckoutTracking | null {
+        if (!metadataJSON) return null;
+        try {
+            return NormalizeStoredCheckoutTracking((JSON.parse(metadataJSON) as { Tracking?: unknown }).Tracking);
+        } catch {
+            return null;
+        }
+    }
+
     /**
      * Builds and prices draft order lines in memory, persisting the checkout state to the
      * CheckoutSession without creating premature draft rows in the OrderHeader database table.
@@ -1451,7 +1646,7 @@ export class CheckoutSessionService {
         lines: CheckoutLineInput[],
         billingAddress: CheckoutBillingAddressInput | null | undefined,
         contextUser?: UserInfo,
-        options?: { Attribution?: unknown; Answers?: CheckoutAnswersInput; Choices?: CheckoutChoicesInput; MemberToken?: string; PromotionCodes?: unknown }
+        options?: { Attribution?: unknown; Tracking?: unknown; Answers?: CheckoutAnswersInput; Choices?: CheckoutChoicesInput; MemberToken?: string; PromotionCodes?: unknown; BuyerContact?: unknown }
     ): Promise<UpdateDraftResult> {
         const failed = (message: string): UpdateDraftResult => ({
             Success: false,
@@ -1620,9 +1815,9 @@ export class CheckoutSessionService {
                 return failed(`Invalid quantity: quantity must be a positive integer (received ${inputLine.Quantity})`);
             }
 
-            let targetExtensionEntity: string | null = null;
             let maxQuantityPerLine: number | null = null;
             let unitMode: 'perUnit' | 'perLine' = 'perLine';
+            let pTypeFieldOverrides: Record<string, FieldOverrideConfiguration> | undefined;
 
             if (!inputLine.ProductID) {
                 return failed('ProductID is required on every checkout line');
@@ -1644,19 +1839,15 @@ export class CheckoutSessionService {
                     const pType = await md.GetEntityObject<mjBizAppsOrdersProductTypeEntity>(PRODUCT_TYPE_ENTITY, contextUser);
                     const pTypeLoaded = await pType.Load(product.ProductTypeID);
                     if (pTypeLoaded) {
-                        targetExtensionEntity = pType.OrderLineExtensionEntity ?? null;
-                        if (pType.Configuration) {
-                            try {
-                                const pTypeConfig = JSON.parse(pType.Configuration) as ProductTypeConfiguration;
-                                if (pTypeConfig.unitMode) {
-                                    unitMode = pTypeConfig.unitMode;
-                                }
-                                if (pTypeConfig.maxQuantity && !maxQuantityPerLine) {
-                                    maxQuantityPerLine = pTypeConfig.maxQuantity;
-                                }
-                            } catch {
-                                // Ignore malformed JSON in Configuration
+                        const pTypeConfig = this.parseProductTypeConfig(pType);
+                        if (pTypeConfig) {
+                            if (pTypeConfig.unitMode) {
+                                unitMode = pTypeConfig.unitMode;
                             }
+                            if (pTypeConfig.maxQuantity && !maxQuantityPerLine) {
+                                maxQuantityPerLine = pTypeConfig.maxQuantity;
+                            }
+                            pTypeFieldOverrides = pTypeConfig.fieldOverrides;
                         }
                     }
                 }
@@ -1681,21 +1872,21 @@ export class CheckoutSessionService {
 
             if ((unitMode === 'perUnit' || unitPayloads.length > 1) && unitPayloads.length > 0) {
                 for (const unitData of unitPayloads) {
-                    const line = await this.createOrderLine(order, targetExtensionEntity, md, contextUser);
+                    const line = (await order.Lines.Create()) as OrderLineEntity;
                     line.ProductID = inputLine.ProductID;
                     line.Quantity = 1;
                     line.LineNumber = sequence++;
 
-                    await this.hydrateLineExtension(line, targetExtensionEntity, unitData, contextUser, false);
+                    await this.hydrateLineExtension(line, unitData, contextUser, false, widgetConfig.extensionFields, pTypeFieldOverrides);
                 }
             } else {
-                const line = await this.createOrderLine(order, targetExtensionEntity, md, contextUser);
+                const line = (await order.Lines.Create()) as OrderLineEntity;
                 line.ProductID = inputLine.ProductID;
                 line.Quantity = inputLine.Quantity;
                 line.LineNumber = sequence++;
 
                 if (unitPayloads.length > 0) {
-                    await this.hydrateLineExtension(line, targetExtensionEntity, unitPayloads[0], contextUser, false);
+                    await this.hydrateLineExtension(line, unitPayloads[0], contextUser, false, widgetConfig.extensionFields, pTypeFieldOverrides);
                 }
             }
         }
@@ -1859,16 +2050,24 @@ export class CheckoutSessionService {
             }
         }
 
+        // The embedding page and captured cookies. Merged with an earlier draft's, since a tracker
+        // can set its cookie after the first one; dropped, never refused, when it cannot be read.
+        const tracking = MergeCheckoutTracking(this.storedTracking(session.MetadataJSON), NormalizeCheckoutTracking(options?.Tracking));
+
         // Store checkout state in session metadata JSON — no orphan OrderHeader rows
         // The applied code rides the snapshot so completion prices — and books — the same order the
         // buyer was shown and the payment intent was opened for. An unusable code is not kept.
+        const buyerContact = this.normalizeBuyerContact(options?.BuyerContact);
+
         const snapshot: CheckoutSnapshot = {
             Lines: lines,
             PricedLines: lineSummaries,
             TotalGross: order.TotalGross,
             BillingAddress: location,
+            ...(buyerContact ? { BuyerContact: buyerContact } : {}),
             Answers: this.answersForStorage(draftAnswers.Answers),
             ...(attribution ? { Attribution: attribution } : {}),
+            ...(tracking ? { Tracking: tracking } : {}),
             Choices: ChoicesForStorage(draftChoices.Choices),
             MemberPromotionCode: memberDiscount.PromotionCode,
             PromotionCodes: appliedCodes,
@@ -2500,6 +2699,7 @@ export class CheckoutSessionService {
         try {
             const widget = await md.GetEntityObject<mjBizAppsOrdersCheckoutWidgetEntity>(CHECKOUT_WIDGET_ENTITY, contextUser);
             await widget.Load(session.CheckoutWidgetID);
+            const configuredExtensionFields = this.configuredExtensionFields(widget);
 
             const snapshot = this.readSnapshot(session);
             const linesInput: CheckoutLineInput[] = Array.isArray(snapshot.Lines) ? snapshot.Lines : [];
@@ -2547,7 +2747,19 @@ export class CheckoutSessionService {
             let newPayerFields: Record<string, unknown> | null = null;
             if (!session.PersonID) {
                 const firstPayload = linesInput.length > 0 ? this.extractUnitPayloads(linesInput[0])[0] ?? {} : {};
-                const payerFields: Record<string, unknown> = { ...firstPayload, Email: session.Email ?? '' };
+                const buyerContact = this.normalizeBuyerContact(snapshot.BuyerContact);
+                const firstEmail = this.attendeeEmail(firstPayload)?.trim().toLowerCase() ?? '';
+                const sessionEmailNorm = (session.Email ?? '').trim().toLowerCase();
+                const payerMatchesFirstUnit = !firstEmail || !sessionEmailNorm || firstEmail === sessionEmailNorm;
+                const payerFields: Record<string, unknown> = buyerContact
+                    ? {
+                        ...(buyerContact.FirstName ? { FirstName: buyerContact.FirstName } : {}),
+                        ...(buyerContact.LastName ? { LastName: buyerContact.LastName } : {}),
+                        Email: session.Email ?? ''
+                    }
+                    : payerMatchesFirstUnit
+                        ? { ...firstPayload, Email: session.Email ?? '' }
+                        : { Email: session.Email ?? '' };
                 // A simple-product guest checkout collects only an email — derive a name from
                 // the local part so the payer Person can be created. The GuestOrder identity
                 // claim later re-parents the order to the buyer's real account identity.
@@ -2610,9 +2822,9 @@ export class CheckoutSessionService {
                     };
                 }
 
-                let targetExtensionEntity: string | null = null;
                 let maxQuantityPerLine: number | null = null;
                 let unitMode: 'perUnit' | 'perLine' = 'perLine';
+                let pTypeFieldOverrides: Record<string, FieldOverrideConfiguration> | undefined;
 
                 if (inputLine.ProductID) {
                     try {
@@ -2622,15 +2834,11 @@ export class CheckoutSessionService {
                             if (product.ProductTypeID) {
                                 const pType = await md.GetEntityObject<mjBizAppsOrdersProductTypeEntity>(PRODUCT_TYPE_ENTITY, contextUser);
                                 if (await pType.Load(product.ProductTypeID)) {
-                                    targetExtensionEntity = pType.OrderLineExtensionEntity ?? null;
-                                    if (pType.Configuration) {
-                                        try {
-                                            const pTypeConfig = JSON.parse(pType.Configuration) as ProductTypeConfiguration;
-                                            if (pTypeConfig.unitMode) unitMode = pTypeConfig.unitMode;
-                                            if (pTypeConfig.maxQuantity && !maxQuantityPerLine) maxQuantityPerLine = pTypeConfig.maxQuantity;
-                                        } catch {
-                                            // Ignore malformed JSON
-                                        }
+                                    const pTypeConfig = this.parseProductTypeConfig(pType);
+                                    if (pTypeConfig) {
+                                        if (pTypeConfig.unitMode) unitMode = pTypeConfig.unitMode;
+                                        if (pTypeConfig.maxQuantity && !maxQuantityPerLine) maxQuantityPerLine = pTypeConfig.maxQuantity;
+                                        pTypeFieldOverrides = pTypeConfig.fieldOverrides;
                                     }
                                 }
                             }
@@ -2676,14 +2884,14 @@ export class CheckoutSessionService {
                 }
 
                 const hydrate = async (line: OrderLineEntity, unitData: Record<string, unknown>): Promise<void> => {
-                    const hydrated = await this.hydrateLineExtension(line, targetExtensionEntity, unitData, contextUser, false);
+                    const hydrated = await this.hydrateLineExtension(line, unitData, contextUser, false, configuredExtensionFields, pTypeFieldOverrides);
                     if (!hydrated.PersonID && hydrated.Extension) {
                         newAttendees.push({ Fields: unitData, Extension: hydrated.Extension });
                     }
                 };
                 if ((unitMode === 'perUnit' || unitPayloads.length > 1) && unitPayloads.length > 0) {
                     for (const unitData of unitPayloads) {
-                        const line = await this.createOrderLine(order, targetExtensionEntity, md, contextUser);
+                        const line = (await order.Lines.Create()) as OrderLineEntity;
                         line.ProductID = inputLine.ProductID;
                         line.Quantity = 1;
                         line.LineNumber = sequence++;
@@ -2691,7 +2899,7 @@ export class CheckoutSessionService {
                         await hydrate(line, unitData);
                     }
                 } else {
-                    const line = await this.createOrderLine(order, targetExtensionEntity, md, contextUser);
+                    const line = (await order.Lines.Create()) as OrderLineEntity;
                     line.ProductID = inputLine.ProductID;
                     line.Quantity = inputLine.Quantity;
                     line.LineNumber = sequence++;
@@ -3053,12 +3261,27 @@ export class CheckoutSessionService {
         };
     }
 
+    /**
+     * The buyer's Billing address for this location. Reuses a Billing-linked Address of the
+     * person's with the same country, state and postal code and no street lines, so a retried
+     * completion (a confirm that failed after the address was saved) does not add a second
+     * address and link for the same location (#817). Otherwise records a new one and links it.
+     */
     private static async recordBillingAddress(
         location: BillingLocation,
         personID: string,
         md: Metadata,
         contextUser?: UserInfo
     ): Promise<string> {
+        let existing: string | null = null;
+        try {
+            existing = await this.findBillingAddress(location, personID, md, contextUser);
+        } catch (err) {
+            LogError(`[CheckoutSessionService] Billing address lookup for person ${personID} failed; recording a new one: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        if (existing) {
+            return existing;
+        }
         const address = await md.GetEntityObject<mjBizAppsCommonAddressEntity>(ADDRESS_ENTITY, contextUser);
         address.NewRecord();
         address.Country = location.Country;
@@ -3071,6 +3294,61 @@ export class CheckoutSessionService {
         return address.ID;
     }
 
+    /** The ID of the Billing address type, or null when it is not defined. */
+    private static async billingAddressTypeID(contextUser?: UserInfo): Promise<string | null> {
+        const typeRes = await new RunView().RunView<{ ID: string }>({
+            EntityName: ADDRESS_TYPE_ENTITY,
+            ExtraFilter: `Name = '${EscapeText(BILLING_ADDRESS_TYPE)}'`,
+            Fields: ['ID'],
+            ResultType: 'simple'
+        }, contextUser);
+        return (typeRes?.Success ? typeRes.Results?.[0]?.ID : undefined) ?? null;
+    }
+
+    /**
+     * A location-only Address already linked to the person as Billing that matches this location,
+     * or null. Fail-soft: a failed read means a new address is recorded, as before.
+     */
+    private static async findBillingAddress(
+        location: BillingLocation,
+        personID: string,
+        md: Metadata,
+        contextUser?: UserInfo
+    ): Promise<string | null> {
+        const personEntityID = md.EntityByName(PERSON_ENTITY)?.ID;
+        const addressTypeID = await this.billingAddressTypeID(contextUser);
+        if (!personEntityID || !addressTypeID) {
+            return null;
+        }
+        const rv = new RunView();
+        const links = await rv.RunView<{ AddressID: string }>({
+            EntityName: ADDRESS_LINK_ENTITY,
+            ExtraFilter: `EntityID = '${EscapeText(personEntityID)}' AND RecordID = '${EscapeText(personID)}' AND AddressTypeID = '${EscapeText(addressTypeID)}'`,
+            Fields: ['AddressID'],
+            ResultType: 'simple'
+        }, contextUser);
+        const addressIDs = links?.Success ? (links.Results ?? []).map((l) => l.AddressID).filter(Boolean) : [];
+        if (addressIDs.length === 0) {
+            return null;
+        }
+        const matches = (column: string, value: string | null) =>
+            value == null || value === '' ? `(${column} IS NULL OR ${column} = '')` : `${column} = '${EscapeText(value)}'`;
+        const addresses = await rv.RunView<{ ID: string }>({
+            EntityName: ADDRESS_ENTITY,
+            ExtraFilter: [
+                `ID IN (${addressIDs.map((id) => `'${EscapeText(id)}'`).join(',')})`,
+                matches('Country', location.Country),
+                matches('StateProvince', location.StateProvince),
+                matches('PostalCode', location.PostalCode),
+                matches('Line1', null),
+            ].join(' AND '),
+            Fields: ['ID'],
+            OrderBy: '__mj_CreatedAt ASC',
+            ResultType: 'simple'
+        }, contextUser);
+        return (addresses?.Success ? addresses.Results?.[0]?.ID : undefined) ?? null;
+    }
+
     private static async linkBillingAddress(
         addressID: string,
         personID: string,
@@ -3078,14 +3356,7 @@ export class CheckoutSessionService {
         contextUser?: UserInfo
     ): Promise<void> {
         const personEntityID = md.EntityByName(PERSON_ENTITY)?.ID;
-        const rv = new RunView();
-        const typeRes = await rv.RunView<{ ID: string }>({
-            EntityName: ADDRESS_TYPE_ENTITY,
-            ExtraFilter: `Name = '${EscapeText(BILLING_ADDRESS_TYPE)}'`,
-            Fields: ['ID'],
-            ResultType: 'simple'
-        }, contextUser);
-        const addressTypeID = typeRes?.Success ? typeRes.Results?.[0]?.ID : undefined;
+        const addressTypeID = await this.billingAddressTypeID(contextUser);
         if (!personEntityID || !addressTypeID) {
             LogError(`[CheckoutSessionService] Billing address ${addressID} not linked to person ${personID}: ${personEntityID ? `no '${BILLING_ADDRESS_TYPE}' address type` : 'Person entity not in metadata'}`);
             return;
@@ -3540,6 +3811,9 @@ export class CheckoutSessionService {
             // instead would let a later save in capture write the stale copy back, the overwrite #939 fixes.
             LogError(`[CheckoutSessionService] Could not re-read intent ${intent.ID} to stamp retrieved status ${retrieved.Status}`);
             return retrieved;
+        }
+        if (SETTLED_INTENT_STATUSES.includes(intent.Status) && !SETTLED_INTENT_STATUSES.includes(retrieved.Status)) {
+            return { ...retrieved, Status: intent.Status };
         }
         const amount = typeof retrieved.Amount === 'number' && retrieved.Amount > 0 ? retrieved.Amount : null;
         if (retrieved.Status === intent.Status && (amount === null || amount === intent.Amount)) {

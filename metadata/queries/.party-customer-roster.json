@@ -12,7 +12,20 @@
       "ExecutionCostRank": 2,
       "UsesTemplate": false
     },
-    "relatedEntities": {},
+    "relatedEntities": {
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/party-customer-roster.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "050CCF23-A959-407D-9A0F-28F724D17313"
+          }
+        }
+      ]
+    },
     "primaryKey": {
       "ID": "6607C386-8978-44AF-96E4-7C78FEF848A4"
     },

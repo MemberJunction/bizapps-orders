@@ -21,7 +21,8 @@
  *
  * @module @mj-biz-apps/orders-core-entities-server
  */
-import type { InvoiceDocument, InvoiceRow } from './InvoiceBehavior.js';
+import { LocalDay, Today } from '@mj-biz-apps/orders-entities';
+import type { InvoiceDocument, InvoiceInstalmentAllocationFacts, InvoiceRow } from './InvoiceBehavior.js';
 import { BILLCOM_TRANSIENT } from './BillComInvoiceRail.js';
 import { FormatServicePeriod } from './InvoiceDisplay.js';
 
@@ -49,6 +50,23 @@ export interface ExternalInvoiceUnitFacts {
     Amount: number;
     /** Frozen by `Orders.IssueInstalmentInvoice`; null for a schedule-less unit, whose number is the document's. */
     DocumentNumber: string | null;
+    /** The schedule's invoice text for this instalment. When unallocated it is the whole text of the line; when itemized by allocations it is sent as the invoice-level memo. */
+    InvoiceText?: string | null;
+    /** Explicit order-line allocations for this instalment (golive #505, #510). When non-empty on a multi-instalment schedule, the rail receives one row per allocated order line in line-number order. */
+    Allocations?: InvoiceInstalmentAllocationFacts[];
+}
+
+/**
+ * The invoice date a rail is sent, as `YYYY-MM-DD`: the BUSINESS calendar day the unit was issued on.
+ *
+ * `issuedAt` is an instant (an instalment's `InvoicedAt`, or the order's `ConfirmedAt` for a whole-order
+ * invoice), not a `date` column, so its UTC day is the wrong one for the whole business evening: a unit
+ * issued at 9 PM Eastern would be sent dated tomorrow, a day after the billing entry the ledger books
+ * for it. With no instant, or one that cannot be read, the date is today's business day.
+ */
+export function ExternalInvoiceDate(issuedAt: string | Date | null | undefined): string {
+    if (issuedAt == null || issuedAt === '') return Today();
+    return LocalDay(new Date(issuedAt)) || Today();
 }
 
 export interface ExternalInvoiceLine {
@@ -79,8 +97,18 @@ const TIE_TOLERANCE = 0.005;
  * multiply back to the cent the row collapses to one unit at the row amount, with the quantity in
  * the description — the customer sees the right money either way.
  *
- * INSTALMENT: one line, for the instalment amount, under the frozen number. The full order value and
- * the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due.
+ * INSTALMENT (unallocated): one line, for the instalment amount, under the frozen number. The full
+ * order value and the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due.
+ * When the schedule row has invoice text, that text is the line.
+ *
+ * INSTALMENT (allocated to order lines, golive #510): one line per allocated order line, sorted by
+ * `OrderLine.LineNumber` ascending, each at quantity 1 and the allocation's gross amount, tying to the
+ * instalment amount. Row wording falls back from `allocation.InvoiceText` → `orderLine.InvoiceText` →
+ * product name (with service period). When the instalment itself has `InvoiceText`, it is sent as the
+ * invoice-level `Memo` in place of `doc.Description`.
+ *
+ * INVOICE TEXT. A row or an instalment that has invoice text sends that text as its line, exactly
+ * as written, in place of everything described here.
  *
  * SERVICE PERIOD. Bill.com's invoice template has no field for it, so it rides in the line text in
  * the format our own document prints: a row's period after its name, and on an instalment line the
@@ -110,7 +138,53 @@ export function BuildExternalInvoicePayload(
         if (!unit.DocumentNumber) {
             return {
                 OK: false,
-                Reason: `Instalment ${unit.InstallmentNumber} of ${unit.InstallmentCount} on ${doc.OrderNumber} has no frozen document number; issue it (Orders.IssueInstalmentInvoice) before sending it to the rail.`,
+                Reason: `Installment ${unit.InstallmentNumber} of ${unit.InstallmentCount} on ${doc.OrderNumber} has no frozen document number; issue it (Orders.IssueInstalmentInvoice) before sending it to the rail.`,
+            };
+        }
+        const allocations = unit.Allocations ?? [];
+        if (allocations.length > 0) {
+            const rowsByID = indexRowsByLineID(doc.Rows);
+            const matched: Array<{ alloc: InvoiceInstalmentAllocationFacts; row: InvoiceRow }> = [];
+            for (const alloc of allocations) {
+                const row = rowsByID.get(String(alloc.OrderLineID).trim().toLowerCase());
+                if (!row) {
+                    return {
+                        OK: false,
+                        Reason: `${unit.DocumentNumber} allocates order line ${alloc.OrderLineID}, which is not on the document; refusing rather than sending an incomplete invoice.`,
+                    };
+                }
+                const allocAmount = money(alloc.Amount);
+                if (!(allocAmount > 0)) {
+                    return {
+                        OK: false,
+                        Reason: `${unit.DocumentNumber} has an allocation of ${allocAmount.toFixed(2)} for line ${row.LineNumber}, which does not tie to a billable amount.`,
+                    };
+                }
+                matched.push({ alloc, row });
+            }
+            matched.sort((a, b) => a.row.LineNumber - b.row.LineNumber || a.row.LineID.localeCompare(b.row.LineID));
+            const lines: ExternalInvoiceLine[] = matched.map(({ alloc, row }) => ({
+                Description: allocatedLineText(alloc, row),
+                Quantity: 1,
+                UnitPrice: money(alloc.Amount),
+            }));
+            const total = money(lines.reduce((s, l) => s + money(l.Quantity * l.UnitPrice), 0));
+            if (Math.abs(total - amount) > TIE_TOLERANCE) {
+                return {
+                    OK: false,
+                    Reason: `${unit.DocumentNumber} lines total ${total.toFixed(2)}, which does not tie to the unit amount ${amount.toFixed(2)}. Refusing rather than sending a customer an invoice for the wrong figure.`,
+                };
+            }
+            return {
+                OK: true,
+                Payload: {
+                    DocumentNumber: unit.DocumentNumber,
+                    InvoiceDate: invoiceDate,
+                    DueDate: unit.DueDate,
+                    Amount: amount,
+                    Lines: lines,
+                    Memo: unit.InvoiceText?.trim() || doc.Description,
+                },
             };
         }
         return {
@@ -122,7 +196,7 @@ export function BuildExternalInvoicePayload(
                 Amount: amount,
                 Lines: [
                     {
-                        Description: withPeriod(`Instalment ${unit.InstallmentNumber} of ${unit.InstallmentCount} — order ${doc.OrderNumber}`, orderSpan(doc.Rows)),
+                        Description: instalmentLineText(unit, doc),
                         Quantity: 1,
                         UnitPrice: amount,
                     },
@@ -178,14 +252,51 @@ function rowLines(row: InvoiceRow): ExternalInvoiceLine[] {
     if (row.IncludedInParent) return [];
     const amount = money(row.Amount);
     if (amount === 0) return [];
+    // Invoice text on the line is the whole text: nothing is added to it, not the product, the
+    // description, the service period or the quantity a collapsed row would otherwise carry.
+    const text = row.InvoiceText?.trim() || null;
     const name = row.Description ? `${row.ProductName} — ${row.Description}` : row.ProductName;
     const period = FormatServicePeriod(row.ServicePeriodStart, row.ServicePeriodEnd);
     const qty = Number(row.Quantity) || 1;
     const unit = money(amount / qty);
     if (qty > 0 && Math.abs(money(unit * qty) - amount) <= TIE_TOLERANCE) {
-        return [{ Description: withPeriod(name, period), Quantity: qty, UnitPrice: unit }];
+        return [{ Description: text ?? withPeriod(name, period), Quantity: qty, UnitPrice: unit }];
     }
-    return [{ Description: withPeriod(`${name} (×${qty})`, period), Quantity: 1, UnitPrice: amount }];
+    return [{ Description: text ?? withPeriod(`${name} (×${qty})`, period), Quantity: 1, UnitPrice: amount }];
+}
+
+function indexRowsByLineID(rows: InvoiceRow[]): Map<string, InvoiceRow> {
+    const byID = new Map<string, InvoiceRow>();
+    const visit = (row: InvoiceRow): void => {
+        byID.set(row.LineID.trim().toLowerCase(), row);
+        row.Children.forEach(visit);
+    };
+    rows.forEach(visit);
+    return byID;
+}
+
+/**
+ * The text of one itemized row on an allocated instalment invoice (golive #510):
+ * allocation InvoiceText → order line InvoiceText → product name (with description/service period).
+ */
+function allocatedLineText(alloc: InvoiceInstalmentAllocationFacts, row: InvoiceRow): string {
+    const text = alloc.InvoiceText?.trim() || row.InvoiceText?.trim() || null;
+    if (text) return text;
+    const name = row.Description ? `${row.ProductName} — ${row.Description}` : row.ProductName;
+    const period = FormatServicePeriod(row.ServicePeriodStart, row.ServicePeriodEnd);
+    return withPeriod(name, period);
+}
+
+/**
+ * The text of an instalment's one line. When the schedule row has invoice text, that text is the
+ * whole line: the user wrote what the customer should read, and nothing is added to it, not the
+ * position, the order or the service period. Without it the line names the position and the order,
+ * with the span of the order's rows. The row's Description is an internal note and is never sent.
+ */
+function instalmentLineText(unit: ExternalInvoiceUnitFacts, doc: InvoiceDocument): string {
+    const text = unit.InvoiceText?.trim();
+    if (text) return text;
+    return withPeriod(`Installment ${unit.InstallmentNumber} of ${unit.InstallmentCount} — order ${doc.OrderNumber}`, orderSpan(doc.Rows));
 }
 
 function withPeriod(text: string, period: string | null): string {
@@ -271,8 +382,8 @@ export function DecideInvoiceable(i: {
                     Verdict: 'Refuse',
                     Code: 'HAS_HISTORY',
                     Reason:
-                        'This instalment was cancelled on the rail and keeps its number as history. Instalments are never re-issued: ' +
-                        'cancel the instalment itself to raise a credit memo and a replacement row, which bills under the next number.',
+                        'This installment was cancelled on the rail and keeps its number as history. Installments are never re-issued: ' +
+                        'cancel the installment itself to raise a credit memo and a replacement row, which bills under the next number.',
                 };
             }
             if (!i.AllowReissue) {
@@ -308,14 +419,14 @@ export function DecideInvoiceable(i: {
         return {
             Verdict: 'Refuse',
             Code: 'NAME_THE_INSTALMENT',
-            Reason: 'This order is billed in instalments; issue the instalment from the Billing worklist, which names the schedule row.',
+            Reason: 'This order is billed in installments; issue the installment from the Billing worklist, which names the schedule row.',
         };
     }
     if (i.ScheduleRowNamed && i.ScheduleRowStatus !== 'Invoiced') {
         return {
             Verdict: 'Refuse',
             Code: 'INSTALMENT_NOT_INVOICED',
-            Reason: `The instalment is ${i.ScheduleRowStatus ?? 'unknown'}; it must be Invoiced (its number frozen) before it can be sent to the rail.`,
+            Reason: `The installment is ${i.ScheduleRowStatus ?? 'unknown'}; it must be Invoiced (its number frozen) before it can be sent to the rail.`,
         };
     }
     return { Verdict: 'Issue', Code: 'OK', Reason: 'the unit is invoiceable and unsent' };
@@ -363,7 +474,7 @@ export function ClassifyIssueFailure(reason: string | null | undefined): 'Transi
 }
 
 /** The reasons `BuildExternalInvoicePayload` and the rail emit for facts about the unit itself. */
-const PERMANENT_REFUSAL = /does not tie|already has .* applied|has nothing owed|not an invoice|no frozen document number|requires a customer email|no bill-to party/i;
+const PERMANENT_REFUSAL = /does not tie|not on the document|already has .* applied|has nothing owed|not an invoice|no frozen document number|requires a customer email|no bill-to party/i;
 
 export type AdoptCode = 'OK' | 'ARCHIVED' | 'WRONG_DOCUMENT' | 'TIE_FAILED';
 

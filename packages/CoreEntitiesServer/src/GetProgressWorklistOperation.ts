@@ -9,19 +9,22 @@
  * "open" moves as observations post. POC-ness is decided the way booking decides it — the product's
  * revenue recognition type, else its product type's default — so this list and the ledger agree.
  */
-import { BaseRemotableOperation, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { BaseRemotableOperation, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
     LoadOrdersEngine,
     OrdersEngine,
     OrdersGetProgressWorklistOperation as OrdersGetProgressWorklistOperationBase,
     ToISODate,
+    UserHasAuthorization,
     type OrdersGetProgressWorklistInput,
     type OrdersGetProgressWorklistOutput,
     type ProgressWorklistRow,
 } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY, ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from './entity-names.js';
-import { EffectiveObservations, SupersedeRefusal } from './ProgressSupersede.js';
+import { RoleSeparationRefusal } from './ProgressRoleSeparation.js';
+import { EffectiveObservations, PROGRESS_SUPERSEDE_AUTH } from './ProgressSupersede.js';
+import { RunViewsBatch } from './run-views-batch.js';
 import { RequireUUID } from './sql-guards.js';
 import { ResolveRevenueRecognitionTypeID } from './SubscriptionBehavior.js';
 
@@ -90,7 +93,8 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
         const maxCount = Math.max(1, Math.floor(Number(input?.MaxCount ?? 500)));
         // Said so the screen can offer the action; `Orders.RecordProgress` checks again, so a stale
         // answer here can hide the button but never grant it.
-        const canSupersede = SupersedeRefusal(user, provider.Authorizations ?? []) === null;
+        // Asked directly, not through `SupersedeRefusal`, which logs an error when the authorization is not installed.
+        const canSupersede = UserHasAuthorization(PROGRESS_SUPERSEDE_AUTH, user, provider);
         const pocProductIDs = await this.pocProductIDs(provider, user);
         if (pocProductIDs.length === 0) return { Success: true, Rows: [], RowCount: 0, Truncated: false, CanSupersede: canSupersede };
 
@@ -99,9 +103,16 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
         // booked as each instalment is invoiced, and that entry is stamped on the schedule row
         // rather than on the line. Filtering on `JournalEntryID` therefore hid exactly the case this
         // screen exists for, and hid it silently — the line was simply absent, not refused.
+        //
+        // The order view is named from entity metadata, not a literal schema, so a host that installs
+        // the app under another schema name still gets a working list (#804).
+        const headerEntity = provider.EntityByName(ORDER_HEADER_ENTITY);
+        if (!headerEntity) {
+            return { Success: false, Message: `Entity '${ORDER_HEADER_ENTITY}' is not in metadata.`, Rows: [], RowCount: 0, Truncated: false, CanSupersede: canSupersede };
+        }
         const filters = [
-            `ProductID IN (${pocProductIDs.map((id) => `'${id}'`).join(',')})`,
-            `OrderHeaderID IN (SELECT ID FROM __mj_BizAppsOrders.vwOrderHeaders WHERE ConfirmedAt IS NOT NULL)`,
+            `ProductID IN (${pocProductIDs.map((id) => `'${RequireUUID(id, 'ProductID')}'`).join(',')})`,
+            `OrderHeaderID IN (SELECT ID FROM [${headerEntity.SchemaName}].[${headerEntity.BaseView}] WHERE ConfirmedAt IS NOT NULL)`,
         ];
         if (input?.CompanyIDs?.length) {
             filters.push(`CompanyID IN (${input.CompanyIDs.map((id) => `'${RequireUUID(id, 'CompanyIDs')}'`).join(',')})`);
@@ -123,12 +134,10 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
 
         const lineIDs = lineRows.map((l) => `'${RequireUUID(l.ID, 'ID')}'`).join(',');
         const orderIDs = [...new Set(lineRows.map((l) => `'${RequireUUID(l.OrderHeaderID, 'OrderHeaderID')}'`))].join(',');
-        const [orders, measurements] = await Promise.all([
-            rv.RunView<OrderShape>(
+        const [orders, measurements] = await RunViewsBatch(
+            provider as unknown as IRunViewProvider,
+            [
                 { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID IN (${orderIDs})`, Fields: ['ID', 'OrderNumber', 'Status', 'ConfirmedAt', 'BillToOrganization', 'BillToPerson'], ResultType: 'simple' },
-                user,
-            ),
-            rv.RunView<MeasurementShape>(
                 {
                     EntityName: ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY,
                     ExtraFilter: `OrderLineID IN (${lineIDs}) AND Status = 'Posted'`,
@@ -137,14 +146,14 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
                     ResultType: 'simple',
                     BypassCache: true,
                 },
-                user,
-            ),
-        ]);
-        if (!orders.Success || !measurements.Success) {
-            return { Success: false, Message: `Could not read the orders or observations: ${orders.ErrorMessage ?? measurements.ErrorMessage ?? 'unknown error'}`, Rows: [], RowCount: 0, Truncated: false, CanSupersede: canSupersede };
+            ],
+            user,
+        );
+        if (!orders?.Success || !measurements?.Success) {
+            return { Success: false, Message: `Could not read the orders or observations: ${orders?.ErrorMessage ?? measurements?.ErrorMessage ?? 'unknown error'}`, Rows: [], RowCount: 0, Truncated: false, CanSupersede: canSupersede };
         }
 
-        const orderByID = new Map((orders.Results ?? []).map((o) => [String(o.ID).toLowerCase(), o]));
+        const orderByID = new Map(((orders.Results as OrderShape[] | undefined) ?? []).map((o) => [String(o.ID).toLowerCase(), o]));
         // Observations arrive oldest first, so the last write per line wins. They are read for the
         // LAST one only: what is recognised to date comes off the line itself (D92), not from summing
         // these rows. The two agreed while progress was the only thing that recognised revenue on a
@@ -154,7 +163,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
         // A SUPERSEDED observation is not "last" (golive #260): it was replaced, and its successor is
         // what the line now stands on. Its id is what a supersede from this screen would name.
         const byLine = new Map<string, MeasurementShape[]>();
-        for (const m of measurements.Results ?? []) {
+        for (const m of (measurements.Results as MeasurementShape[] | undefined) ?? []) {
             const key = String(m.OrderLineID).toLowerCase();
             byLine.set(key, [...(byLine.get(key) ?? []), m]);
         }
@@ -164,14 +173,26 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
             if (last) lastByLine.set(key, last);
         }
 
+        // WHO MAY DO WHAT ON EACH ORDER (golive #397): the posted rows on the order's lines, read
+        // above, are the ones the rule judges. Every observation is on a POC line, and every POC line
+        // of a confirmed order is in this read, so nothing the rule needs is missing — the
+        // `IncludeComplete` filter and the cap apply only after.
+        const postedByOrder = new Map<string, MeasurementShape[]>();
+        for (const l of lineRows) {
+            const orderKey = String(l.OrderHeaderID).toLowerCase();
+            postedByOrder.set(orderKey, [...(postedByOrder.get(orderKey) ?? []), ...(byLine.get(String(l.ID).toLowerCase()) ?? [])]);
+        }
+
         const all: ProgressWorklistRow[] = lineRows.map((l) => {
             const key = String(l.ID).toLowerCase();
             const order = orderByID.get(String(l.OrderHeaderID).toLowerCase());
             const last = lastByLine.get(key);
+            const onOrder = postedByOrder.get(String(l.OrderHeaderID).toLowerCase()) ?? [];
+            const orderNumber = order?.OrderNumber ?? '—';
             return {
                 OrderLineID: l.ID,
                 OrderHeaderID: l.OrderHeaderID,
-                OrderNumber: order?.OrderNumber ?? '—',
+                OrderNumber: orderNumber,
                 LineNumber: Number(l.LineNumber),
                 ProductName: l.Product ?? '—',
                 CompanyID: l.CompanyID,
@@ -188,6 +209,8 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
                 LastAttestedByUserID: last?.AttestedByUserID ?? null,
                 OrderStatus: order?.Status ?? '—',
                 ConfirmedAt: isoInstant(order?.ConfirmedAt),
+                RecordBlockedReason: RoleSeparationRefusal('Record', user.ID, orderNumber, onOrder),
+                SupersedeBlockedReason: canSupersede ? RoleSeparationRefusal('Supersede', user.ID, orderNumber, onOrder) : null,
             };
         });
         const open = input?.IncludeComplete ? all : all.filter((r) => r.LastPercentComplete < 1);

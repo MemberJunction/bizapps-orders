@@ -24,9 +24,11 @@ import {
     ACCOUNT_STEP_FAILED,
     AccountMessage,
     CheckPasswordEntry,
+    ConfirmationMessage,
     IsAccountSettled,
     MayRedirect,
     ReadCheckoutAccount,
+    ReadCheckoutConfirmation,
     VerificationNote,
     type CheckoutAccountView,
 } from './checkout-account';
@@ -41,6 +43,8 @@ import {
     CHECKOUT_STATE_CHANGE_EVENT,
     CheckoutElementEvent,
     type CheckoutElementState,
+    type CheckoutErrorDetail,
+    type CheckoutErrorStage,
 } from './checkout-events';
 import {
     ACCESS_POLL_INTERVAL_MS,
@@ -69,6 +73,8 @@ import {
     stripeConfirmAlreadyCollected,
 } from './checkout-draft-line';
 import { PostWithTurnstile, TurnstileError, TurnstileWidget, type TurnstileState } from './checkout-turnstile';
+// Deep import on purpose: a dependency-free module the server also runs (see checkout-widget.component.ts).
+import { ParseCaptureCookieNames, ReadNamedCookies } from '@mj-biz-apps/orders-entities/dist/checkout-tracking.js';
 import {
     CheckoutTransportError,
     COMPLETE_DELAYED_MESSAGE,
@@ -112,6 +118,18 @@ declare global {
     }
 }
 
+/** `compact`, `compact=""`, `compact="true"` and `data-compact="1"` all mean on; anything else is off. */
+export function CoerceCompactAttribute(value: boolean | string | null | undefined): boolean {
+    if (value === true) {
+        return true;
+    }
+    if (typeof value !== 'string') {
+        return false;
+    }
+    const v = value.trim().toLowerCase();
+    return v === '' || v === 'true' || v === '1';
+}
+
 @Component({
     selector: 'mj-orders-checkout',
     standalone: true,
@@ -130,6 +148,19 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
 
     @Input() public slug = '';
     @Input() public apiRoot = '/checkout';
+    /**
+     * Alias of `apiRoot` (`api-base`), for embedders that use that name. Ignored when `apiRoot` was
+     * set to something other than the default.
+     */
+    @Input() public set apiBase(value: string | null | undefined) {
+        const root = typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+        if (root && this.apiRoot === '/checkout') {
+            this.apiRoot = root;
+        }
+    }
+    public get apiBase(): string {
+        return this.apiRoot;
+    }
     /** A host-signed membership token, verified server-side on /draft and never stored (#324). */
     @Input() public memberToken = '';
     /**
@@ -137,6 +168,25 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * names — no product, no re-pricing — and keeps the card it is paid with for future renewals.
      */
     @Input() public renewalToken = '';
+    /**
+     * Presentation only: replaces the pay button's wording (`button-label`), e.g. from an MJ Pages
+     * block. The amount the server priced still shows, and the processing state still wins.
+     */
+    @Input() public set buttonLabel(value: string | null | undefined) {
+        this._buttonLabel = typeof value === 'string' ? value.trim().slice(0, 80) : '';
+    }
+    public get buttonLabel(): string {
+        return this._buttonLabel;
+    }
+    private _buttonLabel = '';
+    /** Presentation only: tighter spacing (`compact`). Accepts the boolean-attribute forms `''` and `'true'`. */
+    @Input() public set compact(value: boolean | string | null | undefined) {
+        this._compact = CoerceCompactAttribute(value);
+    }
+    public get compact(): boolean {
+        return this._compact;
+    }
+    private _compact = false;
 
     /** The renewal order being paid, in the pay-renewal mode; null for an ordinary checkout. */
     public renewal: CheckoutRenewalPaymentView | null = null;
@@ -159,6 +209,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     public isPaymentReady = false;
     public stripePaymentMethodId: string | null = null;
     public errorMessage: string | null = null;
+    /** Information that is not a failure, shown in the notice style (#819). */
+    public noticeMessage: string | null = null;
     public loadError: string | null = null;
     public successMessage: string | null = null;
     public orderNumber: string | null = null;
@@ -204,6 +256,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     public accountLoading = false;
     /** The buyer chose to leave a failed account step. */
     private accountDismissed = false;
+    /** The widget's redirect as `/account` reported it, when a reload resumed the account step. */
+    private resumedRedirectUrl: string | null = null;
 
     public get accountMessage(): string | null {
         return this.account ? AccountMessage(this.account, this.passwordSet) : null;
@@ -250,6 +304,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     public prefillEmail: string | null = null;
     private attributionSource: string | null = null;
     private attributionReference: string | null = null;
+    /** Cookies the host asked to capture with `capture-cookies`, read at each draft. */
+    private captureCookieNames: string[] = [];
     private readonly onResetRequested = (): void => this.resetRequested();
 
     public get isFree(): boolean {
@@ -260,13 +316,16 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         // A reset runs this again: a failure from the previous attempt must not outlive it.
         this.loadError = null;
         this.readHostAttributes();
+        // These return before the try below, so they report the error themselves (#859).
         if (!this.slug) {
             this.loadError = 'This checkout link is missing its reference.';
+            this.reportError('initialize', this.loadError);
             return;
         }
         this.sessionKey = this.clientKey();
         if (!this.sessionKey) {
             this.loadError = 'Checkout requires a secure random source. Open this page over HTTPS.';
+            this.reportError('initialize', this.loadError);
             return;
         }
         if (!this.renewalToken && (await this.resumeAccountStep())) {
@@ -306,7 +365,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         } catch (err) {
             this.loadError = err instanceof TurnstileError ? err.message : 'Checkout is temporarily unavailable. Please try again.';
         } finally {
-            if (this.loadError) this.reportError(this.loadError);
+            if (this.loadError) this.reportError('initialize', this.loadError);
             this.cdr.detectChanges();
         }
     }
@@ -419,8 +478,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      *
      * A reset always starts a new session, before a sale as well as after one: the server matches
      * the buyer's person record once per session, so a kept session would carry the previous
-     * conversation's buyer into the next. The e-mail and attribution are read again, so a host
-     * starting a new conversation sets them on the element before it dispatches the reset.
+     * conversation's buyer into the next. The e-mail, attribution and cookie list are read again, so
+     * a host starting a new conversation sets them on the element before it dispatches the reset.
      */
     private resetRequested(): void {
         if (this.processing || this.accountUnsettled) {
@@ -429,6 +488,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         }
         this.successMessage = null;
         this.orderNumber = null;
+        this.resumedRedirectUrl = null;
         this.account = null;
         this.accountDismissed = false;
         this.password = '';
@@ -454,6 +514,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      */
     private resetForm(): void {
         this.errorMessage = null;
+        this.noticeMessage = null;
         this.stripePaymentMethodId = null;
         this.serverPricedTotal = null;
         this.memberDiscount = null;
@@ -471,6 +532,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
 
     /** A price input changed: every total the server priced for the old inputs is stale, tax included. */
     public onQuoteInvalidated(): void {
+        // A total announced for the old inputs no longer holds.
+        this.noticeMessage = null;
         this.quotedTotal = null;
         this.quotedTax = null;
         this.serverPricedTotal = null;
@@ -553,12 +616,16 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
             sessionId: this.sessionId,
             clientSessionKey: this.sessionKey,
             email: event.email,
+            ...(event.buyerContact
+                ? { buyerContact: { FirstName: event.buyerContact.firstName, LastName: event.buyerContact.lastName } }
+                : {}),
             lines: [buildCheckoutDraftLine(productId, event)],
             billingAddress: event.billingAddress,
             answers: event.answers,
             ...(this.attributionSource
                 ? { attribution: { source: this.attributionSource, reference: this.attributionReference } }
                 : {}),
+            tracking: this.readTracking(),
             choices: event.choices,
             ...(this.memberToken ? { memberToken: this.memberToken } : {}),
             promotionCodes,
@@ -571,7 +638,9 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         }
         this.processing = true;
         this.errorMessage = null;
+        this.noticeMessage = null;
         this.setState('PROCESSING');
+        let stage: CheckoutErrorStage = 'draft';
         try {
             await this.settleBackgroundQuote();
             const draft = await this.post(
@@ -597,10 +666,12 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
             const notice = memberDiscountNotice(draft, this.memberNoticeShown);
             if (notice) {
                 this.memberNoticeShown = true;
-                this.errorMessage = notice;
+                this.noticeMessage = notice;
+                this.setState('CHECKOUT');
                 return;
             }
             if (!draft.RequiresPayment) {
+                stage = 'complete';
                 await this.finish();
                 return;
             }
@@ -608,8 +679,10 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
             // (tax for the location, a code typed but never applied, or a price that changed), show
             // it and ask for a second press rather than charge a different amount than the button said.
             if (this.quoteChanged(draft, event.totalGross)) {
+                this.setState('CHECKOUT');
                 return;
             }
+            stage = 'payment';
             const intent = await this.post('/payment-intent', {
                 sessionId: this.sessionId,
                 clientSessionKey: this.sessionKey,
@@ -620,6 +693,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                 throw new Error(this.str(intent?.ErrorMessage, 'Could not start payment.'));
             }
             if (intentAlreadyCollected(intent.Status)) {
+                stage = 'complete';
                 await this.finish();
                 return;
             }
@@ -653,10 +727,11 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                     throw new Error(`Payment was not confirmed (Stripe status: ${result.paymentIntent?.status}).`);
                 }
             }
+            stage = 'complete';
             await this.finish();
         } catch (err) {
             this.errorMessage = err instanceof Error ? err.message : 'Checkout failed.';
-            this.reportError(this.errorMessage);
+            this.reportError(stage, this.errorMessage);
         } finally {
             this.processing = false;
             this.cdr.detectChanges();
@@ -675,6 +750,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         this.processing = true;
         this.errorMessage = null;
         this.setState('PROCESSING');
+        let stage: CheckoutErrorStage = 'payment';
         try {
             const intent = await this.post('/payment-intent', {
                 sessionId: this.sessionId,
@@ -704,6 +780,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                     }
                 }
             }
+            stage = 'complete';
             const done = await this.completeAfterPayment(() =>
                 this.post('/complete', {
                     sessionId: this.sessionId,
@@ -728,11 +805,13 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                     totalGross: this.renewal.Amount,
                     currency: this.config?.currency,
                     coupon: null,
+                    // As in an ordinary checkout: lets an MJ Pages island attribute the payment.
+                    orderId: done.OrderID,
                 })
             );
         } catch (err) {
             this.errorMessage = err instanceof Error ? err.message : 'Payment failed.';
-            this.reportError(this.errorMessage);
+            this.reportError(stage, this.errorMessage);
         } finally {
             this.processing = false;
             this.cdr.detectChanges();
@@ -759,7 +838,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         }
         this.quotedTotal = total;
         this.quotedTax = tax > 0 ? tax : null;
-        this.errorMessage = tax > 0
+        this.noticeMessage = tax > 0
             ? `The total is ${total.toFixed(2)}, including ${tax.toFixed(2)} sales tax. Review it and press Pay again.`
             : `The total is ${total.toFixed(2)}. Review it and press Pay again.`;
         return true;
@@ -781,9 +860,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
             throw new Error(this.str(done.ErrorMessage, 'Could not complete checkout.'));
         }
         this.orderNumber = done.OrderNumber ? String(done.OrderNumber) : null;
-        this.successMessage =
-            this.config?.successMessage ||
-            (this.orderNumber ? `Thank you. Order ${this.orderNumber} is confirmed.` : 'Thank you. Your order is confirmed.');
+        this.successMessage = ConfirmationMessage(this.config?.successMessage, this.orderNumber);
         // Dispatched before any redirect, so a host listener sees the sale on this page.
         this.setState('SUCCESS');
         this.dispatch(
@@ -795,6 +872,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                 totalGross: done.TotalGross,
                 currency: this.config?.currency,
                 coupon: this.appliedPromotion?.code ?? null,
+                // The order id lets an MJ Pages island attribute the revenue; omitted when absent.
+                orderId: done.OrderID,
             })
         );
         this.cdr.detectChanges();
@@ -895,7 +974,12 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                 return false;
             }
             this.sessionId = sessionId;
-            this.successMessage = 'Thank you. Your order is confirmed.';
+            // A reload skips /initialize, so the order number and the widget's redirect come with
+            // the account step (#858).
+            const confirmation = ReadCheckoutConfirmation(res.Confirmation);
+            this.orderNumber = confirmation?.OrderNumber ?? null;
+            this.resumedRedirectUrl = confirmation?.RedirectUrl ?? null;
+            this.successMessage = ConfirmationMessage(confirmation?.SuccessMessage, this.orderNumber);
             this.account = account;
             if (IsAccountSettled(account)) this.forgetCompleting();
             this.syncAccountState();
@@ -962,12 +1046,18 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         }
     }
 
+    /** The widget's redirect: from its configuration, or from `/account` after a reload (#858). */
+    public get redirectUrl(): string | null {
+        return this.config?.redirectUrl || this.resumedRedirectUrl;
+    }
+
     /** Follows the widget's redirect once nothing is left for the buyer to do here. */
     private leaveIfDone(): void {
         if (this.destroyed) return;
-        if (this.config?.redirectUrl && !this.accountLoading && !this.accessTracking && MayRedirect(this.account, this.accountDismissed)) {
+        const redirectUrl = this.redirectUrl;
+        if (redirectUrl && !this.accountLoading && !this.accessTracking && MayRedirect(this.account, this.accountDismissed)) {
             // The landing page learns which order completed from `?order=` (#295).
-            window.location.href = WithOrderReference(this.config.redirectUrl, this.orderNumber, window.location.href);
+            window.location.href = WithOrderReference(redirectUrl, this.orderNumber, window.location.href);
         }
     }
 
@@ -978,9 +1068,9 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         this.dispatch(CHECKOUT_STATE_CHANGE_EVENT, { state });
     }
 
-    private reportError(message: string): void {
+    private reportError(stage: CheckoutErrorStage, message: string): void {
         this.setState('ERROR');
-        this.dispatch(CHECKOUT_ERROR_EVENT, { message });
+        this.dispatch<CheckoutErrorDetail>(CHECKOUT_ERROR_EVENT, { stage, message });
     }
 
     /** Dispatches on the `<mj-orders-checkout>` element; bubbling and composed, so `document` hears it too. Nothing once it is removed. */
@@ -1007,7 +1097,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         } catch (err) {
             this.cardMounted = false;
             this.errorMessage = err instanceof Error ? err.message : 'Could not load card entry.';
-            this.reportError(this.errorMessage);
+            this.reportError('card', this.errorMessage);
         }
     }
 
@@ -1044,7 +1134,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         if (slug) {
             this.slug = slug;
         }
-        const apiRoot = el.getAttribute('api-root') || el.getAttribute('data-api-root');
+        const apiRoot = el.getAttribute('api-root') || el.getAttribute('data-api-root') || el.getAttribute('api-base');
         if (apiRoot) {
             this.apiRoot = apiRoot.replace(/\/+$/, '');
         }
@@ -1055,6 +1145,15 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         const renewalToken = el.getAttribute('renewal-token') || el.getAttribute('data-renewal-token');
         if (renewalToken) {
             this.renewalToken = renewalToken;
+        }
+        const buttonLabel = el.getAttribute('button-label') || el.getAttribute('data-button-label');
+        if (buttonLabel) {
+            this.buttonLabel = buttonLabel;
+        }
+        // null when absent, '' for a bare boolean attribute.
+        const compact = el.getAttribute('compact') ?? el.getAttribute('data-compact');
+        if (compact !== null && CoerceCompactAttribute(compact)) {
+            this.compact = true;
         }
         this.readConversationAttributes();
         el.addEventListener?.(CHECKOUT_RESET_REQUEST_EVENT, this.onResetRequested);
@@ -1072,6 +1171,28 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         this.prefillEmail = el.getAttribute('email') || el.getAttribute('data-email') || null;
         this.attributionSource = el.getAttribute('source') || el.getAttribute('data-source') || null;
         this.attributionReference = el.getAttribute('source-ref') || el.getAttribute('data-source-ref') || null;
+        this.captureCookieNames = ParseCaptureCookieNames(el.getAttribute('capture-cookies') || el.getAttribute('data-capture-cookies'));
+    }
+
+    /**
+     * The page the checkout is embedded on, the page that linked to it, and the cookies the host named.
+     * Read at each draft rather than once at start, because a tracker on the page can set its cookie
+     * after the element loads. The server keeps only what attribution needs (see checkout-tracking.ts).
+     */
+    private readTracking(): { pageUrl: string | null; referrer: string | null; cookies: Record<string, string> } {
+        let pageUrl: string | null = null;
+        let referrer: string | null = null;
+        let cookies: Record<string, string> = {};
+        try {
+            pageUrl = window.location.href;
+            referrer = document.referrer || null;
+            if (this.captureCookieNames.length > 0) {
+                cookies = ReadNamedCookies(document.cookie, this.captureCookieNames);
+            }
+        } catch {
+            /* no window (server render) or cookies blocked */
+        }
+        return { pageUrl, referrer, cookies };
     }
 
     /** Session storage is scoped per slug, and apart for the pay-renewal mode so the two never share a session. */

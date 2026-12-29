@@ -104,11 +104,11 @@ export function BuildPaymentSchedule(input: {
     Weights?: number[];
 }): ScheduleRowDraft[] {
     const count = Math.floor(Number(input.Count));
-    if (!(count >= 1)) throw new Error(`A payment schedule needs at least one instalment; got ${input.Count}.`);
+    if (!(count >= 1)) throw new Error(`A payment schedule needs at least one installment; got ${input.Count}.`);
     if (!(Money(input.Total) > 0)) throw new Error(`A payment schedule needs a positive total; got ${input.Total}.`);
     const weights = input.Weights ?? new Array<number>(count).fill(1);
     if (weights.length !== count) {
-        throw new Error(`${weights.length} weights were given for ${count} instalments.`);
+        throw new Error(`${weights.length} weights were given for ${count} installments.`);
     }
     const amounts = SplitExactly(input.Total, weights);
     const step = MONTHS_PER_STEP[input.Cadence];
@@ -140,28 +140,53 @@ export function RenewalScheduleRows(
 }
 
 /**
- * When a spawned renewal's instalment is due (orders #305 review): the invoice day plus the
- * customer's payment terms, never later than the order date (the new term's start).
+ * When a renewal is due (golive #477): the day BEFORE the new term starts, which is the last day of
+ * the expiring term, so the renewal is payable before the coverage it buys begins. The renewal's
+ * order date is the new term's first day, so this is the order date less one day. It is the same
+ * day however the renewal is placed (a draft, confirmed from the page, or by the nightly pass), and
+ * the customer's payment terms do not move it; they are still recorded on the order.
  *
- * The terms are the ones `resolveDueDate` already settled for the order, read back as the gap
- * between its `OrderDate` and `DueDate`, so there is one terms lookup, not two. Capping at the order
- * date keeps the row due on or before it, which is what makes confirm issue it (D92).
+ * The date does not decide when the row is invoiced. Since #963 confirm issues a renewal's rows due
+ * inside the lead window, and a renewal the operation places confirmed has its one row issued in
+ * that confirm whatever the date (`InstalmentsToIssueAtConfirm`).
  *
  * A subscription with a RENEWAL CARD (`hasRenewalCard`, #289) is charged on the new term's first day,
- * so its row is due on the order date itself: the past-due count, and the access cutoff with it,
- * starts from the day the card is first charged, not from an invoice day weeks earlier.
+ * so it is due on the order date itself: the past-due count, and the access cutoff with it, starts
+ * from the day the card is first charged, not from the day before.
  */
-export function RenewalDueDate(invoiceDay: string, orderDate: DateCell, orderDueDate: DateCell, hasRenewalCard = false): string {
+export function RenewalDueDate(orderDate: DateCell, hasRenewalCard = false): string {
     const orderDay = ToISODate(orderDate);
-    const termsDue = ToISODate(orderDueDate);
-    if (hasRenewalCard && orderDay) return orderDay;
-    if (!orderDay || !termsDue) {
-        throw new Error(`A renewal needs its order date and resolved due date to date its instalment (got ${orderDay}, ${termsDue}).`);
-    }
-    const netDays = Math.round((Date.parse(termsDue) - Date.parse(orderDay)) / 86_400_000);
-    const due = AddDays(invoiceDay, netDays);
-    if (!due) throw new Error(`The renewal invoice day '${invoiceDay}' is not a date.`);
-    return due < orderDay ? due : orderDay;
+    if (!orderDay) throw new Error(`A renewal needs its order date to be given a due date (got ${String(orderDate)}).`);
+    if (hasRenewalCard) return orderDay;
+    const due = AddDays(orderDay, -1);
+    if (!due) throw new Error(`The renewal order date '${orderDay}' is not a date.`);
+    return due;
+}
+
+/**
+ * The schedule rows a confirm invoices at once, in instalment order (D92).
+ *
+ * Ordinarily those are the Scheduled rows due on or before `cutoffDate`: the order's own day, or for
+ * a renewal the as-of day plus its lead days, so an instalment due months later waits (#963).
+ *
+ * `issueEveryRow` is for the schedule `Orders.SpawnRenewals` writes on a renewal it places confirmed
+ * (golive #477): one row per company, together the renewal's whole invoice, due the day before the
+ * new term starts. A person can place a renewal from the Renewals page months before its lead window opens,
+ * and nothing issues a Scheduled row later on its own, so a cutoff there would leave a confirmed
+ * renewal with no invoice and no receivable. Placing it confirmed is the instruction to invoice it.
+ */
+export function InstalmentsToIssueAtConfirm<T extends Pick<ScheduleTimingFacts, 'Status' | 'DueDate' | 'InstallmentNumber'>>(
+    rows: readonly T[],
+    cutoffDate: string,
+    issueEveryRow = false,
+): T[] {
+    return rows
+        .filter((r) => r.Status === 'Scheduled')
+        .filter((r) => {
+            const due = ToISODate(r.DueDate);
+            return due !== null && (issueEveryRow || due <= cutoffDate);
+        })
+        .sort((a, b) => Number(a.InstallmentNumber ?? 0) - Number(b.InstallmentNumber ?? 0));
 }
 
 /** A schedule row as the tie check reads it. */
@@ -270,8 +295,18 @@ export interface SliceableScheduleRow extends ScheduleRowFacts {
  * Where the rows cover one company, which is nearly every order, the copies are the rows with that
  * company stamped and the amounts unchanged. Cancelled rows and a product company's own rows pass
  * through as they are. `AmountPaid` and `AmountCredited` are divided in proportion to the row's pieces.
+ *
+ * `fixed` holds the rows that say for themselves what they bill each company (golive #505): an invoiced
+ * row from its billing record, an uninvoiced row from its line allocations (`FixedCompanyPieces`,
+ * keyed by lower-cased row id then lower-cased company id). Those rows take their pieces as given and
+ * the others split what each company has left. Omitted, or on a single-company order, nothing changes.
  */
-export function CompanySlices<T extends SliceableScheduleRow>(rows: T[], lines: ScheduleLineFacts[], orderCompanyID: string): T[] {
+export function CompanySlices<T extends SliceableScheduleRow>(
+    rows: T[],
+    lines: ScheduleLineFacts[],
+    orderCompanyID: string,
+    fixed?: Map<string, Map<string, number>>,
+): T[] {
     const live = rows.filter((r) => LIVE_STATUSES.has(r.Status));
     const coverage = ScheduleCoverage(live, lines.map((l) => l.CompanyID), orderCompanyID);
 
@@ -297,7 +332,11 @@ export function CompanySlices<T extends SliceableScheduleRow>(rows: T[], lines: 
         if (!ownerRows.length) continue;
         const totals = companies.map((c) => gross.get(c) as number);
         const amounts = ownerRows.map((r) => Money(Number(r.Amount)));
-        const pieces = companies.length === 1 ? amounts.map((a) => [a]) : splitRows(totals, amounts);
+        const given = ownerRows.map((r) => {
+            const pieces = fixed?.get(lower(r.ID));
+            return pieces ? companies.map((c) => pieces.get(c) ?? 0) : null;
+        });
+        const pieces = companies.length === 1 ? amounts.map((a) => [a]) : splitRows(totals, amounts, given);
         ownerRows.forEach((r, i) =>
             sliced.set(lower(r.ID), companies.map((c, j) => ({ CompanyID: spelling.get(c) as string, Amount: pieces[i][j] }))),
         );
@@ -334,17 +373,25 @@ export function CompanySlices<T extends SliceableScheduleRow>(rows: T[], lines: 
  * Split each row across companies so the pieces tie both ways, or by gross when the rows do not sum
  * to the totals. `pieces[i][j]` is row `i`'s share for company `j`.
  */
-function splitRows(totals: number[], rows: number[]): number[][] {
+function splitRows(totals: number[], rows: number[], given: Array<number[] | null> = []): number[][] {
     const cents = (n: number): number => Math.round(Number(n) * 100);
     const weights = totals.map((t) => Math.max(0, t));
     const ties =
         totals.every((t) => t >= 0) && rows.reduce((s, r) => s + cents(r), 0) === totals.reduce((s, t) => s + cents(t), 0);
-    if (!ties) return rows.map((r) => SplitExactly(r, weights));
+    if (!ties) return rows.map((r, i) => given[i] ?? SplitExactly(r, weights));
 
+    // Rows that say what they bill (golive #505) come off first; the others split what is left.
     let remaining = totals.map(cents);
+    for (const pieces of given) {
+        if (pieces) remaining = remaining.map((r, j) => r - cents(pieces[j]));
+    }
+    if (remaining.some((r) => r < 0)) return rows.map((r, i) => given[i] ?? SplitExactly(r, weights));
+    const open = rows.map((_, i) => i).filter((i) => !given[i]);
     return rows.map((row, i) => {
+        const fixedPieces = given[i];
+        if (fixedPieces) return fixedPieces;
         const mine =
-            i === rows.length - 1
+            i === open[open.length - 1]
                 ? remaining
                 : SplitExactly(row, remaining.map((r) => r / 100)).map(cents);
         remaining = remaining.map((r, j) => r - mine[j]);
@@ -409,7 +456,7 @@ export function ExplainShortfalls(orderNumber: string, shortfalls: ScheduleShort
         const direction = s.Difference > 0 ? `${s.Difference.toFixed(2)} unscheduled` : `${(-s.Difference).toFixed(2)} over-scheduled`;
         return `${name(s.CompanyID)}: ${s.Scheduled.toFixed(2)} scheduled against ${s.Lines.toFixed(2)} of lines (${direction})`;
     });
-    return `The payment schedule for order ${orderNumber} does not tie to its lines — ${parts.join('; ')}. Fix the schedule, or remove it to bill the order as one instalment.`;
+    return `The payment schedule for order ${orderNumber} does not tie to its lines — ${parts.join('; ')}. Fix the schedule, or remove it to bill the order as one installment.`;
 }
 
 /* ── Cash against a scheduled order (D91) ───────────────────────────────────────────────────── */
@@ -612,6 +659,49 @@ export function DepositReleasedByCompany(before: InstalmentCashFacts[], after: I
     return out;
 }
 
+/** Key of one company's slice of one schedule row in {@link DepositWorking.ReleasedByRow}. */
+export function ScheduleSliceKey(rowID: string, companyID: string): string {
+    return `${rowID.toLowerCase()}|${companyID.toLowerCase()}`;
+}
+
+/**
+ * How much deposit an event released from each company's slice of each schedule row (#812), keyed
+ * by {@link ScheduleSliceKey}, in the order the rows came back.
+ *
+ * The per-company total ({@link DepositReleasedByCompany}) says how much of a refund debits Customer
+ * Deposits; this says which row it came off, so the refund line that named that row carries the debit
+ * (its order line's dimension tags and product-level account) rather than whichever line comes first.
+ */
+export function DepositReleasedByRow(before: InstalmentCashFacts[], after: InstalmentCashFacts[]): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const row of before) {
+        const key = ScheduleSliceKey(row.ID, row.CompanyID);
+        const later = after.filter((r) => ScheduleSliceKey(r.ID, r.CompanyID) === key);
+        const released = Money(HeldDeposit([row], row.CompanyID) - HeldDeposit(later, row.CompanyID));
+        if (released > 0) out.set(key, released);
+    }
+    return out;
+}
+
+/**
+ * Where a reversal's deposit planning starts: what the refund released, per company and per row,
+ * and which rows the payment's own lines name (#812).
+ */
+export function ReversalDepositWorking(
+    before: InstalmentCashFacts[],
+    after: InstalmentCashFacts[],
+    namedRowIDs: Iterable<string | null | undefined>,
+): DepositWorking {
+    const named = new Set<string>();
+    for (const id of namedRowIDs) if (id) named.add(id.toLowerCase());
+    return {
+        Facts: before,
+        Released: DepositReleasedByCompany(before, after),
+        ReleasedByRow: DepositReleasedByRow(before, after),
+        NamedRows: named,
+    };
+}
+
 /** One company's share of a payment line, as the allocation factory divides it. */
 export interface ShareAmount {
     CompanyID: string;
@@ -624,6 +714,60 @@ export interface DepositWorking {
     Facts: InstalmentCashFacts[];
     /** Reversal: deposit the refund released and no earlier line has claimed, per company. */
     Released: Map<string, number>;
+    /**
+     * Reversal: the same release per company slice of each row ({@link DepositReleasedByRow}). When
+     * present, a line that names a row draws only on that row's release, and an unnamed line draws on
+     * rows no line of the payment names before it touches a named one (#812).
+     */
+    ReleasedByRow?: Map<string, number>;
+    /** Reversal: lower-cased ids of the rows the payment's lines name. */
+    NamedRows?: Set<string>;
+}
+
+/**
+ * Draw one reversal share's deposit from the per-row release, mutating the maps passed in.
+ *
+ * A named row's release came off that row because the line naming it took its cash back, so only
+ * that line may claim it. Unnamed cash draws on rows nobody named first, and on named rows only once
+ * those are spent (the cascade placed it there). The company total caps every draw, so the entry
+ * never debits Customer Deposits for more than the schedule released.
+ */
+function drawRowRelease(
+    company: string,
+    amount: number,
+    namedRowID: string | null,
+    facts: InstalmentCashFacts[],
+    released: Map<string, number>,
+    byRow: Map<string, number>,
+    namedRows: Set<string>,
+): number {
+    let left = Math.min(amount, released.get(company) ?? 0);
+    const suffix = `|${company}`;
+    // A named row this company has a slice of is the only source, even when it released nothing: the
+    // cascade took that line's cash off that row, so whatever it did not release un-clears AR.
+    const namedKey =
+        namedRowID && facts.some((r) => ScheduleSliceKey(r.ID, r.CompanyID) === ScheduleSliceKey(namedRowID, company))
+            ? ScheduleSliceKey(namedRowID, company)
+            : null;
+    const slices = [...byRow.keys()].filter((k) => k.endsWith(suffix));
+    const order =
+        namedKey
+            ? [namedKey]
+            : [
+                  ...slices.filter((k) => !namedRows.has(k.slice(0, -suffix.length))),
+                  ...slices.filter((k) => namedRows.has(k.slice(0, -suffix.length))),
+              ];
+    let drawn = 0;
+    for (const key of order) {
+        if (left <= 0) break;
+        const take = Math.min(left, byRow.get(key) ?? 0);
+        if (take <= 0) continue;
+        byRow.set(key, Money((byRow.get(key) ?? 0) - take));
+        left = Money(left - take);
+        drawn = Money(drawn + take);
+    }
+    released.set(company, Money((released.get(company) ?? 0) - drawn));
+    return drawn;
 }
 
 /**
@@ -643,9 +787,16 @@ export function PlanLineDeposits(
     const deposits = new Map<string, number>();
     let facts = working.Facts;
     const released = new Map(working.Released);
+    const byRow = working.ReleasedByRow ? new Map(working.ReleasedByRow) : undefined;
+    const namedRows = working.NamedRows ?? new Set<string>();
     for (const share of shares) {
         const company = share.CompanyID.toLowerCase();
         const amount = Money(Math.abs(share.Amount));
+        if (isReversal && byRow) {
+            const deposit = drawRowRelease(company, amount, namedRowID, facts, released, byRow, namedRows);
+            if (deposit > 0) deposits.set(company, Money(deposit));
+            continue;
+        }
         if (isReversal) {
             const deposit = Math.min(amount, released.get(company) ?? 0);
             released.set(company, Money((released.get(company) ?? 0) - deposit));
@@ -657,5 +808,8 @@ export function PlanLineDeposits(
         facts = ConsumeDeposit(facts, share.CompanyID, split.Deposit, namedRowID);
         if (split.Deposit > 0) deposits.set(company, split.Deposit);
     }
-    return { Deposits: deposits, Working: { Facts: facts, Released: released } };
+    return {
+        Deposits: deposits,
+        Working: { Facts: facts, Released: released, ReleasedByRow: byRow, NamedRows: working.NamedRows },
+    };
 }

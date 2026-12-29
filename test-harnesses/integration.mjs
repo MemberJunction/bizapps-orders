@@ -12,11 +12,17 @@
  *   node test-harnesses/integration.mjs subscriptions.SB5   # a single check
  */
 import path from 'node:path';
-import { importAccountingPackage } from './resolve-app-packages.mjs';
+import { importAccountingPackage, importServerPeer } from './resolve-app-packages.mjs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { openSync, closeSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import dotenv from 'dotenv';
-import sql from 'mssql';
+
+// Resolve `mssql` from `@memberjunction/sqlserver-dataprovider` so `pool` and
+// `setupSQLServerClient(pool)` always share the exact same `mssql`/`tedious` major
+// version (e.g. mssql@11 on MJ 6.1 vs mssql@12 on MJ 6.2+).
+const requireFromSqlProvider = createRequire(import.meta.resolve('@memberjunction/sqlserver-dataprovider'));
+const sql = requireFromSqlProvider('mssql');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(here, '..', '.env'), quiet: true });
@@ -116,6 +122,7 @@ const ALL_BUNDLES = [
     'arithmetic-edges',
     'concurrency',
     'events',
+    'orders-isa',
     'line-subscriber',
     // Last on purpose: it is the slowest bundle by an order of magnitude (hundreds of confirms), so
     // a failure anywhere else surfaces before the run settles in to build populations.
@@ -176,12 +183,14 @@ const { UserCache } = await import('@memberjunction/generic-database-provider');
 const provider = await setupSQLServerClient(
     new SQLServerProviderConfigData(pool, process.env.MJ_CORE_SCHEMA || '__mj'),
 );
-await UserCache.Instance.Refresh(pool);
+await UserCache.Instance.Refresh(provider);
 const user = UserCache.Users.find((u) => u?.Type?.trim().toLowerCase() === 'owner') ?? UserCache.Users[0];
 if (!user) throw new Error('No context user in UserCache.');
 
-// Both apps' server classes: orders' entity subclasses do the booking, accounting's remote
-// operation writes the ledger. Without both, the checks would exercise generated stubs.
+// The apps' server classes: orders' entity subclasses do the booking, accounting's remote
+// operation writes the ledger. Without both, the checks would exercise generated stubs. Common's
+// registers the entity action its metadata binds to People and Organizations (#891).
+await importServerPeer('@mj-biz-apps/common-server').then((m) => m.LoadBizAppsCommonServer?.());
 await importAccountingPackage('@mj-biz-apps/accounting-server').then((m) => m.LoadBizAppsAccountingServer?.());
 await import('@mj-biz-apps/orders-server').then((m) => m.LoadBizAppsOrdersServer?.());
 

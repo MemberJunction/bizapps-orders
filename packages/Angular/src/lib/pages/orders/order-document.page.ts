@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, Input, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnChanges, OnInit, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MJOMoneyPipe, FormatDate, FormatMoney } from '../../panels/money-format';
 
@@ -110,38 +110,40 @@ export interface MJOIssuer {
                     </div>
                 </div>
 
-                <table class="mj-table">
-                    <thead>
-                        <tr>
-                            <th class="mjo-doc__n">#</th>
-                            <th>Description</th>
-                            <th class="num mjo-doc__qty">Qty</th>
-                            <th class="num mjo-doc__unit">Unit</th>
-                            <th class="num mjo-doc__amt">Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @for (line of Lines; track $index) {
+                <div class="mjo-doc__table-wrap">
+                    <table class="mj-table">
+                        <thead>
                             <tr>
-                                <td class="muted">{{ line['LineNumber'] }}</td>
-                                <td>
-                                    <span class="primary">{{ line['Product'] }}</span>
-                                    @if (line['ServicePeriodStart']) {
-                                        <div class="secondary">
-                                            Service period {{ date(line['ServicePeriodStart']) }} –
-                                            {{ date(line['ServicePeriodEnd']) }}
-                                        </div>
-                                    }
-                                </td>
-                                <td class="num">{{ line['Quantity'] }}</td>
-                                <td class="num">{{ money(line['UnitPrice']) }}</td>
-                                <td class="num strong">{{ money(line['LineTotalNet']) }}</td>
+                                <th class="mjo-doc__n">#</th>
+                                <th>Description</th>
+                                <th class="num mjo-doc__qty">Qty</th>
+                                <th class="num mjo-doc__unit">Unit</th>
+                                <th class="num mjo-doc__amt">Amount</th>
                             </tr>
-                        } @empty {
-                            <tr><td colspan="5" class="muted">No line detail available.</td></tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @for (line of Lines; track $index) {
+                                <tr>
+                                    <td class="muted">{{ line['LineNumber'] }}</td>
+                                    <td>
+                                        <span class="primary">{{ line['Product'] }}</span>
+                                        @if (line['ServicePeriodStart']) {
+                                            <div class="secondary">
+                                                Service period {{ date(line['ServicePeriodStart']) }} –
+                                                {{ date(line['ServicePeriodEnd']) }}
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="num">{{ line['Quantity'] }}</td>
+                                    <td class="num">{{ money(line['UnitPrice']) }}</td>
+                                    <td class="num strong">{{ money(line['LineTotalNet']) }}</td>
+                                </tr>
+                            } @empty {
+                                <tr><td colspan="5" class="muted">No line detail available.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
 
                 <div class="mj-doc-totals">
                     <div class="box">
@@ -190,7 +192,7 @@ export interface MJOIssuer {
             </article>
         } @else {
             <mj-empty-state
-                Icon="fa-regular fa-file-lines"
+                Icon="fa-solid fa-file-lines"
                 Title="No document yet"
                 Message="An invoice is available once the order is confirmed." />
         }
@@ -213,6 +215,10 @@ export interface MJOIssuer {
             }
             .mj-doc {
                 position: relative;
+            }
+            .mjo-doc__table-wrap {
+                overflow-x: auto;
+                max-width: 100%;
             }
             .mjo-doc__n { width: 34px; }
             .mjo-doc__qty { width: 70px; }
@@ -266,7 +272,7 @@ export interface MJOIssuer {
         `,
     ],
 })
-export class MJOOrderDocumentPageComponent implements OnInit {
+export class MJOOrderDocumentPageComponent implements OnInit, OnChanges {
     /**
      * Render what was just loaded.
      *
@@ -294,15 +300,50 @@ export class MJOOrderDocumentPageComponent implements OnInit {
     public Lines: mjBizAppsOrdersOrderLineEntity[] = [];
     public readonly today = Today();
 
+    /** Bumped by every load; a load that is no longer the newest drops its results. */
+    private loadToken = 0;
+
     public async ngOnInit(): Promise<void> {
-        if (!this.OrderID) return;
+        await this.load();
+    }
+
+    /**
+     * THE INPUT CAN ARRIVE AFTER CONSTRUCTION, and `ngOnInit` runs once (#832).
+     *
+     * The section shell hands a cached page its record with `setInput(...)`, which runs `ngOnChanges`
+     * and nothing else, so loading only in `ngOnInit` kept showing the first order.
+     */
+    public async ngOnChanges(changes: SimpleChanges): Promise<void> {
+        if (changes['OrderID'] && !changes['OrderID'].firstChange) {
+            await this.load();
+        }
+    }
+
+    /** Load `OrderID`'s order and lines by id, or clear the page when there is none. */
+    private async load(): Promise<void> {
+        // A slower earlier load must not overwrite a newer one, so every assignment after an await
+        // checks that this pass is still the newest.
+        const token = ++this.loadToken;
+        const current = (): boolean => token === this.loadToken;
+
+        this.Order = null;
+        this.Lines = [];
+        if (!this.OrderID) {
+            this.cdr.detectChanges();
+            return;
+        }
+        let order: mjBizAppsOrdersOrderHeaderEntity | null;
         try {
             const orders = await GetOrders({ OrderHeaderID: this.OrderID });
-            this.Order = orders[0] ?? null;
+            order = orders[0] ?? null;
         } catch {
-            this.Order = null;
+            order = null;
         }
-        if (this.Order) this.Lines = await GetOrderLines(this.Order.ID);
+        if (!current()) return;
+        const lines = order ? await GetOrderLines(order.ID) : [];
+        if (!current()) return;
+        this.Order = order;
+        this.Lines = lines;
         this.cdr.detectChanges();
     }
 

@@ -242,6 +242,11 @@ describe('order header link wiring', () => {
             expect(instance.Money('balance')).toBe('$895');
         });
 
+        it('shows the gross total on an unsaved draft, tax and charges included (#838)', () => {
+            const instance = form({ IsSaved: false, AmountPaid: 0, Balance: null }, priced(895, 968.84));
+            expect(instance.Money('total')).toBe('$968.84');
+        });
+
         it('keeps cents across the trio when any figure has them', () => {
             const instance = form({ IsSaved: true, TotalGross: 895.5, AmountPaid: 100, Balance: 795.5 });
             expect(instance.Money('total')).toBe('$895.50');
@@ -269,7 +274,7 @@ describe('order header link wiring', () => {
             join(here, '../lib/custom/OrderHeader/order-lines-editor.component.html'),
             'utf8',
         );
-        expect(lines).toContain('mjo-ol-card__why');
+        expect(lines).toContain('Price override reason');
         expect(lines).toContain('OverrideReasonText(line)');
         expect(lines).toContain('ShowsForeignRevenue(line)');
         expect(lines).not.toMatch(/@if \(product\.CompanyName\) \{\s*<mjo-consequence-chip Kind="company"/);
@@ -288,8 +293,8 @@ describe('order header link wiring', () => {
         expect(lines).toContain('ToggleOverrideEditor(line)');
         expect(lines).toContain('IsOverrideEditorOpen(line)');
         expect(lines).toContain('<mjo-line-price-picker');
-        expect(lines).toContain('Use Default Price');
-        expect(picker).toContain('Override Explanation');
+        expect(lines).toContain('Use default price');
+        expect(picker).toContain('Price override reason');
         // The explanation box exists only on an overridden line, never as a disabled box (#723).
         expect(picker).toMatch(/@if \(CanExplainOverride\(Line\)\) \{\s*<label class="mjo-lpp__reason"/);
         expect(picker).not.toContain('is-off');

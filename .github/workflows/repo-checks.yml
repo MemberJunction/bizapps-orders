@@ -6,8 +6,8 @@ name: Repo checks
 # inside this repo's old changes.yml.
 on:
   pull_request:
-    branches: [next, main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [next, main, 'lts/**']
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -51,6 +51,11 @@ jobs:
           node ./.github/scripts/check-form-details-panel.mjs --self-test
           node ./.github/scripts/check-form-details-panel.mjs
 
+      - name: PostgreSQL stored query and filter parity
+        run: |
+          node ./.github/scripts/check-pg-query-parity.mjs --self-test
+          node ./.github/scripts/check-pg-query-parity.mjs
+
       - name: Resolve current base branch tip
         id: base
         run: |
@@ -61,7 +66,25 @@ jobs:
 
       # Stricter than the shared `migration immutability` check, on purpose: orders locks a
       # migration as soon as it is on the PR's base branch (next), not only once it is released.
+      # Honors the `migration-immutability-exempt` label for intentional edge-only distillation.
       - name: Migrations already on the base branch are locked
+        env:
+          MIGRATION_IMMUTABILITY_EXEMPT: ${{ contains(github.event.pull_request.labels.*.name, 'migration-immutability-exempt') }}
         run: |
           node ./.github/scripts/check-migrations-locked.mjs --self-test
+          if [ "$MIGRATION_IMMUTABILITY_EXEMPT" = "true" ]; then
+            echo "Skipping base-branch migration lock check (PR labeled migration-immutability-exempt)"
+            exit 0
+          fi
           node ./.github/scripts/check-migrations-locked.mjs ${{ steps.base.outputs.sha }} ${{ github.sha }}
+
+      # The release-line model relies on `mj migrate` refusing an out-of-order migration. Through
+      # `mj app install` / `upgrade` that check is always on, but the CLI path passes
+      # mj.config.cjs `outOfOrder` straight to Skyway, and `true` switches it off. Keep it unset.
+      - name: mj.config.cjs does not turn on out-of-order migrations
+        run: |
+          if grep -nE '^\s*[^/]*outOfOrder\s*:\s*true' mj.config.cjs; then
+            echo "::error file=mj.config.cjs::outOfOrder: true lets 'mj migrate' apply a migration older than one the database already ran. Release lines depend on that refusal; remove the setting."
+            exit 1
+          fi
+          echo "outOfOrder is not enabled"
