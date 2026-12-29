@@ -38,7 +38,8 @@ const PAYMENT_TAB_SETTING = 'mj.orders.paymentHeader.activeTab';
 /** One allocation of a captured payment, as the read-only "Applied to" table shows it. */
 export interface PaymentAppliedLine {
     OrderHeaderID: string;
-    OrderNumber: string;
+    /** The order's number, joined by the base view; null when the join finds no order the user can read. */
+    OrderNumber: string | null;
     /** Set when the allocation targets one order line rather than the whole order. */
     OrderLineID: string | null;
     /** `Line 2 · Product` for a line-level allocation; null for an order-level one. */
@@ -94,6 +95,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
     protected navigationService = inject(NavigationService, { optional: true });
 
     public readonly Math = Math;
+    public readonly OrderHeaderEntity = MJO_ENTITIES.OrderHeader;
 
     public ActiveTab: 'payment' | 'accounting' | 'details' | 'related' = 'payment';
 
@@ -1302,6 +1304,12 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
 
     public SourceLineLabel(count: number): string {
         return count === 1 ? '1 allocation' : `${count} allocations`;
+    }
+
+    /** After finance corrects the date: the entries moved with it, so the journal view reloads. */
+    public OnPaymentDateChanged(): void {
+        if (this.AccountingView === 'summary') void this.loadPaymentJournalRollup();
+        this.cdr?.detectChanges?.();
     }
 
     public async loadPaymentJournalRollup(): Promise<void> {

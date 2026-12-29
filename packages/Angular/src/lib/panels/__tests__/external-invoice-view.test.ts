@@ -13,6 +13,7 @@ import {
     CanResolveInFlight,
     CanSend,
     DispositionChipClass,
+    NothingToBill,
     SendApplies,
     SendDisabledReason,
     SendIsReissue,
@@ -37,7 +38,7 @@ describe('SendIsReissue', () => {
         expect(SendIsReissue([{ Status: 'Failed', ExternalInvoiceRef: '00e0B' }, { Status: 'Failed', ExternalInvoiceRef: null }])).toBe(true);
     });
 
-    it('ignores instalment rows: the panel sends only the whole-order unit', () => {
+    it('ignores installment rows: the panel sends only the whole-order unit', () => {
         expect(SendIsReissue([{ Status: 'Canceled', ExternalInvoiceRef: '00e0C', OrderHeaderPaymentScheduleID: 'sched-1' }])).toBe(false);
     });
 });
@@ -74,6 +75,32 @@ describe('CanSend', () => {
     it('refuses when no company on the order has a rail', () => {
         expect(CanSend('Confirmed', [], false)).toBe(false);
     });
+
+    it('refuses an order with nothing left to bill, and allows a credit or an unknown balance (#457)', () => {
+        expect(CanSend('Confirmed', [], true, false, 0)).toBe(false);
+        expect(CanSend('Confirmed', [], true, false, -25)).toBe(true);
+        expect(CanSend('Confirmed', [], true, false, 120)).toBe(true);
+        expect(CanSend('Confirmed', [], true, false, null)).toBe(true);
+    });
+});
+
+describe('NothingToBill', () => {
+    it('is true only for an exact zero balance', () => {
+        expect(NothingToBill(0)).toBe(true);
+        expect(NothingToBill(-0)).toBe(true);
+        expect(NothingToBill(0.01)).toBe(false);
+        expect(NothingToBill(-0.01)).toBe(false);
+        expect(NothingToBill(1500)).toBe(false);
+    });
+
+    it('treats a credit as something to show, not as nothing to bill', () => {
+        expect(NothingToBill(-250)).toBe(false);
+    });
+
+    it('does not read a missing balance as zero', () => {
+        expect(NothingToBill(null)).toBe(false);
+        expect(NothingToBill(undefined)).toBe(false);
+    });
 });
 
 describe('SendApplies', () => {
@@ -87,6 +114,17 @@ describe('SendApplies', () => {
         expect(SendApplies([], true, true)).toBe(false);
         expect(SendApplies([row('Sent')], true)).toBe(false);
         expect(SendApplies([row('Sending')], true)).toBe(false);
+    });
+
+    it('does not apply when the balance is zero: paid in full or free, whatever the status (#457)', () => {
+        expect(SendApplies([], true, false, 0)).toBe(false);
+        expect(SendApplies([row('Failed')], true, false, 0)).toBe(false);
+    });
+
+    it('still applies on a credit balance and when the balance is not known', () => {
+        expect(SendApplies([], true, false, -40)).toBe(true);
+        expect(SendApplies([], true, false, undefined)).toBe(true);
+        expect(SendApplies([], true, false, null)).toBe(true);
     });
 });
 
@@ -212,7 +250,7 @@ describe('CanResolveInFlight', () => {
     });
 });
 
-describe('CanSend on an order billed in instalments', () => {
+describe('CanSend on an order billed in installments', () => {
     // The whole-order Send has no unit to act on when the order bills on a schedule: the server
     // refuses it with "name the instalment". The case that made it visible is an order whose only
     // rail invoice was a CANCELLED instalment — no Sent or Sending row, so every other test passed.
@@ -228,11 +266,11 @@ describe('CanSend on an order billed in instalments', () => {
 });
 
 describe('BilledOnScheduleFromRows', () => {
-    it('reads an instalment row as proof the order bills on a schedule', () => {
+    it('reads an installment row as proof the order bills on a schedule', () => {
         expect(BilledOnScheduleFromRows([{ Status: 'Canceled', OrderHeaderPaymentScheduleID: 'sched-1' }])).toBe(true);
     });
 
-    it('does not claim the opposite from rows that name no instalment', () => {
+    it('does not claim the opposite from rows that name no installment', () => {
         // Absence is not proof — a scheduled order that has never been sent has no rail row at all,
         // which is why the panel also asks the schedule table.
         expect(BilledOnScheduleFromRows([{ Status: 'Sent', OrderHeaderPaymentScheduleID: null }])).toBe(false);

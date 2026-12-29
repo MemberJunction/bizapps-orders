@@ -1,0 +1,259 @@
+[
+  {
+    "fields": {
+      "Name": "Order Fulfillment & Financial 360 — Record Dashboard",
+      "Description": "Entity-bound record dashboard for MJ_BizApps_Orders: Order Headers combining side-by-side Line Items by Product & Fulfillment stacked bar chart, Billing & Recognition Pivot matrix, Payment Schedules & Invoices, and Payment Allocations Ledger.",
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "CategoryID": null,
+      "Type": "Config",
+      "Scope": "Global",
+      "ApplicationID": null,
+      "DriverClass": null,
+      "EnvironmentID": "@lookup:MJ: Environments.Name=Default",
+      "ApprovalStatus": "Approved",
+      "UIConfigDetails": {
+        "BoundEntityName": "MJ_BizApps_Orders: Order Headers",
+        "layout": null,
+        "layoutMode": "card-grid",
+        "settings": {
+          "theme": "light",
+          "showHeaders": true,
+          "enablePopout": false,
+          "enableMaximize": true,
+          "enableDragDrop": true,
+          "enableResize": true
+        },
+        "Properties": [
+          {
+            "Name": "ID",
+            "Type": "uuid",
+            "Description": "Primary key of the bound Order Header.",
+            "IsRequired": true
+          }
+        ],
+        "cardGrid": {
+          "columns": 12,
+          "gapPx": 16,
+          "containerWidth": "full",
+          "globalLayout": {
+            "placements": [
+              {
+                "placementId": "order-360-lines-chart",
+                "title": "Line Items by Product & Fulfillment",
+                "icon": "fa-solid fa-chart-bar",
+                "widgetRef": {
+                  "partTypeName": "View"
+                },
+                "config": {
+                  "type": "View",
+                  "viewId": "50D31710-976E-4BBC-A226-6A2EC6F9F595",
+                  "entityName": "MJ_BizApps_Orders: Order Lines",
+                  "inputMappings": [
+                    {
+                      "Input": "OrderHeaderID",
+                      "Property": "ID"
+                    }
+                  ]
+                },
+                "colSpan": 6,
+                "rowSpan": 2,
+                "heightPx": 320,
+                "order": 1
+              },
+              {
+                "placementId": "order-360-revrec-pivot",
+                "title": "Billing & Recognition Matrix",
+                "icon": "fa-solid fa-table-cells",
+                "widgetRef": {
+                  "partTypeName": "View"
+                },
+                "config": {
+                  "type": "View",
+                  "viewId": "1AA6253E-FB1A-4210-8E3B-9A769B8E4715",
+                  "entityName": "MJ_BizApps_Orders: Order Lines",
+                  "inputMappings": [
+                    {
+                      "Input": "OrderHeaderID",
+                      "Property": "ID"
+                    }
+                  ]
+                },
+                "colSpan": 6,
+                "rowSpan": 2,
+                "heightPx": 320,
+                "order": 2
+              },
+              {
+                "placementId": "order-360-payment-schedules",
+                "title": "Payment Schedules & Invoices",
+                "icon": "fa-solid fa-file-invoice-dollar",
+                "widgetRef": {
+                  "partTypeName": "View"
+                },
+                "config": {
+                  "type": "View",
+                  "viewId": "EAA8AAFC-E241-4455-858D-A610C6504F07",
+                  "entityName": "MJ_BizApps_Orders: Order Header Payment Schedules",
+                  "inputMappings": [
+                    {
+                      "Input": "OrderHeaderID",
+                      "Property": "ID"
+                    }
+                  ]
+                },
+                "colSpan": 6,
+                "rowSpan": 2,
+                "heightPx": 300,
+                "order": 3
+              },
+              {
+                "placementId": "order-360-payment-allocations",
+                "title": "Payment Allocations Ledger",
+                "icon": "fa-solid fa-money-check-dollar",
+                "widgetRef": {
+                  "partTypeName": "View"
+                },
+                "config": {
+                  "type": "View",
+                  "viewId": "69895BEE-0C09-4FE3-8C72-B53C5A598E6D",
+                  "entityName": "MJ_BizApps_Orders: Payment Lines",
+                  "inputMappings": [
+                    {
+                      "Input": "OrderHeaderID",
+                      "Property": "ID"
+                    }
+                  ]
+                },
+                "colSpan": 6,
+                "rowSpan": 2,
+                "heightPx": 300,
+                "order": 4
+              }
+            ]
+          },
+          "roleLayouts": []
+        }
+      }
+    },
+    "primaryKey": {
+      "ID": "F15BF70D-3F0D-496D-83FC-AE7D5D9FC19D"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Customer Order Analytics — Record Dashboard",
+      "Description": "Entity-bound record dashboard for MJ_BizApps_Common: People combining side-by-side Monthly Order Revenue & Average Ticket combo chart, Spend by Order Type & Status pivot heatmap, and Customer Payment Ledger (mountable directly on People or via BillToPersonID on Order Headers).",
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "CategoryID": null,
+      "Type": "Config",
+      "Scope": "Global",
+      "ApplicationID": null,
+      "DriverClass": null,
+      "EnvironmentID": "@lookup:MJ: Environments.Name=Default",
+      "ApprovalStatus": "Approved",
+      "UIConfigDetails": {
+        "BoundEntityName": "MJ_BizApps_Common: People",
+        "layout": null,
+        "layoutMode": "card-grid",
+        "settings": {
+          "theme": "light",
+          "showHeaders": true,
+          "enablePopout": false,
+          "enableMaximize": true,
+          "enableDragDrop": true,
+          "enableResize": true
+        },
+        "Properties": [
+          {
+            "Name": "ID",
+            "Type": "uuid",
+            "Description": "Primary key of the bound Bill-To Person.",
+            "IsRequired": true
+          }
+        ],
+        "cardGrid": {
+          "columns": 12,
+          "gapPx": 16,
+          "containerWidth": "full",
+          "globalLayout": {
+            "placements": [
+              {
+                "placementId": "customer-analytics-revenue-combo",
+                "title": "Monthly Order Revenue & Avg Ticket",
+                "icon": "fa-solid fa-chart-line",
+                "widgetRef": {
+                  "partTypeName": "View"
+                },
+                "config": {
+                  "type": "View",
+                  "viewId": "C294E0DD-F18D-41FE-A8CD-8594A80FDF85",
+                  "entityName": "MJ_BizApps_Orders: Order Headers",
+                  "inputMappings": [
+                    {
+                      "Input": "BillToPersonID",
+                      "Property": "ID"
+                    }
+                  ]
+                },
+                "colSpan": 6,
+                "rowSpan": 2,
+                "heightPx": 320,
+                "order": 1
+              },
+              {
+                "placementId": "customer-analytics-spend-pivot",
+                "title": "Spend by Order Type & Status",
+                "icon": "fa-solid fa-table-cells",
+                "widgetRef": {
+                  "partTypeName": "View"
+                },
+                "config": {
+                  "type": "View",
+                  "viewId": "0C195C29-FA96-4187-A1B1-0821AAE76277",
+                  "entityName": "MJ_BizApps_Orders: Order Headers",
+                  "inputMappings": [
+                    {
+                      "Input": "BillToPersonID",
+                      "Property": "ID"
+                    }
+                  ]
+                },
+                "colSpan": 6,
+                "rowSpan": 2,
+                "heightPx": 320,
+                "order": 2
+              },
+              {
+                "placementId": "customer-analytics-payments",
+                "title": "Payment Ledger",
+                "icon": "fa-solid fa-credit-card",
+                "widgetRef": {
+                  "partTypeName": "View"
+                },
+                "config": {
+                  "type": "View",
+                  "viewId": "B11CAFF8-B0C6-417F-8C91-7C657563C4FC",
+                  "entityName": "MJ_BizApps_Orders: Payment Headers",
+                  "inputMappings": [
+                    {
+                      "Input": "BillToPersonID",
+                      "Property": "ID"
+                    }
+                  ]
+                },
+                "colSpan": 12,
+                "rowSpan": 2,
+                "heightPx": 320,
+                "order": 3
+              }
+            ]
+          },
+          "roleLayouts": []
+        }
+      }
+    },
+    "primaryKey": {
+      "ID": "85651D05-5CAD-4D34-9274-09DB548FF053"
+    }
+  }
+]

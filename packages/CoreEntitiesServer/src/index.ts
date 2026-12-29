@@ -74,6 +74,7 @@ export {
     type ConcessionDecisionResult,
 } from './ConcessionApprovalListener.js';
 export {
+    ApplyShareLimitMixTiers,
     FindConcessionTier,
     LoadConcessionTiers,
     FindUnapprovedConcessions,
@@ -82,8 +83,11 @@ export {
     LineConcessionTerms,
     LinePriceConcessionFor,
     LoadConcessionAuthority,
+    LoadShareLimitMixTiers,
     OrderConcessionTotal,
+    OrderCatalogTotal,
     OrderNetTotal,
+    OrderProductTypeCount,
     type ConcessionLineFacts,
     type LineConcessionFacts,
     type LinePriceConcession,
@@ -211,6 +215,20 @@ export {
 export type { RevRecContext, RevRecEntry, RevRecSchedule, ProgressMeasurement, CatchUp } from './RevenueRecognition.js';
 
 export {
+    VerifyRevRecScheduleExact,
+    BuildBridgeFromRevRecSchedule,
+    BuildOrderBridgeFromLines,
+} from './DeferredRevenueBridge.js';
+export type {
+    RevRecScheduleVerification,
+    RevRecScheduleBridgeLine,
+    BuildBridgeFromRevRecScheduleInput,
+    BuiltInRevRecDriverCode,
+    OrderLineBridgeSpec,
+    BuildOrderBridgeFromLinesInput,
+} from './DeferredRevenueBridge.js';
+
+export {
     SubscriptionBehavior,
     LoadSubscriptionBehavior,
     ResolveSubscriptionTypeID,
@@ -233,8 +251,15 @@ export { AmendArrangementOperation, LoadAmendArrangementOperation } from './Amen
 export type { AmendArrangementInput, AmendArrangementOutput } from '@mj-biz-apps/orders-entities';
 export type { CancelSubscriptionInput, CancelSubscriptionOutput } from './CancelSubscriptionOperation.js';
 
-export { SpawnRenewalsOperation, LoadSpawnRenewalsOperation } from './SpawnRenewalsOperation.js';
-export type { SpawnRenewalsInput, SpawnRenewalsOutput, RenewalCandidate } from './SpawnRenewalsOperation.js';
+export { SpawnRenewalsOperation, LoadSpawnRenewalsOperation, SelectedRenewalRefusal, RenewalGroupKey } from './SpawnRenewalsOperation.js';
+export type { SpawnRenewalsInput, SpawnRenewalsOutput, RenewalCandidate, RenewalPlacement } from './SpawnRenewalsOperation.js';
+export { RenewalPricer, NonSubscriptionSuccessorRefusal, DayAfter, EffectiveLeadDays } from './RenewalPricing.js';
+export type { RenewalSubjectRow, RenewalSourceLineRow, PricedRenewal, RenewalPriceOptions } from './RenewalPricing.js';
+export { GetRenewalWorklistOperation, LoadGetRenewalWorklistOperation } from './GetRenewalWorklistOperation.js';
+export { SetRenewalSettingsOperation, LoadSetRenewalSettingsOperation, RequireIncreasePercent } from './SetRenewalSettingsOperation.js';
+export { ChangeSubscriptionProductOperation, LoadChangeSubscriptionProductOperation } from './ChangeSubscriptionProductOperation.js';
+export { LoadRenewalPass, ReadPassMode, RENEWAL_JOB_ID, RENEWAL_PREVIEW_PARAM_ID, type RenewalPass, type RenewalPassMode } from './RenewalPassMode.js';
+export { ContractIncreaseForOrder, ContractIncreaseForOrderLine, ContractsReadable, ApplyContractIncreaseOnCreate, DEALS_ENTITY, CONTRACTS_ENTITY, type ContractIncrease, type IncreaseOnCreateSubject } from './ContractIncrease.js';
 
 // Which subscriptions Orders renews and which a gateway bills (option E): the renewal jobs' one shared rule.
 export { NotProviderBilledSql, ProviderBilledPurchaseVerdict } from './ProviderBilledSubscriptions.js';
@@ -352,6 +377,38 @@ export { RefundPaymentOperation, LoadRefundPaymentOperation } from './RefundPaym
 export { CapturePaymentOperation, LoadCapturePaymentOperation } from './CapturePaymentOperation.js';
 export { AdvanceOrderStateOperation, LoadAdvanceOrderStateOperation } from './AdvanceOrderStateOperation.js';
 export type { RefundPaymentInput, RefundPaymentOutput } from './RefundPaymentOperation.js';
+// Refund requests (bc-aidp-next-golive#355): no one approves their own refund.
+export {
+    IsProviderOriginatedRefund,
+    RefundApprovers,
+    RefundIssueRefusal,
+} from './RefundAuthority.js';
+export type { IssuableRefundRequest, RefundApproverBasis, RefundApproverFacts, RefundApproverResult, RefundIssueFacts } from './RefundAuthority.js';
+export {
+    ApplyRefundRequestDecision,
+    MarkRefundRequestIssued,
+    OpenRefundRequestFor,
+    RecordRefundRequestDecision,
+    REFUND_REQUEST_TASK_TYPE_CODE,
+    RefundDecisionRefusalFor,
+    RefundRequestOutcome,
+    RequestRefund,
+    WithdrawRefundRequest,
+} from './RefundRequest.js';
+export type {
+    RecordRefundRequestDecisionInput,
+    RefundRequestDecisionOutput,
+    RequestRefundInput,
+    RequestRefundOutput,
+    WithdrawRefundRequestInput,
+} from './RefundRequest.js';
+export {
+    LoadRefundRequestOperations,
+    RecordRefundRequestDecisionOperation,
+    RequestRefundOperation,
+    WithdrawRefundRequestOperation,
+} from './RefundRequestOperations.js';
+export { LoadRefundRequestEntityServer, RefundRequestEntityServer } from './RefundRequestEntityServer.js';
 export { ApplyAccountCreditOperation, LoadApplyAccountCreditOperation } from './ApplyAccountCreditOperation.js';
 // Pricing (D69): the pure engine, the resolver walk + its plugin seam, the dry run, and the
 // write-time guard that stops an ambiguous rule set reaching an order.

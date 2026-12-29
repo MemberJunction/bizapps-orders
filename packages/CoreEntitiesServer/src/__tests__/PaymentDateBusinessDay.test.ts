@@ -50,6 +50,8 @@ const mocks = vi.hoisted(() => ({
 // repo's fake providers do not implement the real view pipeline. Everything else in core stays
 // real, including `BaseRemotableOperation` (which both operations extend) and `BaseEngine` (which
 // backs the `BusinessTimeZoneEngine` singleton these tests pin).
+// The finance gate (bc-aidp-next-golive#454) has its own tests; these drive what comes after it.
+vi.mock('../ReversalAuthority.js', () => ({ ReversalGate: () => null, WithGatewayRecord: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('@memberjunction/core', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/core')>();
     return {
@@ -621,7 +623,8 @@ describe('PaymentDate is the business calendar day, not the clock instant (#209)
      */
     describe('the sites that are held by source rather than driven', () => {
         it.each([
-            ['OrderEntityServer.ts', /payment\.PaymentDate = await CalendarDayOrToday\(this\.OrderDate, provider, user\)/, 'the initial payment on order confirm'],
+            // The received day when finance gave one, else the order's day (bc-aidp-next-golive#448).
+            ['OrderEntityServer.ts', /payment\.PaymentDate = await CalendarDayOrToday\(InitialPaymentDay\(this\.OrderDate, this\.InitialPaymentReceivedDate\), provider, user\)/, 'the initial payment on order confirm'],
             ['OrderEntityServer.ts', /OrderDate: await CalendarDayOrToday\(this\.OrderDate, provider, user\)/, "the entitlement grant's validity start"],
             ['PaymentHeaderEntityServer.ts', /PaymentDate: await CalendarDayOrToday\(this\.PaymentDate, provider, user\)/, 'the allocation and fee journal entries'],
             ['PaymentLineEntityServer.ts', /CalendarDayOrToday\(\s*row\.PaymentDate,/, "the allocation entry's effective date"],
@@ -670,7 +673,7 @@ describe('PaymentDate is the business calendar day, not the clock instant (#209)
         });
     });
 
-    describe('the instalment invoice entry (IssueInstalment, #305 review)', () => {
+    describe('the installment invoice entry (IssueInstalment, #305 review)', () => {
         it('dates a 3 AM UTC month-end issue by the business day, not the next period', async () => {
             // The renewal job's own hour: 03:00 UTC on Nov 1 is 23:00 EDT on Oct 31. The operation
             // dates the entry with exactly this call, so the receivable stays in October.

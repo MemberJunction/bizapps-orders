@@ -73,6 +73,8 @@ import {
     stripeConfirmAlreadyCollected,
 } from './checkout-draft-line';
 import { PostWithTurnstile, TurnstileError, TurnstileWidget, type TurnstileState } from './checkout-turnstile';
+// Deep import on purpose: a dependency-free module the server also runs (see checkout-widget.component.ts).
+import { ParseCaptureCookieNames, ReadNamedCookies } from '@mj-biz-apps/orders-entities/dist/checkout-tracking.js';
 import {
     CheckoutTransportError,
     COMPLETE_DELAYED_MESSAGE,
@@ -116,6 +118,18 @@ declare global {
     }
 }
 
+/** `compact`, `compact=""`, `compact="true"` and `data-compact="1"` all mean on; anything else is off. */
+export function CoerceCompactAttribute(value: boolean | string | null | undefined): boolean {
+    if (value === true) {
+        return true;
+    }
+    if (typeof value !== 'string') {
+        return false;
+    }
+    const v = value.trim().toLowerCase();
+    return v === '' || v === 'true' || v === '1';
+}
+
 @Component({
     selector: 'mj-orders-checkout',
     standalone: true,
@@ -134,6 +148,19 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
 
     @Input() public slug = '';
     @Input() public apiRoot = '/checkout';
+    /**
+     * Alias of `apiRoot` (`api-base`), for embedders that use that name. Ignored when `apiRoot` was
+     * set to something other than the default.
+     */
+    @Input() public set apiBase(value: string | null | undefined) {
+        const root = typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+        if (root && this.apiRoot === '/checkout') {
+            this.apiRoot = root;
+        }
+    }
+    public get apiBase(): string {
+        return this.apiRoot;
+    }
     /** A host-signed membership token, verified server-side on /draft and never stored (#324). */
     @Input() public memberToken = '';
     /**
@@ -141,6 +168,25 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      * names — no product, no re-pricing — and keeps the card it is paid with for future renewals.
      */
     @Input() public renewalToken = '';
+    /**
+     * Presentation only: replaces the pay button's wording (`button-label`), e.g. from an MJ Pages
+     * block. The amount the server priced still shows, and the processing state still wins.
+     */
+    @Input() public set buttonLabel(value: string | null | undefined) {
+        this._buttonLabel = typeof value === 'string' ? value.trim().slice(0, 80) : '';
+    }
+    public get buttonLabel(): string {
+        return this._buttonLabel;
+    }
+    private _buttonLabel = '';
+    /** Presentation only: tighter spacing (`compact`). Accepts the boolean-attribute forms `''` and `'true'`. */
+    @Input() public set compact(value: boolean | string | null | undefined) {
+        this._compact = CoerceCompactAttribute(value);
+    }
+    public get compact(): boolean {
+        return this._compact;
+    }
+    private _compact = false;
 
     /** The renewal order being paid, in the pay-renewal mode; null for an ordinary checkout. */
     public renewal: CheckoutRenewalPaymentView | null = null;
@@ -258,6 +304,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
     public prefillEmail: string | null = null;
     private attributionSource: string | null = null;
     private attributionReference: string | null = null;
+    /** Cookies the host asked to capture with `capture-cookies`, read at each draft. */
+    private captureCookieNames: string[] = [];
     private readonly onResetRequested = (): void => this.resetRequested();
 
     public get isFree(): boolean {
@@ -430,8 +478,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
      *
      * A reset always starts a new session, before a sale as well as after one: the server matches
      * the buyer's person record once per session, so a kept session would carry the previous
-     * conversation's buyer into the next. The e-mail and attribution are read again, so a host
-     * starting a new conversation sets them on the element before it dispatches the reset.
+     * conversation's buyer into the next. The e-mail, attribution and cookie list are read again, so
+     * a host starting a new conversation sets them on the element before it dispatches the reset.
      */
     private resetRequested(): void {
         if (this.processing || this.accountUnsettled) {
@@ -568,12 +616,16 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
             sessionId: this.sessionId,
             clientSessionKey: this.sessionKey,
             email: event.email,
+            ...(event.buyerContact
+                ? { buyerContact: { FirstName: event.buyerContact.firstName, LastName: event.buyerContact.lastName } }
+                : {}),
             lines: [buildCheckoutDraftLine(productId, event)],
             billingAddress: event.billingAddress,
             answers: event.answers,
             ...(this.attributionSource
                 ? { attribution: { source: this.attributionSource, reference: this.attributionReference } }
                 : {}),
+            tracking: this.readTracking(),
             choices: event.choices,
             ...(this.memberToken ? { memberToken: this.memberToken } : {}),
             promotionCodes,
@@ -753,6 +805,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                     totalGross: this.renewal.Amount,
                     currency: this.config?.currency,
                     coupon: null,
+                    // As in an ordinary checkout: lets an MJ Pages island attribute the payment.
+                    orderId: done.OrderID,
                 })
             );
         } catch (err) {
@@ -818,6 +872,8 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
                 totalGross: done.TotalGross,
                 currency: this.config?.currency,
                 coupon: this.appliedPromotion?.code ?? null,
+                // The order id lets an MJ Pages island attribute the revenue; omitted when absent.
+                orderId: done.OrderID,
             })
         );
         this.cdr.detectChanges();
@@ -1078,7 +1134,7 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         if (slug) {
             this.slug = slug;
         }
-        const apiRoot = el.getAttribute('api-root') || el.getAttribute('data-api-root');
+        const apiRoot = el.getAttribute('api-root') || el.getAttribute('data-api-root') || el.getAttribute('api-base');
         if (apiRoot) {
             this.apiRoot = apiRoot.replace(/\/+$/, '');
         }
@@ -1089,6 +1145,15 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         const renewalToken = el.getAttribute('renewal-token') || el.getAttribute('data-renewal-token');
         if (renewalToken) {
             this.renewalToken = renewalToken;
+        }
+        const buttonLabel = el.getAttribute('button-label') || el.getAttribute('data-button-label');
+        if (buttonLabel) {
+            this.buttonLabel = buttonLabel;
+        }
+        // null when absent, '' for a bare boolean attribute.
+        const compact = el.getAttribute('compact') ?? el.getAttribute('data-compact');
+        if (compact !== null && CoerceCompactAttribute(compact)) {
+            this.compact = true;
         }
         this.readConversationAttributes();
         el.addEventListener?.(CHECKOUT_RESET_REQUEST_EVENT, this.onResetRequested);
@@ -1106,6 +1171,28 @@ export class CheckoutPublicHostComponent implements OnInit, AfterViewChecked, On
         this.prefillEmail = el.getAttribute('email') || el.getAttribute('data-email') || null;
         this.attributionSource = el.getAttribute('source') || el.getAttribute('data-source') || null;
         this.attributionReference = el.getAttribute('source-ref') || el.getAttribute('data-source-ref') || null;
+        this.captureCookieNames = ParseCaptureCookieNames(el.getAttribute('capture-cookies') || el.getAttribute('data-capture-cookies'));
+    }
+
+    /**
+     * The page the checkout is embedded on, the page that linked to it, and the cookies the host named.
+     * Read at each draft rather than once at start, because a tracker on the page can set its cookie
+     * after the element loads. The server keeps only what attribution needs (see checkout-tracking.ts).
+     */
+    private readTracking(): { pageUrl: string | null; referrer: string | null; cookies: Record<string, string> } {
+        let pageUrl: string | null = null;
+        let referrer: string | null = null;
+        let cookies: Record<string, string> = {};
+        try {
+            pageUrl = window.location.href;
+            referrer = document.referrer || null;
+            if (this.captureCookieNames.length > 0) {
+                cookies = ReadNamedCookies(document.cookie, this.captureCookieNames);
+            }
+        } catch {
+            /* no window (server render) or cookies blocked */
+        }
+        return { pageUrl, referrer, cookies };
     }
 
     /** Session storage is scoped per slug, and apart for the pay-renewal mode so the two never share a session. */
