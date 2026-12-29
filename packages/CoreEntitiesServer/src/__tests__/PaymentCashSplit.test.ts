@@ -47,7 +47,7 @@ describe('SplitCashForCompany', () => {
         expect(SplitCashForCompany(120, CO_A, rows)).toEqual({ Receivable: 0, Deposit: 120 });
     });
 
-    it('settles the invoiced instalments first and holds the rest as a deposit', () => {
+    it('settles the invoiced installments first and holds the rest as a deposit', () => {
         const rows = [invoiced('1', 100), row({ ID: '2', Amount: 200 })];
         expect(SplitCashForCompany(150, CO_A, rows)).toEqual({ Receivable: 100, Deposit: 50 });
     });
@@ -66,7 +66,7 @@ describe('SplitCashForCompany', () => {
         expect(SplitCashForCompany(50, CO_A, [invoiced('1', 100, 100)])).toEqual({ Receivable: 50, Deposit: 0 });
     });
 
-    it("Jeremy's overpayment: 400 on a 300 schedule with instalment 1 issued is AR 200, deposit 200", () => {
+    it("Jeremy's overpayment: 400 on a 300 schedule with installment 1 issued is AR 200, deposit 200", () => {
         const rows = [invoiced('1', 100), row({ ID: '2' }), row({ ID: '3' })];
         expect(SplitCashForCompany(400, CO_A, rows)).toEqual({ Receivable: 200, Deposit: 200 });
     });
@@ -84,12 +84,12 @@ describe('SplitCashForCompany', () => {
         expect(SplitCashForCompany(30, CO_A, [invoiced('1', 100)])).toEqual({ Receivable: 30, Deposit: 0 });
     });
 
-    it('naming a Scheduled instalment makes the whole payment a deposit, however much is owed elsewhere', () => {
+    it('naming a Scheduled installment makes the whole payment a deposit, however much is owed elsewhere', () => {
         const rows = [invoiced('1', 100), row({ ID: '2', Amount: 200 })];
         expect(SplitCashForCompany(150, CO_A, rows, '2')).toEqual({ Receivable: 0, Deposit: 150 });
     });
 
-    it('naming an Invoiced instalment settles it and deposits the overpayment', () => {
+    it('naming an Invoiced installment settles it and deposits the overpayment', () => {
         const rows = [invoiced('1', 100), invoiced('2', 200)];
         expect(SplitCashForCompany(150, CO_A, rows, '1')).toEqual({ Receivable: 100, Deposit: 50 });
     });
@@ -164,7 +164,7 @@ describe('HeldDeposit', () => {
 });
 
 describe('DepositReleasedByCompany', () => {
-    it('PM2 refunded: the 50 held on instalment 2 is released', () => {
+    it('PM2 refunded: the 50 held on installment 2 is released', () => {
         const before = [invoiced('1', 100, 100), row({ ID: '2', Amount: 200, AmountPaid: 50 })];
         const after = [invoiced('1', 100, 0), row({ ID: '2', Amount: 200, AmountPaid: 0 })];
         expect(DepositReleasedByCompany(before, after).get(CO_A)).toBe(50);
@@ -238,7 +238,7 @@ describe('reversal deposits follow the row each line named (#812)', () => {
     const before = [invoiced('1', 100, 100), row({ ID: '2', Amount: 200, AmountPaid: 150 })];
     const after = [invoiced('1', 100, 0), row({ ID: '2', Amount: 200, AmountPaid: 0 })];
 
-    it('the line naming the invoiced instalment un-clears AR; the line naming instalment 2 takes the deposit', () => {
+    it('the line naming the invoiced installment un-clears AR; the line naming installment 2 takes the deposit', () => {
         const start = ReversalDepositWorking(before, after, ['1', '2']);
         const first = PlanLineDeposits([{ CompanyID: CO_A, Amount: 100 }], true, '1', start);
         expect(first.Deposits.get(CO_A)).toBeUndefined();

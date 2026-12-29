@@ -890,3 +890,91 @@
     cursor: not-allowed;
     border-style: dashed;
 }
+
+/* ── 13. Responsive Mobile Layout ────────────────────────────────────────── */
+@media (max-width: 960px) {
+    .mjo-ph-workbench {
+        flex-direction: column;
+    }
+
+    .mjo-ph-money-pane,
+    .mjo-ph-alloc-pane {
+        width: 100%;
+        flex: 1 1 auto;
+    }
+}
+
+@media (max-width: 768px) {
+    .mjo-ph-hero {
+        padding: var(--mj-space-3) var(--mj-space-4);
+    }
+
+    .mjo-ph-who {
+        align-items: flex-start;
+        min-width: 0;
+    }
+
+    .mjo-ph-hero__aside {
+        width: 100%;
+        gap: var(--mj-space-3);
+    }
+
+    .mjo-ph-money {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: var(--mj-space-3);
+        padding: var(--mj-space-2) var(--mj-space-3);
+    }
+
+    .mjo-ph-money > div {
+        align-items: flex-start;
+        min-width: 0;
+    }
+
+    .mjo-ph-actions {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .mjo-alloc-toolbar__right {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .mjo-search-input-wrap {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .mjo-search-input-wrap input {
+        width: 100%;
+    }
+
+    .mjo-card__header {
+        flex-wrap: wrap;
+        gap: var(--mj-space-2);
+    }
+
+    .mjo-gl-cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .mjo-nested-lines-pane {
+        overflow-x: auto;
+    }
+
+    .mjo-payer-chip {
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 640px) {
+    .mjo-instrument-box__grid {
+        grid-template-columns: 1fr;
+    }
+
+    .mjo-view-toggle {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+}

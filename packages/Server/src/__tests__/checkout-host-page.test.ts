@@ -176,3 +176,74 @@ describe('the pay-renewal page (#289)', () => {
     });
 });
 
+describe('the ?embed=1 host page (MJ Pages island fallback)', () => {
+    it('frames only for this same origin, and changes no other header', () => {
+        const plain = checkoutHostSecurityHeaders('nOnce');
+        const embedded = checkoutHostSecurityHeaders('nOnce', { embed: true });
+        expect(plain['X-Frame-Options']).toBe('DENY');
+        expect(plain['Content-Security-Policy']).toContain("frame-ancestors 'none'");
+        expect(embedded['X-Frame-Options']).toBe('SAMEORIGIN');
+        expect(embedded['Content-Security-Policy']).toBe(plain['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+        const { 'X-Frame-Options': _a, 'Content-Security-Policy': _b, ...plainRest } = plain;
+        const { 'X-Frame-Options': _c, 'Content-Security-Policy': _d, ...embeddedRest } = embedded;
+        expect(embeddedRest).toEqual(plainRest);
+        expect(checkoutHostSecurityHeaders('nOnce', { embed: false })).toEqual(plain);
+    });
+
+    for (const mode of ['element', 'fallback'] as const) {
+        const elementSrc = mode === 'element' ? '/checkout/element/main.js' : undefined;
+
+        it(`stamps fixed embed flags and adds a nonce-protected same-origin bridge (${mode} host)`, () => {
+            const html = renderCheckoutHostPage({ slug: 'summit-2027', apiRoot: '/checkout', cspNonce: 'nOnce+/1', elementSrc, embed: true, compact: true });
+            expect(html).toContain('<body data-embed="1" data-compact="1">');
+            expect(html).toMatch(/<main class="mj-co"[^>]* data-embed="1" data-compact="1">/);
+            const bridgeStart = html.lastIndexOf('<script nonce="nOnce+/1">');
+            expect(bridgeStart).toBeGreaterThan(-1);
+            const bridge = html.slice(bridgeStart, html.indexOf('</script>', bridgeStart));
+            expect(bridge).toContain('window.parent.postMessage(message, origin)');
+            expect(bridge).toContain('var origin = window.location.origin;');
+            expect(bridge).not.toMatch(/postMessage\([^)]*'\*'/);
+            expect(bridge).toContain("source = 'mj-orders-checkout'");
+            expect(bridge).toContain("type: 'resize'");
+            expect(bridge).toContain("type: 'checkout-started'");
+            expect(bridge).toContain("type: 'checkout-completed'");
+            expect(bridge).not.toContain('summit-2027');
+            expect(() => new Function(bridge.slice(bridge.indexOf('>') + 1))).not.toThrow();
+        });
+
+        it(`adds nothing when not embedded (${mode} host)`, () => {
+            const html = renderCheckoutHostPage({ slug: 'summit-2027', apiRoot: '/checkout', cspNonce: 'nOnce+/1', elementSrc, compact: true });
+            expect(html).not.toMatch(/<(body|main)[^>]* data-embed=/);
+            expect(html).not.toMatch(/<(body|main)[^>]* data-compact=/);
+            expect(html).not.toContain('postMessage');
+        });
+    }
+
+    it('never splices a hostile slug into the bridge', () => {
+        const evil = 'summit"</script><script>alert(1)</script>';
+        const html = renderCheckoutHostPage({ slug: evil, apiRoot: '/checkout', cspNonce: 'nOnce', embed: true });
+        expect(html).not.toContain('<script>alert(1)');
+    });
+
+    it('has embed CSS that drops the full-viewport layout and tightens compact spacing', () => {
+        const html = renderCheckoutHostPage({ slug: 'summit-2027', apiRoot: '/checkout', cspNonce: 'nOnce', embed: true });
+        expect(html).toContain('body[data-embed="1"] { background: transparent; min-height: 0; }');
+        expect(html).toContain('body[data-embed="1"][data-compact="1"] .mj-co { padding: 0.5rem; }');
+    });
+
+    it('lets the fallback form announce start and completion with the element’s event names, carrying no PII or price input', () => {
+        const html = renderCheckoutHostPage({ slug: 'summit-2027', apiRoot: '/checkout', cspNonce: 'nOnce' });
+        expect(html).toContain("host.dispatchEvent(new CustomEvent('checkout-state-change', { bubbles: true, composed: true, detail: { state: 'PROCESSING' } }))");
+        expect(html).toContain("host.dispatchEvent(new CustomEvent('checkout-complete', { bubbles: true, composed: true, detail: completeDetail }))");
+        const start = html.indexOf('var completeDetail = {');
+        expect(start).toBeGreaterThan(-1);
+        const detail = html.slice(start, html.indexOf('host.dispatchEvent', start));
+        expect(detail).toContain('orderId:');
+        expect(detail).toContain('orderNumber:');
+        expect(detail).toContain('completeDetail.amount = typeof done.TotalGross');
+        expect(detail).not.toMatch(/email|name:/i);
+        // The draft body is unchanged: no client-supplied price, amount or provider.
+        const draft = html.slice(html.indexOf("post('/draft'"), html.indexOf('}).then(function (draft)'));
+        expect(draft).not.toMatch(/price|amount|provider/i);
+    });
+});

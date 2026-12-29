@@ -38,7 +38,7 @@ describe('SendIsReissue', () => {
         expect(SendIsReissue([{ Status: 'Failed', ExternalInvoiceRef: '00e0B' }, { Status: 'Failed', ExternalInvoiceRef: null }])).toBe(true);
     });
 
-    it('ignores instalment rows: the panel sends only the whole-order unit', () => {
+    it('ignores installment rows: the panel sends only the whole-order unit', () => {
         expect(SendIsReissue([{ Status: 'Canceled', ExternalInvoiceRef: '00e0C', OrderHeaderPaymentScheduleID: 'sched-1' }])).toBe(false);
     });
 });
@@ -250,7 +250,7 @@ describe('CanResolveInFlight', () => {
     });
 });
 
-describe('CanSend on an order billed in instalments', () => {
+describe('CanSend on an order billed in installments', () => {
     // The whole-order Send has no unit to act on when the order bills on a schedule: the server
     // refuses it with "name the instalment". The case that made it visible is an order whose only
     // rail invoice was a CANCELLED instalment — no Sent or Sending row, so every other test passed.
@@ -266,11 +266,11 @@ describe('CanSend on an order billed in instalments', () => {
 });
 
 describe('BilledOnScheduleFromRows', () => {
-    it('reads an instalment row as proof the order bills on a schedule', () => {
+    it('reads an installment row as proof the order bills on a schedule', () => {
         expect(BilledOnScheduleFromRows([{ Status: 'Canceled', OrderHeaderPaymentScheduleID: 'sched-1' }])).toBe(true);
     });
 
-    it('does not claim the opposite from rows that name no instalment', () => {
+    it('does not claim the opposite from rows that name no installment', () => {
         // Absence is not proof — a scheduled order that has never been sent has no rail row at all,
         // which is why the panel also asks the schedule table.
         expect(BilledOnScheduleFromRows([{ Status: 'Sent', OrderHeaderPaymentScheduleID: null }])).toBe(false);

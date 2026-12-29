@@ -16,7 +16,6 @@ export class mjBizAppsOrdersOrderLineDimensionFormComponent extends BaseFormComp
         await super.ngOnInit();
         this.initSections([
             { sectionKey: 'dimensionAssignment', sectionName: 'Dimension Assignment', isExpanded: true },
-            { sectionKey: 'dimensionDetails', sectionName: 'Dimension Details', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
         ]);
     }

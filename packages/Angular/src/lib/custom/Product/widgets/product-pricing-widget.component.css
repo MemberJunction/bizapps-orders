@@ -1090,3 +1090,98 @@
     line-height: 1.6;
     color: var(--mj-text-muted, #94a3b8);
 }
+
+@media (max-width: 768px) {
+    .mjo-card-header {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .mjo-card-header-actions {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+
+    .mjo-view-switch {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+
+    .mjo-channel-list {
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .mjo-when-rule {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .mjo-when-rule select,
+    .mjo-when-rule input {
+        min-width: 0;
+        width: 100%;
+    }
+}
+
+@media (max-width: 640px) {
+    .mjo-pricing-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .mjo-offer-h,
+    .mjo-offer-h:has(.mjo-offer-grip) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--mj-space-2);
+        padding: var(--mj-space-3);
+    }
+
+    .mjo-offer-copy {
+        flex: 1 1 100%;
+        order: 3;
+    }
+
+    .mjo-offer-status,
+    .mjo-offer-from {
+        margin-left: auto;
+    }
+
+    .mjo-when-rule {
+        grid-template-columns: 1fr;
+    }
+
+    .mjo-when-head,
+    .mjo-when-read,
+    .mjo-when-actions,
+    .mjo-toast {
+        flex-wrap: wrap;
+    }
+
+    .mjo-when-actions {
+        justify-content: flex-start;
+    }
+
+    .mjo-field-group {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+
+    .mjo-field-group--grow {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .mjo-input-text {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .mjo-quote-drawer {
+        padding: var(--mj-space-5) var(--mj-space-4) var(--mj-space-6);
+    }
+
+    .mjo-quote-form {
+        grid-template-columns: 1fr;
+    }
+}

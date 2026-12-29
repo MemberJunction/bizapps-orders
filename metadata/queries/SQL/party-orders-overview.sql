@@ -2,9 +2,14 @@
 -- Returns all overview KPI figures, 6-month spend trajectory, recent orders, and active subscriptions in one shot.
 -- PartyKind is only used in Nunjucks branches — it never touches SQL text.
 -- PartyID is quoted via sqlString.
--- "Now" is the BUSINESS day (fnBusinessToday), not the UTC clock: the UTC day is already tomorrow
+-- "Now" is the BUSINESS day, not the UTC clock: the UTC day is already tomorrow
 -- for the whole American evening, which moved the six-month window a month ahead on the last
 -- evening of every month and turned the customer-years over on Dec 31.
+-- Today comes from the scalar fnBusinessDayOf(now) in a derived table, not FROM fnBusinessToday():
+-- MJ 6.3's saved-query relation gate lets a non-admin read only registered entities and refuses a
+-- table function in FROM, so the run was refused before it read a row (#1225). fnBusinessDayOf
+-- reads the zone from fnBusinessToday itself, so the two name the same day. The month window below reuses
+-- bt.Today so the query has one "today".
 SELECT
     ISNULL(o.OrderCount, 0) AS OrderCount,
     ISNULL(o.OpenCount, 0) AS OpenCount,
@@ -23,8 +28,7 @@ SELECT
     r.RecentOrdersJson,
     sub_agg.ActiveSubscriptionsJson,
     traj.MonthlyTrajectoryJson
-FROM (SELECT 1 AS OneRow) AS seed
-CROSS JOIN [__mj_BizAppsCommon].[fnBusinessToday]() AS bt
+FROM (SELECT [__mj_BizAppsCommon].[fnBusinessDayOf](SYSDATETIMEOFFSET()) AS Today) AS bt
 OUTER APPLY (
     SELECT
         COUNT(*) AS OrderCount,
@@ -101,7 +105,7 @@ OUTER APPLY (
             m.MonthLabel,
             m.MonthShort,
             ISNULL(SUM(h.TotalGross), 0) AS Amount
-        FROM [__mj_BizAppsCommon].[fnBusinessToday]() AS mbt
+        FROM (SELECT bt.Today AS Today) AS mbt
         CROSS APPLY (
             SELECT 0 AS MonthOffset, FORMAT(DATEADD(month, 0, mbt.Today), 'yyyy-MM') AS MonthKey, FORMAT(DATEADD(month, 0, mbt.Today), 'MMMM yyyy') AS MonthLabel, FORMAT(DATEADD(month, 0, mbt.Today), 'MMM') AS MonthShort
             UNION ALL SELECT 1, FORMAT(DATEADD(month, -1, mbt.Today), 'yyyy-MM'), FORMAT(DATEADD(month, -1, mbt.Today), 'MMMM yyyy'), FORMAT(DATEADD(month, -1, mbt.Today), 'MMM')

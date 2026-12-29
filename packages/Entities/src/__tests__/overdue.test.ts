@@ -98,7 +98,7 @@ describe('the SQL and the filter say what the function says', () => {
         expect(view).toContain('CROSS JOIN [__mj_BizAppsCommon].[fnBusinessToday]() AS bt');
     });
 
-    it('states which schedule rows are unpaid instalments once, for the view and for aging', () => {
+    it('states which schedule rows are unpaid installments once, for the view and for aging', () => {
         // The aging screens read these rows through a RunView filter (golive#481); NextDueDate reads
         // them inside the view. Both come from UnpaidInstalmentClauses, so they cannot disagree.
         expect(UnpaidInstalmentClauses()).toEqual(["Status IN ('Scheduled','Invoiced')", 'Balance > 0']);

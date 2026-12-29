@@ -44,7 +44,7 @@ const line = (id: string, b: number, r: number, num?: number): ContractLineBalan
 });
 
 describe('InstalmentsToCancel', () => {
-    it('withdraws the instalments nobody has been billed for', () => {
+    it('withdraws the installments nobody has been billed for', () => {
         const rows = [billed('a', 1, '2026-07-01'), row({ ID: 'b', InstallmentNumber: 2, DueDate: '2026-10-01' })];
         expect(InstalmentsToCancel(rows)).toEqual(['b']);
     });
@@ -126,27 +126,27 @@ describe('RefuseEarnedNotBilled', () => {
         expect(RefuseEarnedNotBilled([line('L1', 5000, 5000)], [], AS_OF)).toBeNull();
     });
 
-    it('refuses when a line earned more than it billed, and names the instalment to issue', () => {
+    it('refuses when a line earned more than it billed, and names the installment to issue', () => {
         const rows = [billed('a', 1, '2026-07-01'), row({ ID: 'b', InstallmentNumber: 2, DueDate: '2026-10-01' })];
         const message = RefuseEarnedNotBilled([line('L1', 4000, 5000, 2)], rows, AS_OF);
         expect(message).toContain('line 2 (1000.00)');
-        expect(message).toContain('Issue instalment 2');
+        expect(message).toContain('Issue installment 2');
         expect(message).toContain('2026-10-01');
     });
 
-    it('picks the EARLIEST due-but-unissued instalment when several are overdue', () => {
+    it('picks the EARLIEST due-but-unissued installment when several are overdue', () => {
         const rows = [
             row({ ID: 'c', InstallmentNumber: 3, DueDate: '2026-11-01' }),
             row({ ID: 'b', InstallmentNumber: 2, DueDate: '2026-10-01' }),
         ];
-        expect(RefuseEarnedNotBilled([line('L1', 4000, 5000)], rows, AS_OF)).toContain('Issue instalment 2');
+        expect(RefuseEarnedNotBilled([line('L1', 4000, 5000)], rows, AS_OF)).toContain('Issue installment 2');
     });
 
-    it('ignores an instalment that is not due yet — it cannot be the answer', () => {
+    it('ignores an installment that is not due yet — it cannot be the answer', () => {
         const rows = [row({ ID: 'b', InstallmentNumber: 2, DueDate: '2027-01-01' })];
         const message = RefuseEarnedNotBilled([line('L1', 4000, 5000)], rows, AS_OF);
-        expect(message).toContain('no instalment is due to bill it with');
-        expect(message).not.toContain('Issue instalment');
+        expect(message).toContain('no installment is due to bill it with');
+        expect(message).not.toContain('Issue installment');
     });
 
     it('says so plainly when the schedule cannot cover what was delivered', () => {
@@ -197,7 +197,7 @@ describe("Andrew's Scenario 1 — 12,000 billed quarterly in advance, reversed a
         expect(RefuseEarnedNotBilled(lines, rows, asOf)).toBeNull();
     });
 
-    it('withdraws the two unissued instalments and leaves the two issued ones alone', () => {
+    it('withdraws the two unissued installments and leaves the two issued ones alone', () => {
         expect(InstalmentsToCancel(rows)).toEqual(['q3', 'q4']);
     });
 
@@ -303,17 +303,17 @@ describe("earned to date is measured on the origin's own window (#839)", () => {
 });
 
 describe('RefuseCancellingPaidInstalments (#840)', () => {
-    it('lets a reversal cancel instalments nobody has paid ahead', () => {
+    it('lets a reversal cancel installments nobody has paid ahead', () => {
         expect(RefuseCancellingPaidInstalments([{ InstallmentNumber: 3, AmountPaid: 0 }, { InstallmentNumber: 4, AmountPaid: null }], 'order ORD-1')).toBeNull();
     });
 
-    it('refuses when a cancelled instalment carries a deposit, and names the amount to refund', () => {
+    it('refuses when a cancelled installment carries a deposit, and names the amount to refund', () => {
         const refusal = RefuseCancellingPaidInstalments(
             [{ InstallmentNumber: 3, AmountPaid: 250 }, { InstallmentNumber: 4, AmountPaid: 0 }],
             'order ORD-1',
         );
-        expect(refusal).toMatch(/Refund the deposit of 250\.00 on instalment 3 first/);
-        expect(refusal).not.toMatch(/instalment 4/);
+        expect(refusal).toMatch(/Refund the deposit of 250\.00 on installment 3 first/);
+        expect(refusal).not.toMatch(/installment 4/);
     });
 });
 

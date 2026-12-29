@@ -286,13 +286,13 @@ describe('cancelling a subscription with a later term (#406)', () => {
         expect(rec.orders[0].Lines.map((l) => [l.ReversesOrderLineID, l.Quantity])).toContainEqual([L2, -1]);
     });
 
-    it('part of a term on an instalment-billed order still refuses the whole cancel and rolls back', async () => {
+    it('part of a term on an installment-billed order still refuses the whole cancel and rolls back', async () => {
         seed(PRORATE_NOW);
         mocks.schedules.set(L1, [{ Status: 'Scheduled', DocumentNumber: null }]);
         const { out, rec } = await cancel({ RequestDate: '2026-07-01' });
 
         expect(out.Success).toBe(false);
-        expect(out.Message).toMatch(/Term 1 was sold on order ORD-0002, which is billed by instalment/);
+        expect(out.Message).toMatch(/Term 1 was sold on order ORD-0002, which is billed by installment/);
         expect(rec.tx).toEqual(['begin', 'rollback']);
         expect(rec.orders).toEqual([]);
         expect(rec.terms.size).toBe(0);
