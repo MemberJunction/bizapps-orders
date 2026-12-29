@@ -187,6 +187,13 @@ export interface MJOMultiSelectOption {
             }
             .mjo-ms__count--none { opacity: 0.5; }
             .mjo-ms__empty { padding: 8px 6px; }
+            @media (max-width: 640px) {
+                .mjo-ms__trigger { max-width: 100%; }
+                .mjo-ms__panel {
+                    min-width: min(260px, calc(100vw - 24px));
+                    max-width: calc(100vw - 24px);
+                }
+            }
         `,
     ],
 })

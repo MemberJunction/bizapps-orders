@@ -26,7 +26,8 @@ import {
 
 import { ClassifyIssueFailure } from './ExternalInvoiceBehavior.js';
 import { BuildExternalInvoicingWorklist } from './GetExternalInvoicingWorklistOperation.js';
-import { IssueOneUnit } from './IssueExternalInvoiceOperation.js';
+import { CheckRailCallerPermissions } from './RailCallerPermission.js';
+import { ISSUE_EXTERNAL_INVOICE_PERMISSIONS, IssueOneUnit } from './IssueExternalInvoiceOperation.js';
 
 const DEFAULT_MAX = 25;
 
@@ -45,6 +46,10 @@ export class SendExternalInvoicesOperation extends OrdersSendExternalInvoicesOpe
         let failed = 0;
         let skipped = 0;
         try {
+            const denied = CheckRailCallerPermissions(provider, user, ISSUE_EXTERNAL_INVOICE_PERMISSIONS);
+            if (denied) {
+                return { Success: false, Message: denied, Sent: 0, Failed: 0, Skipped: 0, PreviewedOnly: preview, Results: [] };
+            }
             const worklist = await BuildExternalInvoicingWorklist({ CompanyIDs: input?.CompanyIDs ?? null, IncludeFailed: retryTransient }, provider, user);
             const eligible = worklist.filter((row) => {
                 if (row.State === 'Unsent') return true;

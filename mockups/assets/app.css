@@ -471,6 +471,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: var(--mj-font-semibold); }
    ============================================================================ */
 
 .row-t { display: flex; align-items: flex-start; gap: var(--mj-space-2); }
+.hidden { display: none !important; } /* shipped kit must not carry it: MemberJunction/MJ#7515 */
 .stack-2 > * + * { margin-top: var(--mj-space-2); }
 .stack-3 > * + * { margin-top: var(--mj-space-3); }
 .stack-4 > * + * { margin-top: var(--mj-space-4); }

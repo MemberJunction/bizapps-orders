@@ -291,7 +291,7 @@ const thirds = (a: number, b: number, c: number) => [
 export const PaymentDepositChecks: NamedCheck[] = [
     {
         Id: 'payment-deposit.PM1',
-        Name: 'PM1: unnamed cash settles the invoiced instalment first, and credits AR only',
+        Name: 'PM1: unnamed cash settles the invoiced installment first, and credits AR only',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -305,8 +305,8 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 const paymentID = await pay(ctx, orderID, 200);
 
                 const after = await schedule(ctx, orderID);
-                AssertEqual(Number(after[0].AmountPaid), 0, 'the un-invoiced instalment takes none of it');
-                AssertEqual(Number(after[1].AmountPaid), 200, 'the invoiced instalment is settled in full');
+                AssertEqual(Number(after[0].AmountPaid), 0, 'the un-invoiced installment takes none of it');
+                AssertEqual(Number(after[1].AmountPaid), 200, 'the invoiced installment is settled in full');
 
                 const lines = await allocationLines(ctx, paymentID);
                 const ar = await accountCodeForRole(ctx, 'Accounts Receivable', f.CoA.ID);
@@ -345,7 +345,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-deposit.PM3',
-        Name: 'PM3: naming a Scheduled instalment is a deposit in full, even with an invoice open',
+        Name: 'PM3: naming a Scheduled installment is a deposit in full, even with an invoice open',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -364,13 +364,13 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 AssertEqual(creditedTo(lines, deposits), 120, 'all of it is a deposit');
 
                 const after = await schedule(ctx, orderID);
-                AssertEqual(Number(after[0].AmountPaid), 0, 'the invoiced instalment is still unpaid');
-                AssertEqual(Number(after[1].AmountPaid), 120, 'the named instalment holds the money');
+                AssertEqual(Number(after[0].AmountPaid), 0, 'the invoiced installment is still unpaid');
+                AssertEqual(Number(after[1].AmountPaid), 120, 'the named installment holds the money');
             }),
     },
     {
         Id: 'payment-deposit.PM4',
-        Name: 'PM4: advancing an instalment to Invoiced by hand is refused',
+        Name: 'PM4: advancing an installment to Invoiced by hand is refused',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -382,7 +382,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
                     ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                     ctx.User,
                 );
-                Assert(await row.Load(rows[0].ID), 'the instalment must load');
+                Assert(await row.Load(rows[0].ID), 'the installment must load');
                 row.Status = 'Invoiced';
                 row.DocumentNumber = 'HAND-TYPED-1';
                 row.InvoicedAt = new Date('2026-07-16T00:00:00Z');
@@ -429,7 +429,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-deposit.PM6',
-        Name: 'PM6: an invoiced instalment inside the window still does not appear on the billing worklist',
+        Name: 'PM6: an invoiced installment inside the window still does not appear on the billing worklist',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -444,7 +444,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
                     { InstallmentNumber: 2, DueDate: '2027-07-01', Amount: 200 },
                 ]);
                 const rows = await schedule(ctx, orderID);
-                AssertEqual(rows[0].Status, 'Invoiced', 'confirm issued the instalment due on the order date');
+                AssertEqual(rows[0].Status, 'Invoiced', 'confirm issued the installment due on the order date');
                 Assert(rows[0].DocumentNumber != null, 'and froze its number');
 
                 // 2026-06-20 + 30 days reaches 2026-07-20, so instalment 1 is eleven days out and
@@ -454,7 +454,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
                     `SELECT OrderNumber FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID='${orderID}'`,
                 );
                 const offered = (await billingWorklist(ctx, '2026-06-20', 30)).filter((r) => r.OrderNumber === mine.OrderNumber);
-                AssertEqual(offered.length, 0, 'an invoiced instalment is not offered for billing, however near its due date');
+                AssertEqual(offered.length, 0, 'an invoiced installment is not offered for billing, however near its due date');
             }),
     },
     {
@@ -482,8 +482,8 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 AssertEqual(creditedTo(lines, cash), 150, 'Cr Cash 150');
 
                 const after = await schedule(ctx, orderID);
-                AssertEqual(Number(after[0].AmountPaid), 0, 'the schedule un-applies instalment 1');
-                AssertEqual(Number(after[1].AmountPaid), 0, 'and holds nothing on instalment 2');
+                AssertEqual(Number(after[0].AmountPaid), 0, 'the schedule un-applies installment 1');
+                AssertEqual(Number(after[1].AmountPaid), 0, 'and holds nothing on installment 2');
 
                 // And the ledger agrees with it: the payment and its refund net to zero on both
                 // accounts, so AR is back to the 100 the invoice raised.
@@ -494,7 +494,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-deposit.PM12',
-        Name: 'PM12: refunding a payment that named a Scheduled instalment mirrors the deposit it booked',
+        Name: 'PM12: refunding a payment that named a Scheduled installment mirrors the deposit it booked',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -517,7 +517,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 AssertEqual(creditedTo(lines, cash), 150, 'Cr Cash 150');
 
                 const after = await schedule(ctx, orderID);
-                AssertEqual(Number(after[1].AmountPaid), 0, 'the named instalment is back to zero paid');
+                AssertEqual(Number(after[1].AmountPaid), 0, 'the named installment is back to zero paid');
                 AssertEqual(Number(after[0].AmountPaid), 0, 'and the invoiced one was never paid');
 
                 const both = [...(await allocationLines(ctx, paymentID)), ...lines];
@@ -553,7 +553,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-deposit.PM9',
-        Name: 'PM9: two lines naming two invoiced instalments each settle their own invoice',
+        Name: 'PM9: two lines naming two invoiced installments each settle their own invoice',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -579,8 +579,8 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 AssertEqual(creditedTo(lines, deposits), 0, 'and nothing becomes a deposit');
 
                 const after = await schedule(ctx, orderID);
-                AssertEqual(Number(after[0].AmountPaid), 100, 'instalment 1 holds its own payment');
-                AssertEqual(Number(after[1].AmountPaid), 200, 'and instalment 2 its own');
+                AssertEqual(Number(after[0].AmountPaid), 100, 'installment 1 holds its own payment');
+                AssertEqual(Number(after[1].AmountPaid), 200, 'and installment 2 its own');
             }),
     },
     {
@@ -618,7 +618,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 AssertEqual(creditedTo(capture, companyDeposits), 0, 'not the company default');
 
                 const issued = await issue(ctx, ids[0]);
-                Assert(issued.JournalEntryID != null, 'a prepaid instalment still posts its bill');
+                Assert(issued.JournalEntryID != null, 'a prepaid installment still posts its bill');
                 const bill = await instalmentEntryLines(ctx, ids[0]);
                 AssertEqual(debitedTo(bill, ar), 220, 'the invoice posts at full value, charge included');
                 AssertEqual(creditedTo(bill, deferred), 200, 'Deferred takes the revenue part only');
@@ -659,7 +659,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-deposit.PM13',
-        Name: 'PM13: a prepaid instalment on a two-line order that does not divide evenly issues, and bills exactly its row',
+        Name: 'PM13: a prepaid installment on a two-line order that does not divide evenly issues, and bills exactly its row',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -674,26 +674,26 @@ export const PaymentDepositChecks: NamedCheck[] = [
 
                 const paymentID = await pay(ctx, orderID, 416.67, rows[1].ID);
                 const issued = await issue(ctx, rows[1].ID);
-                Assert(issued.JournalEntryID != null, 'the prepaid instalment issues and posts its bill');
+                Assert(issued.JournalEntryID != null, 'the prepaid installment issues and posts its bill');
                 const bill2 = await instalmentEntryLines(ctx, rows[1].ID);
                 const capture = await allocationLines(ctx, paymentID);
                 AssertEqual(creditedTo(capture, deposits), 416.67, 'capture: Cr Customer Deposits 416.67');
-                AssertEqual(debitedTo(bill2, ar), 416.67, 'instalment 2 bills exactly its row');
+                AssertEqual(debitedTo(bill2, ar), 416.67, 'installment 2 bills exactly its row');
                 AssertEqual(debitedTo(bill2, deposits), 416.67, 'and the deposit clears it in full');
-                AssertEqual(netOn([...capture, ...bill2], ar), 0, 'AR is zero for instalment 2');
+                AssertEqual(netOn([...capture, ...bill2], ar), 0, 'AR is zero for installment 2');
                 AssertEqual(netOn([...capture, ...bill2], deposits), 0, 'and so is Customer Deposits');
 
                 // The mirror case: instalment 1 used to bill 416.68 on a 416.67 row, leaving a cent
                 // open in AR after the customer paid the invoice in full.
                 await issue(ctx, rows[0].ID);
                 const bill1 = await instalmentEntryLines(ctx, rows[0].ID);
-                AssertEqual(debitedTo(bill1, ar), 416.67, 'instalment 1 bills exactly its row');
+                AssertEqual(debitedTo(bill1, ar), 416.67, 'installment 1 bills exactly its row');
                 const paid1 = await allocationLines(ctx, await pay(ctx, orderID, 416.67));
                 AssertEqual(netOn([...bill1, ...paid1], ar), 0, 'paying the invoice in full leaves no cent in AR');
 
                 // And the last instalment takes the remainder, so every line bills its full amount.
                 await issue(ctx, rows[2].ID);
-                AssertEqual(debitedTo(await instalmentEntryLines(ctx, rows[2].ID), ar), 416.66, 'instalment 3 bills exactly its row');
+                AssertEqual(debitedTo(await instalmentEntryLines(ctx, rows[2].ID), ar), 416.66, 'installment 3 bills exactly its row');
                 const billed = await TxQuery<{ BilledToDate: number }>(
                     ctx,
                     `SELECT BilledToDate FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID='${orderID}' ORDER BY LineNumber`,
@@ -703,7 +703,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-deposit.PM14',
-        Name: 'PM14: a prepaid instalment on a single taxed line issues, net and tax sliced together',
+        Name: 'PM14: a prepaid installment on a single taxed line issues, net and tax sliced together',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -721,7 +721,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 const capture = await allocationLines(ctx, await pay(ctx, orderID, 36.67, ids[1]));
                 await issue(ctx, ids[1]);
                 const bill = await instalmentEntryLines(ctx, ids[1]);
-                AssertEqual(debitedTo(bill, ar), 36.67, 'instalment 2 bills exactly its row, tax included');
+                AssertEqual(debitedTo(bill, ar), 36.67, 'installment 2 bills exactly its row, tax included');
                 AssertEqual(netOn([...capture, ...bill], ar), 0, 'AR ends at zero');
                 AssertEqual(netOn([...capture, ...bill], deposits), 0, 'and Customer Deposits at zero');
                 const debits = Math.round(bill.reduce((t, l) => t + Number(l.DebitAmount ?? 0), 0) * 100) / 100;
@@ -748,7 +748,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
                 const deposits = await accountCodeForRole(ctx, CUSTOMER_DEPOSITS, f.CoA.ID);
                 const capture = await allocationLines(ctx, paymentID);
                 AssertEqual(creditedTo(capture, ar), 200, 'Cr AR 200: the invoice plus the customer credit');
-                AssertEqual(creditedTo(capture, deposits), 200, 'Cr Customer Deposits 200: only what instalments 2 and 3 hold');
+                AssertEqual(creditedTo(capture, deposits), 200, 'Cr Customer Deposits 200: only what installments 2 and 3 hold');
 
                 const refundLines = await allocationLines(ctx, await refund(ctx, paymentID));
                 AssertEqual(debitedTo(refundLines, deposits), 200, 'the refund releases the 200 of deposits');

@@ -24,6 +24,7 @@
  */
 import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
 import type { MJCompanyIntegrationEntity, MJCredentialEntity, MJIntegrationEntity } from '@memberjunction/core-entities';
+import { UserCache } from '@memberjunction/generic-database-provider';
 import { ConnectorFactory, type CRUDResult, type ExternalRecord, type FetchBatchResult } from '@memberjunction/integration-engine';
 import { IntegrationEngineBase } from '@memberjunction/integration-engine-base';
 
@@ -136,14 +137,29 @@ export function billComErrorText(body: unknown): string | null {
     return typeof body === 'string' && body.trim() ? body.trim().slice(0, 300) : null;
 }
 
+/**
+ * The user the external-rail gateways use for MJ integration/credential reads and connector calls:
+ * the server's system user, falling back to `user` when the cache has none (e.g. unit tests).
+ *
+ * Non-admin roles such as Finance are intentionally NOT granted Read on `MJ: Credentials` (which
+ * holds secrets across the entire MJ instance), yet they must be able to run authorized Orders
+ * operations (check for payments, send/cancel/adopt external invoices) from the UI. Every Orders
+ * domain read/write still runs as the signed-in caller; only this connector/credential boundary
+ * elevates to the system user, and credential values are never returned to the caller.
+ */
+export function IntegrationSystemUser(user: UserInfo): UserInfo {
+    return UserCache.Instance.GetSystemUser() ?? user;
+}
+
 /** The live connector behind a Company Integration. Shared with the HubSpot payments gateway. */
 export async function ConnectorForCompanyIntegration(ci: MJCompanyIntegrationEntity, provider: IMetadataProvider, user: UserInfo) {
     // The connector's generic CRUD reads IntegrationObject rows (API paths, body shapes) from the
     // IntegrationEngineBase cache, and nothing on this path loads it — the live sandbox run failed with
     // `IntegrationObject not found: "customers"` against a fully seeded database. Config() is a no-op
     // once loaded, so this costs one metadata read per process.
-    await IntegrationEngineBase.Instance.Config(false, user, provider);
-    const integration = await provider.GetEntityObject<MJIntegrationEntity>('MJ: Integrations', user);
+    const sysUser = IntegrationSystemUser(user);
+    await IntegrationEngineBase.Instance.Config(false, sysUser, provider);
+    const integration = await provider.GetEntityObject<MJIntegrationEntity>('MJ: Integrations', sysUser);
     if (!(await integration.Load(ci.IntegrationID))) {
         throw new Error(`Integration ${ci.IntegrationID} behind Company Integration ${ci.ID} could not be loaded.`);
     }
@@ -153,7 +169,8 @@ export async function ConnectorForCompanyIntegration(ci: MJCompanyIntegrationEnt
 export function DefaultBillComGateway(provider: IMetadataProvider): BillComGatewaySeams {
     return {
         async loadCompanyIntegration(id, p, user) {
-            const ci = await p.GetEntityObject<MJCompanyIntegrationEntity>('MJ: Company Integrations', user);
+            const sysUser = IntegrationSystemUser(user);
+            const ci = await p.GetEntityObject<MJCompanyIntegrationEntity>('MJ: Company Integrations', sysUser);
             if (!(await ci.Load(id))) throw new Error(`Company Integration ${id} does not exist.`);
             return ci;
         },
@@ -163,7 +180,8 @@ export function DefaultBillComGateway(provider: IMetadataProvider): BillComGatew
             // configured the second way is fully functional, and reading only the first left it with no
             // environment check at all.
             if (ci.CredentialID) {
-                const cred = await p.GetEntityObject<MJCredentialEntity>('MJ: Credentials', user);
+                const sysUser = IntegrationSystemUser(user);
+                const cred = await p.GetEntityObject<MJCredentialEntity>('MJ: Credentials', sysUser);
                 if (!(await cred.Load(ci.CredentialID))) {
                     return { Known: false, Reason: `credential ${ci.CredentialID} could not be read` };
                 }
@@ -173,23 +191,27 @@ export function DefaultBillComGateway(provider: IMetadataProvider): BillComGatew
             return { Known: false, Reason: 'the Company Integration names neither a credential nor a Configuration' };
         },
         async createRecord(ci, object, attrs, user) {
-            const c = await ConnectorForCompanyIntegration(ci, provider, user);
-            return c.CreateRecord({ CompanyIntegration: ci, ObjectName: object, ContextUser: user, Attributes: attrs });
+            const sysUser = IntegrationSystemUser(user);
+            const c = await ConnectorForCompanyIntegration(ci, provider, sysUser);
+            return c.CreateRecord({ CompanyIntegration: ci, ObjectName: object, ContextUser: sysUser, Attributes: attrs });
         },
         async updateRecord(ci, object, externalID, attrs, user) {
-            const c = await ConnectorForCompanyIntegration(ci, provider, user);
-            return c.UpdateRecord({ CompanyIntegration: ci, ObjectName: object, ContextUser: user, ExternalID: externalID, Attributes: attrs });
+            const sysUser = IntegrationSystemUser(user);
+            const c = await ConnectorForCompanyIntegration(ci, provider, sysUser);
+            return c.UpdateRecord({ CompanyIntegration: ci, ObjectName: object, ContextUser: sysUser, ExternalID: externalID, Attributes: attrs });
         },
         async getRecord(ci, object, externalID, user) {
-            const c = await ConnectorForCompanyIntegration(ci, provider, user);
-            return c.GetRecord({ CompanyIntegration: ci, ObjectName: object, ContextUser: user, ExternalID: externalID });
+            const sysUser = IntegrationSystemUser(user);
+            const c = await ConnectorForCompanyIntegration(ci, provider, sysUser);
+            return c.GetRecord({ CompanyIntegration: ci, ObjectName: object, ContextUser: sysUser, ExternalID: externalID });
         },
         async archiveInvoice(ci, externalID, user) {
             // The connector's own verb since 0.3.2 (Integrations #391). This used to build the URL
             // from the connector's protected session helpers, which was always a last resort and is
             // now actively wrong: 0.3.2 moved the version out of the base URL and into the paths
             // (Integrations #390), so `${base}/invoices/…/archive` silently loses the `/v3`.
-            const c = (await ConnectorForCompanyIntegration(ci, provider, user)) as unknown as ArchivingConnector;
+            const sysUser = IntegrationSystemUser(user);
+            const c = (await ConnectorForCompanyIntegration(ci, provider, sysUser)) as unknown as ArchivingConnector;
             if (typeof c.ArchiveInvoice !== 'function') {
                 return {
                     Success: false,
@@ -199,10 +221,11 @@ export function DefaultBillComGateway(provider: IMetadataProvider): BillComGatew
                         'cancelling an invoice is not possible without it.',
                 };
             }
-            return c.ArchiveInvoice({ CompanyIntegration: ci, ExternalID: externalID, ContextUser: user });
+            return c.ArchiveInvoice({ CompanyIntegration: ci, ExternalID: externalID, ContextUser: sysUser });
         },
         async fetchChanges(ci, object, watermark, user) {
-            const c = await ConnectorForCompanyIntegration(ci, provider, user);
+            const sysUser = IntegrationSystemUser(user);
+            const c = await ConnectorForCompanyIntegration(ci, provider, sysUser);
             const all: ExternalRecord[] = [];
             let page = 1;
             let cursor: string | undefined;
@@ -212,7 +235,7 @@ export function DefaultBillComGateway(provider: IMetadataProvider): BillComGatew
                 last = await c.FetchChanges({
                     CompanyIntegration: ci,
                     ObjectName: object,
-                    ContextUser: user,
+                    ContextUser: sysUser,
                     WatermarkValue: watermark,
                     BatchSize: 100,
                     CurrentPage: page,
