@@ -329,18 +329,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                 const ord = record as OrderHeaderEntity;
                 return !ord?.IsBookedOrder && ord?.Status !== 'Voided' && !!ord?.IsSaved;
             },
-            Disabled: (record) => {
-                if (this.Confirming) return 'Booking order…';
-                const ord = record as OrderHeaderEntity;
-                if (this.LoadError) return this.LoadError;
-                if (this.NeedsPaymentReference) return 'A check or ACH reference is required before confirming.';
-                const verdict = ord?.ConfirmEligibility?.();
-                if (verdict && !verdict.Allowed) return verdict.Reason ?? 'Cannot confirm this order.';
-                const concessions = this.ConcessionBlockers;
-                if (concessions.length > 0) return concessions.join(' ');
-                if (this.ScheduleMismatch) return `${this.ScheduleMismatch} Edit the schedule on the Payment tab.`;
-                return false;
-            },
+            Disabled: (record) => this.ConfirmDisabledReason(record as OrderHeaderEntity),
             IsLoading: () => this.Confirming,
             OnClick: async () => this.RunConfirm(),
         });
@@ -520,6 +509,19 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         this.cdr?.detectChanges();
     }
 
+    /** Why the toolbar's Confirm is off, or false when it is on. Concession problems come last. */
+    public ConfirmDisabledReason(ord: OrderHeaderEntity | null | undefined): string | false {
+        if (this.Confirming) return 'Booking order…';
+        if (this.LoadError) return this.LoadError;
+        if (this.NeedsPaymentReference) return 'A check or ACH reference is required before confirming.';
+        const verdict = ord?.ConfirmEligibility?.();
+        if (verdict && !verdict.Allowed) return verdict.Reason ?? 'Cannot confirm this order.';
+        const concessions = this.ConcessionBlockers;
+        if (concessions.length > 0) return concessions.join(' ');
+        if (this.ScheduleMismatch) return `${this.ScheduleMismatch} Edit the schedule on the Payment tab.`;
+        return false;
+    }
+
     /**
      * Resolve a line-level concession blocker to its saved line for the "Request concession" button (golive #511).
      * Null while the line's request is already Pending: the server would keep that one and drop the new reason.
@@ -680,7 +682,11 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         }
     }
 
-    /** Re-ask after every save (lines save with the header) and every reload of the record. */
+    /**
+     * Re-ask after every save (lines save with the header) and every reload of the record. A save
+     * also re-reads the schedule: a first save is the moment an order can have one, and without the
+     * read the Payment tab stays on its loading line until Refresh or Confirm.
+     */
     private watchRecordForReadiness(): void {
         this.recordEvents?.unsubscribe();
         this.recordEvents =
@@ -689,6 +695,9 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                     void this.RefreshConfirmReadiness();
                     if (this.concessionsReload) this.concessionsReload.Asked = true;
                     else void this.loadOrderConcessions();
+                }
+                if (event.type === 'save') {
+                    void this.loadInstalments().then(() => this.cdr?.detectChanges());
                 }
             }) ?? null;
     }
