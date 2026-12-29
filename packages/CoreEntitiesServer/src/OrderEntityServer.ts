@@ -3619,11 +3619,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // tomorrow's tags.
         const asOf = await CalendarDayOrToday(this.OrderDate, provider, user);
 
-        const existing = await this.loadLineDimensionRows(lines.map((l) => l.ID));
+        const reversedIDs = lines
+            .map((l) => l.ReversesOrderLineID)
+            .filter((id): id is string => !!id);
+        const existing = await this.loadLineDimensionRows([...lines.map((l) => l.ID), ...reversedIDs]);
 
         for (const line of lines) {
             const product = productByID.get(uuidKey(line.ProductID));
-            const derived = MergeDerivedTags(
+            const baseDerived = MergeDerivedTags(
                 await resolver.Resolve(
                     line.ProductID,
                     product?.ProductCategoryID ?? null,
@@ -3639,6 +3642,17 @@ export class OrderEntityServer extends OrderHeaderEntity {
                     engine as unknown as DimensionVocabulary,
                 ),
             );
+            // A reversal line carries no SubscriptionAction of its own, so DeriveLineDimensions cannot
+            // compute its ARR-Type (or any other tag the original line was booked with). Carry the
+            // reversed line's stored tags forward so the booking reversal and unrecognize entries net
+            // to zero on every dimension axis — especially ARR-Type — in Business Central (golive #566).
+            const reversedTags: LineDimensionTag[] = line.ReversesOrderLineID
+                ? (existing.get(uuidKey(line.ReversesOrderLineID)) ?? []).map((row) => ({
+                      DimensionID: row.DimensionID,
+                      DimensionValueID: row.DimensionValueID,
+                  }))
+                : [];
+            const derived = reversedTags.length ? MergeDerivedTags(baseDerived, reversedTags) : baseDerived;
 
             await this.reconcileLineDimensions(line, derived, existing.get(uuidKey(line.ID)) ?? [], options);
         }

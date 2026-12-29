@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Metadata, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { MJO_ENTITIES } from '../data/entity-names';
-import { CanPriceOrderLocally, LoadOrdersEngine, OrderHeaderEntity, OrderPricingService, OrdersEngine, OrdersPriceOrderOperation, IsLinePriceOverridden, ReadPricedLineAmounts, StatedLineUnitPrice, type PreviewComponent, type ResolvedPrice, type mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
+import { CanPriceOrderLocally, LineOptionPicks, LoadOrdersEngine, OrderHeaderEntity, OrderPricingService, OrdersEngine, OrdersPriceOrderOperation, IsLinePriceOverridden, ReadPricedLineAmounts, StatedLineUnitPrice, type PreviewComponent, type PricedLineFacts, type ResolvedPrice, type mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
 
 /** The entity every order screen binds to. */
 
@@ -217,6 +217,13 @@ export class MJOPricingScheduler {
         }
 
         const issued = ++this.sequence;
+        // A booked/locked order displays the prices and totals it was confirmed with, never
+        // re-evaluating today's catalog — retiring a product must not blank past orders (golive #524).
+        if (order.MoneyLocked) {
+            this.applied = issued;
+            onState({ Result: this.summarizeBookedOrder(order), Loading: false, Error: null });
+            return;
+        }
         try {
             const local = await this.priceLocally(order, issued, onState);
             if (local) return;
@@ -335,6 +342,20 @@ export class MJOPricingScheduler {
             // charge's share alone, so without this a saved shipping charge dropped out of the total
             // the header shows (#838).
             line.ChargeAmount = Number(source.ChargeAmount ?? 0);
+            // So do its option picks (Tier, Size; golive #399). A price rule can test them, and this
+            // copy is never saved, so the walk reads them from its own Choices: without them the
+            // copy would price as though nothing was picked. A saved line whose collection was never
+            // loaded has its picks read from the database.
+            const picks = (line as { Choices?: unknown }).Choices
+                ? await LineOptionPicks(source as unknown as PricedLineFacts, provider as unknown as IMetadataProvider, md.CurrentUser)
+                : [];
+            for (const pick of picks) {
+                const choice = await line.Choices.Create();
+                choice.ProductOptionID = pick.ProductOptionID ?? null;
+                choice.ProductOptionValueID = pick.ProductOptionValueID ?? null;
+                choice.GroupKey = pick.GroupKey ?? '';
+                choice.OptionValue = pick.OptionValue ?? '';
+            }
             lines.push(line);
         }
 
@@ -362,6 +383,8 @@ export class MJOPricingScheduler {
             IncludeDefaultsForStatedLines: true,
             // A band still to pick on one line leaves that line unpriced, not the order (golive #470).
             LeaveUndecidedBandsUnpriced: true,
+            // A discontinued product on a draft/quote warns on that line without blanking the order (golive #524).
+            RecordSellabilityAsLineError: true,
         });
 
         if (issued <= this.applied) return true; // overtaken, but it WAS handled
@@ -401,6 +424,28 @@ export class MJOPricingScheduler {
             Error: null,
         });
         return true;
+    }
+
+    /**
+     * Build a pricing summary directly from a booked order's stored line amounts and totals,
+     * without consulting today's catalog (golive #524).
+     */
+    private summarizeBookedOrder(order: OrderHeaderEntity): MJOPricingResult {
+        const priced = order.Lines.Items.map((line) => ({
+            ...ReadPricedLineAmounts(line),
+            ProductPriceID: line.ProductPriceID ?? null,
+            Error: null,
+        }));
+        const sum = (pick: (l: (typeof priced)[number]) => number) =>
+            round(priced.reduce((t, l) => t + pick(l), 0));
+        return this.summarize(order, {
+            Lines: priced,
+            Totals: {
+                Net: sum((l) => l.LineTotalNet),
+                Discount: sum((l) => l.DiscountAmount),
+                Gross: sum((l) => l.LineTotalGross),
+            },
+        });
     }
 
     /**

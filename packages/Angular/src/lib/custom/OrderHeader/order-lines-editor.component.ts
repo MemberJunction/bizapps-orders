@@ -41,6 +41,11 @@ import {
     UserCanRunAlongside,
     loadApplicabilityContext,
     priceOverrideCatalogInstalled,
+    ApplyOptionDefaults,
+    LineOptionValueID,
+    OptionPicksOnly,
+    SetLineOptionPick,
+    type EffectiveProductOption,
     userPriceOverrideKind,
     type ApplicablePrice,
     type CheckCoverageOverlapOutput,
@@ -241,6 +246,8 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     /** One in-flight sync per line — see {@link syncStagedDiscount}. */
     private readonly discountSyncQueue = new Map<string, Promise<void>>();
     private orderEvents: MJOReleasable | null = null;
+    private optionsEngineReady = false;
+    private readonly optionsByProduct = new Map<string, EffectiveProductOption[]>();
 
     public get Lines(): mjBizAppsOrdersOrderLineEntity[] {
         return [...(this._order?.Lines.Items ?? [])];
@@ -925,10 +932,94 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         return !line.ServicePeriodEnd;
     }
 
+    /** The effective start date against which a custom term end is measured (golive #508). */
+    public EffectiveTermStartForEnd(line: mjBizAppsOrdersOrderLineEntity): Date | null {
+        return this.ContinuationStartFor(line) ?? this.intendedTermStart(line);
+    }
+
+    /** Minimum allowed `yyyy-MM-dd` for the custom term end date input. */
+    public TermEndMinValue(line: mjBizAppsOrdersOrderLineEntity): string {
+        return this.dateInputValue(this.EffectiveTermStartForEnd(line));
+    }
+
+    /** Toggle the "Custom term end" override on or off for a draft subscription line (golive #508). */
+    public ToggleCustomTermEnd(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.CanEditServicePeriod()) return;
+        const checked = (event.target as HTMLInputElement).checked;
+        if (!checked) {
+            line.ServicePeriodEnd = null;
+            this.cdr.detectChanges();
+            return;
+        }
+        // When continuing an existing subscription, stamp ServicePeriodStart to the continuation
+        // date so confirm measures the custom length from continuation, not from order date (#508).
+        const continuation = this.ContinuationStartFor(line);
+        if (continuation && !line.ServicePeriodStart) {
+            line.ServicePeriodStart = continuation;
+        }
+        const defaultEnd = this.ComputedTermEnd(line) ?? this.EffectiveTermStartForEnd(line);
+        if (defaultEnd) line.ServicePeriodEnd = defaultEnd;
+        this.cdr.detectChanges();
+    }
+
+    /** Handle typing/picking a custom term end date on a draft subscription line (golive #508). */
+    public OnTermEndChange(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.CanEditServicePeriod()) return;
+        const target = event.target as HTMLInputElement;
+        const parsed = target.value ? this.parseDateInput(target.value) : null;
+        if (target.value && !parsed) return;
+        const continuation = this.ContinuationStartFor(line);
+        if (parsed && continuation && !line.ServicePeriodStart) {
+            line.ServicePeriodStart = continuation;
+        }
+        line.ServicePeriodEnd = parsed;
+        this.cdr.detectChanges();
+    }
+
+    /**
+     * Plain-language recognition & renewal impact summary when a draft subscription line has a
+     * custom term end that differs from the subscription type's standard term (golive #508).
+     */
+    public CustomTermImpact(line: mjBizAppsOrdersOrderLineEntity): { Message: string; Caution: boolean } | null {
+        if (!line.ServicePeriodEnd) return null;
+        const start = this.EffectiveTermStartForEnd(line);
+        const end = new Date(line.ServicePeriodEnd);
+        const rules = this.termRules(line);
+        if (!start || Number.isNaN(end.getTime()) || end.getTime() < start.getTime() || !rules) return null;
+
+        const computed = this.ComputedTermEnd(line);
+        if (computed && this.dateInputValue(computed) === this.dateInputValue(end)) return null;
+
+        const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+        const customMonths = Math.max(0.1, Math.round((days / 30.4375) * 10) / 10);
+        const standardMonths = Math.max(1, Number(rules.DefaultTermMonths ?? 12));
+        const net = Number(this.PricedLine(line)?.NetAmount ?? line.LineTotalNet ?? (Number(line.UnitPrice ?? 0) * Number(line.Quantity ?? 1)));
+        const nextRenewal = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() + 1));
+        const nextStr = this.Day(this.dateInputValue(nextRenewal));
+        const fmt = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+        const parts: string[] = [
+            `Custom term: ~${customMonths} mo instead of ${standardMonths} mo.`,
+        ];
+        if (net > 0) {
+            const perMonthCustom = net / customMonths;
+            const perMonthStd = net / standardMonths;
+            parts.push(
+                `${fmt(net)} recognized over ${this.Day(this.dateInputValue(start))}–${this.Day(this.dateInputValue(end))} (~${fmt(perMonthCustom)}/mo vs ${fmt(perMonthStd)}/mo at ${standardMonths} mo).`,
+            );
+        }
+        parts.push(`Next renewal starts ${nextStr}.`);
+        const caution = days < 28 || customMonths > standardMonths * 3;
+        if (caution) {
+            parts.push('Check the year — this length is unusually short or long.');
+        }
+        return { Message: parts.join(' '), Caution: caution };
+    }
+
     /** The stated end is before the start it is measured from, which the line's validation refuses. */
     public TermEndBeforeStart(line: mjBizAppsOrdersOrderLineEntity): boolean {
         if (!line.ServicePeriodEnd) return false;
-        const start = this.intendedTermStart(line);
+        const start = this.EffectiveTermStartForEnd(line);
         return !!start && new Date(line.ServicePeriodEnd).getTime() < start.getTime();
     }
 
@@ -1094,6 +1185,100 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     public ShowsForeignRevenue(line: mjBizAppsOrdersOrderLineEntity): boolean {
         const product = this.ProductFor(line);
         return product ? this.IsForeignCompany(product) : false;
+    }
+
+    /**
+     * The product options (Tier, Size) the line's product offers, after inheritance (golive #399).
+     * Memoised per product: the template reads this on every change-detection pass and the walk
+     * runs over the whole option catalog. The memo is dropped when the order is rebound, which is
+     * also when the engine is reloaded.
+     */
+    public OptionsFor(line: mjBizAppsOrdersOrderLineEntity): EffectiveProductOption[] {
+        const productID = line.ProductID;
+        if (!productID || !this.optionsEngineReady) return [];
+        const key = productID.toLowerCase();
+        let options = this.optionsByProduct.get(key);
+        if (!options) {
+            options = OrdersEngine.Instance.EffectiveOptions(productID);
+            this.optionsByProduct.set(key, options);
+        }
+        return options;
+    }
+
+    /** The value picked on the line for one option, or '' for no pick (the select's empty row). */
+    public OptionPickFor(line: mjBizAppsOrdersOrderLineEntity, option: EffectiveProductOption): string {
+        return this.hasChoices(line) ? LineOptionValueID(line, option.Option.ID) ?? '' : '';
+    }
+
+    /** The picked value's label for read mode; a dash for no pick. */
+    public OptionLabelFor(line: mjBizAppsOrdersOrderLineEntity, option: EffectiveProductOption): string {
+        const id = this.OptionPickFor(line, option);
+        if (id) {
+            const value = option.Values.find((v) => UUIDsEqual(v.ID, id));
+            if (value) return value.Label;
+        }
+        // A saved pick whose value the product no longer allows still says what was sold.
+        const row = this.hasChoices(line) ? line.Choices.Items.find((c) => c.ProductOptionID && UUIDsEqual(c.ProductOptionID, option.Option.ID)) : undefined;
+        return row?.OptionLabel || '—';
+    }
+
+    /**
+     * Picks decide the line's price and entitlements, so they are part of the sale: editable until
+     * the order is booked, like its money. The server refuses a pick changed after that too.
+     */
+    public get CanEditOptions(): boolean {
+        return this.EditMode && !this.IsMoneyLocked;
+    }
+
+    /** A pick changed: write it into the line's Choices and price the order again. */
+    public async OnOptionPicked(line: mjBizAppsOrdersOrderLineEntity, option: EffectiveProductOption, event: Event): Promise<void> {
+        if (!this.CanEditOptions || !this.hasChoices(line)) return;
+        const target = event.target;
+        if (!(target instanceof HTMLSelectElement)) return;
+        if (!(await SetLineOptionPick(line, option, target.value || null))) return;
+        void this.refreshApplicable(line);
+        this.schedulePricing();
+        this.cdr.detectChanges();
+    }
+
+    /** True when the line can hold picks. A line built without its collection (a test double) cannot. */
+    private hasChoices(line: mjBizAppsOrdersOrderLineEntity): boolean {
+        return !!(line as { Choices?: unknown }).Choices;
+    }
+
+    /**
+     * A new line starts with each option's default (a required option's too, still editable).
+     * Picks for options the product no longer offers are dropped, so a line never keeps a Size
+     * its product stopped offering.
+     */
+    private async applyOptionDefaults(line: mjBizAppsOrdersOrderLineEntity): Promise<void> {
+        if (!this.hasChoices(line)) return;
+        await ApplyOptionDefaults(line, this.OptionsFor(line));
+    }
+
+    /**
+     * A saved line's picks live in its Choices collection, which loads only when asked. It is loaded
+     * before the line is shown, so the selectors show the saved picks and an edit changes the saved
+     * row instead of adding a second one beside it. Only lines whose product offers options pay
+     * for the query.
+     */
+    private async loadSavedPicks(): Promise<void> {
+        await Promise.all(
+            this.Lines.filter((line) => line.IsSaved && this.hasChoices(line) && !line.Choices.IsLoaded && this.OptionsFor(line).length > 0).map(
+                (line) => line.Choices.Load(),
+            ),
+        );
+    }
+
+    private async loadOptionsEngine(): Promise<void> {
+        const user = this.metadata.CurrentUser as UserInfo | null;
+        try {
+            await LoadOrdersEngine(this.metadata, user);
+            this.optionsEngineReady = true;
+        } catch {
+            // Without the catalog no selectors are offered; pricing reports a missing pick on its own.
+            this.optionsEngineReady = false;
+        }
     }
 
     public PricedLine(line: mjBizAppsOrdersOrderLineEntity): MJOLinePrice | undefined {
@@ -1767,6 +1952,8 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         if (this._order && !this._order.Lines.IsLoaded && this._order.IsSaved) {
             await this._order.Lines.Load();
         }
+        await this.loadOptionsEngine();
+        await this.loadSavedPicks();
         await this.hydrateExtensions();
         await this.loadStampedTags();
         await this.resolveOverrideKind();
@@ -1811,6 +1998,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         this.applicableByLine.clear();
         this.overrideEditorLineIds.clear();
         this.defaultUnitByLine.clear();
+        this.optionsByProduct.clear();
         this.OverrideKind = 'none';
     }
 
@@ -1819,6 +2007,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         const line = await this._order.Lines.Create();
         line.ProductID = product.ID;
         line.Quantity = ClampLineQuantity(1, product.MaxQuantityPerLine);
+        await this.applyOptionDefaults(line);
     }
 
     private async addExtendedLine(product: MJOProductOption): Promise<void> {
@@ -1828,6 +2017,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         line.Quantity = ClampLineQuantity(1, product.MaxQuantityPerLine);
         const child = await line.EnsureISAChild();
         CachedExtensionEntityInfo(this.metadata, child?.EntityInfo?.Name ?? product.OrderLineExtensionEntity);
+        await this.applyOptionDefaults(line);
         this.expandedLineIds.add(line.ID);
     }
 
@@ -2011,6 +2201,9 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
                         ShipToOrganizationID: this._order.ShipToOrganizationID ?? null,
                         BillToAddressID: this._order.BillToAddressID ?? null,
                         ShipToAddressID: this._order.ShipToAddressID ?? null,
+                        // The line's picks as they stand, saved or not, so a rule on Option.TIER
+                        // lists for the tier on screen (golive #399).
+                        OptionPicks: this.hasChoices(line) ? OptionPicksOnly(line.Choices.Items) : [],
                     },
                     this.metadata,
                     user,

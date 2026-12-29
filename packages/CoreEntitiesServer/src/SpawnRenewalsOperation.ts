@@ -127,6 +127,15 @@ import { CalendarDayOrToday } from './calendar-day.js';
 import { IsProviderBilled, NotProviderBilledSql } from './ProviderBilledSubscriptions.js';
 import { MarkAsOrdersOwnWrite } from './OrderLineEntityServer.js';
 import { RenewalDueDate, RenewalScheduleRows } from './PaymentScheduleBehavior.js';
+import {
+    BuildCarriedRenewalSchedule,
+    PriorSchedulesMatchShape,
+    ShiftTextDates,
+    TextStatesMoneyFigures,
+    type CarriedScheduleRow,
+    type PriorLineTextFacts,
+    type PriorScheduleRow,
+} from './RenewalCarryForward.js';
 import { ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import {
     ClassifyRenewalPromotionCodes,
@@ -349,18 +358,19 @@ interface DueRow extends RenewalSubjectRow {
     TermStatus?: string;
     ProviderSubscriptionID?: string | null;
     CancelAtPeriodEnd?: boolean | number | null;
+    RetainPaymentScheduleOnRenewal?: boolean | number | null;
 }
 
-/** True when the installed Subscription entity metadata includes CancelAtPeriodEnd (V202612271200). */
-function hasCancelAtPeriodEndColumn(provider: IMetadataProvider): boolean {
+/** True when the installed Subscription entity metadata includes the named column. */
+function hasSubscriptionColumn(provider: IMetadataProvider, columnName: string): boolean {
     const entity = typeof provider?.EntityByName === 'function'
         ? provider.EntityByName('MJ_BizApps_Orders: Subscriptions')
         : (provider?.Entities ?? []).find((e) => e.Name === 'MJ_BizApps_Orders: Subscriptions');
-    return (entity?.Fields ?? []).some((f) => f.Name === 'CancelAtPeriodEnd');
+    return (entity?.Fields ?? []).some((f) => f.Name === columnName);
 }
 
 /** The columns both selections read, under the aliases the rest of the file uses. */
-function subjectColumns(includeCancelAtPeriodEnd: boolean): string {
+function subjectColumns(includeCancelAtPeriodEnd: boolean, includeRetainSchedule = false): string {
     return `
                 s.ID                  AS SubscriptionID,
                 s.SubscriptionNumber,
@@ -370,7 +380,7 @@ function subjectColumns(includeCancelAtPeriodEnd: boolean): string {
                 s.ProductID,
                 s.HolderOrganizationID,
                 s.BeneficiaryPersonID,
-                s.AutoRenew,${includeCancelAtPeriodEnd ? '\n                s.CancelAtPeriodEnd,' : ''}
+                s.AutoRenew,${includeCancelAtPeriodEnd ? '\n                s.CancelAtPeriodEnd,' : ''}${includeRetainSchedule ? '\n                s.RetainPaymentScheduleOnRenewal,' : ''}
                 s.ProviderSubscriptionID,
                 s.RenewalLeadDays     AS SubscriptionRenewalLeadDays,
                 t.RenewalLeadDays     AS TypeRenewalLeadDays,
@@ -585,13 +595,14 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const asOfDate = asOf.toISOString().slice(0, 10);
         const only = subscriptionID ? `AND s.ID = '${subscriptionID}'` : '';
 
-        const includeCancelAtPeriodEnd = hasCancelAtPeriodEndColumn(provider);
+        const includeCancelAtPeriodEnd = hasSubscriptionColumn(provider, 'CancelAtPeriodEnd');
+        const includeRetainSchedule = hasSubscriptionColumn(provider, 'RetainPaymentScheduleOnRenewal');
         const rows = (await db.ExecuteSQL(`
             WITH latest AS (
                 SELECT st.*, ROW_NUMBER() OVER (PARTITION BY st.SubscriptionID ORDER BY st.TermNumber DESC) AS rn
                 FROM __mj_BizAppsOrders.SubscriptionTerm st
             )
-            SELECT${subjectColumns(includeCancelAtPeriodEnd)}
+            SELECT${subjectColumns(includeCancelAtPeriodEnd, includeRetainSchedule)}
             FROM __mj_BizAppsOrders.Subscription s
             JOIN __mj_BizAppsOrders.SubscriptionType t ON t.ID = s.SubscriptionTypeID
             JOIN latest l ON l.SubscriptionID = s.ID AND l.rn = 1
@@ -623,13 +634,14 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
         const wanted = [...new Set(ids.map((id) => id.toLowerCase()))];
         const list = wanted.map((id) => `'${id}'`).join(',');
-        const includeCancelAtPeriodEnd = hasCancelAtPeriodEndColumn(provider);
+        const includeCancelAtPeriodEnd = hasSubscriptionColumn(provider, 'CancelAtPeriodEnd');
+        const includeRetainSchedule = hasSubscriptionColumn(provider, 'RetainPaymentScheduleOnRenewal');
         const rows = (await db.ExecuteSQL(`
             WITH latest AS (
                 SELECT st.*, ROW_NUMBER() OVER (PARTITION BY st.SubscriptionID ORDER BY st.TermNumber DESC) AS rn
                 FROM __mj_BizAppsOrders.SubscriptionTerm st
             )
-            SELECT${subjectColumns(includeCancelAtPeriodEnd)}
+            SELECT${subjectColumns(includeCancelAtPeriodEnd, includeRetainSchedule)}
             FROM __mj_BizAppsOrders.Subscription s
             JOIN __mj_BizAppsOrders.SubscriptionType t ON t.ID = s.SubscriptionTypeID
             LEFT JOIN latest l ON l.SubscriptionID = s.ID AND l.rn = 1
@@ -735,8 +747,62 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const first = members[0].due;
         const numbers = members.map((m) => m.due.SubscriptionNumber).join(', ');
         const dbProvider = provider as unknown as DatabaseProviderBase;
-        // Only a draft takes anything from the prior orders, so only a draft reads them.
-        const priorOrders = placeAs === 'Draft' ? await this.loadPriorOrderHeaders(provider, members.map((m) => m.due.OrderLineID)) : new Map<string, PriorOrderHeaderFacts>();
+        // Prior line text (InvoiceText & Description) and prior payment schedules carry onto renewals
+        // (golive #529). Read once for the whole group before opening the transaction.
+        const priorLineTexts = await this.loadPriorLineTexts(provider, members.map((m) => m.due.OrderLineID));
+        const priorOrderIDs = [...new Set([...priorLineTexts.values()].map((r) => r.OrderHeaderID).filter(Boolean))];
+        const canCarrySchedule =
+            !first.DefaultCustomerPaymentMethodID &&
+            members.every((m) => m.due.RetainPaymentScheduleOnRenewal !== false && m.due.RetainPaymentScheduleOnRenewal !== 0);
+        const priorSchedules = canCarrySchedule && priorOrderIDs.length
+            ? await this.loadPriorSchedules(provider, priorOrderIDs)
+            : new Map<string, PriorScheduleRow[]>();
+
+        // Detect whether copied text states explicit money figures or a multi-installment prior
+        // schedule cannot be copied cleanly; on an unattended automatic pass, hold as Draft for
+        // review rather than invoicing unreviewed (golive #529).
+        const carryReviewNotes: string[] = [];
+        for (const { due } of members) {
+            const priorLine = priorLineTexts.get(String(due.OrderLineID).toLowerCase());
+            if (TextStatesMoneyFigures(priorLine?.InvoiceText) || TextStatesMoneyFigures(priorLine?.Description)) {
+                carryReviewNotes.push(
+                    `Copied line text for ${due.SubscriptionNumber} states money figures that should be checked before invoicing.`,
+                );
+            }
+        }
+        const memberSchedules = members.map((m) => {
+            const priorOrderID = priorLineTexts.get(String(m.due.OrderLineID).toLowerCase())?.OrderHeaderID;
+            return priorOrderID ? (priorSchedules.get(priorOrderID.toLowerCase()) ?? []) : [];
+        });
+        const anyMultiInstallment = memberSchedules.some((s) => s.length > 1);
+        let scheduleSource: PriorScheduleRow[] | null = null;
+        if (anyMultiInstallment) {
+            if (members.length === 1 || PriorSchedulesMatchShape(memberSchedules)) {
+                scheduleSource = memberSchedules[0];
+            } else {
+                carryReviewNotes.push(
+                    'Prior orders in this grouped renewal had different installment schedules, so the payment schedule was not copied automatically.',
+                );
+            }
+        }
+        if (scheduleSource) {
+            for (const row of scheduleSource) {
+                if (TextStatesMoneyFigures(row.InvoiceText) || TextStatesMoneyFigures(row.Description)) {
+                    carryReviewNotes.push(
+                        `Copied installment ${row.InstallmentNumber} text states money figures that should be checked before invoicing.`,
+                    );
+                    break;
+                }
+            }
+        }
+
+        let effectivePlaceAs: RenewalPlacement = placeAs;
+        if (!selectedByPerson && effectivePlaceAs === 'Confirmed' && carryReviewNotes.length > 0) {
+            effectivePlaceAs = 'Draft';
+        }
+
+        // Only a draft takes header carry (terms / bill-to person) from the prior orders.
+        const priorOrders = effectivePlaceAs === 'Draft' ? await this.loadPriorOrderHeaders(provider, members.map((m) => m.due.OrderLineID)) : new Map<string, PriorOrderHeaderFacts>();
         const carry = RenewalHeaderCarry(first, members.map((m) => priorOrders.get(String(m.due.OrderLineID).toLowerCase()) ?? null));
         await dbProvider.BeginTransaction();
         try {
@@ -758,8 +824,9 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
             order.BillToOrganizationID = first.HolderOrganizationID;
             // The beneficiary. A draft, which a person reviews, falls back to the person the order being
             // renewed was billed to (golive #477); an order confirmed unreviewed names nobody it was not told.
-            order.BillToPersonID = placeAs === 'Draft' ? carry.BillToPersonID : first.BeneficiaryPersonID;
-            order.Notes = this.renewalNotes(members, null, placeAs, selectedByPerson);
+            order.BillToPersonID = effectivePlaceAs === 'Draft' ? carry.BillToPersonID : first.BeneficiaryPersonID;
+            const baseNotes = this.renewalNotes(members, null, effectivePlaceAs, selectedByPerson);
+            order.Notes = carryReviewNotes.length ? `${baseNotes}\n${carryReviewNotes.join('\n')}` : baseNotes;
 
             const codes = [...new Set(members.flatMap((m) => m.priced.PromotionCodes.map((c) => c.Code)))];
             let lineNumber = 0;
@@ -788,6 +855,22 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 line.Quantity = priced.Quantity;
                 line.UnitPrice = priced.Price.UnitPrice;
                 line.DiscountPct = priced.Price.DiscountPct;
+                // Carry InvoiceText and Description from the prior term's line, shifting stated dates
+                // to the new renewal term (golive #529). When the prior line had Description only,
+                // keep InvoiceText blank so internal conversion notes never print on a customer invoice.
+                const priorLine = priorLineTexts.get(String(due.OrderLineID).toLowerCase());
+                if (priorLine) {
+                    const priorStart = String(due.TermStartDate).slice(0, 10);
+                    const priorEnd = String(due.TermEndDate).slice(0, 10);
+                    const newStart = priced.Term?.Start ?? DayAfter(due.TermEndDate).toISOString().slice(0, 10);
+                    const newEnd = priced.Term?.End ?? '';
+                    if (priorLine.InvoiceText) {
+                        line.InvoiceText = ShiftTextDates(priorLine.InvoiceText, priorStart, priorEnd, newStart, newEnd);
+                    }
+                    if (priorLine.Description) {
+                        line.Description = ShiftTextDates(priorLine.Description, priorStart, priorEnd, newStart, newEnd);
+                    }
+                }
                 order.MarkRenewalPriced(line);
 
                 // Attached rather than assigned — see the note in CancelSubscriptionOperation.
@@ -828,7 +911,30 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 order.Notes = this.renewalNotes(members, promotions, placeAs, selectedByPerson);
             }
 
-            if (placeAs === 'Draft') {
+            // Build carried multi-installment schedule once the draft save has priced the lines' gross totals (golive #529).
+            let carriedRows: CarriedScheduleRow[] = [];
+            if (scheduleSource) {
+                const newGrossTotal = Math.round(
+                    order.Lines.Items.reduce((sum, l) => sum + Number(l.LineTotalGross ?? 0), 0) * 100,
+                ) / 100;
+                const carried = BuildCarriedRenewalSchedule({
+                    PriorRows: scheduleSource,
+                    PriorTermStart: String(first.TermStartDate).slice(0, 10),
+                    PriorTermEnd: String(first.TermEndDate).slice(0, 10),
+                    NewTermStart: members[0].priced.Term?.Start ?? DayAfter(first.TermEndDate).toISOString().slice(0, 10),
+                    NewTermEnd: members[0].priced.Term?.End ?? '',
+                    NewGrossTotal: newGrossTotal,
+                    OrderCompanyID: String(order.CompanyID),
+                });
+                if (carried.Rows.length > 1) {
+                    carriedRows = carried.Rows;
+                } else if (carried.ReasonSkipped && !selectedByPerson && effectivePlaceAs === 'Confirmed') {
+                    effectivePlaceAs = 'Draft';
+                    order.Notes = `${order.Notes ?? ''}\nPayment schedule was not copied automatically: ${carried.ReasonSkipped}.`.trim();
+                }
+            }
+
+            if (effectivePlaceAs === 'Draft') {
                 // A draft is reviewed by a person, so it arrives with its terms filled rather than left
                 // for them to type (golive #477): the walk's, with the prior order's as a rung. The due
                 // date is then stated as the day before the new term starts, so the confirm leaves it.
@@ -836,6 +942,10 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 // is charged (#289): a draft has no schedule row, so `ChargeRenewals` reads this date.
                 await order.resolveDueDate({ PriorPaymentTermsTypeID: carry.PaymentTermsTypeID });
                 order.DueDate = new Date(`${RenewalDueDate(order.OrderDate, !!first.DefaultCustomerPaymentMethodID)}T00:00:00Z`);
+                // Carry multi-installment schedule onto the draft so the reviewer can see and edit it (golive #529).
+                if (carriedRows.length > 1) {
+                    await this.addCarriedRenewalSchedule(provider, user, order.ID, carriedRows);
+                }
                 // The notes may have changed above too; a draft's second save is the ordinary draft save.
                 if (!(await order.Save())) {
                     throw new Error(
@@ -852,10 +962,16 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 const hasRenewalCard = !!first.DefaultCustomerPaymentMethodID;
                 const rowDueDate = RenewalDueDate(order.OrderDate, hasRenewalCard);
                 if (!hasRenewalCard) order.DueDate = new Date(`${rowDueDate}T00:00:00Z`);
-                await this.addRenewalSchedule(provider, user, order.ID, String(order.CompanyID), order.Lines.Items, rowDueDate);
-                // That row is the renewal's invoice, issued in this confirm whatever its due date: from
-                // the page a term can be months outside the lead window confirm otherwise applies (#963).
-                order.IssueRenewalScheduleAtConfirm = true;
+                if (carriedRows.length > 1) {
+                    await this.addCarriedRenewalSchedule(provider, user, order.ID, carriedRows);
+                    // Multi-installment renewal: let confirm issue only installments inside the lead window.
+                    order.IssueRenewalScheduleAtConfirm = false;
+                } else {
+                    await this.addRenewalSchedule(provider, user, order.ID, String(order.CompanyID), order.Lines.Items, rowDueDate);
+                    // That row is the renewal's invoice, issued in this confirm whatever its due date: from
+                    // the page a term can be months outside the lead window confirm otherwise applies (#963).
+                    order.IssueRenewalScheduleAtConfirm = true;
+                }
 
                 order.Status = 'Confirmed';
                 if (!(await order.Save())) {
@@ -866,7 +982,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
             }
 
             for (const { due, priced } of members) {
-                await this.logEvent(provider, user, due, priced, order.ID, promotions, placeAs, selectedByPerson);
+                await this.logEvent(provider, user, due, priced, order.ID, promotions, effectivePlaceAs, selectedByPerson);
             }
             await dbProvider.CommitTransaction();
             return { ID: order.ID, Number: order.OrderNumber, Promotions: promotions };
@@ -897,6 +1013,90 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         `)) as Array<PriorOrderHeaderFacts & { OrderLineID: string }>;
         for (const row of Array.isArray(rows) ? rows : []) out.set(String(row.OrderLineID).toLowerCase(), row);
         return out;
+    }
+
+    /** Prior lines' InvoiceText, Description, and OrderHeaderID, keyed by lower-cased OrderLineID (golive #529). */
+    private async loadPriorLineTexts(
+        provider: IMetadataProvider,
+        orderLineIDs: ReadonlyArray<string>,
+    ): Promise<Map<string, PriorLineTextFacts>> {
+        const out = new Map<string, PriorLineTextFacts>();
+        const ids = RequireUUIDs(orderLineIDs.filter((id) => !!id), 'OrderLineID');
+        if (!ids.length) return out;
+        const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
+        const rows = (await db.ExecuteSQL(`
+            SELECT ID AS OrderLineID, OrderHeaderID, InvoiceText, Description
+            FROM __mj_BizAppsOrders.OrderLine
+            WHERE ID IN (${ids.map((id) => `'${id}'`).join(',')})
+        `)) as PriorLineTextFacts[];
+        for (const row of Array.isArray(rows) ? rows : []) {
+            out.set(String(row.OrderLineID).toLowerCase(), row);
+        }
+        return out;
+    }
+
+    /** Live payment schedule rows of the prior orders, keyed by lower-cased OrderHeaderID (golive #529). */
+    private async loadPriorSchedules(
+        provider: IMetadataProvider,
+        orderHeaderIDs: ReadonlyArray<string>,
+    ): Promise<Map<string, PriorScheduleRow[]>> {
+        const out = new Map<string, PriorScheduleRow[]>();
+        const ids = RequireUUIDs(orderHeaderIDs.filter((id) => !!id), 'OrderHeaderID');
+        if (!ids.length) return out;
+        const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
+        const rows = (await db.ExecuteSQL(`
+            SELECT OrderHeaderID, InstallmentNumber, DueDate, Amount, InvoiceText, Description
+            FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule
+            WHERE OrderHeaderID IN (${ids.map((id) => `'${id}'`).join(',')})
+              AND Status <> 'Canceled'
+            ORDER BY OrderHeaderID, InstallmentNumber
+        `)) as Array<Omit<PriorScheduleRow, 'DueDate'> & { DueDate: unknown }>;
+        for (const row of Array.isArray(rows) ? rows : []) {
+            const k = String(row.OrderHeaderID).toLowerCase();
+            const dueIso = row.DueDate instanceof Date
+                ? row.DueDate.toISOString().slice(0, 10)
+                : String(row.DueDate ?? '').slice(0, 10);
+            const list = out.get(k) ?? [];
+            list.push({
+                OrderHeaderID: String(row.OrderHeaderID),
+                InstallmentNumber: Number(row.InstallmentNumber),
+                DueDate: dueIso,
+                Amount: Number(row.Amount ?? 0),
+                InvoiceText: row.InvoiceText ?? null,
+                Description: row.Description ?? null,
+            });
+            out.set(k, list);
+        }
+        return out;
+    }
+
+    /** Write a multi-installment schedule carried forward from the prior order (golive #529). */
+    private async addCarriedRenewalSchedule(
+        provider: IMetadataProvider,
+        user: UserInfo,
+        orderID: string,
+        rows: ReadonlyArray<CarriedScheduleRow>,
+    ): Promise<void> {
+        for (const draft of rows) {
+            const row = await provider.GetEntityObject<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity>(
+                ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+                user,
+            );
+            row.NewRecord();
+            row.OrderHeaderID = orderID;
+            row.CompanyID = draft.CompanyID;
+            row.InstallmentNumber = draft.InstallmentNumber;
+            row.DueDate = new Date(`${draft.DueDate}T00:00:00Z`);
+            row.Amount = draft.Amount;
+            row.Status = 'Scheduled';
+            if (draft.InvoiceText) row.InvoiceText = draft.InvoiceText;
+            if (draft.Description) row.Description = draft.Description;
+            if (!(await row.Save())) {
+                throw new Error(
+                    `Failed to write the renewal's carried payment schedule: ${row.LatestResult?.CompleteMessage ?? 'unknown error'}`,
+                );
+            }
+        }
     }
 
     /** Write the renewal's one-row schedule, from the order's company, due on `dueDate`. */

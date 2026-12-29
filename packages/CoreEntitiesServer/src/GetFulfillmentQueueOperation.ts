@@ -42,7 +42,7 @@ import { RequireUUID } from './sql-guards.js';
 const ORDER_HEADER_ENTITY = 'MJ_BizApps_Orders: Order Headers';
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
 
-const DEFAULT_MAX = 500;
+const ORDER_ID_CHUNK_SIZE = 500;
 const key = (id: string | null | undefined): string => (id ?? '').toLowerCase();
 const quote = (ids: string[]): string => [...new Set(ids.map((i) => `'${RequireUUID(i, 'id')}'`))].join(',');
 
@@ -74,7 +74,7 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
         user: UserInfo,
     ): Promise<OrdersGetFulfillmentQueueOutput> {
         const rv = new RunView(provider as unknown as IRunViewProvider);
-        const max = Math.max(1, Number(input?.MaxCount ?? DEFAULT_MAX));
+        const max = input?.MaxCount != null ? Math.max(1, Number(input.MaxCount)) : Number.MAX_SAFE_INTEGER;
 
         // Validated even though it is only ever compared in JS, never interpolated into SQL. The
         // guard test enforces "every caller-supplied id is checked" without exception, and that is
@@ -119,6 +119,7 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
                 EntityName: ORDER_HEADER_ENTITY,
                 ExtraFilter: filters.join(' AND '),
                 OrderBy: 'OrderDate ASC, OrderNumber ASC',
+                IgnoreMaxRows: true,
                 ResultType: 'simple',
             },
             user,
@@ -128,7 +129,7 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
         if (!orderRows.length) return this.empty();
 
         // ── their LINES, and the product types that decide what needs shipping ──
-        const lines = await rv.RunView<{
+        type LineRow = {
             ID: string;
             OrderHeaderID: string;
             LineNumber: number;
@@ -144,17 +145,24 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
             ShipToPersonID: string | null;
             ShipToOrganization: string | null;
             ShipToPerson: string | null;
-        }>(
-            {
-                EntityName: ORDER_LINE_ENTITY,
-                ExtraFilter: `OrderHeaderID IN (${quote(orderRows.map((o) => o.ID))})`,
-                OrderBy: 'LineNumber ASC',
-                ResultType: 'simple',
-            },
-            user,
-        );
-        if (!lines.Success) throw new Error(`Could not read the order lines: ${lines.ErrorMessage}`);
-        const lineRows = lines.Results ?? [];
+        };
+        const lineRows: LineRow[] = [];
+        const orderIDs = orderRows.map((o) => o.ID);
+        for (let i = 0; i < orderIDs.length; i += ORDER_ID_CHUNK_SIZE) {
+            const chunk = orderIDs.slice(i, i + ORDER_ID_CHUNK_SIZE);
+            const lines = await rv.RunView<LineRow>(
+                {
+                    EntityName: ORDER_LINE_ENTITY,
+                    ExtraFilter: `OrderHeaderID IN (${quote(chunk)})`,
+                    OrderBy: 'LineNumber ASC',
+                    IgnoreMaxRows: true,
+                    ResultType: 'simple',
+                },
+                user,
+            );
+            if (!lines.Success) throw new Error(`Could not read the order lines: ${lines.ErrorMessage}`);
+            lineRows.push(...(lines.Results ?? []));
+        }
         if (!lineRows.length) return this.empty();
 
         await LoadOrdersEngine(provider, user);
