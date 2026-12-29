@@ -16,6 +16,7 @@
  */
 import { IMetadataProvider, IRunViewProvider, RunView, UserInfo } from '@memberjunction/core';
 import { LoadOrdersEngine, OrdersEngine } from '@mj-biz-apps/orders-entities';
+import { MergeLineDimensions } from './LineDimensionMerge.js';
 import type { GiftCardSaleLine, OrderLineShare } from './PaymentAllocationFactory.js';
 import type { PaymentJELineDimension } from './PaymentJournalEntryFactory.js';
 import { CompanySlices, type InstalmentCashFacts } from './PaymentScheduleBehavior.js';
@@ -33,6 +34,8 @@ interface OrderLineRow {
     CompanyID: string;
     ProductID: string;
     LineTotalGross: number;
+    DimensionID?: string | null;
+    DimensionValueID?: string | null;
 }
 
 interface OrderLineDimensionRow {
@@ -48,9 +51,16 @@ interface OrderLineDimensionRow {
  * for the line, and what the order's TotalGross rolls up from. Allocating on any other basis would
  * clear a different amount than was ever receivable.
  *
- * The tags are read from the same `OrderLineDimension` rows `OrderJournalEntryFactory` stamps onto
- * the booking entry (D31), so the credit that clears a receivable carries what the debit that
- * raised it carried. An order with no tags simply comes back with none.
+ * The tags are what booking tagged the line with: its `OrderLineDimension` rows (D31) merged with
+ * the line's own `DimensionID`/`DimensionValueID` columns through `MergeLineDimensions`, exactly as
+ * `OrderJournalEntryFactory` merges them for the booking entry. So the credit that clears a
+ * receivable carries what the debit that raised it carried (golive #383: a tag held only in the
+ * line's columns reached the AR debit and never the payment's AR credit). An order with no tags
+ * simply comes back with none.
+ *
+ * NO `DimensionDefault` LOOKUP HERE. Booking does not consult the mapping; it books the rows that
+ * `stampLineDimensions` already wrote from it on save. A default the line has no row for was never on
+ * the AR debit, so adding it to the credit would stop AR by that dimension from netting.
  */
 export async function LoadOrderLineShares(
     provider: IRunViewProvider,
@@ -63,7 +73,7 @@ export async function LoadOrderLineShares(
         {
             EntityName: ORDER_LINE_ENTITY,
             ExtraFilter: `OrderHeaderID='${orderID}'`,
-            Fields: ['ID', 'CompanyID', 'ProductID', 'LineTotalGross'],
+            Fields: ['ID', 'CompanyID', 'ProductID', 'LineTotalGross', 'DimensionID', 'DimensionValueID'],
             ResultType: 'simple',
             BypassCache: true,
         },
@@ -87,7 +97,10 @@ export async function LoadOrderLineShares(
     await LoadOrdersEngine(provider as unknown as IMetadataProvider, user);
 
     return rows.map((l) => {
-        const dims = tags.get(String(l.ID).toLowerCase());
+        const dims = MergeLineDimensions(
+            { DimensionID: l.DimensionID, DimensionValueID: l.DimensionValueID },
+            tags.get(String(l.ID).toLowerCase()) ?? [],
+        );
         const product = OrdersEngine.Instance.ProductByID(l.ProductID);
         if (!product) {
             throw new Error(`Order line ${l.ID} references product ${l.ProductID}, which was not found.`);
@@ -101,7 +114,7 @@ export async function LoadOrderLineShares(
                 ProductCategoryID: product.ProductCategoryID ?? null,
                 ProductTypeID: product.ProductTypeID,
             },
-            ...(dims?.length ? { Dimensions: dims } : {}),
+            ...(dims.length ? { Dimensions: dims } : {}),
         };
     });
 }

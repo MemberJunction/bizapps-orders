@@ -55,6 +55,6 @@ describe('SubscriptionViewParams (golive #522)', () => {
 
     it('still works when only line IDs are provided (original signature)', () => {
         const params = SubscriptionViewParams([LINE_1]);
-        expect(params?.ExtraFilter).toBe(`OrderLineID IN ('${LINE_1}')`);
+        expect(params?.ExtraFilter).toContain(`OrderLineID IN ('${LINE_1}')`);
     });
 });

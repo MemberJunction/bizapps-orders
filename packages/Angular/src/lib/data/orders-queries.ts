@@ -1897,9 +1897,10 @@ function rollupLabels(
 }
 
 /**
- * Subscriptions touched by this order, as grid params: both subscriptions started by its lines
- * (`OrderLineID IN (...)`) and subscriptions renewed or extended by its lines (`ID IN (...)`,
- * from `OrderLine.SubscriptionID` and `OrderLine.RenewsSubscriptionID`, golive #522).
+ * Subscriptions touched by this order, as grid params: subscriptions started by its lines
+ * (`OrderLineID IN (...)`), subscriptions whose terms were bought by its lines
+ * (`SubscriptionTerm.OrderLineID`, golive #384), and subscriptions renewed or extended by its lines
+ * (`ID IN (...)`, from `OrderLine.SubscriptionID` and `OrderLine.RenewsSubscriptionID`, golive #522).
  * Null when the order has no lines and no referenced subscriptions.
  */
 export function SubscriptionViewParams(
@@ -1909,7 +1910,10 @@ export function SubscriptionViewParams(
     const lineList = uuidList(orderLineIDs);
     const subList = uuidList(subscriptionIDs);
     const clauses: string[] = [];
-    if (lineList) clauses.push(`OrderLineID IN (${lineList})`);
+    if (lineList) {
+        clauses.push(`OrderLineID IN (${lineList})`);
+        clauses.push(`ID IN (SELECT SubscriptionID FROM [__mj_BizAppsOrders].[vwSubscriptionTerms] WHERE OrderLineID IN (${lineList}))`);
+    }
     if (subList) clauses.push(`ID IN (${subList})`);
     if (!clauses.length) return null;
     return {

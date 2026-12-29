@@ -18,4 +18,12 @@ export interface ConfirmReadinessOutput {
      * its own, so the order as a whole gives nothing away by price." (golive #499).
      */
     ConcessionNotes: string[];
+    /**
+     * Why this order's lines cannot be changed, when another app freezes them (the order of a closed
+     * sales deal): the refusal the line save would give, e.g. "This deal is closed. Set the status
+     * back to Open before changing what was sold." Null or absent when nothing freezes them. The form
+     * shows a stated term start read-only with this as its hint rather than offering an edit the save
+     * refuses (golive #393).
+     */
+    LineEditRefusal?: string | null;
 }
