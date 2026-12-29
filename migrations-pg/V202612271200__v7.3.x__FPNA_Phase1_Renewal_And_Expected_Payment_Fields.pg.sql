@@ -3289,25 +3289,10 @@ DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteOrderHeaderPay
 -- Index for foreign key CompanyID in table OrderHeader
 -- Skipped when the index exists or another unfiltered index already leads with the column.;
 
-DO $$
-BEGIN
-    IF to_regclass('__mj_BizAppsOrders."vwOrderHeaders"') IS NOT NULL THEN
-        REVOKE SELECT ON __mj_BizAppsOrders."vwOrderHeaders" FROM "cdp_Developer"
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsOrders."vwOrderHeaders" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsOrders."vwOrderHeaders" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsOrders."vwOrderHeaders" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN GRANT SELECT ON __mj_BizAppsOrders."vwOrderHeaders" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
-    END IF;
-END $$;
-
-DO $$
-BEGIN
-    IF to_regclass('__mj_BizAppsOrders."vwOrderHeaders"') IS NOT NULL THEN
-        REVOKE SELECT ON __mj_BizAppsOrders."vwOrderHeaders" FROM "cdp_Developer"
-DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsOrders."vwOrderHeaders" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
-DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsOrders."vwOrderHeaders" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
-DO $$ BEGIN GRANT SELECT ON __mj_BizAppsOrders."vwOrderHeaders" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
-    END IF;
-END $$;
 
 DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateOrderHeader" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateOrderHeader" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
