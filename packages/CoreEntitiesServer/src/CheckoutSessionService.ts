@@ -3570,18 +3570,10 @@ export class CheckoutSessionService {
 
         if (!intent.OrderHeaderID) {
             // Second step of the gateway description: the intent was opened before the order existed.
+            // Never hold a DB row lock across this gateway HTTP call.
             const mdForGateway = Metadata.Provider as IMetadataProvider | undefined;
             if (mdForGateway) {
                 await SendOrderDescriptionToGateway(intent, order.ID, mdForGateway, contextUser);
-            }
-            // Re-read after the gateway call, before the save below (#939). The save writes every
-            // field of this object, and a webhook event can land on the same row while the
-            // description is on its way, so a copy read before the call would put its stamp back.
-            if (!(await intent.Load(intent.ID))) {
-                LogError(`[CheckoutSessionService] Could not re-read intent ${intent.ID} before stamping order ${order.ID}; saving the copy read before the gateway call`);
-            }
-            if (!intent.OrderHeaderID) {
-                intent.OrderHeaderID = order.ID;
             }
         }
         // The order's bill-to is authoritative. The intent can carry an earlier payer: one opened
@@ -3590,14 +3582,37 @@ export class CheckoutSessionService {
         // link is the exception: its payer is the card's owner, not the beneficiary it bills (#683).
         const payerPersonID = renewal ? renewal.PayerPersonID : order.BillToPersonID;
         const payerOrganizationID = renewal ? renewal.PayerOrganizationID : order.BillToOrganizationID;
-        if (payerPersonID && !this.idsEqual(intent.BillToPersonID, payerPersonID)) {
-            intent.BillToPersonID = payerPersonID;
-        }
-        if (!intent.BillToOrganizationID && payerOrganizationID) {
-            intent.BillToOrganizationID = payerOrganizationID;
-        }
-        if (!(await intent.Save())) {
-            LogError(`[CheckoutSessionService] Could not stamp OrderHeaderID on intent ${intent.ID} for order ${order.ID}: ${intent.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+        // Serialize this read-modify-write on an isolated provider with a row lock against concurrent
+        // webhook writes (#927, #939, #943) so a webhook's Status/LastEventAt/ProviderEventID cannot
+        // be overwritten by a stale copy.
+        try {
+            await this.withLockedIntent(intent, contextUser, async (lockedIntent) => {
+                let target = lockedIntent;
+                if (!(await lockedIntent.Load(intent.ID))) {
+                    LogError(`[CheckoutSessionService] Could not re-read intent ${intent.ID} before stamping order ${order.ID}; saving the copy read before the gateway call`);
+                    target = intent;
+                }
+                if (!target.OrderHeaderID) {
+                    target.OrderHeaderID = order.ID;
+                }
+                if (payerPersonID && !this.idsEqual(target.BillToPersonID, payerPersonID)) {
+                    target.BillToPersonID = payerPersonID;
+                }
+                if (!target.BillToOrganizationID && payerOrganizationID) {
+                    target.BillToOrganizationID = payerOrganizationID;
+                }
+                if (!(await target.Save())) {
+                    LogError(`[CheckoutSessionService] Could not stamp OrderHeaderID on intent ${intent.ID} for order ${order.ID}: ${target.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+                    return;
+                }
+                if (target !== intent) {
+                    intent.OrderHeaderID = target.OrderHeaderID;
+                    intent.BillToPersonID = target.BillToPersonID;
+                    intent.BillToOrganizationID = target.BillToOrganizationID;
+                }
+            });
+        } catch (err) {
+            LogError(`[CheckoutSessionService] Stamping OrderHeaderID on intent ${intent.ID} for order ${order.ID} failed: ${err instanceof Error ? err.message : String(err)}`);
         }
 
         let tenderCode = 'CreditCard';
@@ -3764,17 +3779,52 @@ export class CheckoutSessionService {
     }
 
     /**
+     * Run a short `PaymentIntent` read-modify-write inside an isolated provider's transaction holding
+     * a row lock on `intent.ID` (#927, #943). Using `WithIsolatedProvider` avoids opening a
+     * transaction on the shared `Metadata.Provider` (where concurrent requests would join as
+     * savepoints). When the provider supports independent instances, the entity is obtained from the
+     * isolated provider so the lock, `Load`, and `Save` share one dedicated transaction.
+     */
+    private static async withLockedIntent<T>(
+        intent: mjBizAppsOrdersPaymentIntentEntity,
+        contextUser: UserInfo | undefined,
+        work: (lockedIntent: mjBizAppsOrdersPaymentIntentEntity) => Promise<T>,
+    ): Promise<T> {
+        const sharedProvider = (intent.ProviderToUse ?? Metadata.Provider) as IMetadataProvider | undefined;
+        const db = sharedProvider as unknown as {
+            BeginTransaction?: unknown;
+            CommitTransaction?: unknown;
+            RollbackTransaction?: unknown;
+            ExecuteSQL?: unknown;
+        } | undefined;
+        const canTransact =
+            typeof db?.BeginTransaction === 'function' &&
+            typeof db?.CommitTransaction === 'function' &&
+            typeof db?.RollbackTransaction === 'function' &&
+            typeof db?.ExecuteSQL === 'function';
+        if (!sharedProvider || !intent.ID || !canTransact) {
+            return work(intent);
+        }
+        return WithIsolatedProvider(async (isolatedProvider) => {
+            const useIsolatedEntity =
+                isolatedProvider !== sharedProvider &&
+                typeof (isolatedProvider as { GetEntityObject?: unknown }).GetEntityObject === 'function';
+            const lockedIntent = useIsolatedEntity
+                ? await isolatedProvider.GetEntityObject<mjBizAppsOrdersPaymentIntentEntity>(PAYMENT_INTENT_ENTITY, contextUser)
+                : intent;
+            return WithPaymentIntentRowLock(intent.ID, isolatedProvider, contextUser, () => work(lockedIntent));
+        }, sharedProvider);
+    }
+
+    /**
      * Pull the gateway's current intent status onto our row, and return what the gateway said.
      * Fail-soft: a retrieve error leaves the local status unchanged and the paid gate still
      * refuses.
      *
-     * The row is re-read after the gateway call and before it is written (#939). MJ's `Save()`
-     * sends every field of the object, not only the changed ones, and the webhook writes the same
-     * row while the page waits on the gateway: saving the copy read before the call put the
-     * webhook's `ProviderEventID` back to null, which is the stamp its duplicate check reads. When
-     * the fresh row already holds what the gateway said, the webhook recorded it first, and the row
-     * is left as it wrote it, event time included. The re-read narrows the window to milliseconds;
-     * it does not lock the row (#943). MJ #4339 tracks the every-field save upstream.
+     * The read-modify-write runs inside {@link withLockedIntent} on an isolated provider with a row
+     * lock (#927, #939, #943), after the gateway HTTP call completes. When the fresh row already
+     * holds a settled status, it is left as the webhook wrote it, event time included. MJ #4339
+     * tracks the every-field save upstream.
      */
     private static async refreshIntentFromGateway(
         intent: mjBizAppsOrdersPaymentIntentEntity,
@@ -3787,43 +3837,50 @@ export class CheckoutSessionService {
         if (retrieved.Status === intent.Status && retrieved.Amount == null) {
             return retrieved;
         }
-        // Serialize the short DB read-modify-write against concurrent webhook writes (#943).
-        // Never hold the row lock across the gateway HTTP call above.
-        const writeProvider = (intent.ProviderToUse ?? Metadata.Provider) as IMetadataProvider | undefined;
+        // Serialize the short DB read-modify-write against concurrent webhook writes (#943) on its
+        // own isolated provider (#927). Never hold the row lock across the gateway HTTP call above.
         let effectiveStatus = retrieved.Status;
-        const persistUnderLock = async (): Promise<void> => {
-            if (!(await intent.Load(intent.ID))) {
-                // Deliberate: this call then refuses (the status stays unsettled), and the caller can retry
-                // while the webhook still books the payment. Setting `Status` from `retrieved` on this copy
-                // instead would let a later save in capture write the stale copy back, the overwrite #939 fixes.
-                LogError(`[CheckoutSessionService] Could not re-read intent ${intent.ID} to stamp retrieved status ${retrieved.Status}`);
-                return;
-            }
-            if (SETTLED_INTENT_STATUSES.includes(intent.Status) && !SETTLED_INTENT_STATUSES.includes(retrieved.Status!)) {
-                effectiveStatus = intent.Status;
-                return;
-            }
-            const amount = typeof retrieved.Amount === 'number' && retrieved.Amount > 0 ? retrieved.Amount : null;
-            if (retrieved.Status === intent.Status && (amount === null || amount === intent.Amount)) {
-                return;
-            }
-            intent.Status = retrieved.Status!;
-            // The gateway's state as of this read, so any webhook event created before now is older
-            // than this status and is not allowed to move it backwards (#475).
-            intent.LastEventAt = new Date();
-            if (amount !== null) {
-                intent.Amount = amount;
-            }
-            if (!(await intent.Save())) {
-                LogError(`[CheckoutSessionService] Could not stamp retrieved intent status ${retrieved.Status} on ${intent.ID}`);
-            }
-        };
         try {
-            if (writeProvider && intent.ID) {
-                await WithPaymentIntentRowLock(intent.ID, writeProvider, contextUser, persistUnderLock);
-            } else {
-                await persistUnderLock();
-            }
+            await this.withLockedIntent(intent, contextUser, async (lockedIntent) => {
+                if (!(await lockedIntent.Load(intent.ID))) {
+                    // Deliberate: this call then refuses (the status stays unsettled), and the caller can retry
+                    // while the webhook still books the payment. Setting `Status` from `retrieved` on this copy
+                    // instead would let a later save in capture write the stale copy back, the overwrite #939 fixes.
+                    LogError(`[CheckoutSessionService] Could not re-read intent ${intent.ID} to stamp retrieved status ${retrieved.Status}`);
+                    return;
+                }
+                if (SETTLED_INTENT_STATUSES.includes(lockedIntent.Status) && !SETTLED_INTENT_STATUSES.includes(retrieved.Status!)) {
+                    effectiveStatus = lockedIntent.Status;
+                    if (lockedIntent !== intent) {
+                        intent.Status = lockedIntent.Status;
+                    }
+                    return;
+                }
+                const amount = typeof retrieved.Amount === 'number' && retrieved.Amount > 0 ? retrieved.Amount : null;
+                if (retrieved.Status === lockedIntent.Status && (amount === null || amount === lockedIntent.Amount)) {
+                    if (lockedIntent !== intent) {
+                        intent.Status = lockedIntent.Status;
+                        if (amount !== null) intent.Amount = lockedIntent.Amount;
+                    }
+                    return;
+                }
+                lockedIntent.Status = retrieved.Status!;
+                // The gateway's state as of this read, so any webhook event created before now is older
+                // than this status and is not allowed to move it backwards (#475).
+                lockedIntent.LastEventAt = new Date();
+                if (amount !== null) {
+                    lockedIntent.Amount = amount;
+                }
+                if (!(await lockedIntent.Save())) {
+                    LogError(`[CheckoutSessionService] Could not stamp retrieved intent status ${retrieved.Status} on ${intent.ID}`);
+                    return;
+                }
+                if (lockedIntent !== intent) {
+                    intent.Status = lockedIntent.Status;
+                    intent.LastEventAt = lockedIntent.LastEventAt;
+                    if (amount !== null) intent.Amount = lockedIntent.Amount;
+                }
+            });
         } catch (err) {
             LogError(
                 `[CheckoutSessionService] Stamping retrieved status on intent ${intent.ID} failed: ${err instanceof Error ? err.message : String(err)}`

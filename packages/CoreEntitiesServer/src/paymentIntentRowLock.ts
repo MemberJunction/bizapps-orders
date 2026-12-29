@@ -1,8 +1,9 @@
 /**
  * Row-level serialization for concurrent `PaymentIntent` writers (#943).
  *
- * Both the checkout page (`CheckoutSessionService.refreshIntentFromGateway`) and the payment
- * webhook (`PaymentWebhookHandler.applyEvent`) read-modify-write the same `PaymentIntent` row.
+ * Both the checkout page (`CheckoutSessionService.refreshIntentFromGateway` and
+ * `CheckoutSessionService.applySettledPaymentToOrder`) and the payment webhook
+ * (`PaymentWebhookHandler.applyEvent`) read-modify-write the same `PaymentIntent` row.
  * MJ's `Save()` writes every updatable column, so an unlocked re-read still loses concurrent
  * updates. Wrapping the short DB read-modify-write (never the network call) in a transaction that
  * takes a row lock (`UPDLOCK, ROWLOCK` on SQL Server; `FOR UPDATE` on PostgreSQL) serializes both

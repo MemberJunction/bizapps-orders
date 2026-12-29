@@ -63,10 +63,9 @@ export interface PaymentJELine {
      * single-receivable/single-payable chart of accounts does. The counterparty tag is what keeps
      * them apart.
      *
-    /**
-     * Analytical tags carried onto the journal entry line. For the processing-fee entry (#1184),
-     * both `Dr Processing Fee` and `Cr Cash` inherit the payment's cash-debit dimension split
-     * pro rata so cash and fee expense net accurately per Venture/Product.
+     * For the processing-fee entry (#1184), both `Dr Processing Fee` and `Cr Cash` inherit the
+     * payment's cash-debit dimension split pro rata so cash and fee expense net accurately per
+     * Venture/Product.
      */
     Dimensions?: PaymentJELineDimension[];
 }
@@ -134,8 +133,8 @@ function mirrorIf(reverse: boolean, lines: PaymentJELine[]): PaymentJELine[] {
 }
 
 /**
- * Split a positive fee amount pro rata across dimension buckets in cents, placing any rounding
- * residual on the largest bucket so the pieces sum exactly to `fee` (#1184).
+ * Split a positive fee amount pro rata across dimension buckets in cents using largest-remainder
+ * allocation so the pieces sum exactly to `fee` (#1184).
  */
 export function SplitFeeByDimensionWeights(
     fee: number,

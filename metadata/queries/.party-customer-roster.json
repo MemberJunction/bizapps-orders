@@ -17,19 +17,10 @@
         {
           "fields": {
             "QueryID": "@parent:ID",
-            "RoleID": "@lookup:MJ: Roles.Name=Finance"
-          },
-          "primaryKey": {
-            "ID": "A4F1C201-7D24-4B8F-91A2-4E6B8D3F1228"
-          }
-        },
-        {
-          "fields": {
-            "QueryID": "@parent:ID",
             "RoleID": "@lookup:MJ: Roles.Name=Developer"
           },
           "primaryKey": {
-            "ID": "A4F1C202-7D24-4B8F-91A2-4E6B8D3F1228"
+            "ID": "FE76FAE4-34AF-4979-89AA-CA3ACBB5FF7A"
           }
         },
         {
@@ -38,7 +29,7 @@
             "RoleID": "@lookup:MJ: Roles.Name=Integration"
           },
           "primaryKey": {
-            "ID": "A4F1C203-7D24-4B8F-91A2-4E6B8D3F1228"
+            "ID": "0CD7468F-492D-4083-ABD2-10550DDF86C9"
           }
         }
       ],
