@@ -110,38 +110,40 @@ export interface MJOIssuer {
                     </div>
                 </div>
 
-                <table class="mj-table">
-                    <thead>
-                        <tr>
-                            <th class="mjo-doc__n">#</th>
-                            <th>Description</th>
-                            <th class="num mjo-doc__qty">Qty</th>
-                            <th class="num mjo-doc__unit">Unit</th>
-                            <th class="num mjo-doc__amt">Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @for (line of Lines; track $index) {
+                <div class="mjo-doc__table-wrap">
+                    <table class="mj-table">
+                        <thead>
                             <tr>
-                                <td class="muted">{{ line['LineNumber'] }}</td>
-                                <td>
-                                    <span class="primary">{{ line['Product'] }}</span>
-                                    @if (line['ServicePeriodStart']) {
-                                        <div class="secondary">
-                                            Service period {{ date(line['ServicePeriodStart']) }} –
-                                            {{ date(line['ServicePeriodEnd']) }}
-                                        </div>
-                                    }
-                                </td>
-                                <td class="num">{{ line['Quantity'] }}</td>
-                                <td class="num">{{ money(line['UnitPrice']) }}</td>
-                                <td class="num strong">{{ money(line['LineTotalNet']) }}</td>
+                                <th class="mjo-doc__n">#</th>
+                                <th>Description</th>
+                                <th class="num mjo-doc__qty">Qty</th>
+                                <th class="num mjo-doc__unit">Unit</th>
+                                <th class="num mjo-doc__amt">Amount</th>
                             </tr>
-                        } @empty {
-                            <tr><td colspan="5" class="muted">No line detail available.</td></tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @for (line of Lines; track $index) {
+                                <tr>
+                                    <td class="muted">{{ line['LineNumber'] }}</td>
+                                    <td>
+                                        <span class="primary">{{ line['Product'] }}</span>
+                                        @if (line['ServicePeriodStart']) {
+                                            <div class="secondary">
+                                                Service period {{ date(line['ServicePeriodStart']) }} –
+                                                {{ date(line['ServicePeriodEnd']) }}
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="num">{{ line['Quantity'] }}</td>
+                                    <td class="num">{{ money(line['UnitPrice']) }}</td>
+                                    <td class="num strong">{{ money(line['LineTotalNet']) }}</td>
+                                </tr>
+                            } @empty {
+                                <tr><td colspan="5" class="muted">No line detail available.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
 
                 <div class="mj-doc-totals">
                     <div class="box">
@@ -213,6 +215,10 @@ export interface MJOIssuer {
             }
             .mj-doc {
                 position: relative;
+            }
+            .mjo-doc__table-wrap {
+                overflow-x: auto;
+                max-width: 100%;
             }
             .mjo-doc__n { width: 34px; }
             .mjo-doc__qty { width: 70px; }

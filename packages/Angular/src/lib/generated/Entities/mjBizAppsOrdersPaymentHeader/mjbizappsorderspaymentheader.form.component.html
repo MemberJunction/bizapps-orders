@@ -14,7 +14,7 @@
     <mj-collapsible-panel
         SectionKey="paymentInformation"
         SectionName="Payment Information"
-        Icon="fa fa-credit-card"
+        Icon="fa-solid fa-credit-card"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -57,7 +57,7 @@
     <mj-collapsible-panel
         SectionKey="relationships"
         SectionName="Relationships"
-        Icon="fa fa-users"
+        Icon="fa-solid fa-users"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -94,7 +94,7 @@
     <mj-collapsible-panel
         SectionKey="financialDetails"
         SectionName="Financial Details"
-        Icon="fa fa-dollar-sign"
+        Icon="fa-solid fa-dollar-sign"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -137,7 +137,7 @@
     <mj-collapsible-panel
         SectionKey="processingDetails"
         SectionName="Processing Details"
-        Icon="fa fa-cogs"
+        Icon="fa-solid fa-cogs"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -198,7 +198,7 @@
     <mj-collapsible-panel
         SectionKey="reversalInformation"
         SectionName="Reversal Information"
-        Icon="fa fa-undo"
+        Icon="fa-solid fa-undo"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -233,7 +233,7 @@
     <mj-collapsible-panel
         SectionKey="notesAndMetadata"
         SectionName="Notes and Metadata"
-        Icon="fa fa-align-left"
+        Icon="fa-solid fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -255,21 +255,11 @@
 
     </mj-collapsible-panel>
 
-    <!-- Details Section -->
-    <mj-collapsible-panel
-        SectionKey="details"
-        SectionName="Details"
-        Icon="fa fa-align-left"
-        [Form]="this"
-        [FormContext]="formContext">
-
-    </mj-collapsible-panel>
-
     <!-- System Metadata Section -->
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa fa-database"
+        Icon="fa-solid fa-database"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -301,7 +291,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsOrdersPaymentHeaders"
         SectionName="Payment Headers"
-        Icon="fa fa-money-bill-wave"
+        Icon="fa-solid fa-money-bill-wave"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -326,7 +316,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsOrdersPaymentLines"
         SectionName="Lines"
-        Icon="fa fa-money-bill-wave"
+        Icon="fa-solid fa-money-bill-wave"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -351,7 +341,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsOrdersStoredValueTransactions"
         SectionName="Stored Value Transactions"
-        Icon="fa fa-wallet"
+        Icon="fa-solid fa-wallet"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -376,7 +366,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsOrdersSubscriptionEvents"
         SectionName="Subscription Events"
-        Icon="fa fa-history"
+        Icon="fa-solid fa-history"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -401,7 +391,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsOrdersExternalPayments"
         SectionName="External Payments"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-credit-card"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -416,6 +406,56 @@
                 [ShowToolbar]="true"
                 (Navigate)="OnFormNavigate($event)"
                 (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersExternalPayments', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Refund Requests (Payment Header) Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsOrdersRefundRequestsPaymentHeaderID"
+        SectionName="Refund Requests (Payment Header)"
+        Icon="fa-solid fa-undo"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsOrdersRefundRequestsPaymentHeaderID')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Orders: Refund Requests','PaymentHeaderID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Orders: Refund Requests','PaymentHeaderID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsOrdersRefundRequestsPaymentHeaderID')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersRefundRequestsPaymentHeaderID', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Refund Requests (Refund Payment Header) Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsOrdersRefundRequestsRefundPaymentHeaderID"
+        SectionName="Refund Requests (Refund Payment Header)"
+        Icon="fa-solid fa-undo"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsOrdersRefundRequestsRefundPaymentHeaderID')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Orders: Refund Requests','RefundPaymentHeaderID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Orders: Refund Requests','RefundPaymentHeaderID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsOrdersRefundRequestsRefundPaymentHeaderID')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersRefundRequestsRefundPaymentHeaderID', $event.totalRowCount)"
                 >
             </mj-explorer-entity-data-grid>
         </div>

@@ -67,7 +67,17 @@ import { ProductLookupNamesTracker, REV_REC_FROM_TYPE_LABEL, type ProductLookupN
                 font-size: var(--mj-text-xs);
                 color: var(--mj-text-muted);
             }
-        `,
+            @media (max-width: 640px) {
+                .mjo-revrec-field {
+                    grid-template-columns: 1fr;
+                    gap: var(--mj-space-1);
+                }
+                .mjo-revrec-field__source {
+                    margin-left: 0;
+                    display: inline-block;
+                }
+            }
+        `
     ],
 })
 export class MJOProductRevRecFieldComponent {

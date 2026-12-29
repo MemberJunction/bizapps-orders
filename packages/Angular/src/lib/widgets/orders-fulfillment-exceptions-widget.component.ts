@@ -978,7 +978,28 @@ export function BuildFulfillmentExceptionsSummary(options: {
                 font-size: var(--mj-text-xs);
                 color: var(--mj-text-secondary);
             }
-        `,
+
+            @media (max-width: 640px) {
+                .ofew-header {
+                    align-items: flex-start;
+                }
+
+                .ofew-metrics-strip,
+                .ofew-kpi-grid {
+                    grid-template-columns: 1fr;
+                }
+
+                .ofew-row-heading {
+                    flex-wrap: wrap;
+                    gap: var(--mj-space-1);
+                }
+
+                .ofew-row-badges {
+                    justify-content: flex-start;
+                    max-width: 100%;
+                }
+            }
+        `
     ],
 })
 export class OrdersFulfillmentExceptionsWidgetComponent
@@ -1023,7 +1044,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
     @Input() public SlaDays: number = DEFAULT_FULFILLMENT_SLA_DAYS;
     @Input() public CompanyId: string | null = null;
     @Input() public UserStateScope: string | null = null;
-    @Output() public UserSettingsChanged = new EventEmitter<OrdersWidgetJsonObject>();
+    @Output() public UserSettingsChanged: EventEmitter<OrdersWidgetJsonObject> = new EventEmitter<OrdersWidgetJsonObject>();
 
     public ActiveCategory: FulfillmentExceptionCategory | null = null;
     public Summary: FulfillmentExceptionsSummary = BuildFulfillmentExceptionsSummary({

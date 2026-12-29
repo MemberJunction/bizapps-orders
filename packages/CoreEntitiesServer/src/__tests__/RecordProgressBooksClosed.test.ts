@@ -9,6 +9,9 @@
  * line, order and rev-rec type come from stubs, the profile and observation reads from a stubbed
  * RunView, and each draft's amount and date are recorded where the factory would build it. Today on
  * the business calendar is 2026-10-03, the worked example on the issue.
+ *
+ * The last block covers golive #397 in the same harness: the person who records progress on an order
+ * is not the one who replaces it there.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,6 +23,9 @@ const h = vi.hoisted(() => ({
     drafts: [] as Array<{ Delta: number; Date: string }>,
     events: [] as string[],
     ledger: { ID: '00000000-0000-4000-8000-00000000000a', Name: 'System', Email: 'system@example.com' },
+    /** The posted rows the attester signed on the order (golive #397), as the own-rows read returns them. */
+    signed: [] as Array<{ AttestedByUserID: string; SupersedesMeasurementID: string | null }>,
+    signedReads: [] as Array<{ ExtraFilter: string; user: unknown }>,
 }));
 
 vi.mock('@memberjunction/core', async (importOriginal) => {
@@ -35,6 +41,13 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                             if (h.profile === 'throw') return Promise.reject(new Error('connection reset'));
                             if (h.profile === 'fail') return Promise.resolve({ Success: false, ErrorMessage: 'no permission on Accounting Company Profiles', Results: [] });
                             return Promise.resolve({ Success: true, Results: h.profile });
+                        }
+                        if (params.EntityName === 'MJ_BizApps_Orders: Order Lines') {
+                            return Promise.resolve({ Success: true, Results: [{ ID: '11111111-1111-4111-8111-111111111111' }] });
+                        }
+                        if (params.EntityName === 'MJ_BizApps_Orders: Order Line Progress Measurements' && params.ExtraFilter.includes('AttestedByUserID')) {
+                            h.signedReads.push({ ExtraFilter: params.ExtraFilter, user });
+                            return Promise.resolve({ Success: true, Results: h.signed });
                         }
                         return Promise.resolve({
                             Success: true,
@@ -205,6 +218,8 @@ beforeEach(() => {
     h.profileReads = [];
     h.drafts = [];
     h.events = [];
+    h.signed = [];
+    h.signedReads = [];
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -369,5 +384,49 @@ describe('a supersede', () => {
         expect(res.RecognitionAmount).toBe(0);
         expect(res.CatchUpDate).toBeNull();
         expect(res.ReversalDate).toBe('2026-09-01');
+    });
+});
+
+// ─── One person does not record and replace on the same order (golive #397) ─────────────────────
+
+describe('the same person on one order', () => {
+    const recorded = () => ({ AttestedByUserID: ATTESTER.ID, SupersedesMeasurementID: null });
+    const replaced = () => ({ AttestedByUserID: ATTESTER.ID, SupersedesMeasurementID: JULY_ID });
+
+    it.each([true, false])('who recorded progress there is refused a supersede (preview %s), and nothing is written', async (preview) => {
+        h.posted = ATTESTED;
+        h.signed = [recorded()];
+        const res = await supersedeAugust('2026-09-30', preview);
+        expect(res.Success).toBe(false);
+        expect(res.Message).toMatch(/You recorded progress on order ORD-TEST-1, so someone else must replace its entries/);
+        expect(h.drafts).toEqual([]);
+        expect(h.events).toEqual([]);
+    });
+
+    it.each([true, false])('who replaced an entry there is refused an ordinary observation (preview %s)', async (preview) => {
+        h.signed = [replaced()];
+        const res = await attest({ date: '2026-09-30', percent: 0.3, preview });
+        expect(res.Success).toBe(false);
+        expect(res.Message).toMatch(/You replaced a progress entry on order ORD-TEST-1, so someone else must record its progress/);
+        expect(h.events).toEqual([]);
+    });
+
+    it('may keep doing the same act: a supervisor supersedes again, an attester records again', async () => {
+        h.posted = ATTESTED;
+        h.signed = [replaced()];
+        expect((await supersedeAugust('2026-09-30')).Success).toBe(true);
+        h.posted = [];
+        h.signed = [recorded()];
+        expect((await attest({ date: '2026-09-30', percent: 0.3 })).Success).toBe(true);
+    });
+
+    it("reads only the attester's posted rows on the order's lines, as the ledger user", async () => {
+        await attest({ date: '2026-09-30', percent: 0.3, preview: true });
+        expect(h.signedReads).toEqual([
+            {
+                ExtraFilter: `OrderLineID IN ('${LINE_ID}') AND Status = 'Posted' AND AttestedByUserID = '${ATTESTER.ID}'`,
+                user: h.ledger,
+            },
+        ]);
     });
 });

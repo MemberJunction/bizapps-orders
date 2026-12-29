@@ -131,6 +131,7 @@ import { CLASS_REGISTRATIONS } from './generated/class-registrations-manifest.js
 export { CLASS_REGISTRATIONS } from './generated/class-registrations-manifest.js';
 export { PaymentWebhookExtension, LoadPaymentWebhookExtension } from './PaymentWebhookExtension.js';
 export { CheckoutServerExtension, LoadCheckoutServerExtension } from './CheckoutServerExtension.js';
+export { renderCheckoutPageIslandScript, type CheckoutPageIslandScriptOptions } from './checkout-page-island.js';
 export { BillComWebhookExtension, LoadBillComWebhookExtension, HandleBillComWebhook } from './BillComWebhookExtension.js';
 export { MJ_SERVER_EXTENSIONS } from './server-extensions-manifest.js';
 

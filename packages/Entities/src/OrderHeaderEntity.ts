@@ -29,7 +29,7 @@
  *
  * @module @mj-biz-apps/orders-entities
  */
-import { BaseEntity, EmbeddedRecord, ValidationErrorInfo, ValidationErrorType, ValidationResult, RunView, type FieldValueCollection, type IRunViewProvider } from '@memberjunction/core';
+import { BaseEntity, EmbeddedRecord, EntitySavePlan, ValidationErrorInfo, ValidationErrorType, ValidationResult, RunView, type FieldValueCollection, type IRunViewProvider } from '@memberjunction/core';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import type { mjBizAppsCommonAddressEntity } from '@mj-biz-apps/common-entities';
 import {
@@ -135,6 +135,34 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      * {@link KeepPartyOrganization}.
      */
     public readonly KeptPartyOrganizations = this.RegisterCompanion(new KeptPartyOrganizationsCompanion(this));
+
+    /**
+     * An order is deleted as ONE record; the server's order delete takes its children.
+     *
+     * The generated class declares Lines, Adjustments, Charges and Checkout Answers as related-record
+     * collections with `OnRemove: 'delete'`, so MJ's plan puts every LOADED child ahead of the header.
+     * In the browser that plan runs as one ordinary mutation per child, not atomically. The Orders form
+     * loads its lines, so deleting an order there deleted its lines one at a time: in AIDP production
+     * the first one failed on FK_OrderLineDimension_OrderLine (ORD-004906). Had the lines gone and the
+     * header then failed — a deal pointing at it is enough — the order would have been left with none.
+     *
+     * `OrderEntityServer.Delete` already deletes those children, everything that points at them and the
+     * header inside one transaction (#843). So the plan leaves them out on BOTH tiers: in the browser
+     * the delete becomes the header's one mutation, and on the server, where that delete has already
+     * removed the rows by query, a loaded collection must not delete them a second time. Everything
+     * else a companion contributes stays where MJ put it — the initial payment detail, an embedded
+     * record deleted with its owner, still goes after the header.
+     */
+    protected override BuildDeletePlan(): EntitySavePlan {
+        const ownedByServerDelete = new Set<unknown>(
+            [this.Lines, this.Adjustments, this.Charges, this.CheckoutAnswers].flatMap((c) => [...c.Items, ...c.Removed]),
+        );
+        const plan = new EntitySavePlan(this);
+        for (const node of super.BuildDeletePlan().Nodes) {
+            if (!ownedByServerDelete.has(node.Entity)) plan.Add(node);
+        }
+        return plan;
+    }
 
     public ClearInitialPaymentDetail(): void {
         this.InitialPaymentIntent.Reference = null;

@@ -1,0 +1,24 @@
+[
+  {
+    "fields": {
+      "Code": "mj-orders-checkout",
+      "DisplayName": "Orders Checkout",
+      "Description": "Embed a live MJ Orders checkout widget backed by server-side pricing, Turnstile/rate-limit protection, payment processing, and automatic Web Studio revenue conversion tracking.",
+      "Category": "conversion",
+      "Icon": "fa-solid fa-cart-shopping",
+      "IslandKind": "checkout",
+      "IslandScriptPath": "/checkout/page-island.js",
+      "CustomElementTag": "mj-orders-checkout",
+      "ConfigDriverClass": "MJOrdersCheckoutPageWidgetConfig",
+      "ConversionEventType": "Checkout Complete",
+      "Aliases": "OrdersCheckout,CheckoutWidget,MJCheckout",
+      "PackageName": "@mj-biz-apps/orders-ng",
+      "Status": "Active",
+      "PropsSchemaJSON": "{\"WidgetSlug\":{\"Kind\":\"string\",\"Label\":\"Checkout Widget Slug\",\"Description\":\"Published Checkout Widget distribution slug.\",\"Required\":true,\"MaxLength\":128},\"Headline\":{\"Kind\":\"string\",\"Label\":\"Headline\",\"Description\":\"Optional heading displayed above the embedded checkout.\",\"MaxLength\":200,\"Default\":\"\"},\"Subheadline\":{\"Kind\":\"text\",\"Label\":\"Subheadline\",\"Description\":\"Optional supporting copy displayed beneath the headline.\",\"MaxLength\":600,\"Default\":\"\"},\"ButtonLabel\":{\"Kind\":\"string\",\"Label\":\"Button Label\",\"Description\":\"Optional label override for the primary checkout button.\",\"MaxLength\":80,\"Default\":\"\"},\"CompactMode\":{\"Kind\":\"boolean\",\"Label\":\"Compact Mode\",\"Description\":\"Render the checkout widget with compact padding and spacing.\",\"Default\":false},\"CheckoutRootPath\":{\"Kind\":\"string\",\"Label\":\"Checkout Root Path\",\"Description\":\"Root path where OrdersCheckoutEdge is mounted (defaults to /checkout).\",\"MaxLength\":128,\"Default\":\"/checkout\"}}",
+      "DefaultPropsJSON": "{\"Headline\":\"\",\"CompactMode\":false,\"CheckoutRootPath\":\"/checkout\"}"
+    },
+    "primaryKey": {
+      "ID": "1E95F806-3F59-4D49-8DB2-BE0CE720F020"
+    }
+  }
+]

@@ -43,6 +43,8 @@ export interface LineAllocation {
     Amount: number;
     /** What the user typed, as a percent of the line. Display only; `Amount` is what is billed. */
     Percent?: number | null;
+    /** Optional per-allocation invoice wording (golive #510); falls back to OrderLine.InvoiceText, then product name. */
+    InvoiceText?: string | null;
 }
 
 /** A schedule row as the allocation rules read it. */
@@ -291,7 +293,7 @@ export async function ReadInstalmentBillingFacts(orderHeaderID: string, provider
     const ofOrder = `OrderHeaderPaymentScheduleID IN (SELECT ID FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}')`;
     const [allocations, recorded] = await RunView.FromMetadataProvider(provider).RunViews(
         [
-            { EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY, ExtraFilter: ofOrder, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent'], ResultType: 'simple', BypassCache: true },
+            { EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY, ExtraFilter: ofOrder, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent', 'InvoiceText'], ResultType: 'simple', BypassCache: true },
             { EntityName: INSTALMENT_LINE_BILLING_ENTITY, ExtraFilter: ofOrder, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Part', 'ChargeTypeID', 'Amount'], ResultType: 'simple', BypassCache: true },
         ],
         user,
@@ -299,7 +301,12 @@ export async function ReadInstalmentBillingFacts(orderHeaderID: string, provider
     if (!allocations?.Success) throw new Error(`The line allocations of order ${orderID}'s installments could not be read: ${allocations?.ErrorMessage ?? 'unknown error'}`);
     if (!recorded?.Success) throw new Error(`What order ${orderID}'s installments billed could not be read: ${recorded?.ErrorMessage ?? 'unknown error'}`);
     return {
-        Allocations: ((allocations.Results ?? []) as LineAllocation[]).map((a) => ({ ...a, Amount: Number(a.Amount), Percent: a.Percent == null ? null : Number(a.Percent) })),
+        Allocations: ((allocations.Results ?? []) as LineAllocation[]).map((a) => ({
+            ...a,
+            Amount: Number(a.Amount),
+            Percent: a.Percent == null ? null : Number(a.Percent),
+            ...(a.InvoiceText ? { InvoiceText: String(a.InvoiceText) } : {}),
+        })),
         Recorded: ((recorded.Results ?? []) as RecordedBilledPart[]).map((p) => ({ ...p, Amount: Number(p.Amount) })),
     };
 }

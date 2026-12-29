@@ -33,6 +33,7 @@ import {
     TodayAsDateValue,
     type BillingLocation,
     type CheckoutWidgetConfiguration,
+    type FieldOverrideConfiguration,
     type ProductTypeConfiguration,
     type TaxAddress,
     CheckAnswersAgainstQuestions,
@@ -203,12 +204,22 @@ export interface CheckoutBillingAddressInput {
     PostalCode?: string;
 }
 
+/**
+ * Optional billing contact name sent when the buyer is registering on behalf of someone else
+ * (so a new payer Person for `session.Email` does not inherit Attendee 1's name).
+ */
+export interface CheckoutBuyerContactInput {
+    FirstName?: string;
+    LastName?: string;
+}
+
 /** What a session's MetadataJSON holds between draft and completion. */
 interface CheckoutSnapshot {
     Lines?: CheckoutLineInput[];
     PricedLines?: CheckoutLineSummary[];
     TotalGross?: number;
     BillingAddress?: BillingLocation;
+    BuyerContact?: CheckoutBuyerContactInput;
     Answers?: CheckoutAnswersInput;
     Attribution?: CheckoutAttribution;
     /** The embedding page and the cookies the host asked the widget to capture. */
@@ -725,6 +736,8 @@ export class CheckoutSessionService {
         'unitPrice',
         'currency',
         'unitMode',
+        'unitLabel',
+        'allowDifferentBuyer',
         'allowQuantity',
         'maxQuantity',
         'stripePublishableKey',
@@ -937,25 +950,36 @@ export class CheckoutSessionService {
      * ProductType.Configuration is the reusable presentation layer (customUI CSS/JS/theme,
      * unitMode, quantity). Widget Configuration overlays it; widget wins on conflict.
      */
+    private static parseProductTypeConfig(
+        productType: mjBizAppsOrdersProductTypeEntity
+    ): ProductTypeConfiguration | null {
+        if (!productType.Configuration) {
+            return null;
+        }
+        try {
+            const parsed = JSON.parse(productType.Configuration);
+            if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                return null;
+            }
+            return parsed as ProductTypeConfiguration;
+        } catch {
+            return null;
+        }
+    }
+
     private static mergeProductTypePresentation(
         configObj: CheckoutWidgetConfiguration,
         productType: mjBizAppsOrdersProductTypeEntity
     ): void {
-        if (!productType.Configuration) {
-            return;
-        }
-        let pTypeConfig: ProductTypeConfiguration;
-        try {
-            const parsed = JSON.parse(productType.Configuration);
-            if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                return;
-            }
-            pTypeConfig = parsed as ProductTypeConfiguration;
-        } catch {
+        const pTypeConfig = this.parseProductTypeConfig(productType);
+        if (!pTypeConfig) {
             return;
         }
         if (!configObj.unitMode && pTypeConfig.unitMode) {
             configObj.unitMode = pTypeConfig.unitMode;
+        }
+        if (!configObj.unitLabel && pTypeConfig.unitLabel) {
+            configObj.unitLabel = pTypeConfig.unitLabel;
         }
         if (configObj.allowQuantity === undefined && pTypeConfig.allowQuantity !== undefined) {
             configObj.allowQuantity = pTypeConfig.allowQuantity;
@@ -1030,22 +1054,39 @@ export class CheckoutSessionService {
             type: 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'select';
             required: boolean;
             placeholder?: string;
-            options?: Array<{ label: string; value: string }>;
+            options?: Array<{ label: string; value: string | number }>;
+            _order?: number;
         }> = [];
+
+        const fieldOverrides = this.normalizedFieldOverrides(this.parseProductTypeConfig(productType)?.fieldOverrides);
 
         // Check if extension links to a Person
         const hasPerson = extEntityInfo.Fields.some(f => f.Name.toLowerCase() === 'personid');
         if (hasPerson) {
-            discoveredFields.push(
+            const personDefaults: Array<{ name: string; label: string; type: 'text'; required: boolean; placeholder: string }> = [
                 { name: 'firstName', label: 'First Name', type: 'text', required: true, placeholder: 'Jane' },
                 { name: 'lastName', label: 'Last Name', type: 'text', required: true, placeholder: 'Doe' },
                 { name: 'email', label: 'Email Address', type: 'text', required: true, placeholder: 'jane.doe@example.com' },
                 { name: 'company', label: 'Company / Organization', type: 'text', required: false, placeholder: 'Acme Corp' },
                 { name: 'title', label: 'Job Title', type: 'text', required: false, placeholder: 'Director' }
-            );
+            ];
+            for (const pf of personDefaults) {
+                const ov = fieldOverrides.get(pf.name.toLowerCase());
+                if (ov?.hidden) continue;
+                discoveredFields.push({
+                    ...pf,
+                    label: ov?.label ?? pf.label,
+                    placeholder: ov?.placeholder ?? pf.placeholder,
+                    required: ov?.required ?? pf.required,
+                    ...(typeof ov?.order === 'number' ? { _order: ov.order } : {})
+                });
+            }
         }
 
         for (const f of this.buyerExtensionFields(extEntityInfo)) {
+            const ov = fieldOverrides.get(f.Name.toLowerCase());
+            if (ov?.hidden) continue;
+
             let fieldType: 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'select' = 'text';
             const sqlType = (f.Type || '').toLowerCase();
             const valList = (f.ValueListType || '').toLowerCase();
@@ -1063,27 +1104,75 @@ export class CheckoutSessionService {
                 // MaxLength is characters, which is what the 255 threshold means.
                 fieldType = 'textarea';
             }
-            const options = fieldType === 'select'
-                ? [...(f.EntityFieldValues ?? [])]
-                    .sort((a, b) => a.Sequence - b.Sequence)
-                    .map(v => ({ label: v.Value, value: v.Value }))
-                : undefined;
+            const options = ov?.options
+                ? ov.options
+                : fieldType === 'select'
+                    ? [...(f.EntityFieldValues ?? [])]
+                        .sort((a, b) => a.Sequence - b.Sequence)
+                        .map(v => ({ label: v.Value, value: v.Value }))
+                    : undefined;
+            if (ov?.options && fieldType === 'text') {
+                fieldType = 'select';
+            }
 
             const camelName = f.Name.charAt(0).toLowerCase() + f.Name.slice(1);
-            const label = f.DisplayName?.trim() || f.Name.replace(/([a-z])([A-Z])/g, '$1 $2');
+            const label = ov?.label ?? (f.DisplayName?.trim() || f.Name.replace(/([a-z])([A-Z])/g, '$1 $2'));
 
             discoveredFields.push({
                 name: camelName,
                 label,
                 type: fieldType,
                 // A column with a default is filled by the database when the buyer leaves it blank.
-                required: !f.AllowsNull && !f.HasDefaultValue,
-                placeholder: f.Description || label,
-                ...(options ? { options } : {})
+                required: ov?.required ?? (!f.AllowsNull && !f.HasDefaultValue),
+                placeholder: ov?.placeholder ?? (f.Description || label),
+                ...(options ? { options } : {}),
+                ...(typeof ov?.order === 'number' ? { _order: ov.order } : {})
             });
         }
 
-        configObj.extensionFields = discoveredFields;
+        if (discoveredFields.some(f => typeof f._order === 'number')) {
+            discoveredFields.sort((a, b) => (a._order ?? Number.MAX_SAFE_INTEGER) - (b._order ?? Number.MAX_SAFE_INTEGER));
+        }
+
+        configObj.extensionFields = discoveredFields.map(({ _order: _unused, ...field }) => field);
+    }
+
+    /** Case-insensitive lookup map of `ProductTypeConfiguration.fieldOverrides`. */
+    private static normalizedFieldOverrides(
+        overrides: Record<string, FieldOverrideConfiguration> | undefined
+    ): Map<string, FieldOverrideConfiguration> {
+        const map = new Map<string, FieldOverrideConfiguration>();
+        if (!overrides || typeof overrides !== 'object') {
+            return map;
+        }
+        for (const [key, value] of Object.entries(overrides)) {
+            if (value && typeof value === 'object') {
+                map.set(key.toLowerCase(), value);
+            }
+        }
+        return map;
+    }
+
+    /**
+     * Normalises an optional billing-contact name supplied when the buyer registers on behalf of
+     * someone else. Blank or non-object inputs return undefined; strings are trimmed and capped.
+     */
+    private static normalizeBuyerContact(input: unknown): CheckoutBuyerContactInput | undefined {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+            return undefined;
+        }
+        const raw = input as Record<string, unknown>;
+        const firstRaw = raw['FirstName'] ?? raw['firstName'];
+        const lastRaw = raw['LastName'] ?? raw['lastName'];
+        const FirstName = typeof firstRaw === 'string' ? firstRaw.trim().slice(0, 100) : '';
+        const LastName = typeof lastRaw === 'string' ? lastRaw.trim().slice(0, 100) : '';
+        if (!FirstName && !LastName) {
+            return undefined;
+        }
+        return {
+            ...(FirstName ? { FirstName } : {}),
+            ...(LastName ? { LastName } : {})
+        };
     }
 
     /**
@@ -1120,11 +1209,16 @@ export class CheckoutSessionService {
      */
     private static writableExtensionFieldNames(
         extEntityInfo: { Fields: EntityFieldInfo[]; ParentEntityFieldNames?: Iterable<string> | null },
-        configuredFields: CheckoutWidgetConfiguration['extensionFields'] | undefined
+        configuredFields: CheckoutWidgetConfiguration['extensionFields'] | undefined,
+        fieldOverrides?: Record<string, FieldOverrideConfiguration>
     ): Set<string> {
         const discovered = new Set(this.buyerExtensionFields(extEntityInfo).map((f) => f.Name.toLowerCase()));
         if (!Array.isArray(configuredFields) || configuredFields.length === 0) {
-            return discovered;
+            const overrides = this.normalizedFieldOverrides(fieldOverrides);
+            if (overrides.size === 0) {
+                return discovered;
+            }
+            return new Set([...discovered].filter((n) => !overrides.get(n)?.hidden));
         }
         const shown = new Set(configuredFields.map((f) => String(f?.name ?? '').toLowerCase()).filter(Boolean));
         return new Set([...discovered].filter((n) => shown.has(n)));
@@ -1364,7 +1458,8 @@ export class CheckoutSessionService {
         fieldValues: Record<string, unknown>,
         contextUser?: UserInfo,
         createPersons = true,
-        configuredFields?: CheckoutWidgetConfiguration['extensionFields']
+        configuredFields?: CheckoutWidgetConfiguration['extensionFields'],
+        fieldOverrides?: Record<string, FieldOverrideConfiguration>
     ): Promise<{ PersonID: string | null; Extension: BaseEntity | null }> {
         if (!fieldValues || Object.keys(fieldValues).length === 0) {
             return { PersonID: null, Extension: null };
@@ -1407,12 +1502,28 @@ export class CheckoutSessionService {
                 );
                 const writable = this.writableExtensionFieldNames(
                     { Fields: ext.EntityInfo?.Fields ?? [], ParentEntityFieldNames: ext.EntityInfo?.ParentEntityFieldNames },
-                    configuredFields
+                    configuredFields,
+                    fieldOverrides
                 );
                 if (resolvedPersonID) {
                     this.setExtensionPerson(ext, resolvedPersonID);
                 }
-                for (const [key, rawValue] of Object.entries(fieldValues)) {
+                // Auto-discovered Person inputs collect `company` and `title`, which have no
+                // direct Company column on Person. When the extension carries BadgeCompany /
+                // BadgeTitle (e.g. EventOrderLine) and the buyer did not supply them separately,
+                // preserve the entered company/title on the badge fields instead of dropping them.
+                const effectiveValues: Record<string, unknown> = { ...fieldValues };
+                const hasKey = (target: string): boolean =>
+                    Object.keys(effectiveValues).some((k) => k.toLowerCase() === target && String(effectiveValues[k] ?? '').trim() !== '');
+                const companyVal = fieldValues['company'] ?? fieldValues['Company'];
+                if (typeof companyVal === 'string' && companyVal.trim() && !hasKey('badgecompany') && writable.has('badgecompany')) {
+                    effectiveValues['BadgeCompany'] = companyVal.trim();
+                }
+                const titleVal = fieldValues['title'] ?? fieldValues['Title'];
+                if (typeof titleVal === 'string' && titleVal.trim() && !hasKey('badgetitle') && writable.has('badgetitle')) {
+                    effectiveValues['BadgeTitle'] = titleVal.trim();
+                }
+                for (const [key, rawValue] of Object.entries(effectiveValues)) {
                     const lowerKey = key.toLowerCase();
                     // The deny list stays as a second guard behind the writable set.
                     if (excludedClientFields.has(lowerKey) || lowerKey.startsWith('__mj_') || !writable.has(lowerKey)) {
@@ -1525,7 +1636,7 @@ export class CheckoutSessionService {
         lines: CheckoutLineInput[],
         billingAddress: CheckoutBillingAddressInput | null | undefined,
         contextUser?: UserInfo,
-        options?: { Attribution?: unknown; Tracking?: unknown; Answers?: CheckoutAnswersInput; Choices?: CheckoutChoicesInput; MemberToken?: string; PromotionCodes?: unknown }
+        options?: { Attribution?: unknown; Tracking?: unknown; Answers?: CheckoutAnswersInput; Choices?: CheckoutChoicesInput; MemberToken?: string; PromotionCodes?: unknown; BuyerContact?: unknown }
     ): Promise<UpdateDraftResult> {
         const failed = (message: string): UpdateDraftResult => ({
             Success: false,
@@ -1696,6 +1807,7 @@ export class CheckoutSessionService {
 
             let maxQuantityPerLine: number | null = null;
             let unitMode: 'perUnit' | 'perLine' = 'perLine';
+            let pTypeFieldOverrides: Record<string, FieldOverrideConfiguration> | undefined;
 
             if (!inputLine.ProductID) {
                 return failed('ProductID is required on every checkout line');
@@ -1717,18 +1829,15 @@ export class CheckoutSessionService {
                     const pType = await md.GetEntityObject<mjBizAppsOrdersProductTypeEntity>(PRODUCT_TYPE_ENTITY, contextUser);
                     const pTypeLoaded = await pType.Load(product.ProductTypeID);
                     if (pTypeLoaded) {
-                        if (pType.Configuration) {
-                            try {
-                                const pTypeConfig = JSON.parse(pType.Configuration) as ProductTypeConfiguration;
-                                if (pTypeConfig.unitMode) {
-                                    unitMode = pTypeConfig.unitMode;
-                                }
-                                if (pTypeConfig.maxQuantity && !maxQuantityPerLine) {
-                                    maxQuantityPerLine = pTypeConfig.maxQuantity;
-                                }
-                            } catch {
-                                // Ignore malformed JSON in Configuration
+                        const pTypeConfig = this.parseProductTypeConfig(pType);
+                        if (pTypeConfig) {
+                            if (pTypeConfig.unitMode) {
+                                unitMode = pTypeConfig.unitMode;
                             }
+                            if (pTypeConfig.maxQuantity && !maxQuantityPerLine) {
+                                maxQuantityPerLine = pTypeConfig.maxQuantity;
+                            }
+                            pTypeFieldOverrides = pTypeConfig.fieldOverrides;
                         }
                     }
                 }
@@ -1758,7 +1867,7 @@ export class CheckoutSessionService {
                     line.Quantity = 1;
                     line.LineNumber = sequence++;
 
-                    await this.hydrateLineExtension(line, unitData, contextUser, false, widgetConfig.extensionFields);
+                    await this.hydrateLineExtension(line, unitData, contextUser, false, widgetConfig.extensionFields, pTypeFieldOverrides);
                 }
             } else {
                 const line = (await order.Lines.Create()) as OrderLineEntity;
@@ -1767,7 +1876,7 @@ export class CheckoutSessionService {
                 line.LineNumber = sequence++;
 
                 if (unitPayloads.length > 0) {
-                    await this.hydrateLineExtension(line, unitPayloads[0], contextUser, false, widgetConfig.extensionFields);
+                    await this.hydrateLineExtension(line, unitPayloads[0], contextUser, false, widgetConfig.extensionFields, pTypeFieldOverrides);
                 }
             }
         }
@@ -1938,11 +2047,14 @@ export class CheckoutSessionService {
         // Store checkout state in session metadata JSON — no orphan OrderHeader rows
         // The applied code rides the snapshot so completion prices — and books — the same order the
         // buyer was shown and the payment intent was opened for. An unusable code is not kept.
+        const buyerContact = this.normalizeBuyerContact(options?.BuyerContact);
+
         const snapshot: CheckoutSnapshot = {
             Lines: lines,
             PricedLines: lineSummaries,
             TotalGross: order.TotalGross,
             BillingAddress: location,
+            ...(buyerContact ? { BuyerContact: buyerContact } : {}),
             Answers: this.answersForStorage(draftAnswers.Answers),
             ...(attribution ? { Attribution: attribution } : {}),
             ...(tracking ? { Tracking: tracking } : {}),
@@ -2625,7 +2737,19 @@ export class CheckoutSessionService {
             let newPayerFields: Record<string, unknown> | null = null;
             if (!session.PersonID) {
                 const firstPayload = linesInput.length > 0 ? this.extractUnitPayloads(linesInput[0])[0] ?? {} : {};
-                const payerFields: Record<string, unknown> = { ...firstPayload, Email: session.Email ?? '' };
+                const buyerContact = this.normalizeBuyerContact(snapshot.BuyerContact);
+                const firstEmail = this.attendeeEmail(firstPayload)?.trim().toLowerCase() ?? '';
+                const sessionEmailNorm = (session.Email ?? '').trim().toLowerCase();
+                const payerMatchesFirstUnit = !firstEmail || !sessionEmailNorm || firstEmail === sessionEmailNorm;
+                const payerFields: Record<string, unknown> = buyerContact
+                    ? {
+                        ...(buyerContact.FirstName ? { FirstName: buyerContact.FirstName } : {}),
+                        ...(buyerContact.LastName ? { LastName: buyerContact.LastName } : {}),
+                        Email: session.Email ?? ''
+                    }
+                    : payerMatchesFirstUnit
+                        ? { ...firstPayload, Email: session.Email ?? '' }
+                        : { Email: session.Email ?? '' };
                 // A simple-product guest checkout collects only an email — derive a name from
                 // the local part so the payer Person can be created. The GuestOrder identity
                 // claim later re-parents the order to the buyer's real account identity.
@@ -2690,6 +2814,7 @@ export class CheckoutSessionService {
 
                 let maxQuantityPerLine: number | null = null;
                 let unitMode: 'perUnit' | 'perLine' = 'perLine';
+                let pTypeFieldOverrides: Record<string, FieldOverrideConfiguration> | undefined;
 
                 if (inputLine.ProductID) {
                     try {
@@ -2699,14 +2824,11 @@ export class CheckoutSessionService {
                             if (product.ProductTypeID) {
                                 const pType = await md.GetEntityObject<mjBizAppsOrdersProductTypeEntity>(PRODUCT_TYPE_ENTITY, contextUser);
                                 if (await pType.Load(product.ProductTypeID)) {
-                                    if (pType.Configuration) {
-                                        try {
-                                            const pTypeConfig = JSON.parse(pType.Configuration) as ProductTypeConfiguration;
-                                            if (pTypeConfig.unitMode) unitMode = pTypeConfig.unitMode;
-                                            if (pTypeConfig.maxQuantity && !maxQuantityPerLine) maxQuantityPerLine = pTypeConfig.maxQuantity;
-                                        } catch {
-                                            // Ignore malformed JSON
-                                        }
+                                    const pTypeConfig = this.parseProductTypeConfig(pType);
+                                    if (pTypeConfig) {
+                                        if (pTypeConfig.unitMode) unitMode = pTypeConfig.unitMode;
+                                        if (pTypeConfig.maxQuantity && !maxQuantityPerLine) maxQuantityPerLine = pTypeConfig.maxQuantity;
+                                        pTypeFieldOverrides = pTypeConfig.fieldOverrides;
                                     }
                                 }
                             }
@@ -2752,7 +2874,7 @@ export class CheckoutSessionService {
                 }
 
                 const hydrate = async (line: OrderLineEntity, unitData: Record<string, unknown>): Promise<void> => {
-                    const hydrated = await this.hydrateLineExtension(line, unitData, contextUser, false, configuredExtensionFields);
+                    const hydrated = await this.hydrateLineExtension(line, unitData, contextUser, false, configuredExtensionFields, pTypeFieldOverrides);
                     if (!hydrated.PersonID && hydrated.Extension) {
                         newAttendees.push({ Fields: unitData, Extension: hydrated.Extension });
                     }

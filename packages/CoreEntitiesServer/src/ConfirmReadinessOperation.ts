@@ -17,7 +17,7 @@
  * the form can show a stated term start read-only instead of offering an edit the save refuses.
  *
  * CONNECTS TO:
- *   CODE: OrderEntityServer.PreviewConcessionProblems, ConcessionGate.FindUnapprovedConcessions
+ *   CODE: OrderEntityServer.PreviewConcessionReadiness, ConcessionGate.AssessConcessionGate
  *   UI:   the order form's "Before this can be confirmed" list
  *
  * @module @mj-biz-apps/orders-core-entities-server
@@ -35,6 +35,7 @@ import {
     type ConfirmReadinessOutput,
 } from '@mj-biz-apps/orders-entities';
 
+import type { ConcessionGateReport } from './ConcessionGate.js';
 import type { OrderEntityServer } from './OrderEntityServer.js';
 import { RequireUUID } from './sql-guards.js';
 
@@ -65,10 +66,10 @@ export class ConfirmReadinessOperation extends OrdersConfirmReadinessOperationBa
             throw new Error(`Order ${orderID} does not exist, so whether it can be confirmed cannot be checked.`);
         }
         // A booked or voided order is past the confirm gate; there is nothing to report.
-        if (!CanOfferConfirm(order.Status).Allowed) return { ConcessionProblems: [] };
+        if (!CanOfferConfirm(order.Status).Allowed) return { ConcessionProblems: [], ConcessionNotes: [] };
 
-        const [clauses, lineEditRefusal] = await Promise.all([
-            order.PreviewConcessionProblems().catch((err) => {
+        const [report, lineEditRefusal] = await Promise.all([
+            order.PreviewConcessionReadiness().catch((err) => {
                 // The gate could not price a line because nobody has picked its revenue band. The resolver's
                 // message names neither the line nor what to do, so say both: which line, and where to click.
                 if (err instanceof RevenueBandRequiredError) {
@@ -82,8 +83,10 @@ export class ConfirmReadinessOperation extends OrdersConfirmReadinessOperationBa
                 'The line was not changed.',
             ),
         ]);
+        const sentences = (clauses: string[]) => clauses.map(ConcessionProblemSentence).filter((s) => s.length > 0);
         return {
-            ConcessionProblems: clauses.map(ConcessionProblemSentence).filter((s) => s.length > 0),
+            ConcessionProblems: sentences(report.Problems),
+            ConcessionNotes: sentences(report.Notes),
             LineEditRefusal: lineEditRefusal,
         };
     }
