@@ -6,9 +6,11 @@ import {
     AllocationGap,
     AllocationOf,
     AllocationPercent,
-    LineLeftFor,
+    LineLeftAfterSchedule,
     LoadPaymentScheduleDraft,
     OrdersReplacePaymentScheduleOperation,
+    RemainingBalancePercentOf,
+    RemainingBalanceShareOf,
     ScheduleDraftIssues,
     ScheduleDraftProblems,
     ScheduleGap,
@@ -190,10 +192,12 @@ import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
                                                         <span class="is-num">{{ Money(line.Gross) }}</span>
                                                         <span class="is-num" [class.mjo-pse__warntext]="Left(line, row) < 0">{{ Money(Left(line, row)) }}</span>
                                                         <input type="number" step="0.01" min="0" max="100" class="mjo-pse__input is-num"
-                                                            [value]="PercentOf(row, line)" [disabled]="Saving" placeholder="%"
+                                                            [value]="PercentOf(row, line)" [disabled]="Saving"
+                                                            [attr.placeholder]="PercentPlaceholder(row, line)"
                                                             [attr.aria-label]="'Percent of line ' + line.LineNumber" (change)="OnPercent(row, line, $event)" />
                                                         <input type="text" mjoMoneyInput class="mjo-pse__input is-num"
-                                                            [mjoMoneyValue]="AmountOf(row, line)" [disabled]="Saving" placeholder="$0.00"
+                                                            [mjoMoneyValue]="AmountOf(row, line)" [disabled]="Saving"
+                                                            [attr.placeholder]="AmountPlaceholder(row, line)"
                                                             [attr.aria-label]="'Amount of line ' + line.LineNumber" (input)="OnLineAmount(row, line, $event)" />
                                                     </div>
                                                     @if (Draft.Rows.length > 1 && AllocationFor(row, line); as alloc) {
@@ -575,9 +579,9 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {
         return AllocatedTotal(row);
     }
 
-    public Left(line: ScheduleDraftLine, row: ScheduleDraftRow): number {
+    public Left(line: ScheduleDraftLine, _row: ScheduleDraftRow): number {
         const draft = this.Draft as PaymentScheduleDraft;
-        return LineLeftFor(draft, line.ID, row) - (AllocationOf(row, line.ID)?.Amount ?? 0);
+        return LineLeftAfterSchedule(draft, line.ID);
     }
 
     public AmountOf(row: ScheduleDraftRow, line: ScheduleDraftLine): number | null {
@@ -588,6 +592,20 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {
         const a = AllocationOf(row, line.ID);
         const percent = a && this.Draft ? AllocationPercent(this.Draft, a) : null;
         return percent ? this.trim(percent) : '';
+    }
+
+    /** Muted preview of a Remaining balance installment's share of `line` (golive #513). */
+    public AmountPlaceholder(row: ScheduleDraftRow, line: ScheduleDraftLine): string {
+        if (!this.Draft || row.Allocations.length > 0) return '$0.00';
+        const share = RemainingBalanceShareOf(this.Draft, row, line.ID);
+        return share != null && share > 0 ? FormatMoney(share) : '$0.00';
+    }
+
+    /** Muted preview of a Remaining balance installment's percent of `line` (golive #513). */
+    public PercentPlaceholder(row: ScheduleDraftRow, line: ScheduleDraftLine): string {
+        if (!this.Draft || row.Allocations.length > 0) return '%';
+        const pct = RemainingBalancePercentOf(this.Draft, row, line.ID);
+        return pct != null && pct > 0 ? `${this.trim(pct)}%` : '%';
     }
 
     public IsOpen(row: ScheduleDraftRow): boolean {

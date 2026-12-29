@@ -344,28 +344,51 @@
             }
 
             <!--
-                TERM END — subscription lines only (golive #338), shown and not edited.
-                Confirm keeps an end already stated on the line: the coverage
-                runs to it, as one term or one term per type term length. Typing one here would change
-                the coverage without changing the price, and nothing reviews that yet, so the field
-                stays read-only until a stated length goes through approval.
+                TERM END — subscription lines only (golive #338, #508).
+                Standard term end is shown read-only by default. On a draft/quoted order, the
+                "Custom term end" toggle unlocks the date input and shows the recognition impact.
             -->
             @if (IsSubscriptionLine(line)) {
                 <div class="mjo-ol-term">
                     <span class="mjo-ol-term__label">Term end</span>
-                    <span class="mjo-ol-term__value">{{ Day(TermEndValue(line)) }}</span>
+                    @if (CanEditServicePeriod() && !TermEndFollowsType(line)) {
+                        <input
+                            type="date"
+                            class="mjo-ol-term__input"
+                            [value]="TermEndValue(line)"
+                            [attr.min]="TermEndMinValue(line)"
+                            [attr.aria-label]="'Custom term end for line ' + line.LineNumber"
+                            (change)="OnTermEndChange(line, $event)" />
+                    } @else {
+                        <span class="mjo-ol-term__value">{{ Day(TermEndValue(line)) }}</span>
+                    }
+                    @if (CanEditServicePeriod()) {
+                        <label class="mjo-ol-term__toggle">
+                            <input
+                                type="checkbox"
+                                [checked]="!TermEndFollowsType(line)"
+                                (change)="ToggleCustomTermEnd(line, $event)" />
+                            <span>Custom term end</span>
+                        </label>
+                    }
                     @if (TermEndBeforeStart(line)) {
                         <span class="mjo-ol-term__hint is-error" role="alert">
                             The term end must be on or after the term start.
                         </span>
                     } @else if (!IsMoneyLocked && !TermEndFollowsType(line)) {
-                        <span class="mjo-ol-term__hint">
-                            @if (KeptTermEndValue(line); as kept) {
-                                Keeps this term length from the renewal date. Ends {{ Day(kept) }}.
-                            } @else {
-                                Set manually. Confirmation keeps these dates.
-                            }
-                        </span>
+                        @if (CustomTermImpact(line); as impact) {
+                            <span class="mjo-ol-term__hint" [class.is-error]="impact.Caution">
+                                {{ impact.Message }}
+                            </span>
+                        } @else {
+                            <span class="mjo-ol-term__hint">
+                                @if (KeptTermEndValue(line); as kept) {
+                                    Keeps this term length from the renewal date. Ends {{ Day(kept) }}.
+                                } @else {
+                                    Set manually. Confirmation keeps these dates.
+                                }
+                            </span>
+                        }
                     }
                 </div>
 
