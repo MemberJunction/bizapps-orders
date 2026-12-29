@@ -156,6 +156,13 @@
                 <!-- What the server's confirm gate would refuse on (golive #340), one item each. -->
                 @for (problem of ConcessionBlockers; track $index) {
                     <span class="mjo-oh-todo__hint">{{ problem }}</span>
+                    @if (ConcessionTargetFor(problem); as target) {
+                        <button
+                            type="button"
+                            [disabled]="ConcessionRequestNeedsSave"
+                            [title]="ConcessionRequestNeedsSave ? 'Save the order first: a concession is recorded from the saved line.' : ''"
+                            (click)="OpenConcessionDialog(target)">Request concession</button>
+                    }
                 }
                 <!-- A schedule that does not add up to the order: the server's confirm refuses it, so say so here. -->
                 @if (ScheduleMismatch; as mismatch) {
@@ -171,14 +178,15 @@
                 <span>{{ ConcessionCheckError }}</span>
             </div>
         }
-        <!-- Subscription lengths other than the type's term (golive #338). They do not block confirm, so
-             they sit under their own neutral heading rather than under "Before this can be confirmed". -->
-        @if (TermLengthNotes.length > 0) {
+        <!-- Subscription lengths other than the type's term (golive #338), and lines priced above list making
+             up for one below (golive #499). They do not block confirm, so they sit under their own neutral
+             heading rather than under "Before this can be confirmed". -->
+        @if (ConfirmNotes.length > 0) {
             <div class="mjo-oh-todo mjo-oh-todo--info">
                 <i class="fa-solid fa-circle-info"></i>
                 <span>When this is confirmed</span>
                 <ul class="mjo-oh-moved__list">
-                    @for (note of TermLengthNotes; track $index) {
+                    @for (note of ConfirmNotes; track $index) {
                         <li>{{ note }}</li>
                     }
                 </ul>
@@ -737,6 +745,37 @@
             (Navigate)="OnFormNavigate($event)">
         </mjo-order-lines-editor>
     </mj-collapsible-panel>
+
+    @if (record.IsSaved && (OrderConcessions.length > 0 || ConcessionListError)) {
+        <mj-collapsible-panel
+            SectionKey="mJBizAppsOrdersOrderConcessions"
+            SectionName="Concessions"
+            Icon="fa-solid fa-handshake"
+            [Form]="this"
+            [FormContext]="formContext"
+            [BadgeCount]="OrderConcessions.length"
+            [DefaultExpanded]="true">
+            <mjo-order-concessions-panel
+                [LoadError]="ConcessionListError"
+                [Concessions]="OrderConcessions"
+                [Lines]="record.Lines.Items"
+                [ProductNames]="ConcessionProductNames"
+                [SalesRules]="ConcessionSalesRules"
+                [CurrentUserID]="CurrentUserID"
+                [CurrentUserRoleIDs]="CurrentUserRoleIDs"
+                [Escalations]="ConcessionEscalations"
+                [OrderIsEditable]="OrderIsEditable"
+                (Changed)="OnConcessionChanged()"
+                (OpenRecord)="OpenConcessionRecord($event)">
+            </mjo-order-concessions-panel>
+        </mj-collapsible-panel>
+    }
+
+    <mjo-concession-request-dialog
+        [Target]="ConcessionDialogTarget"
+        (Closed)="CloseConcessionDialog()"
+        (Saved)="OnConcessionSaved()">
+    </mjo-concession-request-dialog>
 
     <mj-form-panel-slot Entity="{{record.EntityInfo.Name}}" Slot="after-related" [Record]="record" [FormComponent]="this" [FormContext]="formContext"></mj-form-panel-slot>
     <mj-form-panel-slot Entity="{{record.EntityInfo.Name}}" Slot="after-everything" [Record]="record" [FormComponent]="this" [FormContext]="formContext"></mj-form-panel-slot>

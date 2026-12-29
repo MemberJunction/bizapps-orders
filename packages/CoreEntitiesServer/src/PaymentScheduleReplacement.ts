@@ -55,11 +55,13 @@ const lower = (id: string | null | undefined): string => String(id ?? '').toLowe
 /** Statuses a person can no longer change: the customer holds the document. */
 const FROZEN_STATUSES = new Set(['Invoiced', 'Paid', 'WrittenOff']);
 
-/** One order line a row bills, and how much of it (golive #505). */
+/** One order line a row bills, and how much of it (golive #505, #510). */
 export interface ScheduleReplacementAllocation {
     OrderLineID: string;
     Amount: number;
     Percent?: number | null;
+    /** Optional invoice text for this allocated line on this instalment, up to 500 characters. */
+    InvoiceText?: string | null;
 }
 
 /** One row as the caller wants it. */
@@ -203,7 +205,7 @@ function normaliseAllocations(value: unknown, which: string): ScheduleReplacemen
     if (!Array.isArray(value)) return refusal('ALLOCATION_INVALID', `${which}: Allocations must be a list.`);
     const out: ScheduleReplacementAllocation[] = [];
     const seen = new Set<string>();
-    for (const item of value as Array<{ OrderLineID?: unknown; Amount?: unknown; Percent?: unknown }>) {
+    for (const item of value as Array<{ OrderLineID?: unknown; Amount?: unknown; Percent?: unknown; InvoiceText?: unknown }>) {
         const lineID = typeof item?.OrderLineID === 'string' ? item.OrderLineID.trim() : '';
         if (!UUID.test(lineID)) return refusal('ALLOCATION_INVALID', `${which}: an allocation does not name an order line.`);
         if (seen.has(lineID.toLowerCase())) return refusal('ALLOCATION_INVALID', `${which}: the same order line is allocated twice.`);
@@ -216,7 +218,19 @@ function normaliseAllocations(value: unknown, which: string): ScheduleReplacemen
         if (percent !== undefined && percent !== null && (typeof percent !== 'number' || !Number.isFinite(percent) || percent <= 0 || percent > 100)) {
             return refusal('ALLOCATION_INVALID', `${which}: an allocation's percent must be above 0 and no more than 100.`);
         }
-        out.push({ OrderLineID: lineID, Amount: Money(amount), Percent: typeof percent === 'number' ? Math.round(percent * 10000) / 10000 : null });
+        const invoiceText =
+            item?.InvoiceText === undefined || item?.InvoiceText === null
+                ? null
+                : String(item.InvoiceText).replace(/\s+/g, ' ').trim() || null;
+        if (invoiceText && invoiceText.length > 500) {
+            return refusal('ALLOCATION_INVALID', `${which}: an allocation's invoice text is longer than 500 characters.`);
+        }
+        out.push({
+            OrderLineID: lineID,
+            Amount: Money(amount),
+            Percent: typeof percent === 'number' ? Math.round(percent * 10000) / 10000 : null,
+            ...(invoiceText !== null ? { InvoiceText: invoiceText } : {}),
+        });
     }
     return out;
 }
@@ -462,10 +476,10 @@ function sameRow(
     );
 }
 
-/** True when two rows' allocations name the same lines for the same amounts and percents. */
+/** True when two rows' allocations name the same lines for the same amounts, percents and invoice text. */
 function sameAllocations(a: readonly ScheduleReplacementAllocation[], b: readonly ScheduleReplacementAllocation[]): boolean {
     if (a.length !== b.length) return false;
-    const key = (x: ScheduleReplacementAllocation): string => `${lower(x.OrderLineID)}|${cents(x.Amount)}|${x.Percent ?? ''}`;
+    const key = (x: ScheduleReplacementAllocation): string => `${lower(x.OrderLineID)}|${cents(x.Amount)}|${x.Percent ?? ''}|${x.InvoiceText ?? ''}`;
     const left = a.map(key).sort();
     const right = b.map(key).sort();
     return left.every((k, i) => k === right[i]);

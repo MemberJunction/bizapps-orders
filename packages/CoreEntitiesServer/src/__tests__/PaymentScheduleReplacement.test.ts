@@ -300,6 +300,38 @@ describe('PlanScheduleReplacement', () => {
             expect(p.Unchanged).toBe(true);
             expect(p.Final[0].InvoiceText).toBe('First half');
         });
+
+        it('normalises per-allocation invoice text, refuses over 500 chars, and detects changes (golive #510)', () => {
+            const LINE = '11111111-1111-4111-8111-111111111111';
+            const normalised = NormaliseReplacementRows([
+                { DueDate: '2026-10-15', Amount: 100, Allocations: [{ OrderLineID: LINE, Amount: 100, InvoiceText: '  License\n  50%  ' }] },
+            ]);
+            expect(Array.isArray(normalised) && normalised[0].Allocations).toEqual([
+                { OrderLineID: LINE, Amount: 100, Percent: null, InvoiceText: 'License 50%' },
+            ]);
+            const tooLong = NormaliseReplacementRows([
+                { DueDate: '2026-10-15', Amount: 100, Allocations: [{ OrderLineID: LINE, Amount: 100, InvoiceText: 'x'.repeat(501) }] },
+            ]);
+            expect('Refused' in tooLong && tooLong.Code).toBe('ALLOCATION_INVALID');
+
+            const existing = [row(1, 'Scheduled', '2026-10-15', 100)];
+            const existingAllocs = new Map([['row-1', [{ OrderLineID: LINE, Amount: 100, Percent: 50, InvoiceText: 'Old wording' }]]]);
+            const changed = PlanScheduleReplacement(
+                QUOTED,
+                existing,
+                [{ DueDate: '2026-10-15', Amount: 100, Allocations: [{ OrderLineID: LINE, Amount: 100, Percent: 50, InvoiceText: 'New wording' }] }],
+                existingAllocs,
+            );
+            expect('Refused' in changed).toBe(false);
+            if (!('Refused' in changed)) {
+                expect(changed.AllocationsChanged).toBe(true);
+                expect(changed.Unchanged).toBe(false);
+                expect(changed.Final[0].Allocations[0].InvoiceText).toBe('New wording');
+            }
+            const carried = PlanScheduleReplacement(QUOTED, existing, [{ DueDate: '2026-10-15', Amount: 100 }], existingAllocs);
+            expect(!('Refused' in carried) && carried.Unchanged).toBe(true);
+            expect(!('Refused' in carried) && carried.Final[0].Allocations[0].InvoiceText).toBe('Old wording');
+        });
     });
 
     it('renumbers a lone Scheduled row #5 to 1', () => {

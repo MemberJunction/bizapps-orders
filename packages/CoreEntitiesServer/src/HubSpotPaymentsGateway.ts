@@ -20,7 +20,7 @@
 import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
 import type { MJCompanyIntegrationEntity } from '@memberjunction/core-entities';
 import type { ExternalRecord, FetchBatchResult } from '@memberjunction/integration-engine';
-import { ConnectorForCompanyIntegration } from './BillComGateway.js';
+import { ConnectorForCompanyIntegration, IntegrationSystemUser } from './BillComGateway.js';
 
 /** The HubSpot object holding payments. */
 export const HUBSPOT_PAYMENTS_OBJECT = 'commerce_payments';
@@ -46,12 +46,14 @@ const MAX_PAGES = 200;
 export function DefaultHubSpotPaymentsGateway(provider: IMetadataProvider): HubSpotPaymentsGatewaySeams {
     return {
         async loadCompanyIntegration(id, p, user) {
-            const ci = await p.GetEntityObject<MJCompanyIntegrationEntity>('MJ: Company Integrations', user);
+            const sysUser = IntegrationSystemUser(user);
+            const ci = await p.GetEntityObject<MJCompanyIntegrationEntity>('MJ: Company Integrations', sysUser);
             if (!(await ci.Load(id))) throw new Error(`Company Integration ${id} does not exist.`);
             return ci;
         },
         async fetchChanges(ci, object, watermark, properties, user) {
-            const c = await ConnectorForCompanyIntegration(ci, provider, user);
+            const sysUser = IntegrationSystemUser(user);
+            const c = await ConnectorForCompanyIntegration(ci, provider, sysUser);
             const all: ExternalRecord[] = [];
             let page = 1;
             let cursor: string | undefined;
@@ -61,7 +63,7 @@ export function DefaultHubSpotPaymentsGateway(provider: IMetadataProvider): HubS
                 last = await c.FetchChanges({
                     CompanyIntegration: ci,
                     ObjectName: object,
-                    ContextUser: user,
+                    ContextUser: sysUser,
                     WatermarkValue: watermark,
                     RequestedSourceFields: properties,
                     BatchSize: 100,

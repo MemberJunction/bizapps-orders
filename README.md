@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="#visual-tour-international-cheese-federation-showcase">Visual Tour</a> &middot;
+  <a href="docs/BUILT_IN_VIEWS.md">Built-In Views</a> &middot;
   <a href="docs/SHOWCASE_GUIDE.md">Showcase Guide</a> &middot;
   <a href="#architecture">Architecture</a> &middot;
   <a href="#what-this-is--and-is-not">Scope</a> &middot;

@@ -1,6 +1,8 @@
 # Publishes a release line: the newest line through `main` (npm dist-tag `latest`), every older
-# line from its own `lts/X.Y` branch (dist-tag `lts-X.Y`). `next` never publishes. Which line is
-# which comes from release-lines.json on `next` (guides/RELEASE_LINES.md).
+# line from its own `lts/X.Y` branch (dist-tag `lts-X.Y`). `next` never publishes directly, though
+# as a documented exception the `main` line may set `branch: "next"` in `release-lines.json` so
+# `main` releases from `next` and back-merges into `next` (guides/RELEASE_LINES.md). Which line is
+# which comes from release-lines.json on `next`.
 #
 # This workflow does not compute or commit a version. `changeset version` runs earlier, in the
 # Version Packages PR (changeset-release/main -> main, or changeset-release/lts/X.Y -> lts/X.Y; see
@@ -12,8 +14,8 @@
 # diff, not a computed surprise), the mj-app.json write (moved into version:prepare), and
 # `commitpush`, which pushed straight to `main`. The back-merge is kept, but as a PR opened and
 # merged with the App token (see the last step) rather than a direct push, so it goes through the
-# same rulesets as every other change. It goes from `main` to the line `main` follows, never to
-# `next`, which holds different version numbers and never publishes.
+# same rulesets as every other change. It goes from `main` to the line `main` follows (typically
+# `lts/X.Y`, or `next` when `release-lines.json` sets `branch: "next"` for the `main` line).
 name: Build and Publish
 
 on:
@@ -383,3 +385,4 @@ jobs:
             exit 1
           fi
           echo "Next cleanup: $PR_URL" >> "$GITHUB_STEP_SUMMARY"
+

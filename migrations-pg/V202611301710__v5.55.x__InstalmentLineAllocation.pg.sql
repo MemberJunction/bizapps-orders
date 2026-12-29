@@ -123,7 +123,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_InstalmentLineAllocation_OrderLineI
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwEventOrderLines';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwEventOrderLines"
 AS SELECT
@@ -238,7 +238,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwInstalmentLineAllocations';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwInstalmentLineAllocations"
 AS SELECT
@@ -302,7 +302,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderHeaderPaymentSchedules';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderHeaderPaymentSchedules"
 AS SELECT
@@ -381,7 +381,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderLines';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderLines"
 AS SELECT
@@ -437,15 +437,15 @@ LEFT OUTER JOIN
   ON
     o."SubscriptionID" = "mjBizAppsOrdersSubscription_SubscriptionID"."ID"
 LEFT OUTER JOIN
-    __mj_BizAppsAccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
+    __mj_bizappsaccounting."JournalEntry" AS "mjBizAppsAccountingJournalEntry_JournalEntryID"
   ON
     o."JournalEntryID" = "mjBizAppsAccountingJournalEntry_JournalEntryID"."ID"
 LEFT OUTER JOIN
-    __mj_BizAppsAccounting."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
+    __mj_bizappsaccounting."Dimension" AS "mjBizAppsAccountingDimension_DimensionID"
   ON
     o."DimensionID" = "mjBizAppsAccountingDimension_DimensionID"."ID"
 LEFT OUTER JOIN
-    __mj_BizAppsAccounting."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
+    __mj_bizappsaccounting."DimensionValue" AS "mjBizAppsAccountingDimensionValue_DimensionValueID"
   ON
     o."DimensionValueID" = "mjBizAppsAccountingDimensionValue_DimensionValueID"."ID"
 LEFT JOIN LATERAL (SELECT * FROM __mj_BizAppsOrders."fnOrderLineParentOrderLineID_GetHierarchyMeta"(o."ID", o."ParentOrderLineID")) AS "hier_ParentOrderLineID"
@@ -507,7 +507,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwInstalmentLineAllocations';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwInstalmentLineAllocations"
 AS SELECT
@@ -581,7 +581,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spCreateEventOrderLine'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -665,7 +665,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spUpdateEventOrderLine'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -737,7 +737,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spCreateInstalmentLineAllocation'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -796,7 +796,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spUpdateInstalmentLineAllocation'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -837,7 +837,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spDeleteInstalmentLineAllocation'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -868,7 +868,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spCreateOrderHeaderPaymentSchedule'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -1012,7 +1012,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spUpdateOrderHeaderPaymentSchedule'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -1093,7 +1093,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spCreateOrderLine'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -1367,7 +1367,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spUpdateOrderLine'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -1509,7 +1509,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spCreateInstalmentLineAllocation'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -1568,7 +1568,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spUpdateInstalmentLineAllocation'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -1609,7 +1609,7 @@ DO $$ DECLARE r record;
 BEGIN
   FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
            WHERE proname = 'spDeleteInstalmentLineAllocation'
-             AND pronamespace = '__mj_BizAppsOrders'::regnamespace
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
   LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
   END LOOP;
 END $$;
@@ -1641,23 +1641,31 @@ $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trg_InstalmentLineAllocation_Frozen_fn"()
 RETURNS TRIGGER AS $$
+DECLARE
+    v_schedule_id UUID;
 BEGIN
-    IF TRIGGER_NESTLEVEL(to_regclass('__mj_BizAppsOrders."trgUpdateInstalmentLineAllocation"')) > 0 RETURN;
-    
-        
-        IF NOT EXISTS (SELECT 1 FROM NEW) AND TG_OP = 'INSERT' RETURN;
-    
-        IF EXISTS (
-            SELECT 1
-            FROM (SELECT "OrderHeaderPaymentScheduleID" FROM NEW
-                  UNION ALL
-                  SELECT "OrderHeaderPaymentScheduleID" FROM OLD) AS touched
-            JOIN __mj_BizAppsOrders."OrderHeaderPaymentSchedule" AS s
-              ON s."ID" = touched."OrderHeaderPaymentScheduleID"
-            WHERE s."Status" IN ('Invoiced', 'Paid', 'WrittenOff')
-        )
-            THROW 51034, 'This instalment has been invoiced, so the lines it is allocated to cannot be changed. What it billed each line is recorded with the invoice.', 1;
+    IF TG_OP = 'DELETE' THEN
+        v_schedule_id := OLD."OrderHeaderPaymentScheduleID";
+    ELSE
+        v_schedule_id := NEW."OrderHeaderPaymentScheduleID";
+    END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM __mj_BizAppsOrders."OrderHeaderPaymentSchedule" AS s
+        WHERE s."ID" IN (
+            v_schedule_id,
+            CASE WHEN TG_OP = 'UPDATE' THEN OLD."OrderHeaderPaymentScheduleID" ELSE v_schedule_id END
+        )
+          AND s."Status" IN ('Invoiced', 'Paid', 'WrittenOff')
+    ) THEN
+        RAISE EXCEPTION 'This instalment has been invoiced, so the lines it is allocated to cannot be changed. What it billed each line is recorded with the invoice.'
+            USING DETAIL = 'error 51034';
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
@@ -1730,17 +1738,17 @@ INSERT INTO ${mjSchema}."Entity" (
          NULL,
          'InstalmentLineAllocation',
          'vwInstalmentLineAllocations',
-         '__mj_BizAppsOrders',
-         1,
-         1,
-         0,
-         1,
-         0,
-         0,
-         0,
-         1,
-         1,
-         1,
+         '__mj_bizappsorders',
+         TRUE,
+         TRUE,
+         FALSE,
+         TRUE,
+         FALSE,
+         FALSE,
+         FALSE,
+         TRUE,
+         TRUE,
+         TRUE,
          1000
          , NOW()
          , NOW()
@@ -1756,7 +1764,7 @@ INSERT INTO ${mjSchema}."ApplicationEntity"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 0, 0, 0, NOW(), NOW()
+              SELECT CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, FALSE, FALSE, FALSE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -1766,7 +1774,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -1776,7 +1784,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('a43999b7-1427-4f1a-b366-df7f7a389aba' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -1849,20 +1857,20 @@ BEGIN
         1000,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -1917,20 +1925,20 @@ BEGIN
         1000,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -1985,20 +1993,20 @@ BEGIN
         16,
         0,
         0,
-        0,
+        FALSE,
         'gen_random_uuid()',
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        1,
-        1,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        TRUE,
         'Search',
         NOW(),
         NOW()
@@ -2053,20 +2061,20 @@ BEGIN
         16,
         0,
         0,
-        0,
+        FALSE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         'EBFF8EAF-1EDE-4988-B32D-92CDE85E5560',
         'ID',
-        0,
-        0,
-        1,
-        0,
-        0,
-        1,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        TRUE,
         'Search',
         NOW(),
         NOW()
@@ -2121,20 +2129,20 @@ BEGIN
         16,
         0,
         0,
-        0,
+        FALSE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         '66D82C24-9C9F-4CD6-B019-53C20274AB00',
         'ID',
-        0,
-        0,
-        1,
-        0,
-        0,
-        1,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        TRUE,
         'Search',
         NOW(),
         NOW()
@@ -2189,20 +2197,20 @@ BEGIN
         9,
         18,
         2,
-        0,
+        FALSE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2257,20 +2265,20 @@ BEGIN
         5,
         9,
         4,
-        1,
+        TRUE,
         NULL,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2325,20 +2333,20 @@ BEGIN
         10,
         34,
         7,
-        0,
+        FALSE,
         'NOW()',
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2393,20 +2401,20 @@ BEGIN
         10,
         34,
         7,
-        0,
+        FALSE,
         'NOW()',
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2429,11 +2437,11 @@ BEGIN
         "__mj_CreatedAt", "__mj_UpdatedAt")
         VALUES (
         '5a549e48-ef81-4a4d-b2e0-281e57c1eab4', '90A1060F-35D6-44A7-9076-A9053BBF60E6', 'InvoiceText',
-        'TEXT', 1,
+        'TEXT', TRUE,
         1000, 0, 0,
-        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '90A1060F-35D6-44A7-9076-A9053BBF60E6'), 1, 1, 0, 0,
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '90A1060F-35D6-44A7-9076-A9053BBF60E6'), TRUE, TRUE, FALSE, FALSE,
         NULL, NULL, 'Search',
-        0,
+        FALSE,
         NOW(), NOW());
     END IF;
 END $$;
@@ -2448,7 +2456,7 @@ BEGIN
         SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = 'fa94e8bc-857b-4d08-90d9-ba5ac6931c6a' OR ("EntityID" = '66D82C24-9C9F-4CD6-B019-53C20274AB00' AND "RelatedEntityID" = 'A43999B7-1427-4F1A-B366-DF7F7A389ABA' AND "RelatedEntityJoinField" = 'OrderLineID')
     ) THEN
         INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('fa94e8bc-857b-4d08-90d9-ba5ac6931c6a', '66D82C24-9C9F-4CD6-B019-53C20274AB00', 'A43999B7-1427-4F1A-B366-DF7F7A389ABA', 'OrderLineID', 'One To Many', 1, 1, 18, NOW(), NOW());
+        VALUES ('fa94e8bc-857b-4d08-90d9-ba5ac6931c6a', '66D82C24-9C9F-4CD6-B019-53C20274AB00', 'A43999B7-1427-4F1A-B366-DF7F7A389ABA', 'OrderLineID', 'One To Many', TRUE, TRUE, 18, NOW(), NOW());
     END IF;
 END $$;
 
@@ -2458,7 +2466,7 @@ BEGIN
         SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = 'd72e0303-0479-41af-9b93-bc44ef6afb92' OR ("EntityID" = 'EBFF8EAF-1EDE-4988-B32D-92CDE85E5560' AND "RelatedEntityID" = 'A43999B7-1427-4F1A-B366-DF7F7A389ABA' AND "RelatedEntityJoinField" = 'OrderHeaderPaymentScheduleID')
     ) THEN
         INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
-        VALUES ('d72e0303-0479-41af-9b93-bc44ef6afb92', 'EBFF8EAF-1EDE-4988-B32D-92CDE85E5560', 'A43999B7-1427-4F1A-B366-DF7F7A389ABA', 'OrderHeaderPaymentScheduleID', 'One To Many', 1, 1, 5, NOW(), NOW());
+        VALUES ('d72e0303-0479-41af-9b93-bc44ef6afb92', 'EBFF8EAF-1EDE-4988-B32D-92CDE85E5560', 'A43999B7-1427-4F1A-B366-DF7F7A389ABA', 'OrderHeaderPaymentScheduleID', 'One To Many', TRUE, TRUE, 5, NOW(), NOW());
     END IF;
 END $$;
 
@@ -2704,20 +2712,20 @@ BEGIN
         80,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        0,
-        1,
-        0,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2772,20 +2780,20 @@ BEGIN
         80,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        0,
-        1,
-        0,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2840,20 +2848,20 @@ BEGIN
         80,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        0,
-        1,
-        0,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2908,20 +2916,20 @@ BEGIN
         80,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        0,
-        1,
-        0,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()
@@ -2976,20 +2984,20 @@ BEGIN
         80,
         0,
         0,
-        1,
+        TRUE,
         NULL,
-        0,
-        0,
-        1,
-        0,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
         NULL,
         NULL,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
         'Search',
         NOW(),
         NOW()

@@ -14,7 +14,7 @@
     <mj-collapsible-panel
         SectionKey="pricingComponents"
         SectionName="Pricing Components"
-        Icon="fa fa-list-ol"
+        Icon="fa-solid fa-list-ol"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -57,7 +57,7 @@
     <mj-collapsible-panel
         SectionKey="financialValues"
         SectionName="Financial Values"
-        Icon="fa fa-dollar-sign"
+        Icon="fa-solid fa-dollar-sign"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -83,7 +83,7 @@
     <mj-collapsible-panel
         SectionKey="provenance"
         SectionName="Provenance"
-        Icon="fa fa-history"
+        Icon="fa-solid fa-history"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -103,6 +103,14 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="SourceRecordUUID"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
 
     </mj-collapsible-panel>
 
@@ -110,7 +118,7 @@
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa fa-cog"
+        Icon="fa-solid fa-gear"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 

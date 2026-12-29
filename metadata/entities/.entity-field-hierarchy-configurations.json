@@ -32,7 +32,8 @@
   },
   {
     "_comments": [
-      "Seeds Hierarchy.IsHierarchy=true in EntityField.Configuration for OrderLine.ParentOrderLineID."
+      "Seeds Hierarchy.IsHierarchy=true in EntityField.Configuration for OrderLine.ParentOrderLineID.",
+      "Opts OrderLine.ReversesOrderLineID out of MJ hierarchy generation. MJ 6.3 CodeGen seeds IsHierarchy=true on any self-referencing FK whose fnOrderLineReversesOrderLineID_GetRootID function still exists (its one-time pre-6.1 upgrade step), which would add Root/Path/Depth/IsLeaf/ChildCount columns to this entity's base view. This link is a reversal/succession pointer, not a tree, and the shipped entity never had those columns (#1226)."
     ],
     "fields": {
       "Name": "MJ_BizApps_Orders: Order Lines"
@@ -54,11 +55,168 @@
             "lastModified": "2026-09-02T03:26:36.406Z",
             "checksum": "c9d7f02681366f41bfee4d9aea7fcd14c0e8d47223c47f20891c562673cfefa1"
           }
+        },
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": false
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines&Name=ReversesOrderLineID"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T01:32:56.436Z",
+            "checksum": "d02287b3479b4e9f0cb12cdb142b5c3b8dd3fbec670867c2894acd8dc0b1e35a"
+          }
         }
       ]
     },
     "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines"
+    }
+  },
+  {
+    "_comments": [
+      "Opts OrderHeader.ReversesOrderHeaderID out of MJ hierarchy generation. MJ 6.3 CodeGen seeds IsHierarchy=true on any self-referencing FK whose fnOrderHeaderReversesOrderHeaderID_GetRootID function still exists (its one-time pre-6.1 upgrade step), which would add Root/Path/Depth/IsLeaf/ChildCount columns to this entity's base view. This link is a reversal/succession pointer, not a tree, and the shipped entity never had those columns (#1226)."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Orders: Order Headers"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": false
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=ReversesOrderHeaderID"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T01:32:56.448Z",
+            "checksum": "d02287b3479b4e9f0cb12cdb142b5c3b8dd3fbec670867c2894acd8dc0b1e35a"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers"
+    }
+  },
+  {
+    "_comments": [
+      "Opts PaymentHeader.ReversesPaymentHeaderID out of MJ hierarchy generation. MJ 6.3 CodeGen seeds IsHierarchy=true on any self-referencing FK whose fnPaymentHeaderReversesPaymentHeaderID_GetRootID function still exists (its one-time pre-6.1 upgrade step), which would add Root/Path/Depth/IsLeaf/ChildCount columns to this entity's base view. This link is a reversal/succession pointer, not a tree, and the shipped entity never had those columns (#1226)."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Orders: Payment Headers"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": false
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Headers&Name=ReversesPaymentHeaderID"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T01:32:56.461Z",
+            "checksum": "d02287b3479b4e9f0cb12cdb142b5c3b8dd3fbec670867c2894acd8dc0b1e35a"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Payment Headers"
+    }
+  },
+  {
+    "_comments": [
+      "Opts Product.SuccessorProductID out of MJ hierarchy generation. MJ 6.3 CodeGen seeds IsHierarchy=true on any self-referencing FK whose fnProductSuccessorProductID_GetRootID function still exists (its one-time pre-6.1 upgrade step), which would add Root/Path/Depth/IsLeaf/ChildCount columns to this entity's base view. This link is a reversal/succession pointer, not a tree, and the shipped entity never had those columns (#1226)."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Orders: Products"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": false
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products&Name=SuccessorProductID"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T01:32:56.473Z",
+            "checksum": "d02287b3479b4e9f0cb12cdb142b5c3b8dd3fbec670867c2894acd8dc0b1e35a"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products"
+    }
+  },
+  {
+    "_comments": [
+      "Opts Subscription.MigratesFromSubscriptionID out of MJ hierarchy generation. MJ 6.3 CodeGen seeds IsHierarchy=true on any self-referencing FK whose fnSubscriptionMigratesFromSubscriptionID_GetRootID function still exists (its one-time pre-6.1 upgrade step), which would add Root/Path/Depth/IsLeaf/ChildCount columns to this entity's base view. This link is a reversal/succession pointer, not a tree, and the shipped entity never had those columns (#1226).",
+      "Opts Subscription.MigratesToSubscriptionID out of MJ hierarchy generation. MJ 6.3 CodeGen seeds IsHierarchy=true on any self-referencing FK whose fnSubscriptionMigratesToSubscriptionID_GetRootID function still exists (its one-time pre-6.1 upgrade step), which would add Root/Path/Depth/IsLeaf/ChildCount columns to this entity's base view. This link is a reversal/succession pointer, not a tree, and the shipped entity never had those columns (#1226)."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Orders: Subscriptions"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": false
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=MigratesFromSubscriptionID"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T01:32:56.487Z",
+            "checksum": "d02287b3479b4e9f0cb12cdb142b5c3b8dd3fbec670867c2894acd8dc0b1e35a"
+          }
+        },
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": false
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=MigratesToSubscriptionID"
+          },
+          "sync": {
+            "lastModified": "2026-12-14T01:32:56.498Z",
+            "checksum": "d02287b3479b4e9f0cb12cdb142b5c3b8dd3fbec670867c2894acd8dc0b1e35a"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions"
     }
   }
 ]
