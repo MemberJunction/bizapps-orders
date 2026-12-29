@@ -182,12 +182,13 @@ async function run<T>(
 ): Promise<T[]> {
     const rv = new RunView();
     const extraFilter = filters.filter(Boolean).join(' AND ');
+    const effectiveLimit = maxRows !== undefined && maxRows > 0 ? maxRows : undefined;
     const result = await rv.RunView<T>(
         {
             EntityName: entityName,
             ExtraFilter: extraFilter,
             OrderBy: orderBy,
-            MaxRows: maxRows ?? 500,
+            ...(effectiveLimit !== undefined ? { MaxRows: effectiveLimit } : { IgnoreMaxRows: true }),
             ResultType: 'entity_object',
         },
         user ?? currentUser(),
@@ -1958,13 +1959,25 @@ function rollupLabels(
     return { Company, Account, Dimension, DimensionValue };
 }
 
-/** What this order started, as grid params. Null when the order has no lines. */
-export function SubscriptionViewParams(orderLineIDs: string[]): RunViewParams | null {
-    const list = uuidList(orderLineIDs);
-    if (!list) return null;
+/**
+ * Subscriptions touched by this order, as grid params: both subscriptions started by its lines
+ * (`OrderLineID IN (...)`) and subscriptions renewed or extended by its lines (`ID IN (...)`,
+ * from `OrderLine.SubscriptionID` and `OrderLine.RenewsSubscriptionID`, golive #522).
+ * Null when the order has no lines and no referenced subscriptions.
+ */
+export function SubscriptionViewParams(
+    orderLineIDs: string[],
+    subscriptionIDs: string[] = [],
+): RunViewParams | null {
+    const lineList = uuidList(orderLineIDs);
+    const subList = uuidList(subscriptionIDs);
+    const clauses: string[] = [];
+    if (lineList) clauses.push(`OrderLineID IN (${lineList})`);
+    if (subList) clauses.push(`ID IN (${subList})`);
+    if (!clauses.length) return null;
     return {
         EntityName: MJO_ENTITIES.Subscription,
-        ExtraFilter: `OrderLineID IN (${list})`,
+        ExtraFilter: clauses.join(' OR '),
         OrderBy: 'StartDate DESC',
         ResultType: 'entity_object',
     };
@@ -2673,13 +2686,13 @@ function FilterRecognitionEntries(
  * preview); a picker that searches must not.
  */
 export async function GetProducts(
-    options: { Search?: string; MaxRows?: number; User?: UserInfo } = {},
+    options: { Search?: string; MaxRows?: number; IncludeInactive?: boolean; User?: UserInfo } = {},
 ): Promise<mjBizAppsOrdersProductEntity[]> {
     const md = new Metadata();
     await LoadOrdersEngine(Metadata.Provider, options.User ?? md.CurrentUser);
     const q = options.Search?.trim().toLowerCase() ?? '';
     const matches = OrdersEngine.Instance.Products.filter((p) => {
-        if (p.Status !== 'Active') return false;
+        if (!options.IncludeInactive && p.Status !== 'Active') return false;
         if (p.Name?.startsWith('IT-ORD-')) return false;
         if (q && !p.Name?.toLowerCase().includes(q) && !(p.SKU ?? '').toLowerCase().includes(q)) return false;
         return true;
@@ -2730,11 +2743,14 @@ export interface MJOProductOption {
      */
     ContainsSubscription: boolean;
     /**
-     * The product's `IsSellableNew` is off. Only set when the caller asked `GetCatalogOptions` to keep
-     * such products: the line editor needs them to describe lines already on an order, and leaves them
-     * out of the add-product picker itself.
+     * The product's `IsSellableNew` is off, or its `Status` is not `'Active'` (e.g. Discontinued).
+     * Only set when the caller asked `GetCatalogOptions` to keep such products: the line editor
+     * needs them to describe lines already on an order, and leaves them out of the add-product
+     * picker itself (golive #524).
      */
     NotSellableNew?: boolean;
+    /** The product's current catalog status (`'Active'`, `'Discontinued'`, `'Draft'`, etc.). */
+    Status?: string;
 }
 
 /** Flatten a product + its type into the picker row. */
@@ -2938,7 +2954,7 @@ export async function GetCatalogOptions(user?: UserInfo, includeNotSellableNew =
     // Not offered for a new sale (bc-aidp-next-golive#360): catch-all products imported invoice lines book
     // to, and products kept for converted subscriptions. Only the picker skips them; pricing does not
     // read the flag, so orders and renewals that already hold them keep saving.
-    const products = (await GetProducts({ User: user })).filter(
+    const products = (await GetProducts({ User: user, IncludeInactive: includeNotSellableNew })).filter(
         (p) => includeNotSellableNew || p.IsSellableNew !== false,
     );
     const engine = OrdersEngine.Instance;
@@ -2951,7 +2967,8 @@ export async function GetCatalogOptions(user?: UserInfo, includeNotSellableNew =
             list ? Number(list.Amount) : null,
             withSubscription.has(product.ID.toLowerCase()),
         );
-        if (product.IsSellableNew === false) option.NotSellableNew = true;
+        option.Status = product.Status ?? 'Active';
+        if (product.IsSellableNew === false || product.Status !== 'Active') option.NotSellableNew = true;
         return option;
     });
 }

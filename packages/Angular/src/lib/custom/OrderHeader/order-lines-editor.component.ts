@@ -958,10 +958,94 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         return !line.ServicePeriodEnd;
     }
 
+    /** The effective start date against which a custom term end is measured (golive #508). */
+    public EffectiveTermStartForEnd(line: mjBizAppsOrdersOrderLineEntity): Date | null {
+        return this.ContinuationStartFor(line) ?? this.intendedTermStart(line);
+    }
+
+    /** Minimum allowed `yyyy-MM-dd` for the custom term end date input. */
+    public TermEndMinValue(line: mjBizAppsOrdersOrderLineEntity): string {
+        return this.dateInputValue(this.EffectiveTermStartForEnd(line));
+    }
+
+    /** Toggle the "Custom term end" override on or off for a draft subscription line (golive #508). */
+    public ToggleCustomTermEnd(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.CanEditServicePeriod()) return;
+        const checked = (event.target as HTMLInputElement).checked;
+        if (!checked) {
+            line.ServicePeriodEnd = null;
+            this.cdr.detectChanges();
+            return;
+        }
+        // When continuing an existing subscription, stamp ServicePeriodStart to the continuation
+        // date so confirm measures the custom length from continuation, not from order date (#508).
+        const continuation = this.ContinuationStartFor(line);
+        if (continuation && !line.ServicePeriodStart) {
+            line.ServicePeriodStart = continuation;
+        }
+        const defaultEnd = this.ComputedTermEnd(line) ?? this.EffectiveTermStartForEnd(line);
+        if (defaultEnd) line.ServicePeriodEnd = defaultEnd;
+        this.cdr.detectChanges();
+    }
+
+    /** Handle typing/picking a custom term end date on a draft subscription line (golive #508). */
+    public OnTermEndChange(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
+        if (!this.CanEditServicePeriod()) return;
+        const target = event.target as HTMLInputElement;
+        const parsed = target.value ? this.parseDateInput(target.value) : null;
+        if (target.value && !parsed) return;
+        const continuation = this.ContinuationStartFor(line);
+        if (parsed && continuation && !line.ServicePeriodStart) {
+            line.ServicePeriodStart = continuation;
+        }
+        line.ServicePeriodEnd = parsed;
+        this.cdr.detectChanges();
+    }
+
+    /**
+     * Plain-language recognition & renewal impact summary when a draft subscription line has a
+     * custom term end that differs from the subscription type's standard term (golive #508).
+     */
+    public CustomTermImpact(line: mjBizAppsOrdersOrderLineEntity): { Message: string; Caution: boolean } | null {
+        if (!line.ServicePeriodEnd) return null;
+        const start = this.EffectiveTermStartForEnd(line);
+        const end = new Date(line.ServicePeriodEnd);
+        const rules = this.termRules(line);
+        if (!start || Number.isNaN(end.getTime()) || end.getTime() < start.getTime() || !rules) return null;
+
+        const computed = this.ComputedTermEnd(line);
+        if (computed && this.dateInputValue(computed) === this.dateInputValue(end)) return null;
+
+        const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+        const customMonths = Math.max(0.1, Math.round((days / 30.4375) * 10) / 10);
+        const standardMonths = Math.max(1, Number(rules.DefaultTermMonths ?? 12));
+        const net = Number(this.PricedLine(line)?.NetAmount ?? line.LineTotalNet ?? (Number(line.UnitPrice ?? 0) * Number(line.Quantity ?? 1)));
+        const nextRenewal = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() + 1));
+        const nextStr = this.Day(this.dateInputValue(nextRenewal));
+        const fmt = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+        const parts: string[] = [
+            `Custom term: ~${customMonths} mo instead of ${standardMonths} mo.`,
+        ];
+        if (net > 0) {
+            const perMonthCustom = net / customMonths;
+            const perMonthStd = net / standardMonths;
+            parts.push(
+                `${fmt(net)} recognized over ${this.Day(this.dateInputValue(start))}–${this.Day(this.dateInputValue(end))} (~${fmt(perMonthCustom)}/mo vs ${fmt(perMonthStd)}/mo at ${standardMonths} mo).`,
+            );
+        }
+        parts.push(`Next renewal starts ${nextStr}.`);
+        const caution = days < 28 || customMonths > standardMonths * 3;
+        if (caution) {
+            parts.push('Check the year — this length is unusually short or long.');
+        }
+        return { Message: parts.join(' '), Caution: caution };
+    }
+
     /** The stated end is before the start it is measured from, which the line's validation refuses. */
     public TermEndBeforeStart(line: mjBizAppsOrdersOrderLineEntity): boolean {
         if (!line.ServicePeriodEnd) return false;
-        const start = this.intendedTermStart(line);
+        const start = this.EffectiveTermStartForEnd(line);
         return !!start && new Date(line.ServicePeriodEnd).getTime() < start.getTime();
     }
 

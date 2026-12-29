@@ -81,7 +81,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
         const asOf = RequireDate(input?.AsOfDate ?? BusinessTimeZoneEngine.Instance.Today(), 'AsOfDate');
         const windowDays = Math.max(0, Math.floor(Number(input?.WindowDays ?? 30)));
         const windowEnd = addDays(asOf, windowDays);
-        const maxCount = input?.MaxCount ?? 500;
+        const maxCount = input?.MaxCount != null ? Math.max(1, Math.floor(Number(input.MaxCount))) : null;
 
         const scopedCompanyIDs = await CompanyScopeService.ResolveReceivablesCompanyIDs(input?.CompanyIDs, provider, user);
         if (scopedCompanyIDs !== null && scopedCompanyIDs.length === 0) {
@@ -107,9 +107,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
                 EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                 ExtraFilter: filters.join(' AND '),
                 OrderBy: 'DueDate, InstallmentNumber',
-                // One more than the cap, so truncation is reported rather than a partial list
-                // presented as complete.
-                MaxRows: maxCount + 1,
+                ...(maxCount != null ? { MaxRows: maxCount + 1 } : { IgnoreMaxRows: true }),
                 ResultType: 'simple',
             },
             user,
@@ -117,7 +115,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
         if (!due.Success) return this.empty(`Could not read the payment schedule: ${due.ErrorMessage ?? 'unknown error'}`, asOf, windowEnd);
 
         let rows = due.Results ?? [];
-        const truncated = rows.length > maxCount;
+        const truncated = maxCount != null && rows.length > maxCount;
         if (truncated) rows = rows.slice(0, maxCount);
         if (!rows.length) return { ...this.empty('', asOf, windowEnd), Success: true, Message: undefined };
 
@@ -129,6 +127,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
                     EntityName: ORDER_HEADER_ENTITY,
                     ExtraFilter: `ID IN (${orderIDs})`,
                     Fields: ['ID', 'OrderNumber', 'Status', 'BillToOrganizationID', 'BillToPersonID', 'BillToOrganization', 'BillToPerson'],
+                    IgnoreMaxRows: true,
                     ResultType: 'simple',
                 },
                 // Every live instalment on those orders, so "2 of 4" can be said.
@@ -136,6 +135,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
                     EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                     ExtraFilter: `OrderHeaderID IN (${orderIDs}) AND Status <> 'Canceled'`,
                     Fields: ['ID', 'OrderHeaderID', 'CompanyID'],
+                    IgnoreMaxRows: true,
                     ResultType: 'simple',
                 },
             ],

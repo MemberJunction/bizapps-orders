@@ -98,7 +98,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
         user: UserInfo,
         options?: ProgressWorklistBuildOptions,
     ): Promise<OrdersGetProgressWorklistOutput> {
-        const maxCount = Math.max(1, Math.floor(Number(input?.MaxCount ?? 500)));
+        const maxCount = input?.MaxCount != null ? Math.max(1, Math.floor(Number(input.MaxCount))) : null;
         // Said so the screen can offer the action; `Orders.RecordProgress` checks again, so a stale
         // answer here can hide the button but never grant it.
         // Asked directly, not through `SupersedeRefusal`, which logs an error when the authorization is not installed.
@@ -131,6 +131,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
                 EntityName: ORDER_LINE_ENTITY,
                 ExtraFilter: filters.join(' AND '),
                 Fields: ['ID', 'OrderHeaderID', 'ProductID', 'Product', 'CompanyID', 'Company', 'LineNumber', 'LineTotalNet', 'RecognizedToDate', 'ServicePeriodStart', 'ServicePeriodEnd'],
+                IgnoreMaxRows: true,
                 OrderBy: 'OrderHeaderID, LineNumber',
                 ResultType: 'simple',
             },
@@ -149,6 +150,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
                     EntityName: ORDER_HEADER_ENTITY,
                     ExtraFilter: `ID IN (${orderIDs})`,
                     Fields: ['ID', 'OrderNumber', 'Status', 'ConfirmedAt', 'BillToOrganization', 'BillToPerson', 'EngagementLeadUserID', 'EngagementLeadUser'],
+                    IgnoreMaxRows: true,
                     ResultType: 'simple',
                 },
                 {
@@ -156,6 +158,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
                     ExtraFilter: `OrderLineID IN (${lineIDs}) AND Status = 'Posted'`,
                     Fields: ['ID', 'OrderLineID', 'SupersedesMeasurementID', 'MeasurementDate', 'PercentComplete', 'RecognitionAmount', 'AttestedByUserID', 'AttestedByUser'],
                     OrderBy: 'MeasurementDate',
+                    IgnoreMaxRows: true,
                     ResultType: 'simple',
                     BypassCache: true,
                 },
@@ -238,7 +241,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
             return row;
         });
         const open = input?.IncludeComplete ? all : all.filter((r) => r.LastPercentComplete < 1);
-        const truncated = open.length > maxCount;
+        const truncated = maxCount != null && open.length > maxCount;
         const rows = truncated ? open.slice(0, maxCount) : open;
         return { Success: true, Rows: rows, RowCount: rows.length, Truncated: truncated, CanSupersede: canSupersede };
     }
