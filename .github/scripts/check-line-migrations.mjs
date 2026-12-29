@@ -104,7 +104,7 @@ export function CheckOpenLine(line, next, edgeOnly, before) {
     const dir = folder(path);
     const newest = newestByDir.get(dir) ?? '0';
     if (!(path in before) && stamp(path) <= newest) {
-      problems.push(`${path} is older than or equal to this line's newest migration in ${dir}/ (V${newest}). The line's hosts have run V${newest}, so \`mj migrate\` (with outOfOrder off) would refuse this as out of order. Leave it off this line (hosts pick it up when upgrading to the next line), or land a new idempotent migration on next stamped after next's newest and backport that instead.`);
+      problems.push(`${path} is older than or equal to this line's newest migration in ${dir}/ (V${newest}). The line's hosts have run V${newest}, so \`mj migrate\` (with outOfOrder off) would refuse this as out of order. Keep it off this line — hosts pick it up when upgrading to the next line.`);
     }
   }
   return problems;

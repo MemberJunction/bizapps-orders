@@ -138,28 +138,51 @@ The line cut is coordinated across apps: bizapps-common first, then the apps tha
 ## Moving to a new line
 
 A line takes `next`'s migrations with `next`'s timestamps, but may skip some (both edge-only
-migrations and shared migrations skipped before a newer backport). Because `mj migrate` keeps
-`outOfOrder` off by default (`repo: guards` forbids committing `outOfOrder: true` in
+migrations and shared migrations skipped before a newer backport). Because `mj app upgrade` runs
+Skyway without `outOfOrder` (and `repo: guards` forbids committing `outOfOrder: true` in
 `mj.config.cjs`), a host moving from an older line to a new line cut from `next` has already
-applied newer timestamps than the migrations it skipped, so a normal `mj migrate` run refuses them
-as out of order.
+applied newer timestamps than the migrations it skipped, so a normal upgrade refuses them as out
+of order.
 
 When upgrading hosts to a new line:
 
-1. **One-time out-of-order upgrade run (host step):** During the major-version upgrade to the new
-   line, run `mj migrate` once with `outOfOrder` enabled (for example, `Migrations.OutOfOrder: true`
-   for that upgrade run only), then return `outOfOrder` to `false` for normal operation. Skyway
-   applies the skipped migrations and leaves `validate` clean. Because the new line keeps `next`'s
-   original migration files and timestamps intact, this works without mutating `next` databases and
-   handles multiple older lines that skipped different migrations.
-2. **Release notes (how hosts are told):** Include this one-time `outOfOrder` upgrade step in the
-   new line's `major` changeset (cutting a line step 3) so it ships in the major release notes and
-   CHANGELOG for every host upgrading from an older line.
+1. **One-time out-of-order upgrade run (host step):** `mj app upgrade` does not accept an
+   `outOfOrder` option, so hosts upgrading from an older line must apply the new release's
+   migrations with `mj migrate` before running `mj app upgrade`:
+   1. Place the new release's `migrations/` directory (or `migrations-pg/` on PostgreSQL) on disk
+      (for example from the release archive or a checkout of the release tag).
+   2. Temporarily set `outOfOrder: true` in `mj.config.cjs` (do not commit this change).
+   3. Run:
+      ```bash
+      mj migrate --schema __mj_BizAppsOrders --dir <path/to/new-release/migrations>
+      ```
+   4. Remove `outOfOrder: true` from `mj.config.cjs` (returning it to the default `false`).
+   5. Run `mj app upgrade` as normal.
+
+   Skyway applies the skipped migrations and leaves `validate` clean. Because the new line keeps
+   `next`'s original migration files and timestamps intact, this works without mutating `next`
+   databases and handles multiple older lines that skipped different migrations.
+2. **Release notes (how hosts are told):** Include the exact host upgrade commands in the new
+   line's `major` changeset (cutting a line step 3) so they ship in the major release notes and
+   CHANGELOG for every host upgrading from an older line. Template text:
+
+   > **Upgrading from an older release line:** This release line includes migrations with
+   > timestamps older than the previous line's latest migration. Because `mj app upgrade` runs
+   > migrations with `outOfOrder` off, apply the new release's migrations once before running
+   > `mj app upgrade`:
+   > 1. Have the new release's `migrations/` (or `migrations-pg/` for PostgreSQL) directory on disk.
+   > 2. Temporarily add `outOfOrder: true` to `mj.config.cjs`.
+   > 3. Run `mj migrate --schema __mj_BizAppsOrders --dir <path/to/new-release/migrations>`.
+   > 4. Remove `outOfOrder: true` from `mj.config.cjs`.
+   > 5. Run `mj app upgrade`.
+
 3. **Cut-time verification:** Before publishing the new line's first release, test upgrading a
-   database built from each supported older line's migrations to the new line with `outOfOrder`
-   enabled and confirm it succeeds cleanly. If a skipped older migration conflicts with a newer
-   migration when run out of order, land a corrective migration on `next` and backport it to the
-   new line before publishing.
+   database built from each supported older line's migrations to the new line using the one-time
+   `outOfOrder` run above, and **compare the resulting database schema against a fresh database
+   built from `next`** (not just that the upgrade succeeds without error). A skipped migration's
+   CodeGen tail applied out of order can silently overwrite a newer view or stored procedure
+   without raising an error. If the upgrade fails or the schema comparison shows any drift, land a
+   corrective migration on `next` and backport it to the new line before publishing.
 
 ## Not settled yet
 
