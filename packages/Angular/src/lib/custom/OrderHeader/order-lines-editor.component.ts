@@ -92,6 +92,7 @@ import {
     HoldingSubscriberFor,
     ORDER_LINE_DESCRIPTION_MAX_LENGTH,
     ORDER_LINE_INVOICE_TEXT_MAX_LENGTH,
+    RequireUUIDs,
     SetLineDescription,
     SetLineInvoiceText,
     TodayAsDateValue,
@@ -2038,7 +2039,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     private async overrideKindFromLiveRoles(user: UserInfo | null): Promise<PriceOverrideKind> {
         const roleIDs = (user?.UserRoles ?? []).map((r) => r.RoleID).filter(Boolean);
         if (!roleIDs.length) return 'none';
-        const quoted = roleIDs.map((id) => `'${String(id).replace(/'/g, "''")}'`).join(',');
+        const quoted = RequireUUIDs(roleIDs, 'RoleID').map((id) => `'${id}'`).join(',');
         const rv = new RunView();
         const res = await rv.RunView<{ Authorization: string; Type: string }>({
             EntityName: 'MJ: Authorization Roles',
