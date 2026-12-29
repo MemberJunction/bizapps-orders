@@ -82,6 +82,7 @@ interface OrderState {
     CompanyID: string;
     Balance: number;
     AmountPaid: number;
+    WrittenOffAmount: number;
     Notes: string | null;
 }
 
@@ -93,6 +94,7 @@ function makeWorld(orderOverrides?: Partial<OrderState>) {
         CompanyID: COMPANY_ID,
         Balance: 1000,
         AmountPaid: 0,
+        WrittenOffAmount: 0,
         Notes: null,
         ...orderOverrides,
     };
@@ -107,6 +109,7 @@ function makeWorld(orderOverrides?: Partial<OrderState>) {
             InstallmentNumber: num,
             Status: status,
             Balance: balance,
+            AmountCredited: 0,
             LatestResult: null,
             saved: false,
             async Load(targetID: string) {
@@ -135,10 +138,17 @@ function makeWorld(orderOverrides?: Partial<OrderState>) {
                 const entity = {
                     ...orderState,
                     async Load(id: string) {
-                        return id.toLowerCase() === orderState.ID.toLowerCase();
+                        if (id.toLowerCase() !== orderState.ID.toLowerCase()) return false;
+                        Object.assign(entity, orderState);
+                        return true;
                     },
                     async Save() {
-                        Object.assign(orderState, { Notes: entity.Notes });
+                        Object.assign(orderState, {
+                            Notes: entity.Notes,
+                            WrittenOffAmount: entity.WrittenOffAmount,
+                            Balance: entity.Balance,
+                            AmountPaid: entity.AmountPaid,
+                        });
                         savedOrders.push({ ...orderState });
                         return true;
                     },
@@ -152,6 +162,7 @@ function makeWorld(orderOverrides?: Partial<OrderState>) {
                     InstallmentNumber: 0,
                     Status: '',
                     Balance: 0,
+                    AmountCredited: 0,
                     async Load(id: string) {
                         const found = scheduleEntities.get(id);
                         if (!found) return false;
@@ -160,12 +171,15 @@ function makeWorld(orderOverrides?: Partial<OrderState>) {
                         entity.InstallmentNumber = Number(found.InstallmentNumber);
                         entity.Status = String(found.Status);
                         entity.Balance = Number(found.Balance);
+                        entity.AmountCredited = Number(found.AmountCredited);
                         return true;
                     },
                     async Save() {
                         const found = scheduleEntities.get(entity.ID);
                         if (found) {
                             found.Status = entity.Status;
+                            found.Balance = entity.Balance;
+                            found.AmountCredited = entity.AmountCredited;
                             found.saved = true;
                         }
                         return true;
@@ -214,7 +228,19 @@ describe('Orders.WriteOffReceivable (bc-aidp-next-golive#496)', () => {
         expect(mocks.jeDrafts).toHaveLength(0);
     });
 
-    it('supports Preview without posting a JE or mutating records', async () => {
+    it('fails closed when WriteOffRoles is empty', async () => {
+        mocks.writeOffRoles = [];
+        const { provider } = makeWorld();
+        const out = await exec(
+            { OrderHeaderID: ORDER_ID, Reason: 'Customer bankrupt' },
+            provider,
+            makeUser(['Finance']),
+        );
+        expect(out.Success).toBe(false);
+        expect(out.ResultCode).toBe('FORBIDDEN');
+    });
+
+    it('supports Preview without posting a JE or mutating records, capping at Invoiced AR balance', async () => {
         const { provider, s1, s2, sqlCalls } = makeWorld();
         const out = await exec(
             { OrderHeaderID: ORDER_ID, Reason: 'Uncollectible', Preview: true },
@@ -223,11 +249,11 @@ describe('Orders.WriteOffReceivable (bc-aidp-next-golive#496)', () => {
         expect(out).toMatchObject({
             Success: true,
             ResultCode: 'PREVIEWED',
-            WrittenOffAmount: 1000,
-            RemainingBalance: 0,
+            WrittenOffAmount: 600,
+            RemainingBalance: 400,
             BadDebtExpenseGLAccountID: mocks.badDebtAccountID,
             AccountsReceivableGLAccountID: mocks.arAccountID,
-            WrittenOffScheduleIDs: [SCHED_1, SCHED_2],
+            WrittenOffScheduleIDs: [SCHED_1],
         });
         expect(mocks.jeDrafts).toHaveLength(0);
         expect(s1.Status).toBe('Invoiced');
@@ -235,7 +261,7 @@ describe('Orders.WriteOffReceivable (bc-aidp-next-golive#496)', () => {
         expect(sqlCalls).toHaveLength(0);
     });
 
-    it('writes off full order balance, posts balanced JE, marks schedules WrittenOff, and zeros balance', async () => {
+    it('writes off only Invoiced installments on a scheduled order, leaving Scheduled unbilled rows and AmountPaid untouched', async () => {
         const { provider, orderState, s1, s2, sqlCalls } = makeWorld();
         const out = await exec(
             { OrderHeaderID: ORDER_ID, Reason: 'Bankruptcy court discharge', WriteOffDate: '2026-12-28' },
@@ -244,43 +270,92 @@ describe('Orders.WriteOffReceivable (bc-aidp-next-golive#496)', () => {
         expect(out).toMatchObject({
             Success: true,
             ResultCode: 'WRITTEN_OFF',
-            WrittenOffAmount: 1000,
-            RemainingBalance: 0,
+            WrittenOffAmount: 600,
+            RemainingBalance: 400,
             JournalEntryID: mocks.jeID,
-            WrittenOffScheduleIDs: [SCHED_1, SCHED_2],
+            WrittenOffScheduleIDs: [SCHED_1],
         });
         expect(mocks.jeDrafts).toHaveLength(1);
         const draft = mocks.jeDrafts[0] as { Lines: Array<{ GLAccountID: string; DebitAmount?: number; CreditAmount?: number }> };
         expect(draft.Lines).toEqual([
-            expect.objectContaining({ GLAccountID: mocks.badDebtAccountID, DebitAmount: 1000 }),
-            expect.objectContaining({ GLAccountID: mocks.arAccountID, CreditAmount: 1000 }),
+            expect.objectContaining({ GLAccountID: mocks.badDebtAccountID, DebitAmount: 600 }),
+            expect.objectContaining({ GLAccountID: mocks.arAccountID, CreditAmount: 600 }),
         ]);
         expect(s1.Status).toBe('WrittenOff');
-        expect(s2.Status).toBe('WrittenOff');
-        expect(orderState.Notes).toContain('[Write-Off 2026-12-28] 1000.00 — Bankruptcy court discharge');
-        expect(sqlCalls[0]).toContain('Balance = 0');
+        expect(s1.AmountCredited).toBe(600);
+        expect(s1.Balance).toBe(0);
+        expect(s2.Status).toBe('Scheduled');
+        expect(s2.Balance).toBe(400);
+        expect(orderState.WrittenOffAmount).toBe(600);
+        expect(orderState.Balance).toBe(400);
+        expect(orderState.AmountPaid).toBe(0);
+        expect(orderState.Notes).toContain('[Write-Off 2026-12-28] 600.00 — Bankruptcy court discharge');
+        expect(sqlCalls).toHaveLength(0);
     });
 
-    it('supports partial write-off without marking remaining open installments WrittenOff', async () => {
-        const { provider, s1, s2, sqlCalls } = makeWorld();
+    it('writes off full order balance on a non-scheduled order via OrderHeader.WrittenOffAmount', async () => {
+        const { provider, orderState, sqlCalls } = makeWorld();
+        mocks.schedules = [];
         const out = await exec(
-            { OrderHeaderID: ORDER_ID, Amount: 250, Reason: 'Settlement discount' },
+            { OrderHeaderID: ORDER_ID, Reason: 'Uncollectible', WriteOffDate: '2026-12-28' },
             provider,
         );
         expect(out).toMatchObject({
             Success: true,
             ResultCode: 'WRITTEN_OFF',
-            WrittenOffAmount: 250,
-            RemainingBalance: 750,
+            WrittenOffAmount: 1000,
+            RemainingBalance: 0,
+            WrittenOffScheduleIDs: [],
+        });
+        expect(orderState.WrittenOffAmount).toBe(1000);
+        expect(orderState.Balance).toBe(0);
+        expect(orderState.AmountPaid).toBe(0);
+        expect(sqlCalls).toHaveLength(0);
+    });
+
+    it('records partial write-off against installment AmountCredited/Balance and prevents repeated over-write-off', async () => {
+        const { provider, orderState, s1, s2 } = makeWorld();
+        const first = await exec(
+            { OrderHeaderID: ORDER_ID, OrderHeaderPaymentScheduleID: SCHED_1, Amount: 400, Reason: 'Partial settlement' },
+            provider,
+        );
+        expect(first).toMatchObject({
+            Success: true,
+            ResultCode: 'WRITTEN_OFF',
+            WrittenOffAmount: 400,
+            RemainingBalance: 600,
             WrittenOffScheduleIDs: [],
         });
         expect(s1.Status).toBe('Invoiced');
+        expect(s1.AmountCredited).toBe(400);
+        expect(s1.Balance).toBe(200);
         expect(s2.Status).toBe('Scheduled');
-        expect(sqlCalls[0]).toContain('Balance = 750');
+        expect(orderState.WrittenOffAmount).toBe(400);
+        expect(orderState.Balance).toBe(600);
+        expect(orderState.AmountPaid).toBe(0);
+
+        // Second call for 400 must be refused because only 200 remains on installment #1.
+        const second = await exec(
+            { OrderHeaderID: ORDER_ID, OrderHeaderPaymentScheduleID: SCHED_1, Amount: 400, Reason: 'Duplicate attempt' },
+            provider,
+        );
+        expect(second.Success).toBe(false);
+        expect(second.ResultCode).toBe('INVALID_AMOUNT');
     });
 
-    it('supports writing off a single installment', async () => {
-        const { provider, s1, s2 } = makeWorld();
+    it('refuses writing off an unbilled Scheduled installment', async () => {
+        const { provider } = makeWorld();
+        const out = await exec(
+            { OrderHeaderID: ORDER_ID, OrderHeaderPaymentScheduleID: SCHED_2, Reason: 'Unbilled row' },
+            provider,
+        );
+        expect(out.Success).toBe(false);
+        expect(out.ResultCode).toBe('INVALID_STATUS');
+        expect(mocks.jeDrafts).toHaveLength(0);
+    });
+
+    it('supports writing off a single Invoiced installment', async () => {
+        const { provider, orderState, s1, s2 } = makeWorld();
         const out = await exec(
             { OrderHeaderID: ORDER_ID, OrderHeaderPaymentScheduleID: SCHED_1, Reason: 'Installment #1 uncollectible' },
             provider,
@@ -293,7 +368,11 @@ describe('Orders.WriteOffReceivable (bc-aidp-next-golive#496)', () => {
             WrittenOffScheduleIDs: [SCHED_1],
         });
         expect(s1.Status).toBe('WrittenOff');
+        expect(s1.AmountCredited).toBe(600);
+        expect(s1.Balance).toBe(0);
         expect(s2.Status).toBe('Scheduled');
+        expect(orderState.WrittenOffAmount).toBe(600);
+        expect(orderState.AmountPaid).toBe(0);
     });
 
     it('refuses non-Confirmed orders and amounts exceeding balance', async () => {

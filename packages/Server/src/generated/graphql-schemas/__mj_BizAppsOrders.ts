@@ -5878,6 +5878,9 @@ export class mjBizAppsOrdersOrderHeader_ {
     @MaxLength(500)
     ExpectedPaymentNote?: string;
         
+    @Field(() => Float, {description: "Cumulative bad-debt receivable amount written off on this order via Orders.WriteOffReceivable. Subtracted from Balance by spRecalcOrderHeaderTotals without altering AmountPaid."}) 
+    WrittenOffAmount: number;
+        
     @Field({nullable: true}) 
     @MaxLength(50)
     Company?: string;
@@ -6095,6 +6098,9 @@ export class CreatemjBizAppsOrdersOrderHeaderInput {
     @Field({ nullable: true })
     ExpectedPaymentNote: string | null;
 
+    @Field(() => Float, { nullable: true })
+    WrittenOffAmount?: number;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -6233,6 +6239,9 @@ export class UpdatemjBizAppsOrdersOrderHeaderInput {
 
     @Field({ nullable: true })
     ExpectedPaymentNote?: string | null;
+
+    @Field(() => Float, { nullable: true })
+    WrittenOffAmount?: number;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

@@ -40,13 +40,13 @@ import {
 } from '@mj-biz-apps/orders-entities';
 import { BuildGLAccountResolver, EntityIDFor, ResolveAccountingOperation } from './AccountingBridge.js';
 import { CalendarDayOrToday } from './calendar-day.js';
-import { ActiveRoleHolderIDs } from './ConcessionApprovalTask.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { GL_ROLE, type GLRole } from './GLAccountResolver.js';
 import { OrdersSettings } from './OrdersSettings.js';
 import { RequireOptionalDay, RequireOptionalUUID, RequireUUID } from './sql-guards.js';
 
-const OPEN_SCHEDULE_STATUSES = new Set(['Scheduled', 'Invoiced']);
+/** Only invoiced installments carry an Accounts Receivable balance under D92. */
+const OPEN_SCHEDULE_STATUSES = new Set(['Invoiced']);
 
 function round2(v: number): number {
     return Math.round((v + Number.EPSILON) * 100) / 100;
@@ -59,18 +59,19 @@ interface CreateJournalEntriesResult {
 }
 
 /**
- * Pure helper to determine whether a caller holds at least one of the allowed Finance write-off roles.
- * Checks `user.UserRoles` directly first; falls back to querying `ActiveRoleHolderIDs` when the
- * in-memory user object has no roles populated.
+ * Determine whether a caller holds at least one of the allowed Finance write-off roles.
+ * Fails closed when `allowedRoles` is empty (matching `OrdersSettings.asList`).
+ * Checks `user.UserRoles` directly first; falls back to querying `MJ: User Roles` by `UserID`
+ * when the in-memory user object has no roles populated.
  */
 async function userHasWriteOffRole(
     allowedRoles: readonly string[],
     provider: IMetadataProvider,
     user: UserInfo,
 ): Promise<boolean> {
-    if (!allowedRoles.length) return true;
+    if (!allowedRoles.length) return false;
     const wanted = new Set(allowedRoles.map((r) => r.trim().toLowerCase()).filter(Boolean));
-    if (!wanted.size) return true;
+    if (!wanted.size) return false;
 
     const inlineRoles = Array.isArray(user.UserRoles) ? user.UserRoles : [];
     if (inlineRoles.length > 0) {
@@ -80,17 +81,23 @@ async function userHasWriteOffRole(
         });
     }
 
-    for (const roleName of allowedRoles) {
-        try {
-            const holders = await ActiveRoleHolderIDs(roleName, { Provider: provider, User: user });
-            if (holders.some((id) => id.toLowerCase() === String(user.ID).toLowerCase())) {
-                return true;
-            }
-        } catch {
-            // Continue checking remaining roles
-        }
+    try {
+        const userID = RequireUUID(String(user.ID ?? ''), 'UserID');
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+        const res = await rv.RunView<{ Role?: string | null }>(
+            {
+                EntityName: 'MJ: User Roles',
+                ExtraFilter: `UserID='${userID}'`,
+                Fields: ['Role'],
+                ResultType: 'simple',
+            },
+            user,
+        );
+        if (!res.Success) return false;
+        return (res.Results ?? []).some((r) => wanted.has(String(r.Role ?? '').trim().toLowerCase()));
+    } catch {
+        return false;
     }
-    return false;
 }
 
 @RegisterClass(BaseRemotableOperation, 'Orders.WriteOffReceivable')
@@ -171,7 +178,7 @@ export class WriteOffReceivableOperation extends OrdersWriteOffReceivableOperati
             if (!OPEN_SCHEDULE_STATUSES.has(schedule.Status)) {
                 return fail(
                     'INVALID_STATUS',
-                    `Installment #${schedule.InstallmentNumber} has status '${schedule.Status}' and cannot be written off.`,
+                    `Installment #${schedule.InstallmentNumber} has status '${schedule.Status}' and cannot be written off (only Invoiced installments carry an Accounts Receivable balance).`,
                 );
             }
             const instBalance = round2(Number(schedule.Balance ?? 0));
@@ -184,7 +191,7 @@ export class WriteOffReceivableOperation extends OrdersWriteOffReceivableOperati
             const schedRes = await rv.RunView<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity>(
                 {
                     EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
-                    ExtraFilter: `OrderHeaderID='${orderHeaderID}' AND Status IN ('Scheduled','Invoiced') AND Balance > 0`,
+                    ExtraFilter: `OrderHeaderID='${orderHeaderID}'`,
                     OrderBy: 'InstallmentNumber ASC',
                     ResultType: 'entity_object',
                 },
@@ -193,7 +200,27 @@ export class WriteOffReceivableOperation extends OrdersWriteOffReceivableOperati
             if (!schedRes.Success) {
                 return fail('ERROR', schedRes.ErrorMessage || `Could not load payment schedule for order ${order.OrderNumber ?? order.ID}.`);
             }
-            targetSchedules = schedRes.Results ?? [];
+            const allSchedules = schedRes.Results ?? [];
+            if (allSchedules.length > 0) {
+                // Under D92, only Invoiced installments have been debited to Accounts Receivable.
+                // Unbilled Scheduled installments have no AR behind them and cannot be written off against AR.
+                const invoicedOpen = allSchedules.filter(
+                    (s) => OPEN_SCHEDULE_STATUSES.has(s.Status) && round2(Number(s.Balance ?? 0)) > 0,
+                );
+                if (invoicedOpen.length === 0) {
+                    return fail(
+                        'NO_OPEN_BALANCE',
+                        `Order ${order.OrderNumber ?? order.ID} has no invoiced installments with an open Accounts Receivable balance to write off.`,
+                    );
+                }
+                const invoicedOpenTotal = round2(
+                    invoicedOpen.reduce((sum, s) => sum + round2(Number(s.Balance ?? 0)), 0),
+                );
+                maxAmount = Math.min(orderBalance, invoicedOpenTotal);
+                targetSchedules = invoicedOpen;
+            } else {
+                targetSchedules = [];
+            }
         }
 
         const writeOffAmount = input.Amount != null ? round2(Number(input.Amount)) : maxAmount;
@@ -244,17 +271,30 @@ export class WriteOffReceivableOperation extends OrdersWriteOffReceivableOperati
         }
 
         const remainingBalance = round2(Math.max(0, orderBalance - writeOffAmount));
-        const isFullOrderWriteOff = remainingBalance === 0;
-        const scheduleIDsToMark: string[] = [];
-        if (scheduleID) {
-            if (writeOffAmount >= round2(Number(targetSchedules[0].Balance ?? 0) - 0.005)) {
-                scheduleIDsToMark.push(targetSchedules[0].ID);
-            }
-        } else if (isFullOrderWriteOff) {
-            for (const s of targetSchedules) {
-                scheduleIDsToMark.push(s.ID);
-            }
+        // Allocate the write-off across target Invoiced installments so both full and partial
+        // write-offs reduce AmountCredited/Balance and cannot be repeated past the installment.
+        const scheduleAllocations: Array<{
+            schedule: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity;
+            applyAmount: number;
+            nextBalance: number;
+            markWrittenOff: boolean;
+        }> = [];
+        let toAllocate = writeOffAmount;
+        for (const s of targetSchedules) {
+            if (toAllocate <= 0) break;
+            const instBal = round2(Number(s.Balance ?? 0));
+            if (!(instBal > 0)) continue;
+            const applyAmount = round2(Math.min(toAllocate, instBal));
+            const nextBalance = round2(Math.max(0, instBal - applyAmount));
+            scheduleAllocations.push({
+                schedule: s,
+                applyAmount,
+                nextBalance,
+                markWrittenOff: nextBalance === 0,
+            });
+            toAllocate = round2(Math.max(0, toAllocate - applyAmount));
         }
+        const scheduleIDsToMark = scheduleAllocations.filter((a) => a.markWrittenOff).map((a) => a.schedule.ID);
 
         if (input.Preview) {
             return {
@@ -314,34 +354,44 @@ export class WriteOffReceivableOperation extends OrdersWriteOffReceivableOperati
             return fail('JE_FAILED', `Journal entry booking failed: ${err instanceof Error ? err.message : String(err)}`);
         }
 
-        // Mark affected payment schedule rows as WrittenOff.
+        // Persist partial/full write-off against each affected payment schedule row so Balance and
+        // AmountCredited drop immediately and repeated partial write-offs cannot exceed the installment.
         const writtenOffScheduleIDs: string[] = [];
-        for (const s of targetSchedules) {
-            if (!scheduleIDsToMark.includes(s.ID)) continue;
-            s.Status = 'WrittenOff';
+        for (const alloc of scheduleAllocations) {
+            const s = alloc.schedule;
+            s.AmountCredited = round2(Number(s.AmountCredited ?? 0) + alloc.applyAmount);
+            s.Balance = alloc.nextBalance;
+            if (alloc.markWrittenOff) {
+                s.Status = 'WrittenOff';
+            }
             const saved = await s.Save();
             if (!saved) {
-                LogError(`[BizAppsOrders] WriteOffReceivable: could not mark schedule ${s.ID} WrittenOff: ${s.LatestResult?.CompleteMessage ?? 'save failed'}`);
-            } else {
+                const errMsg = s.LatestResult?.CompleteMessage ?? 'save failed';
+                LogError(`[BizAppsOrders] WriteOffReceivable: could not update schedule ${s.ID}: ${errMsg}`);
+                return fail(
+                    'ERROR',
+                    `Journal entry ${journalEntryID ?? '(posted)'} was created, but payment schedule ${s.ID} could not be updated: ${errMsg}`,
+                );
+            }
+            if (alloc.markWrittenOff) {
                 writtenOffScheduleIDs.push(s.ID);
             }
         }
 
-        // Record audit note on the order header.
+        // Persist cumulative WrittenOffAmount, updated Balance, and audit note on OrderHeader.
+        // Never mutate AmountPaid (which remains strictly cash/credit payments); spRecalcOrderHeaderTotals
+        // subtracts WrittenOffAmount from Balance so write-offs survive every subsequent recalculation.
         const auditLine = `[Write-Off ${writeOffDay}] ${writeOffAmount.toFixed(2)} — ${reason}${journalEntryID ? ` (JE: ${journalEntryID})` : ''}`;
         order.Notes = order.Notes ? `${order.Notes}\n${auditLine}` : auditLine;
-        await order.Save();
-
-        // Reduce OrderHeader.Balance (and increment AmountPaid) so non-scheduled orders drop off the overdue worklist.
-        const execSql = (provider as unknown as { ExecuteSQL?: (sql: string, params?: unknown[], options?: unknown, user?: UserInfo) => Promise<unknown> }).ExecuteSQL;
-        if (typeof execSql === 'function') {
-            const newAmountPaid = round2(Number(order.AmountPaid ?? 0) + writeOffAmount);
-            await execSql.call(
-                provider,
-                `UPDATE [__mj_BizAppsOrders].[OrderHeader] SET AmountPaid = ${newAmountPaid}, Balance = ${remainingBalance} WHERE ID = '${orderHeaderID}'`,
-                undefined,
-                undefined,
-                user,
+        order.WrittenOffAmount = round2(Number(order.WrittenOffAmount ?? 0) + writeOffAmount);
+        order.Balance = remainingBalance;
+        const orderSaved = await order.Save();
+        if (!orderSaved) {
+            const errMsg = order.LatestResult?.CompleteMessage ?? 'save failed';
+            LogError(`[BizAppsOrders] WriteOffReceivable: could not save OrderHeader ${order.ID}: ${errMsg}`);
+            return fail(
+                'ERROR',
+                `Journal entry ${journalEntryID ?? '(posted)'} was created, but order ${order.OrderNumber ?? order.ID} could not be updated: ${errMsg}`,
             );
         }
 

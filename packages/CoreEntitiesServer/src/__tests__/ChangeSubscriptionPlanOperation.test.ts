@@ -180,7 +180,7 @@ describe('Orders.ChangeSubscriptionPlan (bc-aidp-next-golive#319)', () => {
         expect(created).toHaveLength(0);
     });
 
-    it('Immediate downgrade computes exact proration, marks old subscription Migrated, and links successor', async () => {
+    it('refuses Immediate mode until mid-term term/billing support lands in a follow-up PR', async () => {
         const { provider, existing, created } = makeWorld();
         const out = await exec(
             {
@@ -191,48 +191,26 @@ describe('Orders.ChangeSubscriptionPlan (bc-aidp-next-golive#319)', () => {
             },
             provider,
         );
-        expect(out.Success).toBe(true);
-        expect(out.ResultCode).toBe('CHANGED');
-        expect(out.OldSubscriptionID).toBe(SUB_ID);
-        expect(out.NewSubscriptionID).toBe(NEW_SUB_ID);
-        expect(out.Proration).toMatchObject({
-            Direction: 'Downgrade',
-            CurrentBandAmount: 5000,
-            NewBandAmount: 3000,
-        });
-        expect(out.Proration!.NetAdjustment).toBeLessThan(0);
-        expect(out.Proration!.UnusedCredit).toBeGreaterThan(out.Proration!.NewBandCharge);
-
-        expect(existing.Status).toBe('Migrated');
-        expect(existing.MigratesToSubscriptionID).toBe(NEW_SUB_ID);
-        expect(existing.EndDate?.toISOString().slice(0, 10)).toBe('2026-07-01');
-
-        expect(created).toHaveLength(1);
-        expect(created[0].ProductID).toBe(PROD_3K);
-        expect(created[0].MigratesFromSubscriptionID).toBe(SUB_ID);
-        expect(created[0].StartDate.toISOString().slice(0, 10)).toBe('2026-07-02');
-        expect(created[0].EndDate?.toISOString().slice(0, 10)).toBe('2026-12-31');
+        expect(out.Success).toBe(false);
+        expect(out.ResultCode).toBe('INVALID_STATUS');
+        expect(existing.Status).toBe('Active');
+        expect(existing.ProductID).toBe(PROD_5K);
+        expect(created).toHaveLength(0);
     });
 
-    it('Immediate upgrade computes positive NetAdjustment in Preview mode without writing', async () => {
-        mocks.prices = [{ ID: 'price-2', Amount: 8000, Status: 'Active', Priority: 1 }];
-        const { provider, existing, created } = makeWorld();
+    it('refuses NextTerm when a pending renewal draft order exists', async () => {
+        const { provider, existing } = makeWorld();
+        (provider as unknown as { ExecuteSQL: ReturnType<typeof vi.fn> }).ExecuteSQL = vi
+            .fn()
+            .mockResolvedValue([{ OrderNumber: 'ORD-000999', Status: 'Draft' }]);
         const out = await exec(
-            {
-                SubscriptionID: SUB_ID,
-                NewProductID: PROD_8K,
-                Mode: 'Immediate',
-                EffectiveDate: '2026-07-02',
-                Preview: true,
-            },
+            { SubscriptionID: SUB_ID, NewProductID: PROD_3K, Mode: 'NextTerm' },
             provider,
         );
-        expect(out.Success).toBe(true);
-        expect(out.ResultCode).toBe('PREVIEWED');
-        expect(out.Proration?.Direction).toBe('Upgrade');
-        expect(out.Proration!.NetAdjustment).toBeGreaterThan(0);
-        expect(existing.Status).toBe('Active');
-        expect(created).toHaveLength(0);
+        expect(out.Success).toBe(false);
+        expect(out.ResultCode).toBe('INVALID_STATUS');
+        expect(out.Message).toContain('ORD-000999');
+        expect(existing.ProductID).toBe(PROD_5K);
     });
 
     it('refuses subscription type mismatch unless AdoptProductType is true', async () => {
@@ -252,14 +230,7 @@ describe('Orders.ChangeSubscriptionPlan (bc-aidp-next-golive#319)', () => {
         expect(allowed.TypeMoved).toBe(true);
     });
 
-    it('refuses EffectiveDate outside the active term and Canceled subscriptions', async () => {
-        const { provider } = makeWorld();
-        const badDate = await exec(
-            { SubscriptionID: SUB_ID, NewProductID: PROD_3K, Mode: 'Immediate', EffectiveDate: '2027-02-01' },
-            provider,
-        );
-        expect(badDate.ResultCode).toBe('INVALID_DATE');
-
+    it('refuses Canceled subscriptions', async () => {
         const { provider: canceledProvider } = makeWorld({ Status: 'Canceled' });
         const badStatus = await exec(
             { SubscriptionID: SUB_ID, NewProductID: PROD_3K, Mode: 'NextTerm' },

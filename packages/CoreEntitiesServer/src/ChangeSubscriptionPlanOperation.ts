@@ -4,42 +4,31 @@
  * MODES:
  *   - `NextTerm` (default): moves the existing subscription onto `NewProductID` (and optionally its
  *     `SubscriptionTypeID` when `AdoptProductType` is true) so the next renewal books on the new
- *     band while preserving every historical `SubscriptionTerm` row untouched.
- *   - `Immediate`: mid-term upgrade or downgrade with exact Decimal.js proration via
- *     `calculateSubscriptionProration`. Computes `UnusedCredit` for the remaining days on the old
- *     band and `NewBandCharge` for the remaining days on the new band (`NetAdjustment = NewBandCharge - UnusedCredit`),
- *     creates the successor subscription linked via `MigratesFromSubscriptionID` ↔ `MigratesToSubscriptionID`
- *     with `StartDate = effectiveDate`, and transitions the old subscription to `Status = 'Migrated'`
- *     with `EndDate = effectiveDate - 1 day` so full subscription history is preserved.
+ *     band while preserving every historical `SubscriptionTerm` row untouched. Refuses when a
+ *     pending renewal draft order already exists for the subscription (matching
+ *     `Orders.ChangeSubscriptionProduct`).
+ *   - `Immediate`: currently refused until the follow-up PR ships full mid-term term creation,
+ *     adjustment order/credit billing, and gateway-billed guards.
  *
  * CONNECTS TO:
  *   CONTRACT: @mj-biz-apps/orders-entities (change-subscription-plan-operation.ts)
- *   MATH:     @mj-biz-apps/orders-entities (financial/subscription-proration.ts)
  *
  * @module @mj-biz-apps/orders-core-entities-server
  */
 import { BaseRemotableOperation, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
-    calculateSubscriptionProration,
     OrdersChangeSubscriptionPlanOperation as OrdersChangeSubscriptionPlanOperationBase,
-    Today,
-    ToISODate,
     type mjBizAppsOrdersSubscriptionEntity,
     type OrdersChangeSubscriptionPlanInput,
     type OrdersChangeSubscriptionPlanOutput,
     type OrdersChangeSubscriptionPlanResultCode,
     type PlanChangeMode,
-    type PlanChangeProrationBreakdown,
-    type ProrationConvention,
 } from '@mj-biz-apps/orders-entities';
-import { CalendarDayOrToday } from './calendar-day.js';
-import { RequireOptionalDay, RequireUUID } from './sql-guards.js';
+import { RequireUUID } from './sql-guards.js';
 
 const SUBSCRIPTION_ENTITY = 'MJ_BizApps_Orders: Subscriptions';
-const SUBSCRIPTION_TERM_ENTITY = 'MJ_BizApps_Orders: Subscription Terms';
 const PRODUCT_ENTITY = 'MJ_BizApps_Orders: Products';
-const PRODUCT_PRICE_ENTITY = 'MJ_BizApps_Orders: Product Prices';
 
 interface ProductRow {
     ID: string;
@@ -47,28 +36,6 @@ interface ProductRow {
     Status: string;
     CompanyID: string | null;
     SubscriptionTypeID: string | null;
-}
-
-interface TermRow {
-    ID: string;
-    StartDate: Date | string;
-    EndDate: Date | string;
-    Amount: number | string;
-    Status: string;
-    TermNumber: number;
-}
-
-interface ProductPriceRow {
-    ID: string;
-    Amount: number | string;
-    Status: string;
-    Priority: number | null;
-}
-
-function addDaysISO(isoDay: string, deltaDays: number): string {
-    const d = new Date(`${isoDay}T00:00:00.000Z`);
-    d.setUTCDate(d.getUTCDate() + deltaDays);
-    return d.toISOString().slice(0, 10);
 }
 
 @RegisterClass(BaseRemotableOperation, 'Orders.ChangeSubscriptionPlan')
@@ -86,15 +53,20 @@ export class ChangeSubscriptionPlanOperation extends OrdersChangeSubscriptionPla
             Mode: mode,
         });
 
+        if (mode === 'Immediate') {
+            return fail(
+                'INVALID_STATUS',
+                'Immediate mid-term plan changes are not yet supported; use Mode "NextTerm" to schedule the band change for the next renewal.',
+            );
+        }
+
         let subscriptionID: string;
         let newProductID: string;
-        let requestedEffectiveDate: string | null;
         try {
             if (!input?.SubscriptionID) return fail('ERROR', 'SubscriptionID is required.');
             if (!input?.NewProductID) return fail('ERROR', 'NewProductID is required.');
             subscriptionID = RequireUUID(input.SubscriptionID, 'SubscriptionID');
             newProductID = RequireUUID(input.NewProductID, 'NewProductID');
-            requestedEffectiveDate = ToISODate(RequireOptionalDay(input.EffectiveDate, 'EffectiveDate'));
         } catch (err) {
             return fail('ERROR', err instanceof Error ? err.message : String(err));
         }
@@ -125,8 +97,18 @@ export class ChangeSubscriptionPlanOperation extends OrdersChangeSubscriptionPla
             };
         }
 
+        // Refuse when a pending renewal draft order already exists (matching Orders.ChangeSubscriptionProduct):
+        // confirming that draft would overwrite the band change.
+        const pendingRenewal = await this.pendingRenewalOrder(provider, subscriptionID);
+        if (pendingRenewal) {
+            return fail(
+                'INVALID_STATUS',
+                `Subscription ${sub.SubscriptionNumber ?? sub.ID} has a pending renewal order (${pendingRenewal.OrderNumber}, ${pendingRenewal.Status}). Void or update that renewal order before changing plans.`,
+            );
+        }
+
         const rv = new RunView(provider as unknown as IRunViewProvider);
-        const [oldProdRes, newProdRes, termsRes, pricesRes] = await rv.RunViews([
+        const [oldProdRes, newProdRes] = await rv.RunViews([
             {
                 EntityName: PRODUCT_ENTITY,
                 ExtraFilter: `ID='${RequireUUID(sub.ProductID, 'CurrentProductID')}'`,
@@ -138,20 +120,6 @@ export class ChangeSubscriptionPlanOperation extends OrdersChangeSubscriptionPla
                 ExtraFilter: `ID='${newProductID}'`,
                 Fields: ['ID', 'Name', 'Status', 'CompanyID', 'SubscriptionTypeID'],
                 ResultType: 'simple',
-            },
-            {
-                EntityName: SUBSCRIPTION_TERM_ENTITY,
-                ExtraFilter: `SubscriptionID='${subscriptionID}' AND Status IN ('Active','Scheduled')`,
-                OrderBy: 'TermNumber DESC',
-                ResultType: 'simple',
-                Fields: ['ID', 'StartDate', 'EndDate', 'Amount', 'Status', 'TermNumber'],
-            },
-            {
-                EntityName: PRODUCT_PRICE_ENTITY,
-                ExtraFilter: `ProductID='${newProductID}' AND Status='Active'`,
-                OrderBy: 'Priority ASC',
-                ResultType: 'simple',
-                Fields: ['ID', 'Amount', 'Status', 'Priority'],
             },
         ], user);
 
@@ -176,41 +144,12 @@ export class ChangeSubscriptionPlanOperation extends OrdersChangeSubscriptionPla
             );
         }
 
-        // NextTerm mode: update ProductID (and optionally SubscriptionTypeID) in place so next renewal books on the new band.
-        if (mode === 'NextTerm') {
-            const previousProductID = sub.ProductID;
-            if (input.Preview) {
-                return {
-                    Success: true,
-                    ResultCode: 'PREVIEWED',
-                    Message: `Preview: ${sub.SubscriptionNumber ?? sub.ID} will switch from ${oldProduct?.Name ?? previousProductID} to ${newProduct.Name} at next renewal.`,
-                    Mode: mode,
-                    OldSubscriptionID: sub.ID,
-                    OldSubscriptionNumber: sub.SubscriptionNumber ?? null,
-                    NewSubscriptionID: sub.ID,
-                    NewSubscriptionNumber: sub.SubscriptionNumber ?? null,
-                    PreviousProductID: previousProductID,
-                    PreviousProductName: oldProduct?.Name ?? null,
-                    NewProductID: newProduct.ID,
-                    NewProductName: newProduct.Name,
-                    TypeMoved: typeDiffers,
-                    Proration: null,
-                };
-            }
-
-            sub.ProductID = newProduct.ID;
-            if (typeDiffers && input.AdoptProductType) {
-                sub.SubscriptionTypeID = newProduct.SubscriptionTypeID;
-            }
-            const saved = await sub.Save();
-            if (!saved) {
-                return fail('ERROR', sub.LatestResult?.CompleteMessage || `Could not save plan change on ${sub.SubscriptionNumber ?? sub.ID}.`);
-            }
-
+        const previousProductID = sub.ProductID;
+        if (input.Preview) {
             return {
                 Success: true,
-                ResultCode: 'CHANGED',
-                Message: `${sub.SubscriptionNumber ?? sub.ID} moved from ${oldProduct?.Name ?? previousProductID} to ${newProduct.Name} for next renewal.`,
+                ResultCode: 'PREVIEWED',
+                Message: `Preview: ${sub.SubscriptionNumber ?? sub.ID} will switch from ${oldProduct?.Name ?? previousProductID} to ${newProduct.Name} at next renewal.`,
                 Mode: mode,
                 OldSubscriptionID: sub.ID,
                 OldSubscriptionNumber: sub.SubscriptionNumber ?? null,
@@ -225,139 +164,69 @@ export class ChangeSubscriptionPlanOperation extends OrdersChangeSubscriptionPla
             };
         }
 
-        // Immediate mode: mid-term band change with exact Decimal.js proration and Migrated -> successor linkage.
-        const activeTerm = (termsRes.Success ? (termsRes.Results?.[0] as TermRow | undefined) : undefined) ?? null;
-        const termStart = ToISODate(activeTerm?.StartDate ?? sub.StartDate);
-        const termEnd = ToISODate(activeTerm?.EndDate ?? sub.EndDate);
-        if (!termStart || !termEnd) {
-            return fail('INVALID_DATE', `Subscription ${sub.SubscriptionNumber ?? sub.ID} has no active term dates to prorate against.`);
+        sub.ProductID = newProduct.ID;
+        if (typeDiffers && input.AdoptProductType) {
+            sub.SubscriptionTypeID = newProduct.SubscriptionTypeID;
         }
-
-        const todayObj = await CalendarDayOrToday(null, provider, user);
-        const effectiveDate = requestedEffectiveDate ?? ToISODate(todayObj) ?? Today();
-        if (effectiveDate < termStart || effectiveDate > termEnd) {
-            return fail(
-                'INVALID_DATE',
-                `EffectiveDate (${effectiveDate}) must fall within the current term (${termStart} to ${termEnd}).`,
-            );
-        }
-
-        const currentBandAmount =
-            input.CurrentBandAmount != null
-                ? Number(input.CurrentBandAmount)
-                : activeTerm?.Amount != null
-                    ? Number(activeTerm.Amount)
-                    : 0;
-        const activePriceRow = (pricesRes.Success ? (pricesRes.Results?.[0] as ProductPriceRow | undefined) : undefined) ?? null;
-        const newBandAmount =
-            input.NewBandAmount != null
-                ? Number(input.NewBandAmount)
-                : activePriceRow?.Amount != null
-                    ? Number(activePriceRow.Amount)
-                    : 0;
-
-        if (!Number.isFinite(currentBandAmount) || currentBandAmount < 0 || !Number.isFinite(newBandAmount) || newBandAmount < 0) {
-            return fail('ERROR', 'CurrentBandAmount and NewBandAmount must be non-negative numbers.');
-        }
-
-        const convention: ProrationConvention = input.ProrationConvention ?? 'daily-actual';
-        const direction: PlanChangeProrationBreakdown['Direction'] =
-            newBandAmount > currentBandAmount ? 'Upgrade' : newBandAmount < currentBandAmount ? 'Downgrade' : 'Lateral';
-        const changeType = direction === 'Downgrade' ? 'downgrade' : 'upgrade';
-
-        const prorationResult = calculateSubscriptionProration({
-            changeType,
-            convention,
-            termStart,
-            termEnd,
-            effectiveDate,
-            oldTermPrice: currentBandAmount,
-            newTermPrice: newBandAmount,
-        });
-
-        const proration: PlanChangeProrationBreakdown = {
-            EffectiveDate: effectiveDate,
-            TermStart: termStart,
-            TermEnd: termEnd,
-            Convention: convention,
-            RemainingFraction: prorationResult.exact.prorationFactor,
-            CurrentBandAmount: prorationResult.oldTermPrice,
-            NewBandAmount: prorationResult.newTermPrice,
-            UnusedCredit: prorationResult.unusedOldCredit,
-            NewBandCharge: prorationResult.proratedNewCharge,
-            NetAdjustment: prorationResult.netAmountDue,
-            Direction: direction,
-        };
-
-        if (input.Preview) {
-            return {
-                Success: true,
-                ResultCode: 'PREVIEWED',
-                Message: `Preview (${direction}): change ${sub.SubscriptionNumber ?? sub.ID} from ${oldProduct?.Name ?? sub.ProductID} to ${newProduct.Name} effective ${effectiveDate}. Net adjustment: ${proration.NetAdjustment.toFixed(2)}.`,
-                Mode: mode,
-                OldSubscriptionID: sub.ID,
-                OldSubscriptionNumber: sub.SubscriptionNumber ?? null,
-                NewSubscriptionID: null,
-                NewSubscriptionNumber: null,
-                PreviousProductID: sub.ProductID,
-                PreviousProductName: oldProduct?.Name ?? null,
-                NewProductID: newProduct.ID,
-                NewProductName: newProduct.Name,
-                TypeMoved: typeDiffers,
-                Proration: proration,
-            };
-        }
-
-        // Create successor subscription linked to the old subscription via MigratesFromSubscriptionID.
-        const successor = await provider.GetEntityObject<mjBizAppsOrdersSubscriptionEntity>(SUBSCRIPTION_ENTITY, user);
-        successor.NewRecord();
-        successor.CompanyID = sub.CompanyID;
-        successor.OrderLineID = sub.OrderLineID;
-        successor.ProductID = newProduct.ID;
-        successor.SubscriptionTypeID = typeDiffers && input.AdoptProductType ? newProduct.SubscriptionTypeID : sub.SubscriptionTypeID;
-        successor.HolderOrganizationID = sub.HolderOrganizationID;
-        successor.BeneficiaryPersonID = sub.BeneficiaryPersonID;
-        successor.Status = 'Active';
-        successor.StartDate = new Date(`${effectiveDate}T00:00:00.000Z`);
-        successor.EndDate = new Date(`${termEnd}T00:00:00.000Z`);
-        successor.AutoRenew = sub.AutoRenew;
-        successor.RenewalLeadDays = sub.RenewalLeadDays;
-        successor.RenewalIncreasePercent = sub.RenewalIncreasePercent;
-        successor.DefaultCustomerPaymentMethodID = sub.DefaultCustomerPaymentMethodID;
-        successor.MigratesFromSubscriptionID = sub.ID;
-
-        const successorSaved = await successor.Save();
-        if (!successorSaved) {
-            return fail('ERROR', successor.LatestResult?.CompleteMessage || `Could not create successor subscription for ${sub.SubscriptionNumber ?? sub.ID}.`);
-        }
-
-        // Transition original subscription to Migrated and link forward to the successor.
-        const oldEndISO = effectiveDate > termStart ? addDaysISO(effectiveDate, -1) : effectiveDate;
-        sub.Status = 'Migrated';
-        sub.EndDate = new Date(`${oldEndISO}T00:00:00.000Z`);
-        sub.MigratesToSubscriptionID = successor.ID;
-
-        const oldSaved = await sub.Save();
-        if (!oldSaved) {
-            return fail('ERROR', sub.LatestResult?.CompleteMessage || `Successor ${successor.ID} was created, but original subscription ${sub.SubscriptionNumber ?? sub.ID} could not be marked Migrated.`);
+        const saved = await sub.Save();
+        if (!saved) {
+            return fail('ERROR', sub.LatestResult?.CompleteMessage || `Could not save plan change on ${sub.SubscriptionNumber ?? sub.ID}.`);
         }
 
         return {
             Success: true,
             ResultCode: 'CHANGED',
-            Message: `${direction}: migrated ${sub.SubscriptionNumber ?? sub.ID} from ${oldProduct?.Name ?? sub.ProductID} to ${newProduct.Name} effective ${effectiveDate} (net adjustment ${proration.NetAdjustment.toFixed(2)}).`,
+            Message: `${sub.SubscriptionNumber ?? sub.ID} moved from ${oldProduct?.Name ?? previousProductID} to ${newProduct.Name} for next renewal.`,
             Mode: mode,
             OldSubscriptionID: sub.ID,
             OldSubscriptionNumber: sub.SubscriptionNumber ?? null,
-            NewSubscriptionID: successor.ID,
-            NewSubscriptionNumber: successor.SubscriptionNumber ?? null,
-            PreviousProductID: sub.ProductID,
+            NewSubscriptionID: sub.ID,
+            NewSubscriptionNumber: sub.SubscriptionNumber ?? null,
+            PreviousProductID: previousProductID,
             PreviousProductName: oldProduct?.Name ?? null,
             NewProductID: newProduct.ID,
             NewProductName: newProduct.Name,
             TypeMoved: typeDiffers,
-            Proration: proration,
+            Proration: null,
         };
+    }
+
+    /**
+     * Check for a live renewal order for this subscription that has not yet produced a term
+     * (matching `Orders.ChangeSubscriptionProduct.pendingRenewalOrder`).
+     */
+    private async pendingRenewalOrder(
+        provider: IMetadataProvider,
+        subscriptionID: string,
+    ): Promise<{ OrderNumber: string; Status: string } | null> {
+        const db = provider as unknown as {
+            PlatformKey?: string;
+            ExecuteSQL?: (sql: string) => Promise<unknown>;
+        };
+        if (typeof db.ExecuteSQL !== 'function') {
+            return null;
+        }
+        const id = RequireUUID(subscriptionID, 'SubscriptionID');
+        const isPg = db.PlatformKey === 'postgresql';
+        const sql = isPg
+            ? `SELECT oh."OrderNumber", oh."Status"
+               FROM __mj_BizAppsOrders."OrderLine" ol
+               JOIN __mj_BizAppsOrders."OrderHeader" oh ON oh."ID" = ol."OrderHeaderID"
+               WHERE ol."RenewsSubscriptionID" = '${id}'
+                 AND oh."Status" <> 'Voided'
+                 AND NOT EXISTS (SELECT 1 FROM __mj_BizAppsOrders."SubscriptionTerm" st WHERE st."OrderLineID" = ol."ID")
+               ORDER BY oh."OrderDate" DESC, oh."OrderNumber" DESC
+               LIMIT 1`
+            : `SELECT TOP 1 oh.OrderNumber, oh.Status
+               FROM __mj_BizAppsOrders.OrderLine ol
+               JOIN __mj_BizAppsOrders.OrderHeader oh ON oh.ID = ol.OrderHeaderID
+               WHERE ol.RenewsSubscriptionID = '${id}'
+                 AND oh.Status <> 'Voided'
+                 AND NOT EXISTS (SELECT 1 FROM __mj_BizAppsOrders.SubscriptionTerm st WHERE st.OrderLineID = ol.ID)
+               ORDER BY oh.OrderDate DESC, oh.OrderNumber DESC`;
+        const rows = (await db.ExecuteSQL(sql)) as Array<{ OrderNumber: string; Status: string }>;
+        const row = Array.isArray(rows) ? rows[0] : undefined;
+        return row ? { OrderNumber: String(row.OrderNumber), Status: String(row.Status) } : null;
     }
 }
 
