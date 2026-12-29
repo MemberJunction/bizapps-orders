@@ -734,6 +734,62 @@ export interface JournalEntryPreview {
 }
 
 /**
+ * Input for `Orders.ChangeSubscriptionProduct`.
+ *
+ * Corrects the product on one or more subscriptions: what they are subscriptions TO, and so what
+ * their next renewal is placed on. Writes the subscription rows and nothing else. The order that
+ * sold the current term, its journal and its deal keep the product they were booked with; the next
+ * renewal carries the new product at the current term's price plus the increase.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface OrdersChangeSubscriptionProductInput {
+    /** The subscriptions to correct. Every ID must be a subscription's row ID. */
+    SubscriptionIDs: string[];
+    /** The product they should be on: Active, and a subscription product (one with a subscription type). */
+    ProductID: string;
+    /**
+     * When the product's subscription type differs from a subscription's, move the subscription to
+     * the product's type as well (term length, cadence and lead time follow the type). Left out or
+     * false, such a subscription is refused and reported, so a term length never changes unnoticed.
+     */
+    AdoptProductType?: boolean;
+}
+
+/**
+ * Output for `Orders.ChangeSubscriptionProduct`.
+ *
+ * One entry per subscription asked for, whether or not it changed.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface SubscriptionProductChange {
+    SubscriptionID: string;
+    SubscriptionNumber: string | null;
+    PreviousProductID: string | null;
+    PreviousProductName: string | null;
+    CurrentProductID: string | null;
+    CurrentProductName: string | null;
+    /** True when the subscription was also moved to the product's subscription type. */
+    TypeMoved: boolean;
+    /** Something a person should know about a row that was written: the product is sold by another company, for one. */
+    Warning?: string;
+    /** True when the row was written. False when it was already on the product, or when it failed. */
+    Changed: boolean;
+    /** Set when this subscription could not be changed: not found, a type that differs, or a refused save. */
+    Error?: string;
+}
+
+export interface OrdersChangeSubscriptionProductOutput {
+    Success: boolean;
+    Message?: string;
+    Updated: number;
+    Unchanged: number;
+    Failed: number;
+    Changes: SubscriptionProductChange[];
+}
+
+/**
  * Input for `Orders.CheckCoverageOverlap`.
  *
  * Whether any subscription line of a saved draft order would overlap coverage its holder already
@@ -882,6 +938,12 @@ export interface ConfirmReadinessOutput {
      * a concession worth 1000.00 with no approved Price concession recorded for it."
      */
     ConcessionProblems: string[];
+    /**
+     * One sentence per thing the gate let through on the order as a whole, which does not hold confirm,
+     * e.g. "Line 2 is priced 2012.00 below its engine price, made up for by line 1, priced 5012.00 above
+     * its own, so the order as a whole gives nothing away by price." (golive #499).
+     */
+    ConcessionNotes: string[];
 }
 
 /**
@@ -1606,6 +1668,17 @@ export interface ProgressWorklistRow {
     OrderStatus: string;
     /** When the order was booked, as an ISO instant. */
     ConfirmedAt?: string | null;
+    /**
+     * Why the caller may not record progress on this line, or null when they may: they replaced a
+     * progress entry on this order, and finance requires a different person to record it (golive #397).
+     * `Orders.RecordProgress` checks again.
+     */
+    RecordBlockedReason?: string | null;
+    /**
+     * Why the caller may not replace this line's latest entry, or null when they may or lack the grant
+     * (see `CanSupersede`): they recorded progress on this order (golive #397). `Orders.RecordProgress` checks again.
+     */
+    SupersedeBlockedReason?: string | null;
 }
 
 export interface OrdersGetProgressWorklistOutput {
@@ -2118,6 +2191,12 @@ export interface PriceOrderInput {
         Quantity: number;
         /** Omit to have the engine resolve it. Supplying it PINS the price, exactly as on a real line. */
         UnitPrice?: number | null;
+        /**
+         * The named price the line is on, carried with a pinned `UnitPrice` so the answer names the
+         * rule it was picked from (a revenue band the rep chose, a named list price). Ignored when
+         * `UnitPrice` is omitted: the engine then decides the rule (golive #470).
+         */
+        ProductPriceID?: string | null;
         DiscountPct?: number | null;
         ServicePeriodStart?: string | null;
         ServicePeriodEnd?: string | null;
@@ -2177,10 +2256,16 @@ export interface PriceOrderOutput {
         /** Present when the line owes no tax, saying why (exempt, non-taxable, no nexus). */
         TaxExemptReason?: string | null;
         /**
-         * The rule that produced `UnitPrice`, or null when the caller pinned the price or no rule
-         * applied. This is what `OrderLine.ProductPriceID` would be stamped with.
+         * The rule that produced `UnitPrice`: the engine's choice, or for a pinned price the
+         * `ProductPriceID` the caller sent with it. Null when neither names one. This is what
+         * `OrderLine.ProductPriceID` would be stamped with.
          */
         ProductPriceID?: string | null;
+        /**
+         * Why this line has no price while the rest of the order does: a revenue band the rep still
+         * has to pick, because the buyer has no revenue on record (golive #470). Absent otherwise.
+         */
+        Error?: string | null;
         /**
          * What the rules say for this line REGARDLESS of any pinned price — the engine's default.
          *
@@ -2445,6 +2530,30 @@ export interface OrdersRecordProgressOutput {
     CatchUpDate?: string | null;
     /** On a supersede: the entry that reversed the replaced observation. Null on a preview, when nothing was superseded, and when the replaced observation posted nothing. */
     ReversalJournalEntryID?: string | null;
+}
+
+/**
+ * Input for `Orders.RecordRefundRequestDecision`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RecordRefundRequestDecisionInput {
+    RefundRequestID: string;
+    /** A Tasks decision outcome code: `Approved`, `ApprovedWithConditions` or `Rejected`. */
+    Outcome: string;
+    Notes?: string;
+}
+
+/**
+ * Output of `Orders.RecordRefundRequestDecision` and `Orders.WithdrawRefundRequest`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RefundRequestDecisionOutput {
+    Success: boolean;
+    Message?: string;
+    /** The request's status after the call. */
+    Status?: string;
 }
 
 /**
@@ -2717,6 +2826,34 @@ export interface RequestAccessOverrideOutput {
 }
 
 /**
+ * Input for `Orders.RequestRefund`.
+ *
+ * A request to refund a captured payment. Nothing moves until it is approved through the task this
+ * raises, and then the requester issues it with `Orders.RefundPayment` for exactly this amount.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RequestRefundInput {
+    PaymentHeaderID: string;
+    /** The amount to refund. Greater than zero, no more than what remains refundable. */
+    Amount: number;
+    /** Why the refund is needed. Required. */
+    Reason: string;
+}
+
+/**
+ * Output of `Orders.RequestRefund`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RequestRefundOutput {
+    Success: boolean;
+    Message?: string;
+    RefundRequestID?: string;
+    ApprovalTaskID?: string;
+}
+
+/**
  * Input for `Orders.ResolveChargeException`.
  *
  * Books the gateway charge a charge-without-payment finance exception names as a paid order, then
@@ -2818,62 +2955,6 @@ export interface OrdersSendExternalInvoicesOutput {
     Skipped: number;
     PreviewedOnly: boolean;
     Results: SendExternalInvoicesResult[];
-}
-
-/**
- * Input for `Orders.ChangeSubscriptionProduct`.
- *
- * Corrects the product on one or more subscriptions: what they are subscriptions TO, and so what
- * their next renewal is placed on. Writes the subscription rows and nothing else. The order that
- * sold the current term, its journal and its deal keep the product they were booked with; the next
- * renewal carries the new product at the current term's price plus the increase.
- *
- * NO import statements — definitions are emitted verbatim.
- */
-export interface OrdersChangeSubscriptionProductInput {
-    /** The subscriptions to correct. Every ID must be a subscription's row ID. */
-    SubscriptionIDs: string[];
-    /** The product they should be on: Active, and a subscription product (one with a subscription type). */
-    ProductID: string;
-    /**
-     * When the product's subscription type differs from a subscription's, move the subscription to
-     * the product's type as well (term length, cadence and lead time follow the type). Left out or
-     * false, such a subscription is refused and reported, so a term length never changes unnoticed.
-     */
-    AdoptProductType?: boolean;
-}
-
-/**
- * Output for `Orders.ChangeSubscriptionProduct`.
- *
- * One entry per subscription asked for, whether or not it changed.
- *
- * NO import statements — definitions are emitted verbatim.
- */
-export interface SubscriptionProductChange {
-    SubscriptionID: string;
-    SubscriptionNumber: string | null;
-    PreviousProductID: string | null;
-    PreviousProductName: string | null;
-    CurrentProductID: string | null;
-    CurrentProductName: string | null;
-    /** True when the subscription was also moved to the product's subscription type. */
-    TypeMoved: boolean;
-    /** Something a person should know about a row that was written: the product is sold by another company, for one. */
-    Warning?: string;
-    /** True when the row was written. False when it was already on the product, or when it failed. */
-    Changed: boolean;
-    /** Set when this subscription could not be changed: not found, a type that differs, or a refused save. */
-    Error?: string;
-}
-
-export interface OrdersChangeSubscriptionProductOutput {
-    Success: boolean;
-    Message?: string;
-    Updated: number;
-    Unchanged: number;
-    Failed: number;
-    Changes: SubscriptionProductChange[];
 }
 
 /**
@@ -3018,10 +3099,26 @@ export interface RenewalCandidate {
     /** The product the renewal is placed on: the subscription's own, or its successor. */
     RenewalProductID?: string;
     /**
-     * The renewal's unit price before the increase. When the line that bought the expiring term bought
-     * several terms (a 24-month line on a 12-month type), one term's share of that line's price.
+     * The renewal's unit price before the increase. When the line that bought the expiring term was
+     * longer than the renewal term (a 24-month line renewing for 12), the term's share of that line's
+     * price: renewal months over line months (golive #338, golive #468).
      */
     BasePrice?: number;
+    /**
+     * The prior line's price, before it was cut to the renewal term's share. Set only when the line
+     * that bought the expiring term was longer than the renewal term (golive #468).
+     */
+    PriorUnitPrice?: number;
+    /** The months the prior line covered. Set when it differs from the renewal term's length (golive #468). */
+    PriorLineMonths?: number;
+    /** The months the renewal term covers. Set alongside `PriorLineMonths`. */
+    RenewalTermMonths?: number;
+    /**
+     * Why a person should check this renewal's price before it bills (golive #468). Set when the prior
+     * line was shorter than the renewal term: it renews at the short line's price, unscaled, since
+     * that price may be a part-year price or a full-year price sold over a short first period.
+     */
+    PriceReview?: string;
     /** Where the base price came from: the prior term's price, its list price, or the successor's list. */
     BasePriceSource?: 'PriorPrice' | 'PriorList' | 'SuccessorList';
     /** The increase applied, in percent: 0 when none is set or the new term crosses no anniversary. */
@@ -3060,6 +3157,16 @@ export interface SpawnRenewalsOutput {
     Skipped: number;
 }
 
+/**
+ * Input for `Orders.WithdrawRefundRequest`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface WithdrawRefundRequestInput {
+    RefundRequestID: string;
+    Notes?: string;
+}
+
 // ============================================================
 // Orders.AdoptExternalInvoice — Adopt External Invoice
 // ============================================================
@@ -3074,6 +3181,7 @@ export class OrdersAdoptExternalInvoiceOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4e69b4ab897b9eab";
 }
 
 // ============================================================
@@ -3090,6 +3198,7 @@ export class OrdersAdvanceOrderStateOperation extends BaseRemotableOperation<Ord
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_44891407a5e62faf";
 }
 
 // ============================================================
@@ -3106,6 +3215,7 @@ export class OrdersAmendArrangementOperation extends BaseRemotableOperation<Amen
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_2ce4df89f902cfe2";
 }
 
 // ============================================================
@@ -3122,6 +3232,7 @@ export class OrdersApplyAccountCreditOperation extends BaseRemotableOperation<Ap
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:payments:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_93966020aab5b7c2";
 }
 
 // ============================================================
@@ -3138,6 +3249,7 @@ export class OrdersCancelExternalInvoiceOperation extends BaseRemotableOperation
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_b0b2c6d2a418b2bf";
 }
 
 // ============================================================
@@ -3145,7 +3257,7 @@ export class OrdersCancelExternalInvoiceOperation extends BaseRemotableOperation
 // ============================================================
 /**
  * Cancel Subscription
- * Cancel a subscription: policy in, reversal out. The subscription type's cancellation mode, refund mode and grace period decide when coverage ends, when access ends and what is refunded; the operation emits the reversal order, stamps the term and logs the lifecycle event in one transaction. Grace extends ACCESS, never revenue — storing one in place of the other silently revokes access early.
+ * Cancel a subscription: policy in, reversal out. The subscription type's cancellation mode, refund mode and grace period decide when coverage ends, when access ends and what is refunded; the operation emits the reversal order, stamps the term and logs the lifecycle event in one transaction. Grace extends ACCESS, never revenue — storing one in place of the other silently revokes access early. When a payment gateway bills the subscription, the gateway is read first and cancelled first: the cancel is refused, with nothing changed, when the gateway cannot be read, has started a billing period Orders has not booked (its renewal on the term's last day), does not confirm, or an open gateway alert says another gateway subscription may be billing; a cancel the gateway already completed is recorded.
  * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
  * under 'Orders.CancelSubscription'. This generated base provides the typed contract only (client-safe).
  */
@@ -3154,6 +3266,7 @@ export class OrdersCancelSubscriptionOperation extends BaseRemotableOperation<Ca
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_01ee23075054a602";
 }
 
 // ============================================================
@@ -3170,6 +3283,24 @@ export class OrdersCapturePaymentOperation extends BaseRemotableOperation<Orders
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_5bbf926c5b32e229";
+}
+
+// ============================================================
+// Orders.ChangeSubscriptionProduct — Change Subscription Product
+// ============================================================
+/**
+ * Change Subscription Product
+ * Correct the product on one or more subscriptions: what they are subscriptions to, and so what their next renewal is placed on. Writes the subscription rows and nothing else: the order that sold the current term, its journal and its deal keep the product they were booked with, and the next renewal carries the new product at the current term's price plus the increase. The product must be Active and a subscription product; a subscription on a different subscription type is refused unless AdoptProductType moves it; a product sold by another company is allowed and reported as a warning; a gateway-billed subscription refuses the change. One line back per subscription.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.ChangeSubscriptionProduct'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersChangeSubscriptionProductOperation extends BaseRemotableOperation<OrdersChangeSubscriptionProductInput, OrdersChangeSubscriptionProductOutput> {
+    public readonly OperationKey = "Orders.ChangeSubscriptionProduct";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:subscriptions:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6e3a88c60e9be408";
 }
 
 // ============================================================
@@ -3186,6 +3317,7 @@ export class OrdersCheckCoverageOverlapOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_0f3dd45870c31e8f";
 }
 
 // ============================================================
@@ -3202,6 +3334,7 @@ export class OrdersCheckEntitlementOperation extends BaseRemotableOperation<Chec
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:entitlement-check";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_685c8a74865f4a4c";
 }
 
 // ============================================================
@@ -3218,6 +3351,7 @@ export class OrdersConfirmReadinessOperation extends BaseRemotableOperation<Conf
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_25704c5ecf385401";
 }
 
 // ============================================================
@@ -3234,6 +3368,7 @@ export class OrdersCreateOrderFromProviderPaymentOperation extends BaseRemotable
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_be0360a606a7c17a";
 }
 
 // ============================================================
@@ -3250,6 +3385,7 @@ export class OrdersDetectOverlappingSubscriptionsOperation extends BaseRemotable
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_38b639656f317c6a";
 }
 
 // ============================================================
@@ -3266,6 +3402,7 @@ export class OrdersDetectUnattestedProgressOperation extends BaseRemotableOperat
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_e00c1e5b9b0a02f9";
 }
 
 // ============================================================
@@ -3282,6 +3419,7 @@ export class OrdersExplainProductGLAccountsOperation extends BaseRemotableOperat
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7988110603046e95";
 }
 
 // ============================================================
@@ -3298,6 +3436,7 @@ export class OrdersFulfillOrderLinesOperation extends BaseRemotableOperation<Ord
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_c6910d88ec59cf27";
 }
 
 // ============================================================
@@ -3314,6 +3453,7 @@ export class OrdersGetBillingWorklistOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7b61fdeeebb5b718";
 }
 
 // ============================================================
@@ -3330,6 +3470,7 @@ export class OrdersGetExternalInvoicingWorklistOperation extends BaseRemotableOp
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_0e8062801627d2d7";
 }
 
 // ============================================================
@@ -3346,6 +3487,7 @@ export class OrdersGetFulfillmentQueueOperation extends BaseRemotableOperation<O
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_d7aa2a7dd8eda8a4";
 }
 
 // ============================================================
@@ -3362,6 +3504,7 @@ export class OrdersGetOverdueWorklistOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_275681435435797f";
 }
 
 // ============================================================
@@ -3378,6 +3521,7 @@ export class OrdersGetPriorReturnsOperation extends BaseRemotableOperation<GetPr
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_bd25e29197c84410";
 }
 
 // ============================================================
@@ -3394,6 +3538,7 @@ export class OrdersGetProgressWorklistOperation extends BaseRemotableOperation<O
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_b4d190aa48573b04";
 }
 
 // ============================================================
@@ -3410,6 +3555,7 @@ export class OrdersGetRenewalWorklistOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_edca3bb84016f9b0";
 }
 
 // ============================================================
@@ -3426,6 +3572,7 @@ export class OrdersIssueExternalInvoiceOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7771571c8ee8cee8";
 }
 
 // ============================================================
@@ -3442,6 +3589,7 @@ export class OrdersIssueInstalmentInvoiceOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4f57fcee5804cbd3";
 }
 
 // ============================================================
@@ -3458,6 +3606,7 @@ export class OrdersListEntitlementsOperation extends BaseRemotableOperation<List
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:entitlement-read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_96653f3c5ff495b2";
 }
 
 // ============================================================
@@ -3474,6 +3623,7 @@ export class OrdersPollExternalPaymentsOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_b228aa7da61c351c";
 }
 
 // ============================================================
@@ -3490,6 +3640,7 @@ export class OrdersPreviewPriceOperation extends BaseRemotableOperation<PreviewP
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_ee24ad4032294d14";
 }
 
 // ============================================================
@@ -3506,6 +3657,7 @@ export class OrdersPriceOrderOperation extends BaseRemotableOperation<PriceOrder
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_2a8ff523f16a9b99";
 }
 
 // ============================================================
@@ -3522,6 +3674,7 @@ export class OrdersReconcilePaymentProviderChargesOperation extends BaseRemotabl
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6d22d35e8efb45e0";
 }
 
 // ============================================================
@@ -3538,6 +3691,7 @@ export class OrdersRecordAccessOverrideDecisionOperation extends BaseRemotableOp
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4e7bbe4e0fa97300";
 }
 
 // ============================================================
@@ -3545,7 +3699,7 @@ export class OrdersRecordAccessOverrideDecisionOperation extends BaseRemotableOp
 // ============================================================
 /**
  * Record Progress
- * Record one attested progress observation on a percentage-of-completion order line and post the cumulative catch-up (plan D90): LineTotalNet × percent complete minus what is already recognised, as a RevenueRecognition entry Dr Deferred Revenue / Cr Sales — mirrored when the delta is negative, so a backward slide reverses through the same subtraction. A zero delta writes nothing and succeeds. Preview computes without writing. Refuses a non-POC line, an unbooked line, a percent outside 0..1, and an observation dated on or before the last posted one; a posted observation is immutable. A date after today, or two or more months before the current business month, warns and still posts. SupersedesMeasurementID, for a user holding MJ.BizApps.Orders.Progress.Supersede, replaces the line's latest observation: its recognition is reversed on its own date, or on day 1 of the first later month with no Posted batch for the line's company when its month has one, and the new catch-up is computed as if it had never posted and booked no earlier than that reversal date, with no row edited.
+ * Record one attested progress observation on a percentage-of-completion order line and post the cumulative catch-up (plan D90): LineTotalNet × percent complete minus what is already recognised, as a RevenueRecognition entry Dr Deferred Revenue / Cr Sales — mirrored when the delta is negative, so a backward slide reverses through the same subtraction. A zero delta writes nothing and succeeds. Preview computes without writing. Refuses a non-POC line, an unbooked line, a percent outside 0..1, and an observation dated on or before the last posted one; a posted observation is immutable. A date on or before the line's company's books-closed-through date (a month finance has closed) is refused, and so is any date when that date cannot be read. A date after today, or two or more months before the current business month, warns and still posts. SupersedesMeasurementID, for a user holding MJ.BizApps.Orders.Progress.Supersede, replaces the line's latest observation: its recognition is reversed on its own date, or on the first open day when finance has closed that month, and the new catch-up is computed as if it had never posted and booked on the date entered, with no row edited.
  * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
  * under 'Orders.RecordProgress'. This generated base provides the typed contract only (client-safe).
  */
@@ -3554,6 +3708,24 @@ export class OrdersRecordProgressOperation extends BaseRemotableOperation<Orders
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_73748203e8ec0eae";
+}
+
+// ============================================================
+// Orders.RecordRefundRequestDecision — Record Refund Request Decision
+// ============================================================
+/**
+ * Record Refund Request Decision
+ * Approve or reject a requested refund. Only an assignee of the request's Tasks approval may decide, never the requester. Records the decision on the approval task and applies it to the request; no money moves.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RecordRefundRequestDecision'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRecordRefundRequestDecisionOperation extends BaseRemotableOperation<RecordRefundRequestDecisionInput, RefundRequestDecisionOutput> {
+    public readonly OperationKey = "Orders.RecordRefundRequestDecision";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:payments:refund";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_d83590c439daaf7d";
 }
 
 // ============================================================
@@ -3570,6 +3742,7 @@ export class OrdersRefundPaymentOperation extends BaseRemotableOperation<RefundP
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:payments:refund";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_52aab304eca8a67f";
 }
 
 // ============================================================
@@ -3577,7 +3750,7 @@ export class OrdersRefundPaymentOperation extends BaseRemotableOperation<RefundP
 // ============================================================
 /**
  * Replace Payment Schedule
- * Set an order's payment schedule to a supplied list of rows (due date, amount, description). Instalments already invoiced, paid or written off must appear in the list with the same due date and amount and are kept unchanged; a list that changes or drops one is refused. The remaining rows replace the order's Scheduled rows, numbered by due date, and must tie to the order's lines by the same check confirm and invoicing run. A confirmed order billed in full without a schedule cannot be given one, and a confirmed order billed by its schedule cannot have it removed. All or none; the same list sent twice writes nothing. Preview reports the result without writing.
+ * Set an order's payment schedule to a supplied list of rows (due date, amount, description). Instalments already invoiced, paid or written off must appear in the list with the same due date and amount and are kept unchanged; a list that changes or drops one is refused. The remaining rows replace the order's Scheduled rows, numbered by due date, and must tie to the order's lines by the same check confirm and invoicing run. A confirmed order billed in full without a schedule cannot be given one, and a confirmed order billed by its schedule cannot have it removed. An instalment not yet invoiced that a payment names cannot be removed, re-dated or lowered below what is paid on it. The order's status is re-read under a lock inside the transaction, so a confirm that lands in between is honoured. All or none; the same list sent twice writes nothing. Preview reports the result without writing.
  * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
  * under 'Orders.ReplacePaymentSchedule'. This generated base provides the typed contract only (client-safe).
  */
@@ -3586,6 +3759,7 @@ export class OrdersReplacePaymentScheduleOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_1de7c7a9217a0414";
 }
 
 // ============================================================
@@ -3602,6 +3776,7 @@ export class OrdersReplayCheckoutStepOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_1691dfd9d810be77";
 }
 
 // ============================================================
@@ -3618,6 +3793,24 @@ export class OrdersRequestAccessOverrideOperation extends BaseRemotableOperation
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_767ed9ed8b77fc40";
+}
+
+// ============================================================
+// Orders.RequestRefund — Request Refund
+// ============================================================
+/**
+ * Request Refund
+ * Request a refund of a captured payment, for an amount and a reason. Needs the finance reversal authorization and the RefundApprovalThreshold setting. Writes a Requested refund request and raises its Tasks approval, assigned to approvers other than the requester; once approved, the requester issues the refund with Orders.RefundPayment for exactly that amount.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RequestRefund'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRequestRefundOperation extends BaseRemotableOperation<RequestRefundInput, RequestRefundOutput> {
+    public readonly OperationKey = "Orders.RequestRefund";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:payments:refund";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_aded1e9ded285a54";
 }
 
 // ============================================================
@@ -3634,6 +3827,7 @@ export class OrdersResolveChargeExceptionOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_ed3637a46f29e798";
 }
 
 // ============================================================
@@ -3650,22 +3844,7 @@ export class OrdersSendExternalInvoicesOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
-}
-
-// ============================================================
-// Orders.ChangeSubscriptionProduct — Change Subscription Product
-// ============================================================
-/**
- * Change Subscription Product
- * Correct the product on one or more subscriptions: what they are subscriptions to, and so what their next renewal is placed on. Writes the subscription rows and nothing else. One line back per subscription.
- * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
- * under 'Orders.ChangeSubscriptionProduct'. This generated base provides the typed contract only (client-safe).
- */
-export class OrdersChangeSubscriptionProductOperation extends BaseRemotableOperation<OrdersChangeSubscriptionProductInput, OrdersChangeSubscriptionProductOutput> {
-    public readonly OperationKey = "Orders.ChangeSubscriptionProduct";
-    public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:subscriptions:write";
-    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_3775e2d745fb9ab2";
 }
 
 // ============================================================
@@ -3682,6 +3861,7 @@ export class OrdersSetRenewalSettingsOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_88d76c0338684221";
 }
 
 // ============================================================
@@ -3698,5 +3878,23 @@ export class OrdersSpawnRenewalsOperation extends BaseRemotableOperation<SpawnRe
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_131c6a4798492a33";
+}
+
+// ============================================================
+// Orders.WithdrawRefundRequest — Withdraw Refund Request
+// ============================================================
+/**
+ * Withdraw Refund Request
+ * The requester closes their own open refund request, Requested or Approved. A Requested one cancels its approval task.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.WithdrawRefundRequest'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersWithdrawRefundRequestOperation extends BaseRemotableOperation<WithdrawRefundRequestInput, RefundRequestDecisionOutput> {
+    public readonly OperationKey = "Orders.WithdrawRefundRequest";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:payments:refund";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_5804838160095c8b";
 }
 

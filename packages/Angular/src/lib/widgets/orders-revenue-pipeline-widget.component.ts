@@ -892,7 +892,24 @@ export function BuildRevenuePipelineSummary(options: {
                 font-size: var(--mj-text-xs);
                 color: var(--mj-text-secondary);
             }
-        `,
+
+            @media (max-width: 640px) {
+                .orpw-header {
+                    align-items: flex-start;
+                }
+
+                .orpw-metrics-strip,
+                .orpw-stage-grid,
+                .orpw-compact .orpw-stage-grid {
+                    grid-template-columns: 1fr;
+                }
+
+                .orpw-order-trailing {
+                    justify-content: flex-start;
+                    max-width: 100%;
+                }
+            }
+        `
     ],
 })
 export class OrdersRevenuePipelineWidgetComponent
@@ -934,7 +951,7 @@ export class OrdersRevenuePipelineWidgetComponent
     @Input() public MaxItems: number = DEFAULT_MAX_REVENUE_PIPELINE_ITEMS;
     @Input() public CompanyId: string | null = null;
     @Input() public UserStateScope: string | null = null;
-    @Output() public UserSettingsChanged = new EventEmitter<OrdersWidgetJsonObject>();
+    @Output() public UserSettingsChanged: EventEmitter<OrdersWidgetJsonObject> = new EventEmitter<OrdersWidgetJsonObject>();
 
     public ActiveStage: RevenuePipelineStageId | null = null;
     public Summary: RevenuePipelineSummary = BuildRevenuePipelineSummary({

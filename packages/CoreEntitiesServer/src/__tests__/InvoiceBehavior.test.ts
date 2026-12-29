@@ -835,4 +835,39 @@ describe('installment documents', () => {
         const [whole] = build({ Lines: lines });
         expect(whole.Rows.map((r) => r.InvoiceText)).toEqual(['Annual support plan']);
     });
+
+    it('itemizes an allocated installment by OrderLine.LineNumber with fallback wording and Option A description (golive #510)', () => {
+        const lines = [
+            line({ ID: 'l-1', LineNumber: 1, CompanyID: CO_A, ProductName: 'License', InvoiceText: 'Annual License', LineTotalNet: 1000, LineTotalGross: 1000 }),
+            line({ ID: 'l-2', LineNumber: 2, CompanyID: CO_B, CompanyName: 'Beta', ProductName: 'Services', InvoiceText: null, LineTotalNet: 600, LineTotalGross: 600 }),
+            line({ ID: 'l-3', LineNumber: 3, CompanyID: CO_A, ProductName: 'Training', InvoiceText: 'Workshop', LineTotalNet: 400, LineTotalGross: 400 }),
+        ];
+        const [doc] = build({
+            Order: order({ TotalGross: 2000, Description: 'Order note' }),
+            Lines: lines,
+            Instalment: instalment({
+                InstallmentNumber: 1,
+                InstallmentCount: 4,
+                Amount: 800,
+                DueDate: '2026-01-15',
+                InvoiceText: 'Q1 Billing Memo',
+                Allocations: [
+                    { OrderLineID: 'l-3', Amount: 100, InvoiceText: null },
+                    { OrderLineID: 'l-1', Amount: 500, InvoiceText: 'License — 50% milestone' },
+                    { OrderLineID: 'l-2', Amount: 200 },
+                ],
+            }),
+        });
+        expect(doc.Description).toBe('Q1 Billing Memo');
+        expect(doc.Rows.map((r) => ({ LineID: r.LineID, LineNumber: r.LineNumber, Amount: r.Amount, Quantity: r.Quantity, InvoiceText: r.InvoiceText }))).toEqual([
+            { LineID: 'l-1', LineNumber: 1, Amount: 500, Quantity: 1, InvoiceText: 'License — 50% milestone' },
+            { LineID: 'l-2', LineNumber: 2, Amount: 200, Quantity: 1, InvoiceText: null },
+            { LineID: 'l-3', LineNumber: 3, Amount: 100, Quantity: 1, InvoiceText: 'Workshop' },
+        ]);
+        expect(doc.Ladder.map((r) => ({ Kind: r.Kind, Label: r.Label, Amount: r.Amount }))).toEqual([
+            { Kind: 'Total', Label: 'Installment 1 of 4', Amount: 800 },
+            { Kind: 'Due', Label: 'Amount due', Amount: 800 },
+        ]);
+        expect(doc.Notes).toEqual([]);
+    });
 });

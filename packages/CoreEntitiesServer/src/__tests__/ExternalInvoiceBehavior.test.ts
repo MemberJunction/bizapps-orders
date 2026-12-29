@@ -4,7 +4,8 @@
  * no frozen number, a cancel on money already applied — because each of those, let through, reaches
  * a customer or the ledger looking perfectly ordinary.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BusinessTimeZoneEngine, type InstanceConfigurationRow } from '@mj-biz-apps/common-entities';
 import type { InvoiceDocument, InvoiceRow } from '../InvoiceBehavior.js';
 import { MAX_DOCUMENT_NUMBER_LENGTH, ReissueDocumentNumber } from '../InvoiceBehavior.js';
 import {
@@ -13,6 +14,7 @@ import {
     DecideAdoption,
     DecideCancel,
     DecideInvoiceable,
+    ExternalInvoiceDate,
     type ExternalInvoiceUnitFacts,
 } from '../ExternalInvoiceBehavior.js';
 
@@ -256,6 +258,79 @@ describe('BuildExternalInvoicePayload', () => {
         expect(r.OK && r.Payload.Lines[0].Description).toBe('First quarter');
     });
 
+    it('allocated installment: sends one row per allocated order line in LineNumber order, with wording fallback and Option A Memo (golive #510)', () => {
+        const rows = [
+            row(1, 10000, 1, { ProductName: 'Software License', InvoiceText: 'Annual Platform License', ServicePeriodStart: '2026-01-01', ServicePeriodEnd: '2026-12-31' }),
+            row(2, 6000, 1, { ProductName: 'Advisory Services', ServicePeriodStart: '2026-01-01', ServicePeriodEnd: '2026-03-31' }),
+            row(3, 4000, 1, { ProductName: 'Training Workshop', InvoiceText: 'On-site Workshop' }),
+        ];
+        const unit = whole({
+            InstallmentNumber: 1,
+            InstallmentCount: 4,
+            Amount: 8000,
+            DocumentNumber: 'ORD-1-1',
+            DueDate: '2026-01-15',
+            InvoiceText: '  Q1 Milestone Billing  ',
+            // Intentionally out of LineNumber order to prove sorting by OrderLine.LineNumber ascending.
+            Allocations: [
+                { OrderLineID: 'l3', Amount: 1000, InvoiceText: '   ' },
+                { OrderLineID: 'l1', Amount: 5000, InvoiceText: 'Platform License — 50% deposit' },
+                { OrderLineID: 'l2', Amount: 2000, InvoiceText: null },
+            ],
+        });
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows, Description: 'Original order description' }), unit, '2026-01-01');
+        expect(r.OK).toBe(true);
+        if (!r.OK) return;
+        expect(r.Payload).toEqual({
+            DocumentNumber: 'ORD-1-1',
+            InvoiceDate: '2026-01-01',
+            DueDate: '2026-01-15',
+            Amount: 8000,
+            Lines: [
+                { Description: 'Platform License — 50% deposit', Quantity: 1, UnitPrice: 5000 },
+                { Description: 'Advisory Services (Jan 1, 2026 – Mar 31, 2026)', Quantity: 1, UnitPrice: 2000 },
+                { Description: 'On-site Workshop', Quantity: 1, UnitPrice: 1000 },
+            ],
+            Memo: 'Q1 Milestone Billing',
+        });
+    });
+
+    it('allocated installment: falls back to doc.Description for Memo when installment InvoiceText is blank', () => {
+        const rows = [row(1, 500, 1, { ProductName: 'License' }), row(2, 300, 1, { ProductName: 'Support' })];
+        const unit = whole({
+            InstallmentNumber: 1,
+            InstallmentCount: 2,
+            Amount: 400,
+            DocumentNumber: 'ORD-1-1',
+            InvoiceText: '   ',
+            Allocations: [
+                { OrderLineID: 'l1', Amount: 250 },
+                { OrderLineID: 'l2', Amount: 150 },
+            ],
+        });
+        const r = BuildExternalInvoicePayload(doc({ Rows: rows, Description: 'Order memo' }), unit, '2026-01-01');
+        expect(r.OK && r.Payload.Memo).toBe('Order memo');
+    });
+
+    it('allocated installment: refuses when allocations do not tie to unit amount or name a missing line', () => {
+        const rows = [row(1, 500, 1, { ProductName: 'License' })];
+        const badSum = BuildExternalInvoicePayload(
+            doc({ Rows: rows }),
+            whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 400, DocumentNumber: 'ORD-1-1', Allocations: [{ OrderLineID: 'l1', Amount: 350 }] }),
+            '2026-01-01',
+        );
+        expect(badSum.OK).toBe(false);
+        expect(!badSum.OK && badSum.Reason).toMatch(/does not tie/);
+
+        const missingLine = BuildExternalInvoicePayload(
+            doc({ Rows: rows }),
+            whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 400, DocumentNumber: 'ORD-1-1', Allocations: [{ OrderLineID: 'missing-503', Amount: 400 }] }),
+            '2026-01-01',
+        );
+        expect(missingLine.OK).toBe(false);
+        expect(!missingLine.OK && ClassifyIssueFailure(missingLine.Reason)).toBe('Permanent');
+    });
+
     it('an installment with no frozen number is refused — issue it first', () => {
         const r = BuildExternalInvoicePayload(doc(), whole({ InstallmentNumber: 2, InstallmentCount: 4, Amount: 66.31 }), '2026-09-22');
         expect(r.OK).toBe(false);
@@ -463,5 +538,56 @@ describe('BuildExternalInvoicePayload — service period in the line text', () =
         ];
         const r = BuildExternalInvoicePayload(doc({ Rows: rows }), whole({ InstallmentNumber: 1, InstallmentCount: 2, Amount: 75, DocumentNumber: 'ORD-1-1' }), '2026-09-22');
         expect(r.OK && r.Payload.Lines).toEqual([{ Description: 'Installment 1 of 2 — order ORD-1 (Oct 15, 2026 – Oct 31, 2027)', Quantity: 1, UnitPrice: 75 }]);
+    });
+});
+
+/**
+ * The invoice date a rail is sent is the BUSINESS day the unit was issued on (bc-aidp-next-golive#517).
+ *
+ * `EVENING` is 02:32 UTC on the 8th, which is 21:32 EST on the 7th: UTC has turned over and the business
+ * zone has not. The engine is pinned by reflection, as `PaymentDateBusinessDay.test.ts` does, and the
+ * machine zone is pinned east of UTC so a reader of local machine parts would also answer the 8th.
+ */
+describe('ExternalInvoiceDate', () => {
+    const EVENING = '2026-12-08T02:32:47.088Z';
+    const engine = BusinessTimeZoneEngine.Instance as unknown as { _configurations: InstanceConfigurationRow[]; _loaded: boolean };
+    const saved = { rows: engine._configurations, loaded: engine._loaded, tz: process.env.TZ };
+
+    beforeEach(() => {
+        engine._configurations = [
+            {
+                FeatureKey: 'BizApps.BusinessTimeZone',
+                Value: '{"iana":"America/New_York","sql":"Eastern Standard Time"}',
+                DefaultValue: '{"iana":"UTC","sql":"UTC"}',
+            } as InstanceConfigurationRow,
+        ];
+        engine._loaded = true;
+        process.env.TZ = 'Asia/Kolkata';
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-10T03:00:00.000Z')); // 22:00 EST on the 9th
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        engine._configurations = saved.rows;
+        engine._loaded = saved.loaded;
+        if (saved.tz === undefined) delete process.env.TZ;
+        else process.env.TZ = saved.tz;
+    });
+
+    it('dates a unit issued in the business evening on that business day, not the UTC day', () => {
+        expect(ExternalInvoiceDate(EVENING)).toBe('2026-12-07');
+        expect(ExternalInvoiceDate(new Date(EVENING))).toBe('2026-12-07');
+    });
+
+    it('leaves a daytime instant on its day', () => {
+        expect(ExternalInvoiceDate('2026-12-07T15:00:00.000Z')).toBe('2026-12-07');
+    });
+
+    it("falls back to today's business day when there is no readable instant", () => {
+        expect(ExternalInvoiceDate(null)).toBe('2026-12-09');
+        expect(ExternalInvoiceDate(undefined)).toBe('2026-12-09');
+        expect(ExternalInvoiceDate('')).toBe('2026-12-09');
+        expect(ExternalInvoiceDate('not a date')).toBe('2026-12-09');
     });
 });

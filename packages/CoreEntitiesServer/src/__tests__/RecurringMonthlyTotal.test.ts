@@ -18,7 +18,7 @@ import {
 
 const TSQL_MIGRATION = readFileSync(
     fileURLToPath(
-        new URL('../../../../migrations/V202612041905__v6.3.x__OrderHeader_Recurring_Totals.sql', import.meta.url),
+        new URL('../../../../migrations/V202612291700__v7.3.x__OrderHeader_Recurring_Totals.sql', import.meta.url),
     ),
     'utf8',
 );
@@ -26,7 +26,7 @@ const TSQL_MIGRATION = readFileSync(
 const PG_MIGRATION = readFileSync(
     fileURLToPath(
         new URL(
-            '../../../../migrations-pg/V202612041905__v6.3.x__OrderHeader_Recurring_Totals.pg.sql',
+            '../../../../migrations-pg/V202612291700__v7.3.x__OrderHeader_Recurring_Totals.pg.sql',
             import.meta.url,
         ),
     ),
@@ -35,7 +35,7 @@ const PG_MIGRATION = readFileSync(
 
 /**
  * Faithful TypeScript transcription of `fnOrderHeaderRecurringMonthly`'s divisor and rounding
- * logic in `V202612041905__v6.3.x__OrderHeader_Recurring_Totals.sql` (and `.pg.sql`).
+ * logic in `V202612291700__v7.3.x__OrderHeader_Recurring_Totals.sql` (and `.pg.sql`).
  */
 function recurringTotalsForLine(
     lineTotalNet: number,

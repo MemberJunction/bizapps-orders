@@ -1,0 +1,5 @@
+{
+  "entity": "MJ: Entity Access Policies",
+  "filePattern": "**/.*.json",
+  "defaults": {}
+}

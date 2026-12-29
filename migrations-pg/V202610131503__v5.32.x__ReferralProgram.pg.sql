@@ -127,7 +127,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_ReferralProgram_CompanyID" ON __mj_
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderConcessions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderConcessions"
 AS SELECT
@@ -226,7 +226,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwReferralPrograms';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwReferralPrograms"
 AS SELECT
@@ -407,7 +407,7 @@ INSERT INTO __mj."Entity" (
          NULL,
          'ReferralProgram',
          'vwReferralPrograms',
-         '__mj_BizAppsOrders',
+         '__mj_bizappsorders',
          TRUE,
          TRUE,
          FALSE
@@ -433,7 +433,7 @@ INSERT INTO __mj."ApplicationEntity"
 
 INSERT INTO __mj."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 0, 0, 0, NOW(), NOW()
+              SELECT CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, FALSE, FALSE, FALSE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM __mj."EntityPermission"
                 WHERE "EntityID" = CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -443,7 +443,7 @@ INSERT INTO __mj."EntityPermission"
 
 INSERT INTO __mj."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM __mj."EntityPermission"
                 WHERE "EntityID" = CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -453,7 +453,7 @@ INSERT INTO __mj."EntityPermission"
 
 INSERT INTO __mj."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM __mj."EntityPermission"
                 WHERE "EntityID" = CAST('d5638cec-f932-4d1f-9dcb-ee747fa0af4e' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -462,7 +462,7 @@ INSERT INTO __mj."EntityPermission"
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders.ReferralProgram */
 
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders.ReferralProgram */
-UPDATE "__mj_BizAppsOrders"."ReferralProgram" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
+UPDATE __mj_BizAppsOrders."ReferralProgram" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
 
 /* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsOrders.ReferralProgram */
 ALTER TABLE __mj_BizAppsOrders."ReferralProgram" ALTER COLUMN "__mj_CreatedAt" SET NOT NULL;
@@ -471,7 +471,7 @@ ALTER TABLE __mj_BizAppsOrders."ReferralProgram"
   ALTER COLUMN "__mj_CreatedAt" SET DEFAULT NOW();
 
 /* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsOrders.ReferralProgram */
-UPDATE "__mj_BizAppsOrders"."ReferralProgram" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
+UPDATE __mj_BizAppsOrders."ReferralProgram" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
 
 /* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsOrders.ReferralProgram */
 ALTER TABLE __mj_BizAppsOrders."ReferralProgram" ALTER COLUMN "__mj_UpdatedAt" SET NOT NULL;

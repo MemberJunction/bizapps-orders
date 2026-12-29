@@ -42,3 +42,10 @@
     display: block;
     min-width: 0;
 }
+
+@media (max-width: 768px) {
+    .mjo-acct-fields {
+        grid-template-columns: 1fr;
+        gap: var(--mj-space-3);
+    }
+}

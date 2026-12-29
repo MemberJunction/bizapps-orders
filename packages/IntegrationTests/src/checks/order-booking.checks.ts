@@ -41,6 +41,13 @@
  *   OB31 a paid line beside a line at its $0 catalog price is refused at the confirm checklist and by
  *        the save, before journal booking, naming the line once (golive #328)
  *   OB32 a checkout order is not held by that rule; the same lines entered by hand are
+ *   OB33 a draft order deleted as one record takes its lines, their dimension tags, choices and price
+ *        components, and a bundle's component lines (#843, #1247)
+ *   OB34 a saved draft line deleted on its own takes the rows that point at it; the order and its
+ *        other lines stay (#1247: it used to fail on FK_OrderLineDimension_OrderLine)
+ *   OB35 a bundle line deleted on its own takes its component lines first (FK_OrderLine_ParentOrderLine)
+ *   OB36 a line on a Confirmed order deleted on its own is refused, and nothing changes
+ *   OB37 a refusal midway through a bundle line's delete rolls every row back
  *
  * Deterministic (no model calls). Every check runs inside a rolled-back transaction.
  */
@@ -53,6 +60,7 @@ import {
 } from '@memberjunction/testing-integration';
 import {
     ACCT_SCHEMA,
+    CreateBundleItem,
     CreateOrdersFixture,
     CreateProductPrice,
     Fx,
@@ -65,8 +73,9 @@ import {
     TxQuery,
 } from '../fixture.js';
 import { randomUUID } from 'node:crypto';
-import { Metadata } from '@memberjunction/core';
-import { OrderHeaderEntity, OrdersEngine } from '@mj-biz-apps/orders-entities';
+import { Metadata, type BaseEntity } from '@memberjunction/core';
+import { OrderHeaderEntity, OrdersEngine, RegisterOrderLineEditVeto, type mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
+import { World } from '../world/world.js';
 import { BuildOrder, ConfirmOrder } from '../order-builder.js';
 import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY } from '../entity-names.js';
 
@@ -176,6 +185,142 @@ async function withUncachedProduct(ctx: IntegrationCheckContext, body: () => Pro
     } finally {
         await OrdersEngine.Instance.RefreshItem('_products');
     }
+}
+
+// ─── Deleting a draft (OB33–OB37) ────────────────────────────────────────────────────────────────
+
+/** Row counts that matter to a draft's delete, for one order or one line. */
+interface DeleteRows {
+    Header: number;
+    Lines: number;
+    Components: number;
+    Dimensions: number;
+    Choices: number;
+    PriceComponents: number;
+}
+
+async function draftRows(ctx: IntegrationCheckContext, orderID: string): Promise<DeleteRows> {
+    const r = await TxOne<DeleteRows>(
+        ctx,
+        `SELECT (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${orderID}') AS Header,
+                (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderID}') AS Lines,
+                (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLine
+                  WHERE OrderHeaderID = '${orderID}' AND ParentOrderLineID IS NOT NULL) AS Components,
+                (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLineDimension d
+                   JOIN ${ORDERS_SCHEMA}.OrderLine l ON l.ID = d.OrderLineID WHERE l.OrderHeaderID = '${orderID}') AS Dimensions,
+                (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLineChoice c
+                   JOIN ${ORDERS_SCHEMA}.OrderLine l ON l.ID = c.OrderLineID WHERE l.OrderHeaderID = '${orderID}') AS Choices,
+                (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLinePriceComponent pc
+                   JOIN ${ORDERS_SCHEMA}.OrderLine l ON l.ID = pc.OrderLineID WHERE l.OrderHeaderID = '${orderID}') AS PriceComponents`,
+    );
+    return {
+        Header: Number(r.Header),
+        Lines: Number(r.Lines),
+        Components: Number(r.Components),
+        Dimensions: Number(r.Dimensions),
+        Choices: Number(r.Choices),
+        PriceComponents: Number(r.PriceComponents),
+    };
+}
+
+/** How many rows still point at, or are, one line. */
+async function lineRowCount(ctx: IntegrationCheckContext, lineID: string): Promise<number> {
+    const r = await TxOne<{ N: number }>(
+        ctx,
+        `SELECT (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineID}')
+              + (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLineDimension WHERE OrderLineID = '${lineID}')
+              + (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLineChoice WHERE OrderLineID = '${lineID}')
+              + (SELECT COUNT(*) FROM ${ORDERS_SCHEMA}.OrderLinePriceComponent WHERE OrderLineID = '${lineID}') AS N`,
+    );
+    return Number(r.N);
+}
+
+/** The ids of a saved draft's lines, by role. */
+interface DraftForDelete {
+    OrderID: string;
+    /** WidgetA, tagged with a dimension and carrying a buyer's choice. */
+    TaggedLineID: string;
+    /** WidgetB, the line that must survive the others' deletes. */
+    PlainLineID: string;
+    /** BundleA's rollup parent, and its expanded component lines. */
+    BundleLineID: string;
+    ComponentLineIDs: string[];
+}
+
+/**
+ * A draft built through the real save path, carrying every row a draft line's delete has to take:
+ * a dimension tag (the line's own DimensionID, reconciled into OrderLineDimension on save), a buyer's
+ * choice (OrderLineChoice, through the line's Choices collection) and a bundle that expands into
+ * component lines (FK_OrderLine_ParentOrderLine). Price components are counted too, but a draft at
+ * stated prices may carry none, so their presence is not required.
+ *
+ * The setup is asserted, not assumed: a delete check over a draft with no dimension rows would pass
+ * on the code that failed in production.
+ */
+async function savedDraftForDelete(ctx: IntegrationCheckContext): Promise<DraftForDelete> {
+    const f = Fx();
+    const world = World();
+    await CreateProductPrice(ctx, f.Products.WidgetA, 100);
+    await CreateProductPrice(ctx, f.Products.WidgetB, 40);
+    await CreateProductPrice(ctx, f.Products.BundlePartX, 75);
+    await CreateProductPrice(ctx, f.Products.BundlePartY, 25);
+    await CreateProductPrice(ctx, f.Products.BundleA, 100);
+    await CreateBundleItem(ctx, f.Products.BundleA, f.Products.BundlePartX, { SortOrder: 10 });
+    await CreateBundleItem(ctx, f.Products.BundleA, f.Products.BundlePartY, { SortOrder: 20 });
+
+    const built = await BuildOrder(ctx.User, {
+        CompanyID: f.CoA.ID,
+        BillToOrganizationID: f.Customers.OrganizationID,
+        Lines: [
+            {
+                ProductID: f.Products.WidgetA,
+                Quantity: 1,
+                UnitPrice: 100,
+                Choices: [{ GroupKey: 'department', GroupLabel: 'Department', OptionValue: 'marketing', OptionLabel: 'Marketing' }],
+            },
+            { ProductID: f.Products.WidgetB, Quantity: 1, UnitPrice: 40 },
+            { ProductID: f.Products.BundleA, Quantity: 1, UnitPrice: 100 },
+        ],
+    });
+    const tagged = built.Lines[0];
+    const deptID = world.Dimensions['DEPT'];
+    const editID = world.DimensionValues['DEPT:EDIT'];
+    Assert(!!deptID && !!editID, 'the world carries the DEPT dimension and its EDIT value');
+    tagged.DimensionID = deptID;
+    tagged.DimensionValueID = editID;
+    Assert(await built.Order.Save(), `the draft must save: ${built.Order.LatestResult?.CompleteMessage ?? ''}`);
+
+    const orderID = built.Order.ID as string;
+    const lines = await TxQuery<{ ID: string; ProductID: string; ParentOrderLineID: string | null }>(
+        ctx,
+        `SELECT ID, ProductID, ParentOrderLineID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderID}'`,
+    );
+    const byProduct = (productID: string) => lines.find((l) => SameID(l.ProductID, productID) && !l.ParentOrderLineID);
+    const bundle = byProduct(f.Products.BundleA);
+    const taggedRow = byProduct(f.Products.WidgetA);
+    const plainRow = byProduct(f.Products.WidgetB);
+    Assert(!!bundle && !!taggedRow && !!plainRow, `the three lines the spec named are saved: ${JSON.stringify(lines)}`);
+    const components = lines.filter((l) => SameID(l.ParentOrderLineID, bundle!.ID)).map((l) => l.ID);
+
+    const rows = await draftRows(ctx, orderID);
+    AssertEqual(rows.Components, 2, 'the bundle expanded into its two component lines');
+    Assert(rows.Dimensions >= 1, `the tagged line carries a dimension row (setup): ${JSON.stringify(rows)}`);
+    AssertEqual(rows.Choices, 1, "the tagged line carries the buyer's choice (setup)");
+
+    return {
+        OrderID: orderID,
+        TaggedLineID: taggedRow!.ID,
+        PlainLineID: plainRow!.ID,
+        BundleLineID: bundle!.ID,
+        ComponentLineIDs: components,
+    };
+}
+
+/** A line loaded fresh, as the GraphQL delete resolver loads it: no collections, no order graph. */
+async function loadLine(ctx: IntegrationCheckContext, lineID: string): Promise<BaseEntity> {
+    const line = await new Metadata().GetEntityObject<mjBizAppsOrdersOrderLineEntity>(ORDER_LINE_ENTITY, ctx.User);
+    Assert(await line.Load(lineID), `line ${lineID} must load`);
+    return line;
 }
 
 export const OrderBookingChecks: NamedCheck[] = [
@@ -1249,6 +1394,130 @@ export const OrderBookingChecks: NamedCheck[] = [
                 // checkout side is asked of the same priced lines in memory, without a save.
                 built.Order.Origin = 'Widget';
                 AssertEqual(built.Order.UnpricedLines().length, 0, 'no line is held on a checkout order');
+            }),
+    },
+    {
+        Id: 'order-booking.OB33',
+        Name: 'OB33: a draft order deleted as one record takes its lines, their dimension tags, choices and price components, and its bundle components',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // #843 deleted a draft's lines with it; #1247 adds the buyer's choices to what each line
+                // takes (FK_OrderLineChoice_OrderLine), which no delete path cleared before.
+                const draft = await savedDraftForDelete(ctx);
+                const order = await new Metadata().GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                Assert(await order.Load(draft.OrderID), 'the draft must load');
+
+                Assert(await order.Delete(), `the draft must delete: ${order.LatestResult?.CompleteMessage ?? ''}`);
+
+                const after = await draftRows(ctx, draft.OrderID);
+                AssertEqual(JSON.stringify(after), JSON.stringify({ Header: 0, Lines: 0, Components: 0, Dimensions: 0, Choices: 0, PriceComponents: 0 }), 'nothing of the order is left');
+            }),
+    },
+    {
+        Id: 'order-booking.OB34',
+        Name: 'OB34: a saved draft line deleted on its own takes the rows that point at it; the order and its other lines stay',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // AIDP production, ORD-004906: deleting an order from the Orders form deleted each line
+                // on its own, and the first failed on FK_OrderLineDimension_OrderLine, because only the
+                // order's own delete cleared a line's rows.
+                const draft = await savedDraftForDelete(ctx);
+                const before = await draftRows(ctx, draft.OrderID);
+                const line = await loadLine(ctx, draft.TaggedLineID);
+
+                Assert(await line.Delete(), `the line must delete on its own: ${line.LatestResult?.CompleteMessage ?? ''}`);
+
+                AssertEqual(await lineRowCount(ctx, draft.TaggedLineID), 0, 'the line, its dimension tag, its choice and its price components are gone');
+                const after = await draftRows(ctx, draft.OrderID);
+                AssertEqual(after.Header, 1, 'the order stays');
+                AssertEqual(after.Lines, before.Lines - 1, 'only that line went');
+                Assert((await lineRowCount(ctx, draft.PlainLineID)) >= 1, 'the other line stays');
+            }),
+    },
+    {
+        Id: 'order-booking.OB35',
+        Name: 'OB35: a bundle line deleted on its own takes its component lines first',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // FK_OrderLine_ParentOrderLine does not cascade. The editor's RemoveLine and the order's
+                // own delete take a bundle's components (#793); a bundle line deleted by itself failed.
+                const draft = await savedDraftForDelete(ctx);
+                const line = await loadLine(ctx, draft.BundleLineID);
+
+                Assert(await line.Delete(), `the bundle line must delete on its own: ${line.LatestResult?.CompleteMessage ?? ''}`);
+
+                AssertEqual(await lineRowCount(ctx, draft.BundleLineID), 0, 'the bundle line and its rows are gone');
+                for (const id of draft.ComponentLineIDs) {
+                    AssertEqual(await lineRowCount(ctx, id), 0, `component line ${id} and its rows are gone`);
+                }
+                const after = await draftRows(ctx, draft.OrderID);
+                AssertEqual(after.Lines, 2, 'the two plain lines stay');
+                AssertEqual(after.Choices, 1, "the other line's choice stays");
+            }),
+    },
+    {
+        Id: 'order-booking.OB36',
+        Name: 'OB36: a line on a Confirmed order deleted on its own is refused, and nothing changes',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // A booked line's rows include what booking wrote; clearing its tags would let a line
+                // vanish from a booked order. A confirmed order is corrected by a reversal order.
+                const f = Fx();
+                await CreateProductPrice(ctx, f.Products.WidgetA, 100);
+                const confirmed = await ConfirmOrder(ctx.User, {
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    Lines: [{ ProductID: f.Products.WidgetA, Quantity: 1, UnitPrice: 100 }],
+                });
+                Assert(confirmed.Saved, `confirm failed: ${confirmed.Message}`);
+                const orderID = confirmed.Order.ID as string;
+                const lineRow = await TxOne<{ ID: string }>(ctx, `SELECT TOP 1 ID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderID}'`);
+                const before = await draftRows(ctx, orderID);
+                const beforeLine = await lineRowCount(ctx, lineRow.ID);
+                const line = await loadLine(ctx, lineRow.ID);
+
+                AssertEqual(await line.Delete(), false, 'the delete is refused');
+
+                Assert(/Confirmed/.test(line.LatestResult?.Message ?? ''), `the refusal names the status: ${line.LatestResult?.Message ?? ''}`);
+                AssertEqual(await lineRowCount(ctx, lineRow.ID), beforeLine, 'the line and its rows are untouched');
+                AssertEqual(JSON.stringify(await draftRows(ctx, orderID)), JSON.stringify(before), 'the order is untouched');
+            }),
+    },
+    {
+        Id: 'order-booking.OB37',
+        Name: 'OB37: a refusal midway through a bundle line delete rolls every row back',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // The second component's delete is refused by the external edit check, after the first
+                // component and its rows are already gone inside the delete's own transaction. That
+                // transaction is nested here (a savepoint), so its rollback is visible to this check.
+                const draft = await savedDraftForDelete(ctx);
+                const before = await draftRows(ctx, draft.OrderID);
+                const refused = draft.ComponentLineIDs[draft.ComponentLineIDs.length - 1];
+                let refusals = 0;
+                RegisterOrderLineEditVeto({
+                    MayEdit: async (edit) => {
+                        if (edit.Kind !== 'delete' || !SameID(edit.OrderLineID, refused)) return null;
+                        refusals++;
+                        return 'Refused by the integration check.';
+                    },
+                });
+                try {
+                    const line = await loadLine(ctx, draft.BundleLineID);
+
+                    AssertEqual(await line.Delete(), false, 'the bundle delete fails');
+
+                    AssertEqual(refusals, 1, 'the refused component was asked once');
+                    Assert(/Refused by the integration check/.test(line.LatestResult?.Message ?? ''), `the refusal is reported: ${line.LatestResult?.Message ?? ''}`);
+                    AssertEqual(JSON.stringify(await draftRows(ctx, draft.OrderID)), JSON.stringify(before), 'every row is back, the first component included');
+                } finally {
+                    RegisterOrderLineEditVeto(null);
+                }
             }),
     },
 ];
