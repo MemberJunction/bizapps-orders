@@ -1,4 +1,4 @@
-require('dotenv').config({ quiet: true });
+try { require('dotenv').config({ quiet: true }); } catch {}
 
 /** @type {import('@memberjunction/config').MJConfig} */
 module.exports = {

@@ -92,7 +92,7 @@ jobs:
             else
               MJ_CORE_TAG="v${MJ_VERSION}"
             fi
-            APP_MAJOR=$(node .github/scripts/release-lines.mjs main-line --file release-lines.json | jq -r '.appMajor')
+            APP_MAJOR=$(node .github/scripts/release-lines.mjs main-line --file release-lines.json | jq -er '.appMajor')
           else
             if ! [[ "$INPUT_LINE" =~ ^[0-9]+\.[0-9]+$ ]]; then
               echo "::error::line must be empty, 'next', or look like 6.2 (got '$INPUT_LINE')."
@@ -131,7 +131,7 @@ jobs:
           if [ -n "$INCLUDE_FOLDERS" ]; then
             FOLDERS="$INCLUDE_FOLDERS"
           elif [ -n "$DIFF_BASE" ]; then
-            FOLDERS=$(git diff --name-only "$DIFF_BASE" "origin/$BRANCH" -- metadata/ | awk -F/ 'NF>=2 {print $2}' | sort -u | paste -sd, - || true)
+            FOLDERS=$(git diff --name-only "$DIFF_BASE" "origin/$BRANCH" -- metadata/ | awk -F/ 'NF>=3 {print $2}' | sort -u | paste -sd, - || true)
           else
             FOLDERS=$(find metadata -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort -u | paste -sd, - || true)
           fi
@@ -203,16 +203,18 @@ jobs:
           fi
 
           MIG_STEM="V${STAMP}__${NEXT_MINOR}__Metadata_Sync"
-          echo "needed=true" >> "$GITHUB_OUTPUT"
-          echo "key=$KEY" >> "$GITHUB_OUTPUT"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-          echo "mj_version=$MJ_VERSION" >> "$GITHUB_OUTPUT"
-          echo "mj_core_tag=$MJ_CORE_TAG" >> "$GITHUB_OUTPUT"
-          echo "app_major=$APP_MAJOR" >> "$GITHUB_OUTPUT"
-          echo "open_lines=$OPEN_LINES" >> "$GITHUB_OUTPUT"
-          echo "folders=$FOLDERS" >> "$GITHUB_OUTPUT"
-          echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
-          echo "mig_stem=$MIG_STEM" >> "$GITHUB_OUTPUT"
+          {
+            echo "needed=true"
+            echo "key=$KEY"
+            echo "branch=$BRANCH"
+            echo "mj_version=$MJ_VERSION"
+            echo "mj_core_tag=$MJ_CORE_TAG"
+            echo "app_major=$APP_MAJOR"
+            echo "open_lines=$OPEN_LINES"
+            echo "folders=$FOLDERS"
+            echo "stamp=$STAMP"
+            echo "mig_stem=$MIG_STEM"
+          } >> "$GITHUB_OUTPUT"
           echo "Preparing $MIG_STEM for $KEY ($BRANCH, MJ $MJ_VERSION, core tag $MJ_CORE_TAG) — folders: $FOLDERS"
 
       - name: Install sqlcmd
@@ -221,10 +223,10 @@ jobs:
           set -o pipefail
           if ! command -v sqlcmd &> /dev/null && [ ! -x /opt/mssql-tools18/bin/sqlcmd ]; then
             curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
-            curl -fsSL https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+            curl -fsSL "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list
             sudo apt-get update -qq
             sudo ACCEPT_EULA=Y apt-get install -y -qq mssql-tools18 unixodbc-dev
-            echo "/opt/mssql-tools18/bin" >> $GITHUB_PATH
+            echo "/opt/mssql-tools18/bin" >> "$GITHUB_PATH"
           fi
 
       - name: Generate and verify Metadata_Sync (.sql and .pg.sql)
@@ -385,8 +387,9 @@ jobs:
           fi
 
           # 3. Wrap captured SQL with required Flyway/Skyway schema placeholder substitutions
-          #    (see migrations/README.md: formatAsMigration emits [${flyway:defaultSchema}] for
-          #    core SPs and [<APP_SCHEMA>] for app SPs; order matters).
+          #    (when formatAsMigration + schemaPlaceholders are configured, the logger already
+          #    emits [${flyway:defaultSchema}] and [${mjSchema}]; these rules normalize raw
+          #    [<APP_SCHEMA>] and [__mj] references for repos without formatAsMigration).
           TSQL_OUT="${GITHUB_WORKSPACE}/migrations/${MIG_STEM}.sql"
           PG_OUT="${GITHUB_WORKSPACE}/migrations-pg/${MIG_STEM}.pg.sql"
           {
@@ -396,6 +399,7 @@ jobs:
             echo "-- Included metadata folders: ${FOLDERS}"
             echo "-- ============================================================================="
             echo ""
+            # shellcheck disable=SC2016
             sed \
               -e "s/\\[${APP_SCHEMA}\\]/[\${flyway:defaultSchema}]/g" \
               -e 's/\[__mj\]/[${mjSchema}]/g' \
@@ -427,6 +431,7 @@ jobs:
           fi
 
           EXPANDED_SQL=$(mktemp --suffix=.sql)
+          # shellcheck disable=SC2016
           sed \
             -e 's/\${mjSchema}/__mj/g' \
             -e "s/\\\${flyway:defaultSchema}/${APP_SCHEMA}/g" \
@@ -447,10 +452,21 @@ jobs:
             echo "::error::PostgreSQL conversion did not produce ${PG_OUT}."
             exit 1
           fi
+          if ! head -n 1 "$PG_OUT" | grep -q '^-- @mj-pg-provenance: '; then
+            TSQL_SHA256=$(sha256sum "$TSQL_OUT" | awk '{print $1}')
+            PG_TMP=$(mktemp)
+            {
+              echo "-- @mj-pg-provenance: split-bake v1 source=${MIG_STEM}.sql source-sha256=${TSQL_SHA256} mode=baked"
+              cat "$PG_OUT"
+            } > "$PG_TMP"
+            mv "$PG_TMP" "$PG_OUT"
+          fi
 
-          echo "empty=false" >> "$GITHUB_OUTPUT"
-          echo "tsql_file=migrations/${MIG_STEM}.sql" >> "$GITHUB_OUTPUT"
-          echo "pg_file=migrations-pg/${MIG_STEM}.pg.sql" >> "$GITHUB_OUTPUT"
+          {
+            echo "empty=false"
+            echo "tsql_file=migrations/${MIG_STEM}.sql"
+            echo "pg_file=migrations-pg/${MIG_STEM}.pg.sql"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload dry-run artifacts
         if: steps.line.outputs.needed == 'true' && steps.gen.outputs.empty != 'true' && github.event.inputs.dry_run == 'true'
