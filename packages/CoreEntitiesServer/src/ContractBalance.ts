@@ -144,9 +144,9 @@ export function RefuseCancellingPaidInstalments(
 ): string | null {
     const paid = rows.filter((r) => Math.round(Number(r.AmountPaid ?? 0) * 100) > 0);
     if (!paid.length) return null;
-    const each = paid.map((r) => `${Number(r.AmountPaid).toFixed(2)} on instalment ${r.InstallmentNumber}`).join(', ');
+    const each = paid.map((r) => `${Number(r.AmountPaid).toFixed(2)} on installment ${r.InstallmentNumber}`).join(', ');
     return (
-        `Reversing ${orderLabel} cancels its uninvoiced instalments, but the customer has already paid ` +
+        `Reversing ${orderLabel} cancels its uninvoiced installments, but the customer has already paid ` +
         `${each}. Cancelling would leave that deposit with nothing to apply to. Refund the deposit of ${each} first, then confirm the return.`
     );
 }
@@ -288,11 +288,11 @@ export function RefuseEarnedNotBilled(
         .join(', ');
 
     return due
-        ? `This order has revenue recognised that has not been billed yet — ${named}. Issue instalment ` +
+        ? `This order has revenue recognised that has not been billed yet — ${named}. Issue installment ` +
           `${due.InstallmentNumber}, which was due on ${due.DueDate}, and then reverse: crediting the ` +
           `customer before that leaves the earned amount sitting in Unbilled Receivable with no contract ` +
           `behind it.`
-        : `This order has revenue recognised that has not been billed yet — ${named} — and no instalment ` +
+        : `This order has revenue recognised that has not been billed yet — ${named} — and no installment ` +
           `is due to bill it with. The schedule cannot cover what has already been delivered, so the ` +
           `reversal would strand that amount in Unbilled Receivable. Someone needs to correct the ` +
           `schedule before this order can be reversed.`;

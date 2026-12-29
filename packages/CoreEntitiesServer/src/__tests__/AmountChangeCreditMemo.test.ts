@@ -8,7 +8,7 @@ import { CreditMemoEntry, CreditMemoNumber, ScheduleShare, SplitCreditMemo, type
  */
 
 describe('SplitCreditMemo — the memo as net and tax', () => {
-    it('is the whole reduction when nothing came off the instalments', () => {
+    it('is the whole reduction when nothing came off the installments', () => {
         expect(SplitCreditMemo(324, 300, 324)).toEqual({ Gross: 324, Net: 300, Tax: 24 });
     });
 
@@ -32,7 +32,7 @@ describe('SplitCreditMemo — the memo as net and tax', () => {
     });
 });
 
-describe('ScheduleShare — what a change took off the instalment billing', () => {
+describe('ScheduleShare — what a change took off the installment billing', () => {
     it('is the whole reduction when no memo was issued, as before credit memos', () => {
         expect(ScheduleShare(324, 0, 300)).toEqual({ Net: 300, Tax: 24, Gross: 324 });
     });

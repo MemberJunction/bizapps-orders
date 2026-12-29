@@ -10,21 +10,11 @@
     <!-- ========================================
          FIELD PANELS
          ======================================== -->
-    <!-- Details Section -->
-    <mj-collapsible-panel
-        SectionKey="details"
-        SectionName="Details"
-        Icon="fa fa-align-left"
-        [Form]="this"
-        [FormContext]="formContext">
-
-    </mj-collapsible-panel>
-
     <!-- Family Details Section -->
     <mj-collapsible-panel
         SectionKey="familyDetails"
         SectionName="Family Details"
-        Icon="fa fa-align-left"
+        Icon="fa-solid fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -75,7 +65,7 @@
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa fa-cog"
+        Icon="fa-solid fa-gear"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -107,7 +97,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsOrdersProducts"
         SectionName="Products"
-        Icon="fa fa-box"
+        Icon="fa-solid fa-box"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"

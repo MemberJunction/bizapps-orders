@@ -14,7 +14,7 @@
     <mj-collapsible-panel
         SectionKey="pricingPolicies"
         SectionName="Pricing Policies"
-        Icon="fa fa-tags"
+        Icon="fa-solid fa-tags"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -64,7 +64,7 @@
     <mj-collapsible-panel
         SectionKey="defaultSettings"
         SectionName="Default Settings"
-        Icon="fa fa-cog"
+        Icon="fa-solid fa-gear"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -84,6 +84,14 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="DefaultRetainPaymentScheduleOnRenewal"
+            Type="checkbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
 
     </mj-collapsible-panel>
 
@@ -91,7 +99,7 @@
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa fa-database"
+        Icon="fa-solid fa-database"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 

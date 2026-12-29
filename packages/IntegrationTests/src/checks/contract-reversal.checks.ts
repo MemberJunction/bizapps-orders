@@ -1,5 +1,5 @@
 /**
- * contract-reversal.checks.ts — the `contract-reversal` bundle (RV1–RV12).
+ * contract-reversal.checks.ts — the `contract-reversal` bundle (RV1–RV14).
  *
  * REVERSING A SCHEDULED ORDER IS NOT MIRRORING ITS BOOKING ENTRY (D92 §6). A company billed by
  * instalment never posted one — its value reaches the ledger an instalment at a time — so a
@@ -34,6 +34,9 @@
  *        invoices; the origin's balance is what its instalments bill, and the return's is its memo (#661)
  *   RV12 two lines on one schedule, half of one returned: the later instalments bill each line what
  *        it has left, not a re-split of the instalments already invoiced (#681)
+ *   RV13 a partial return is refused while an uninvoiced instalment is allocated to lines, and goes
+ *        through once the allocations are cleared (golive #505)
+ *   RV14 cancelling the whole of an allocated order is not refused: its instalments are withdrawn (golive #505)
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  */
@@ -59,7 +62,7 @@ import {
 } from '../fixture.js';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from '../entity-names.js';
 import { ApproveLineDiscounts, BuildOrder, ConfirmOrder } from '../order-builder.js';
-import { issue } from './payment-schedule.checks.js';
+import { issue, replaceSchedule } from './payment-schedule.checks.js';
 import type { RequestedCharge } from '@mj-biz-apps/orders-core-entities-server';
 
 /** The order date every fixture here uses, so "due on the order date" is unambiguous. */
@@ -260,9 +263,9 @@ const MONTH_FIVE = '2026-11-15';
 async function scenarioOneAtMonthFive(ctx: IntegrationCheckContext, quantity = 1) {
     const sale = await confirmedOrder(ctx, SCENARIO_1(quantity));
     Assert(sale.saved, `confirm: ${sale.message}`);
-    Assert((await issue(ctx, sale.ids[1])).Success, 'issue instalment 2');
+    Assert((await issue(ctx, sale.ids[1])).Success, 'issue installment 2');
     const [origin] = await lineTotals(ctx, sale.orderID);
-    AssertEqual(Number(origin.BilledToDate), 5400, 'two instalments billed, on net');
+    AssertEqual(Number(origin.BilledToDate), 5400, 'two installments billed, on net');
     return { ...sale, originLineID: origin.ID };
 }
 
@@ -367,7 +370,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 Assert(saved, `confirm: ${message}`);
 
                 const totals = await lineTotals(ctx, orderID);
-                AssertEqual(Number(totals[0].BilledToDate), 100, 'confirm billed the instalment due that day');
+                AssertEqual(Number(totals[0].BilledToDate), 100, 'confirm billed the installment due that day');
                 AssertEqual(Number(totals[0].RecognizedToDate), 300, 'and an up-front line earned the whole of it');
 
                 const back = await reverse(ctx, totals[0].ID, f.Products.WidgetA);
@@ -380,12 +383,12 @@ export const ContractReversalChecks: NamedCheck[] = [
 
                 // Nothing moved: the refusal happens before booking, not inside it.
                 const after = await schedule(ctx, orderID);
-                AssertEqual(after[1].Status, 'Scheduled', 'the unissued instalment was not withdrawn');
+                AssertEqual(after[1].Status, 'Scheduled', 'the unissued installment was not withdrawn');
             }),
     },
     {
         Id: 'contract-reversal.RV4',
-        Name: 'RV4: cancelled before the first invoice, four instalments are withdrawn and nothing is credited',
+        Name: 'RV4: cancelled before the first invoice, four installments are withdrawn and nothing is credited',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -417,7 +420,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 AssertEqual(
                     (await schedule(ctx, sale.orderID)).map((r) => r.Status).join(','),
                     'Canceled,Canceled,Canceled,Canceled',
-                    'all four instalments are withdrawn',
+                    'all four installments are withdrawn',
                 );
             }),
     },
@@ -482,7 +485,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 AssertEqual(
                     (await schedule(ctx, orderID)).map((r) => r.Status).join(','),
                     'Invoiced,Invoiced,Canceled,Canceled',
-                    'now the whole order is reversed, the unissued instalments are withdrawn',
+                    'now the whole order is reversed, the unissued installments are withdrawn',
                 );
             }),
     },
@@ -514,11 +517,11 @@ export const ContractReversalChecks: NamedCheck[] = [
                 AssertEqual(
                     (await schedule(ctx, orderID)).map((r) => Number(r.Amount)).join(','),
                     '2700,2700,1620,1620',
-                    'the instalments not yet invoiced lose four tenths',
+                    'the installments not yet invoiced lose four tenths',
                 );
 
-                Assert((await issue(ctx, ids[2])).Success, 'issue instalment 3 on 1 January');
-                AssertEqual(Number((await lineTotals(ctx, orderID))[0].BilledToDate), 6660, '5,040 plus the lowered 1,620 instalment');
+                Assert((await issue(ctx, ids[2])).Success, 'issue installment 3 on 1 January');
+                AssertEqual(Number((await lineTotals(ctx, orderID))[0].BilledToDate), 6660, '5,040 plus the lowered 1,620 installment');
 
                 const six = await reverse(ctx, originLineID, f.Products.DeferredA, { orderDate: '2027-02-15', servicePeriod: window, quantity: 6 });
                 Assert(six.Saved, `the second reversal must confirm: ${six.Message}`);
@@ -530,7 +533,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 AssertEqual(
                     (await schedule(ctx, orderID)).map((r) => r.Status).join(','),
                     'Invoiced,Invoiced,Invoiced,Canceled',
-                    'the whole order is reversed, so the one unissued instalment is withdrawn',
+                    'the whole order is reversed, so the one unissued installment is withdrawn',
                 );
             }),
     },
@@ -550,8 +553,8 @@ export const ContractReversalChecks: NamedCheck[] = [
                     cents((await valueLines(ctx, id)).filter((l) => l.Code === ar).reduce((s, l) => s + Number(l.Credit ?? 0), 0));
                 const threeIssued = async () => {
                     const sale = await scenarioOneAtMonthFive(ctx, 10);
-                    Assert((await issue(ctx, sale.ids[2])).Success, 'issue instalment 3');
-                    AssertEqual(Number((await lineTotals(ctx, sale.orderID))[0].BilledToDate), 8100, 'three instalments billed');
+                    Assert((await issue(ctx, sale.ids[2])).Success, 'issue installment 3');
+                    AssertEqual(Number((await lineTotals(ctx, sale.orderID))[0].BilledToDate), 8100, 'three installments billed');
                     return sale;
                 };
 
@@ -590,7 +593,7 @@ export const ContractReversalChecks: NamedCheck[] = [
     },
     {
         Id: 'contract-reversal.RV9',
-        Name: 'RV9: a subscription line earned ahead of billing refuses the cancel, naming the skipped instalment',
+        Name: 'RV9: a subscription line earned ahead of billing refuses the cancel, naming the skipped installment',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -606,7 +609,7 @@ export const ContractReversalChecks: NamedCheck[] = [
                 });
                 Assert(!back.Saved, 'a reversal that would strand earned-but-unbilled revenue must be refused');
                 Assert(back.Message.includes('1800.00'), `naming the amount, got: ${back.Message}`);
-                Assert(back.Message.includes('Issue instalment 3, which was due on 2027-01-01'), `and the instalment, got: ${back.Message}`);
+                Assert(back.Message.includes('Issue installment 3, which was due on 2027-01-01'), `and the installment, got: ${back.Message}`);
                 AssertEqual(
                     (await schedule(ctx, orderID)).map((r) => r.Status).join(','),
                     'Invoiced,Invoiced,Scheduled,Scheduled',
@@ -617,7 +620,7 @@ export const ContractReversalChecks: NamedCheck[] = [
     },
     {
         Id: 'contract-reversal.RV10',
-        Name: 'RV10: a taxed line billed by instalment, 4 of 10 returned, credits 360 and refunds no tax',
+        Name: 'RV10: a taxed line billed by installment, 4 of 10 returned, credits 360 and refunds no tax',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -633,13 +636,13 @@ export const ContractReversalChecks: NamedCheck[] = [
                 };
                 const sale = await confirmedOrder(ctx, spec);
                 Assert(sale.saved, `confirm: ${sale.message}`);
-                Assert((await issue(ctx, sale.ids[1])).Success, 'issue instalment 2');
+                Assert((await issue(ctx, sale.ids[1])).Success, 'issue installment 2');
                 const origin = await TxOne<{ ID: string; LineTax: number; BilledToDate: number }>(
                     ctx,
                     `SELECT ID, LineTax, BilledToDate FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID='${sale.orderID}'`,
                 );
                 AssertEqual(cents(origin!.LineTax), 1080, 'the sale must actually be taxed, or this check proves nothing');
-                AssertEqual(Number(origin!.BilledToDate), 5400, 'two instalments billed, on net');
+                AssertEqual(Number(origin!.BilledToDate), 5400, 'two installments billed, on net');
 
                 const back = await reverse(ctx, origin!.ID, f.Products.DeferredA, {
                     quantity: 4,
@@ -682,7 +685,7 @@ export const ContractReversalChecks: NamedCheck[] = [
     },
     {
         Id: 'contract-reversal.RV11',
-        Name: 'RV11: returning 4 of 10 lowers the uninvoiced instalments to 1,620 each, and both still invoice',
+        Name: 'RV11: returning 4 of 10 lowers the uninvoiced installments to 1,620 each, and both still invoice',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -706,13 +709,13 @@ export const ContractReversalChecks: NamedCheck[] = [
                 AssertEqual(
                     (await schedule(ctx, orderID)).map((r) => `${r.Status}:${Number(r.Amount)}`).join(','),
                     'Invoiced:2700,Invoiced:2700,Scheduled:1620,Scheduled:1620',
-                    'only the uninvoiced instalments are lowered, pro rata',
+                    'only the uninvoiced installments are lowered, pro rata',
                 );
 
                 const header = async () =>
                     TxOne<{ TotalGross: number; Balance: number }>(ctx, `SELECT TotalGross, Balance FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID='${orderID}'`);
                 AssertEqual(Number((await header())!.TotalGross), 10800, 'the origin keeps its booked lines');
-                AssertEqual(Number((await header())!.Balance), 8640, 'and owes what its instalments bill: 10,800 less 2,160');
+                AssertEqual(Number((await header())!.Balance), 8640, 'and owes what its installments bill: 10,800 less 2,160');
                 const returnBalance = await TxOne<{ CreditMemoAmount: number; Balance: number }>(
                     ctx,
                     `SELECT ol.CreditMemoAmount, oh.Balance
@@ -723,19 +726,19 @@ export const ContractReversalChecks: NamedCheck[] = [
                 AssertEqual(Number(returnBalance!.Balance), -360, 'and the return owes back the memo, not the 4,320 its line is worth');
 
                 const third = await issue(ctx, ids[2]);
-                Assert(third.Success, `instalment 3 must invoice against the lowered schedule: ${third.Message ?? ''}`);
+                Assert(third.Success, `installment 3 must invoice against the lowered schedule: ${third.Message ?? ''}`);
                 const fourth = await issue(ctx, ids[3]);
-                Assert(fourth.Success, `and instalment 4: ${fourth.Message ?? ''}`);
+                Assert(fourth.Success, `and installment 4: ${fourth.Message ?? ''}`);
                 AssertEqual(
                     Number((await lineTotals(ctx, orderID))[0].BilledToDate),
                     8280,
-                    '5,040 after the memo, plus the two lowered instalments',
+                    '5,040 after the memo, plus the two lowered installments',
                 );
             }),
     },
     {
         Id: 'contract-reversal.RV12',
-        Name: 'RV12: two lines, half of one returned: the later instalments bill each line what it has left',
+        Name: 'RV12: two lines, half of one returned: the later installments bill each line what it has left',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -771,9 +774,9 @@ export const ContractReversalChecks: NamedCheck[] = [
                 Assert(await order.Load(orderID), 'header reload must succeed');
                 order.Status = 'Confirmed';
                 Assert(await order.Save(), `confirm: ${order.LatestResult?.CompleteMessage ?? ''}`);
-                Assert((await issue(ctx, ids[1])).Success, 'issue instalment 2');
+                Assert((await issue(ctx, ids[1])).Success, 'issue installment 2');
                 const [lineA, lineB] = await lineTotals(ctx, orderID);
-                AssertEqual(`${Number(lineA.BilledToDate)}/${Number(lineB.BilledToDate)}`, '2400/2400', 'two instalments billed each line 2,400');
+                AssertEqual(`${Number(lineA.BilledToDate)}/${Number(lineB.BilledToDate)}`, '2400/2400', 'two installments billed each line 2,400');
 
                 const back = await reverse(ctx, lineA.ID, f.Products.DeferredA, { orderDate: MONTH_FIVE, servicePeriod, quantity: 5 });
                 Assert(back.Saved, `the return must confirm: ${back.Message}`);
@@ -786,7 +789,7 @@ export const ContractReversalChecks: NamedCheck[] = [
 
                 for (const id of ids.slice(2)) {
                     const out = await issue(ctx, id);
-                    Assert(out.Success, `the lowered instalment must invoice: ${out.Message ?? ''}`);
+                    Assert(out.Success, `the lowered installment must invoice: ${out.Message ?? ''}`);
                 }
                 const [a, b] = await lineTotals(ctx, orderID);
                 AssertEqual(Number(a.BilledToDate), cents(2400 - memo + 1200), 'line A: 2,400 billed, less its memo, plus the 1,200 it had left');
@@ -801,6 +804,101 @@ export const ContractReversalChecks: NamedCheck[] = [
                 const byLine = (id: string) => sum(recorded.filter((r) => r.OrderLineID.toLowerCase() === id.toLowerCase()));
                 AssertEqual(byLine(lineA.ID), 3600, 'the four invoices recorded line A at its 4,800 less the 1,200 returned');
                 AssertEqual(byLine(lineB.ID), 4800, 'and line B at its 4,800');
+            }),
+    },
+    {
+        Id: 'contract-reversal.RV13',
+        Name: 'RV13: a partial return is refused while an uninvoiced installment is allocated, and goes through once the allocations are cleared (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // RV12's order: two 4,800 lines in four 2,400 instalments, two invoiced. Instalment 3 is then
+                // allocated wholly to line B, which leaves instalment 4 to line A. A return's reduction is spread
+                // over the uninvoiced instalments by amount, not by line, so half of line A returned would take
+                // 600 off instalment 3 and leave its allocation 600 over. The return is refused until the
+                // allocation is cleared.
+                const f = Fx();
+                const servicePeriod = { Start: '2026-07-01', End: '2027-06-30' };
+                const line = { ProductID: f.Products.DeferredA, Quantity: 10, UnitPrice: 480, ServicePeriodStart: servicePeriod.Start, ServicePeriodEnd: servicePeriod.End };
+                const draft = await BuildOrder(ctx.User, {
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    OrderDate: new Date(`${ORDER_DATE}T00:00:00Z`),
+                    Lines: [line, line],
+                });
+                Assert(await draft.Order.Save(), `draft must save: ${draft.Order.LatestResult?.CompleteMessage ?? ''}`);
+                const orderID = draft.Order.ID as string;
+                const dues = ['2026-07-01', '2026-10-01', '2027-01-01', '2027-04-01'];
+                const ids: string[] = [];
+                for (const [n, due] of dues.entries()) {
+                    ids.push(
+                        await createViaEntity(ctx, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY, {
+                            OrderHeaderID: orderID,
+                            CompanyID: f.CoA.ID,
+                            InstallmentNumber: n + 1,
+                            DueDate: new Date(`${due}T00:00:00Z`),
+                            Amount: 2400,
+                        }),
+                    );
+                }
+                const order = await new Metadata().GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                Assert(await order.Load(orderID), 'header reload must succeed');
+                order.Status = 'Confirmed';
+                Assert(await order.Save(), `confirm: ${order.LatestResult?.CompleteMessage ?? ''}`);
+                Assert((await issue(ctx, ids[1])).Success, 'issue installment 2');
+                const [lineA, lineB] = await lineTotals(ctx, orderID);
+
+                const rowsWith = (third: Array<{ OrderLineID: string; Amount: number }>) =>
+                    dues.map((due, n) => (n === 2 ? { DueDate: due, Amount: 2400, Allocations: third } : { DueDate: due, Amount: 2400 }));
+                const allocated = await replaceSchedule(ctx, orderID, rowsWith([{ OrderLineID: lineB.ID, Amount: 2400 }]));
+                Assert(allocated.Success, `installment 3 must take line B's 2,400: ${allocated.Message ?? ''}`);
+
+                const refused = await reverse(ctx, lineA.ID, f.Products.DeferredA, { orderDate: MONTH_FIVE, servicePeriod, quantity: 5 });
+                Assert(!refused.Saved, 'the return must be refused while installment 3 is allocated');
+                Assert(/allocated to specific lines \(installment 3\)/.test(refused.Message ?? ''), `the refusal names the installment: ${refused.Message}`);
+                const untouched = await schedule(ctx, orderID);
+                AssertEqual(untouched.map((r) => Number(r.Amount)).join(','), '2400,2400,2400,2400', 'and the schedule is as it was');
+
+                const cleared = await replaceSchedule(ctx, orderID, rowsWith([]));
+                Assert(cleared.Success, `clearing the allocation must save: ${cleared.Message ?? ''}`);
+                const back = await reverse(ctx, lineA.ID, f.Products.DeferredA, { orderDate: MONTH_FIVE, servicePeriod, quantity: 5 });
+                Assert(back.Saved, `with the allocation cleared the return confirms: ${back.Message}`);
+                const after = await schedule(ctx, orderID);
+                AssertEqual(after.map((r) => Number(r.Amount)).join(','), '2400,2400,1800,1800', 'and its 1,200 comes off installments 3 and 4');
+            }),
+    },
+    {
+        Id: 'contract-reversal.RV14',
+        Name: 'RV14: cancelling the whole of an order with an allocated installment withdraws its installments as before (golive #505)',
+        RequiresMutation: true,
+        Fn: async (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                // RV4's order, with instalment 3 allocated to its line. Nothing is spread over the instalments
+                // when the whole order comes back, so the allocation is no reason to refuse.
+                const f = Fx();
+                const window = { Start: '2026-10-01', End: '2027-09-30' };
+                const dues = ['2026-10-01', '2027-01-01', '2027-04-01', '2027-07-01'];
+                const sale = await confirmedOrder(ctx, {
+                    ...SCENARIO_1(),
+                    servicePeriod: window,
+                    instalments: dues.map((DueDate, n) => ({ InstallmentNumber: n + 1, DueDate, Amount: 2700 })),
+                });
+                Assert(sale.saved, `confirm: ${sale.message}`);
+                const [origin] = await lineTotals(ctx, sale.orderID);
+                const allocated = await replaceSchedule(
+                    ctx,
+                    sale.orderID,
+                    dues.map((DueDate, n) => (n === 2 ? { DueDate, Amount: 2700, Allocations: [{ OrderLineID: origin.ID, Amount: 2700 }] } : { DueDate, Amount: 2700 })),
+                );
+                Assert(allocated.Success, `installment 3 must take 2,700 of the line: ${allocated.Message ?? ''}`);
+
+                const back = await reverse(ctx, origin.ID, f.Products.DeferredA, { servicePeriod: window });
+                Assert(back.Saved, `the cancellation must confirm: ${back.Message}`);
+                AssertEqual(
+                    (await schedule(ctx, sale.orderID)).map((r) => r.Status).join(','),
+                    'Canceled,Canceled,Canceled,Canceled',
+                    'all four installments are withdrawn',
+                );
             }),
     },
 ];

@@ -287,11 +287,11 @@ export function PlanReduction(input: ReductionInput): ReductionPlan | string {
 
     if (input.AppliesToInvoiceID) {
         const invoice = input.Instalments.find((i) => i.ID.toLowerCase() === String(input.AppliesToInvoiceID).toLowerCase());
-        if (!invoice) return `Instalment ${input.AppliesToInvoiceID} is not one of this term's order's instalments for the company that sold it.`;
+        if (!invoice) return `Installment ${input.AppliesToInvoiceID} is not one of this term's order's installments for the company that sold it.`;
         if (!invoice.DocumentNumber || (invoice.Status !== 'Invoiced' && invoice.Status !== 'Paid')) {
             return (
-                `Instalment ${invoice.InstallmentNumber} is ${invoice.Status} and has not been invoiced, so there is no invoice to credit. ` +
-                `Leave AppliesToInvoiceID blank: the reduction comes off the uninvoiced instalments.`
+                `Installment ${invoice.InstallmentNumber} is ${invoice.Status} and has not been invoiced, so there is no invoice to credit. ` +
+                `Leave AppliesToInvoiceID blank: the reduction comes off the uninvoiced installments.`
             );
         }
         const open = money(Math.max(0, invoice.Balance));
@@ -396,7 +396,7 @@ export function ReduceLineAmounts<T extends SlicedLineAmounts>(line: T, reductio
     const net = money(mine.reduce((s, r) => s + r.Net, 0));
     const tax = money(mine.reduce((s, r) => s + r.Tax, 0));
     if (net > line.Net + 0.005 || tax > line.Tax + 0.005) {
-        throw new Error(`Line ${line.ID} has been lowered by more than its own amount; its instalments cannot be billed.`);
+        throw new Error(`Line ${line.ID} has been lowered by more than its own amount; its installments cannot be billed.`);
     }
     const credited = cents(line.ChargeCredits.reduce((s, c) => s + c.Amount, 0));
     const keep = cents(line.Tax) === 0 ? 1 : 1 - tax / line.Tax;

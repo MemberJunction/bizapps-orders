@@ -53,7 +53,10 @@ function op(): Testable {
     return o;
 }
 
-const run = (o: Testable, input: OrdersPollExternalPaymentsInput) => o.InternalExecute(input, {} as IMetadataProvider, {} as UserInfo);
+const fakeProvider = {
+    EntityByName: (name: string) => ({ Name: name, GetUserPermisions: () => ({ CanRead: true, CanCreate: true, CanUpdate: true, CanDelete: false }) }),
+} as unknown as IMetadataProvider;
+const run = (o: Testable, input: OrdersPollExternalPaymentsInput) => o.InternalExecute(input, fakeProvider, {} as UserInfo);
 const previewFlagFor = (o: Testable, id: string) => o.pollProvider.mock.calls.find((c) => c[0] === id)?.[1]?.preview;
 
 beforeEach(() => {

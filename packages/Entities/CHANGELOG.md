@@ -1,5 +1,114 @@
 # @mj-biz-apps/orders-entities
 
+## 7.1.0
+
+### Minor Changes
+
+- ea4d3a3: Orders 7.1 ships its metadata to hosts. A new `V202612170300__v7.1.x__Metadata_Sync` migration carries the `metadata/` changes since 7.0.0 that no migration wrote: the new SQL, query fields and Developer/Integration permissions of the `Party Orders Overview` and `Party Order Lifetime` queries (#1225), the hierarchy opt-out on six self-referencing foreign keys (#1226), and the corrected `RefundApproverRole` setting description. Both 7.1 migrations now have PostgreSQL counterparts in `migrations-pg/`.
+- ab99352: Saving an Order Line Price Component or an Order Line Progress Measurement no longer fails with "Column name or number of supplied values does not match table definition" (#1226). The v7 Record Access migration added the persisted computed `SourceRecordUUID` column to both tables without registering it as an entity field; a new migration registers both fields (read-only), and the entity, GraphQL and form code is regenerated with the pinned MJ 6.3.0-edge.4 CodeGen.
+
+## 7.0.0
+
+### Major Changes
+
+- 27e892b: Release BizApps Orders `v7.0.0` on the MemberJunction `6.3` release line (`>=6.3.0-edge.4 <6.4.0`) with `@mj-biz-apps/common-*`, `@mj-biz-apps/tasks-*`, and `@mj-biz-apps/accounting-*` `>=7.0.0 <8.0.0`, full PostgreSQL 17 migration parity, Refund Requests, Record Access / RLS policies, pluggable dashboard widgets, and Chief of Staff skill metadata.
+
+### Minor Changes
+
+- 9f1c1de: Distill the three MJ 6.3 edge-only migrations (`V202612041855__v5.55.x__RefundRequest`, `V202612041905__v5.55.x__OrderConcession_Timing`, and `V202612081400__v6.3.x__RecordAccess_Slice7_Orders`) into a single consolidated `v7.0.x` edge-only migration pair (`V202612170000__v7.0.x__MJ_6_3_Consolidated_Edge`) stamped +1 week after the latest `lts/6.2` migration, and harden `.github/workflows/changes.yml` with the band-aware migration timestamp watermark.
+- 3ea2a82: Fix SQL Server `Msg 10609` filtered-index creation failure in `V202612081400__v6.3.x__RecordAccess_Slice7_Orders` (and its PostgreSQL twin) by filtering on `SourceEntityID` instead of the persisted computed `SourceRecordUUID` column, and rename Orders' `ORDERS_ORDER_REVIEW` task type (`5BFCAA2B-F32E-4657-ABA4-D5C126211454`) to `Order Confirm Review` via forward migration `V202612091200` + metadata so fresh installs of `bizapps-sales` after `bizapps-orders` no longer collide on `UQ_TaskType_Name` (#962).
+- 0ac8322: No one approves their own refund (bc-aidp-next-golive#355). While the RefundApprovalThreshold setting is set, a refund is requested on its payment with an amount and a reason, approved through a Tasks approval by someone other than the requester, then issued by the requester for exactly the approved amount. New RefundRequest table, the Orders.RequestRefund, Orders.RecordRefundRequestDecision and Orders.WithdrawRefundRequest operations, the ORDERS_REFUND_APPROVAL task type with its hook action, and a Refund Requests panel on the payment form. Orders.RefundPayment now refuses without an approved request instead of letting the person issuing a refund approve it.
+- f5c3a07: The confirm gate judges an order as a whole on price (golive #499). A line priced below its engine price is no longer a concession when the order's lines priced above a positive engine price make up for it, as when an upgrade is split into the existing plan and an upsell line. A product sold at a negotiated price lists at 0 and makes up for nothing. `Orders.ConfirmReadiness` returns the new `ConcessionNotes`, and the order form lists them under "When this is confirmed". Discounts, held manual discounts and products given away are still counted, a line whose Price or Scope concession was rejected is not netted, a netted line counts at its stated price in the concession share's catalog total, and booking raises no price-below-engine exception for a netted line.
+- 588b413: A new sale's payment timing needs approval before confirm (golive #268): a delayed service start, an instalment due after the service starts, or payment terms other than due on receipt. The rep records a `Timing` concession, decided by the active `PaymentTiming` sales rule's role; with no such rule the check is off. New Orders setting `DelayedStartToleranceDays`; migration adds `OrderConcession.TimingFacts`, the `Timing` delivery form and the `PaymentTiming` rule type.
+- fbea264: One person may no longer both record and replace progress on the same order. `Orders.RecordProgress` refuses a supersede from a user who signed an ordinary posted observation on any line of the order, and an ordinary observation from a user who signed a replacement there. `Orders.GetProgressWorklist` returns the reason per row (`RecordBlockedReason`, `SupersedeBlockedReason`), and the progress page hides Replace and disables posting with that reason shown. The worklist output type is a metadata change, so this is a minor.
+- 8d9092d: Onboard Orders (59 scoped business entities) to the MJ Core Cross-Entity Record Access & Hierarchy RLS Framework (Slice 7A): declarative `MJ: Entity Access Policies`, dual-DB SQL Server & PostgreSQL projection triggers and atomic backfill-before-flip migrations, and `Native / Native` RLS filters leaving zero entities in `'LegacyRowFilter'`.
+
+### Patch Changes
+
+- 89aabea: Upgrade `OrdersEngine` with impersonation-safe `ProviderToUse` routing, client-side user-change cache eviction, explicit `CacheLocal: true` reference metadata flags, and O(1) indexed caches for `Payment Providers`, `Price Lists`, `Price Tiers`, `Promotion Types`, `Order Company Policies`, `Subscription Families`, `Product Bundle Items`, and `Dimension Defaults`. Collapse unbatched `RunView` waterfalls across Angular form panels, pages, data queries, pricing resolvers, and server worklist operations into `OrdersEngine` reads and single-request `rv.RunViews([...])` batches.
+- 5399272: `next` now builds against MJ 6.3: every `@memberjunction/*` range, the overrides and `mj-app.json`'s `mjVersionRange` start at `6.3.0-edge.1`, the newest 6.3 build, as every BizApps Open App now does. Release lines keep their own MJ caps.
+
+## 5.57.0
+
+### Minor Changes
+
+- 3b3dd56: A payment provider's invoice reference on an order now links to the invoice in the provider's own site, in a new tab. The address comes from an Orders application setting per provider type, named from the type's code: `BillComInvoiceUrlPattern` ships as `https://app02.us.bill.com/neo/invoice/{ref}`. A provider type with no setting, or an empty one, shows the reference as plain text, and so does a provider row that is not in live mode. The invoice-ready task and webhook carry the same address (`ExternalInvoiceUrl`). `BillComPaymentUrlPattern` (`https://app02.us.bill.com/neo/advanced-payments-in/{ref}`) does the same for a payment's reference in the external invoicing queue. The order form's External invoicing section also shows the bill-to party's customer in the provider, and a payment's side panel its customer reference, both linked through `BillComCustomerUrlPattern` (`https://app02.us.bill.com/neo/frame/customers/{ref}`).
+- 832d8e3: The Credit Card tender now books its processor fee as its own journal entry at capture (Dr Processing Fee / Cr Cash), so cash reads net of the gateway's fee and the fee reaches the Processing Fee account (bc-aidp-next-golive#460). The seed row in `metadata/payment-types` carries `BookProcessingFeeInline = 1` to match the value set directly in AIDP Next production on 2026-11-11; it reaches a host through the next release's Metadata_Sync migration.
+- ffdb489: Add shared PostgreSQL-only migration `V202612092325__v5.57.x__PG_CRUD_And_UpdatedAt_Triggers.pg-only.sql` carrying typed PostgreSQL CRUD functions and `__mj_UpdatedAt` triggers for all 73 `lts/6.2` Orders tables (with `spCreateOrderConcession`/`spUpdateOrderConcession` guarded on the absence of `TimingFacts` so `next`'s timing-aware signatures are preserved), and mark the v5.55.x `RefundRequest` and `OrderConcession_Timing` migrations edge-only in `release-lines.json`.
+- dda9b23: Achieve 100% PostgreSQL migration parity for `lts/6.2` (all 71 missing `migrations-pg/*.pg.sql` counterparts added, 27 pre-existing repaired, and 126/126 verified on clean-room PostgreSQL 17).
+
+## 5.56.0
+
+### Minor Changes
+
+- d01b471: Payment schedule editor: fix it failing to open, and rework it after first use in a host.
+
+  - **Fix:** the editor could not open for any order ("Invalid ExtraFilter: subquery must use an entity base view"). Its read sent the API two filters whose subqueries named tables; it now reads the installments and lines first and the rows that hang off them by ID.
+  - **Fix:** an order billed by installment showed no Accounts Receivable on its Accounting tab. The tab now includes the billing entries posted on the order's installments.
+  - **Fix:** a new order's Payment tab stayed on "Loading payment schedule…" until the page was reloaded, and the schedule editor kept the old line totals after the order was saved.
+  - **Fix:** Confirm, Void and Reopen stay on the order toolbar when a read fails while the form loads; before, a failed read of the lines removed all three with no message. The form now says the order did not load completely, offers "Try again", and holds Confirm until it has.
+  - **Editor:** redesigned as a grid with a per-installment panel for the line split, internal note and invoice text; one "Fix before saving" list with the fix offered beside each item; percent of line always restated from the amount; amounts update as they are typed.
+  - **Order form:** a payment schedule that does not add up to the order is listed under "Before this can be confirmed" and disables Confirm, as does a line that needs a revenue band (one sentence naming the line, in place of two differently worded messages).
+  - **Behavior change:** an order line's `Description` is an internal note and is no longer printed on the invoice document or sent on the invoicing rail line. `InvoiceText` is the wording the customer reads. The line's Invoice text box is locked when the order has more than one installment, where each installment carries its own.
+  - **Accounting tab:** a Net column; an Entries view whose rows expand to show each entry's lines and whose columns sort; plainer labels.
+  - **Money and dates on the order form:** money boxes show and accept `$12,500.00`; read-only dates print mm/dd/yyyy.
+  - **Wording:** user-facing messages spell "installment" with two l's. Names in code, entity names and operation keys are unchanged.
+
+## 5.55.0
+
+### Minor Changes
+
+- d392585: An instalment can be tied to specific order lines. `Orders.ReplacePaymentSchedule` takes line allocations on each row (a dollar amount, or a percent of the line), and an allocated instalment bills exactly those lines; the others share what is left, as before. The split between product companies, the billing entry and how a payment on an instalment is applied all follow the allocation, where they used to assume every instalment bills every line pro rata. Adds the `InstalmentLineAllocation` table and a payment schedule editor on the order form. On a draft or quoted order a schedule that does not yet add up to the lines is saved with a warning and refused at confirm. A partial return or amount change is refused while an uninvoiced instalment is allocated; clear the allocations, record the change, and re-enter them. Adds `InvoiceText` to an instalment: when filled, the instalment's invoice prints it exactly, in place of "Installment 2 of 4", on our document and on the line sent to the external invoicing rail; when empty the standard wording prints. `Description` stays an internal note. Adds `InvoiceText` to an order line as well, for an order billed as a whole: when filled, the line's invoice row prints it exactly, in place of the product name, SKU, description and service period, on our document (`invoice-standard` template) and on the line sent to the rail.
+- 49364e2: v5.55.x Metadata_Sync seed: the Orders.ReplacePaymentSchedule type definitions (instalment invoice text, line allocations, draft-order warning), invoice text on the standard invoice template, and the form categories of the instalment allocation fields. The type definitions are written when they differ; the invoice template and the field categories only while the host still has the values this app shipped, so host edits are kept. PostgreSQL counterpart included.
+
+## 5.54.0
+
+### Minor Changes
+
+- 7e0be9a: Delegate `OrderLine` extension provisioning (`CheckoutSessionService`, `OrderHeaderEntity.SplitLineIntoSeats`, `OrderLineExtensionCompanion`, and `order-lines-editor.component`) to declarative zero-argument `EnsureISAChild()` rather than duplicating `ProductType.OrderLineExtensionEntity` lookups across tiers, avoid creating empty `EventOrderLine` rows on general-admission checkout lines with no unit payload, and clear `BaseEntity.ClearSubtypeLookupCache()` when `Product.ProductTypeID` or `ProductType` extension mappings change.
+- a02554a: An order line now has a Description field on its card in the Order form, for a product whose name does not say what was sold. The invoice and the invoicing rail already print a line's description after the product name; until now there was nowhere to type one. The field takes up to 500 characters and stores one line of text, is editable while the order is, and shows as text on the card afterwards.
+- 7bb746d: Enable SaveReturnMode: 'datestamps_only' on OutboundEvents, OutboundDeliveries, PaymentWebhookDeliveries, and SubscriptionEvents entities and add longitudinal benchmark logging in OB13.
+
+### Patch Changes
+
+- 49f81db: The Order form now says what is required in place of "Need a…": a bill-to party, at least one line, a service period and a check or ACH reference before an order can be confirmed, and a dimension value before it can be saved. The reasons `OrderHeaderEntity.ConfirmEligibility()` returns for a missing bill-to party, a missing line and a missing service period changed with them.
+
+## 5.53.0
+
+### Minor Changes
+
+- 301e0d3: Add the PostgreSQL counterpart of the single-write `spUpdate*` and trigger-guard migration. It changes nothing on PostgreSQL, where the `__mj_UpdatedAt` trigger already stamps the row in the same write; it keeps the two migration sets in step so the release can ship.
+- 6e3da0f: Optimize OrdersEngine with deferred browser startup and O(1) Map-indexed lookups:
+  - Defer browser startup via `@RegisterForStartup({ deferred: typeof window !== 'undefined' })` so client cold-start is not blocked on catalog loading.
+  - Add lazy O(1) Map indexes for all 11 catalog and lookup collections (PaymentTypes, PaymentProviderTypes, PaymentTermsTypes, ChargeTypes, ProductTypes, SubscriptionTypes, RevenueRecognitionTypes, Products, EventProducts, ProductPrices, ProductCategories).
+  - Invalidate indexes via `NotifyDataChange` invalidation generation checks, array reference comparison, and length tracking.
+  - Pre-sort base product prices and return defensive copies to prevent cache mutation.
+  - Deduplicate prices in `ProductPricesFor` and optimize `CategoryChain` to O(depth) ancestor traversal.
+  - Ensure lazy per-collection error propagation for permission-constrained datasets.
+
+### Patch Changes
+
+- 5935635: The share-of-order concession limit (`MaxConcessionPctOfContract`) measures an order's concessions against the order at its catalog prices, before any discount, instead of against its total after discounts. A 10% discount on every line now reads as 10%, not 11.1%, so a rep with 10% authority can approve it. Recording a concession, deciding it and the confirm gate all use the new `OrderCatalogTotal`; `OrderConcession.OrderNetTotal` still stores the net total (golive #494).
+
+## 5.52.0
+
+## 5.51.0
+
+### Minor Changes
+
+- 3caa683: Confirm no longer moves a subscription line to the next term without anyone deciding it. A direct order is refused while a line for a product its subscriber already holds has not chosen between renewing that subscription and "Create new subscription" (checkout and provider-payment orders keep the subscription type's rule). When a line's stated start does move to the next term, confirm refuses the order if its payment schedule still falls due before that term starts, naming the line, both periods and the instalments, instead of invoicing them early. The order line card warns about those instalments as soon as the renew choice is made, testing every moved line against the gross of the lines on screen. `orders-entities` exports `FindInstalmentsBeforeMovedTerms`, `DescribeInstalmentsBeforeMovedTerm`, `ExplainInstalmentsBeforeMovedTerms` and `ExplainUnansweredHeldLines`.
+- aacb117: Renewals: a prior line longer than the renewal term renews at the term's share of its price, typed or engine-priced, and a shorter one renews unscaled with a review note; Spawn Renewals reports both (golive #468). Revenue bands: an unpicked band on one line no longer unprices the rest of the order on screen, Confirm accepts a band picked on the line, and bands are listed by lower edge (golive #470).
+- dab3dc1: Go-live fixes: a Confirmed order header, and a company's last schedule row on one, refuse DELETE (51019, 51020); the confirmation stamp is server-owned and put back if booking rolls back; a $0 line on a booked order keeps its money; Bill.com finds an existing customer by account number, creates one only when allowed, and tells finance when an invoice is ready; per-order "Check for payments now"; the payment webhook writes on its own provider; a settled checkout intent is not moved back; approval roles, permissions and the Senior Finance (AR) override grant; and smaller concession, review-task, renewal and pricing fixes.
+- 5162834: v5.51.x Metadata_Sync seed: the Senior Finance (AR), CFO and CEO Approver roles, Entitlement Access Override permissions for five roles, Senior Finance (AR) on the access-override authorization, three Bill.com application settings, the order-confirmed transition filter on the Send Document binding, and the PriceOrder and SpawnRenewals type definitions. Every create is guarded on its ID or natural key, with a PostgreSQL counterpart.
+- c5d9e02: A rep's share limit can rise with the order's product mix (golive #281). The new `SalesAuthorityMixTier` table holds tiers on a Sales Authority: on an order whose lines span at least `MinProductTypes` distinct product types, the authority's `MaxConcessionPctOfContract` is raised to the tier's value, for example 10% with two product types and 15% with three. A product type is the product family. Bundle components and reversals are not counted. The limit is applied when a concession is recorded and again at confirm, so removing a product type after an approval on the rep's own authority holds the confirm until that concession is withdrawn and recorded again. Authorities with no tiers behave as before. New migration `V202611170400__v5.51.x__SalesAuthority_MixTiers.sql`.
+
+### Patch Changes
+
+- 05d15e9: Customer A/R and the Orders dashboard now age an order billed in instalments by each instalment's own due date. Before, the whole balance aged on the order's single due date, so one late instalment made the entire balance past due and the date never moved as instalments were paid. The dashboard's Overdue amount is now the money that is late, matching the aging bar, and the overdue count above the orders list uses the next unpaid instalment's date like the list it labels. On Customer A/R the open items show the next due date. Orders with no instalments read as before.
+- 645dfa3: Checkout element: `capture-cookies` attribute, the embedding page URL and its referrer host, kept on the checkout session as `MetadataJSON.Tracking` for outbound consumers. The page URL keeps only its origin, path and tracking parameters (`utm_*` and ad click ids).
+- b416a08: The product pricing screen hides prices kept for orders created before a past cutover (Applicability `Order.__mj_CreatedAt lt <cutover>`) with the inactive and expired ones, behind "Show inactive". They show as "Orders before <date>" and are not offered for activation. New `OlderOrdersCutoff` reads the cutover from a row's Applicability.
+- 9a4efdd: Permission refusals no longer show authorization names, setting keys or rule types. Each one says what the person cannot do and who can; when an authorization is not installed, its name and the fix go to the server log (bc-aidp-next-golive#493). Messages that send a person to Finance or an administrator now ask politely ("Please request this from Finance.", "Please contact your administrator.").
+
 ## 5.50.2
 
 ### Patch Changes
@@ -984,8 +1093,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                          The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                          "FK_EntityFieldValue_EntityField"
+                                                                                                            The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                            "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On AIDP Next stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
