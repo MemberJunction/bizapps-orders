@@ -110,7 +110,7 @@ const registry = IntegrationCheckRegistry.Instance;
  */
 const EXPECTED_BUNDLES: Record<string, number> = {
     'catalog-world': 1,
-    'order-booking': 32,
+    'order-booking': 37,
     'revenue-recognition': 10,
     subscriptions: 39,
     'subscription-cancellation': 16,
@@ -149,7 +149,7 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'payment-deposit': 15,
     'contract-reversal': 14,
     'party-roster': 2,
-    'progress-measurement': 26,
+    'progress-measurement': 27,
     'outbound-events': 13,
     concessions: 41,
     'term-extension': 9,

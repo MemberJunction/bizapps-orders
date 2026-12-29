@@ -147,7 +147,7 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_OrderConcession_AppliesToPaymentSch
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsOrders';
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
   v_target_name CONSTANT TEXT := 'vwOrderConcessions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOrderConcessions"
 AS SELECT
@@ -499,9 +499,12 @@ BEGIN
 END $$;
 
 INSERT INTO __mj."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
-                                    VALUES
-                                       ('15a49ff3-554f-4a1a-9baf-18e8fe7453b4', '44330A58-EAC2-4B6B-A834-F5C3E33BC8F2', 1, 'Dispute', 'Dispute', NOW(), NOW());
+    ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '15a49ff3-554f-4a1a-9baf-18e8fe7453b4', ef."ID", 1, 'Dispute', 'Dispute', NOW(), NOW()
+FROM __mj."EntityField" ef
+JOIN __mj."Entity" e ON e."ID" = ef."EntityID"
+WHERE e."Name" = 'MJ_BizApps_Orders: Order Concessions' AND ef."Name" = 'ReasonCategory'
+  AND NOT EXISTS (SELECT 1 FROM __mj."EntityFieldValue" v WHERE v."EntityFieldID" = ef."ID" AND v."Value" = 'Dispute');
 
 /* SQL text to update entity field value sequence */
 
@@ -518,9 +521,12 @@ UPDATE __mj."EntityFieldValue" SET "Sequence"=4 WHERE "ID"='6CBB848E-A1B2-4D67-8
 /* SQL text to insert entity field value with ID ad091492-029b-4138-90bd-4bd8b67cc6c0 */
 
 INSERT INTO __mj."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
-                                    VALUES
-                                       ('ad091492-029b-4138-90bd-4bd8b67cc6c0', 'E2EDA043-B7D5-45C9-8606-AF585833EB10', 2, 'AmountChanged', 'AmountChanged', NOW(), NOW());
+    ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT 'ad091492-029b-4138-90bd-4bd8b67cc6c0', ef."ID", 2, 'AmountChanged', 'AmountChanged', NOW(), NOW()
+FROM __mj."EntityField" ef
+JOIN __mj."Entity" e ON e."ID" = ef."EntityID"
+WHERE e."Name" = 'MJ_BizApps_Orders: Subscription Events' AND ef."Name" = 'EventType'
+  AND NOT EXISTS (SELECT 1 FROM __mj."EntityFieldValue" v WHERE v."EntityFieldID" = ef."ID" AND v."Value" = 'AmountChanged');
 
 /* SQL text to update entity field value sequence */
 

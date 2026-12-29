@@ -29,6 +29,7 @@ import {
     TASK_TYPE_ENTITY,
     type ApprovalTaskContext,
 } from './ConcessionApprovalTask.js';
+import { REVISION_DELIVERY_FORMS, WithRevisedInvoiceNote } from './RevisedInvoiceNotice.js';
 import { ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY } from './entity-names.js';
 import { OrdersSettings } from './OrdersSettings.js';
 import { EscapeText, RequireUUID } from './sql-guards.js';
@@ -106,7 +107,10 @@ export async function RaiseConcessionAcknowledgment(
     task.NewRecord();
     task.TypeID = typeID;
     task.Name = `Confirm the approved concession: ${orderNumber}, ${summary}`;
-    task.Description = AcknowledgmentDescription(orderNumber, summary, concession);
+    const description = AcknowledgmentDescription(orderNumber, summary, concession);
+    task.Description = REVISION_DELIVERY_FORMS.includes(concession.DeliveryForm)
+        ? await WithRevisedInvoiceNote(description, concession.OrderHeaderID, ctx)
+        : description;
     task.Priority = 'Medium';
     task.Status = 'Open';
     if (!(await task.Save())) {

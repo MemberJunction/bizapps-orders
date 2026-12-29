@@ -102,6 +102,9 @@ export * from './pricing/ChargeEngine';
 export * from './pricing/PromotionEngine';
 export * from './sql-guards';
 export * from './pricing/ConcessionBehavior';
+export * from './pricing/lineConcessionValue';
+export * from './pricing/concessionEscalation';
+export * from './pricing/concessionPreview';
 export * from './pricing/OrderPricingService';
 export * from './pricing/applicability';
 export * from './pricing/organizationRevenue';
@@ -115,6 +118,8 @@ export * from './accessOverride';
 export * from './coverage-overlap';
 // Reversing booked money (bc-aidp-next-golive#454) — cancel, refund, credit transfer and amount change are finance's.
 export * from './order-reversal';
+// Refund requests (bc-aidp-next-golive#355) — no one approves their own refund.
+export * from './refundRequest';
 export * from './permission-messages';
 // A payment's date and correcting it (bc-aidp-next-golive#448) — the authorization and the initial payment's day.
 export * from './payment-date';
@@ -165,6 +170,7 @@ export * from './billing-location';
 export * from './ExternalPaymentBehavior.js';
 // Setting an external-payment exception aside, and the shared entity that enforces it (golive#449).
 export * from './external-payment-set-aside';
+export * from './external-reference-links';
 export * from './ExternalPaymentEntity';
 // Whether the scheduled poll job lets the payment poll record cash — read by the operation, the webhook and the queue page (#583).
 export * from './external-payment-poll-job.js';
@@ -173,3 +179,9 @@ export * from './renewal-price.js';
 export * from './renewal-worklist.js';
 // The payment schedule as a person edits it, with the lines each instalment bills (golive #505, #507).
 export * from './payment-schedule-draft.js';
+
+// Exact Decimal.js financial math: money allocation, subscription proration, deal valuation, and deferred-revenue bridge.
+export * from './financial/decimal-money.js';
+export * from './financial/subscription-proration.js';
+export * from './financial/deal-valuation-schedule.js';
+export * from './financial/deferred-revenue-bridge.js';

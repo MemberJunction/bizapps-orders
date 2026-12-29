@@ -316,6 +316,10 @@ export class GetRenewalWorklistOperation extends OrdersGetRenewalWorklistOperati
         windowStart: string, windowEnd: string, companyIDs: string[], top: number): Promise<SubjectRow[]> {
         const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
         const companies = companyIDs.length ? `AND s.CompanyID IN (${companyIDs.map((id) => `'${id}'`).join(',')})` : '';
+        const subEntity = typeof provider?.EntityByName === 'function'
+            ? provider.EntityByName('MJ_BizApps_Orders: Subscriptions')
+            : (provider?.Entities ?? []).find((e) => e.Name === 'MJ_BizApps_Orders: Subscriptions');
+        const hasCancelAtPeriodEnd = (subEntity?.Fields ?? []).some((f) => f.Name === 'CancelAtPeriodEnd');
         const rows = (await db.ExecuteSQL(`
             WITH ranked AS (
                 SELECT st.ID, st.SubscriptionID, st.TermNumber, st.StartDate, st.EndDate, st.Status, st.OrderLineID, st.Quantity,
@@ -372,6 +376,7 @@ export class GetRenewalWorklistOperation extends OrdersGetRenewalWorklistOperati
                     -- terms that ended without renewing.
                     OR (p.EndDate BETWEEN '${asOf}' AND '${windowEnd}' AND l.StartDate >= p.EndDate)
                   )
+              ${hasCancelAtPeriodEnd ? 'AND s.CancelAtPeriodEnd = 0' : ''}
               ${companies}
             ORDER BY CASE WHEN l.EndDate BETWEEN '${windowStart}' AND '${windowEnd}' THEN l.EndDate ELSE p.EndDate END, s.SubscriptionNumber
         `)) as SubjectRow[];

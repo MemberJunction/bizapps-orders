@@ -90,3 +90,13 @@
     color: var(--mj-text-secondary);
     line-height: 1.35;
 }
+
+@media (max-width: 640px) {
+    .mjo-addr__bar {
+        flex-wrap: wrap;
+    }
+
+    .mjo-addr__row {
+        grid-template-columns: 1fr;
+    }
+}
