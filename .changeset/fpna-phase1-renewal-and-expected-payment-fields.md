@@ -7,3 +7,4 @@ Adds additive schema columns and server behavior supporting subscription cancel-
 - Adds `Subscription.CancelAtPeriodEnd`, `CancelNoticeDate`, and `CancelNoticeReason`, and excludes subscriptions marked `CancelAtPeriodEnd` from automated and manual renewal spawning.
 - Adds `Subscription.RetainPaymentScheduleOnRenewal` and `OrderCompanyPolicy.DefaultRetainPaymentScheduleOnRenewal`, defaulting new subscriptions from company policy.
 - Adds `ExpectedPaymentDate`, `ExpectedPaymentSource`, and `ExpectedPaymentNote` on `OrderHeader` and `OrderHeaderPaymentSchedule`, clearing them automatically on payment capture when the remaining balance reaches zero.
+- Repairs PostgreSQL migration `V202612271200__v7.3.x__FPNA_Phase1_Renewal_And_Expected_Payment_Fields.pg.sql` (`spCreate*` `RETURNING "ID" INTO` syntax, lowercase `__mj_bizappsorders` view-recreation schema lookups, and nested `DO $$` view grant blocks).

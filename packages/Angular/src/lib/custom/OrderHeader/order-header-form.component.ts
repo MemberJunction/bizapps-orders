@@ -33,6 +33,7 @@ import {
     IsRevenueBandMessage,
 } from '@mj-biz-apps/orders-entities';
 import { MJO_ACCOUNTING_ENTITIES, MJO_COMMON_ENTITIES, MJO_ENTITIES } from '../../data/entity-names';
+import { FormatExternalPaymentPollError } from '../../data/external-payment-poll-error';
 import {
     BuildOrderJournalEntryRows,
     BuildOrderJournalLineExport,
@@ -728,7 +729,12 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             const result = await new OrdersPollExternalPaymentsOperation().Execute({ Preview: false });
             const out = result.Output;
             if (!result.Success || !out) {
-                this.StatusError = result.ErrorMessage?.trim() || 'The payment check could not run.';
+                const notice = FormatExternalPaymentPollError(result.ErrorMessage, 'order');
+                if (notice.Tone === 'warning') {
+                    this.ExternalPaymentNotice = notice.Text;
+                } else {
+                    this.StatusError = notice.Text;
+                }
                 return;
             }
             this.ExternalPaymentNotice = out.Message ?? `${out.Captured} payment(s) recorded.`;
@@ -736,7 +742,12 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
                 await this.RefreshRecord();
             }
         } catch (error) {
-            this.StatusError = error instanceof Error ? error.message : String(error);
+            const notice = FormatExternalPaymentPollError(error, 'order');
+            if (notice.Tone === 'warning') {
+                this.ExternalPaymentNotice = notice.Text;
+            } else {
+                this.StatusError = notice.Text;
+            }
         } finally {
             this.CheckingExternalPayments = false;
             this.cdr?.detectChanges();
@@ -1168,12 +1179,23 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     }
 
     public get SubscriptionParams(): RunViewParams | null {
-        return SubscriptionViewParams(this.lineIDs);
+        return SubscriptionViewParams(this.lineIDs, this.subscriptionIDs);
     }
 
     private get lineIDs(): string[] {
         if (!this.record?.Lines?.IsLoaded) return [];
         return this.record.Lines.Items.map((line) => line.ID).filter((id): id is string => !!id);
+    }
+
+    /** Subscriptions referenced by any line on this order (created, extended, or renewed, golive #522). */
+    private get subscriptionIDs(): string[] {
+        if (!this.record?.Lines?.IsLoaded) return [];
+        const ids: string[] = [];
+        for (const line of this.record.Lines.Items) {
+            if (line.SubscriptionID) ids.push(line.SubscriptionID);
+            if (line.RenewsSubscriptionID) ids.push(line.RenewsSubscriptionID);
+        }
+        return ids;
     }
 
     private restorePrefs(): void {

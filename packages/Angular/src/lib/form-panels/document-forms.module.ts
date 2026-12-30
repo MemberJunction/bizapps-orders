@@ -32,6 +32,7 @@ import { SubscriptionTermRevRecPanel } from './subscription-term-revrec.panel';
 import { OrderAccessOverridesPanel } from './order-access-overrides.panel';
 import { PaymentRefundRequestsPanel } from './payment-refund-requests.panel';
 import { ProductHeaderPanel } from './product-header.panel';
+import { ProductCategoryDimensionsPanel, ProductDimensionsPanel } from './product-dimensions.panel';
 import { MJOProductRevRecFieldComponent } from './product-rev-rec-field.component';
 import {
     ProductAccountingPanel,
@@ -93,6 +94,8 @@ const PANELS = [
     OrderAccessOverridesPanel,
     PaymentRefundRequestsPanel,
     ProductHeaderPanel,
+    ProductDimensionsPanel,
+    ProductCategoryDimensionsPanel,
     MJOProductRevRecFieldComponent,
     ProductPricingPanel,
     ProductPromosPanel,
