@@ -20,6 +20,7 @@ import {
     type PollJobState,
     type SetAsidePlan,
 } from '@mj-biz-apps/orders-entities';
+import { FormatExternalPaymentPollError } from '../../data/external-payment-poll-error';
 import { MJOSidePanelComponent } from '../../panels/side-panel.component';
 import { MJOStatTileComponent } from '../../panels/stat-tile.component';
 import { MJOWorklistTableComponent, type MJOColumn } from '../../panels/worklist-table.component';
@@ -1103,16 +1104,20 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
         }
 
         await this.run(async () => {
-            const result = await new OrdersPollExternalPaymentsOperation().Execute({ Preview: preview });
-            const out = result.Output;
-            if (!result.Success || !out) {
-                return { Tone: 'error' as const, Text: result.ErrorMessage?.trim() || 'The payment check could not run.' };
+            try {
+                const result = await new OrdersPollExternalPaymentsOperation().Execute({ Preview: preview });
+                const out = result.Output;
+                if (!result.Success || !out) {
+                    return FormatExternalPaymentPollError(result.ErrorMessage, 'queue');
+                }
+                if (preview && out.Success) {
+                    return { Tone: 'success' as const, Text: `Preview only, nothing was recorded. ${out.Message ?? ''}`.trim() };
+                }
+                const clean = out.Success && out.ResultCode !== 'ATTENTION';
+                return { Tone: clean ? ('success' as const) : ('warning' as const), Text: out.Message ?? `${out.Captured} payment(s) recorded.` };
+            } catch (error) {
+                return FormatExternalPaymentPollError(error, 'queue');
             }
-            if (preview && out.Success) {
-                return { Tone: 'success' as const, Text: `Preview only, nothing was recorded. ${out.Message ?? ''}`.trim() };
-            }
-            const clean = out.Success && out.ResultCode !== 'ATTENTION';
-            return { Tone: clean ? ('success' as const) : ('warning' as const), Text: out.Message ?? `${out.Captured} payment(s) recorded.` };
         });
     }
 

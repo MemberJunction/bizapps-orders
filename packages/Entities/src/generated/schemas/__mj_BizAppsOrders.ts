@@ -2283,6 +2283,12 @@ export const mjBizAppsOrdersOrderCompanyPolicySchema = z.object({
         * * Display Name: Renewal Increase Percent
         * * SQL Data Type: decimal(7, 4)
         * * Description: Percent added to a subscription's price when it renews, for every product this company sells. The last step of the inheritance walk: a subscription, its product or its product category overrides it. NULL means no increase. The increase applies from the first day of the renewal term, so every invoice in that term carries the same price.`),
+    DefaultRetainPaymentScheduleOnRenewal: z.boolean().describe(`
+        * * Field Name: DefaultRetainPaymentScheduleOnRenewal
+        * * Display Name: Default Retain Payment Schedule On Renewal
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: Default value applied to Subscription.RetainPaymentScheduleOnRenewal for new subscriptions created under this company.`),
     DefaultPriceList: z.string().nullable().describe(`
         * * Field Name: DefaultPriceList
         * * Display Name: Default Price List
@@ -2687,6 +2693,26 @@ export const mjBizAppsOrdersOrderHeaderPaymentScheduleSchema = z.object({
         * * Display Name: Invoice Text
         * * SQL Data Type: nvarchar(500)
         * * Description: What the invoice for this instalment prints in place of the standard "Installment 2 of 4" wording, exactly as written: the label in the totals of our document and the whole text of the line sent to the external invoicing rail when unallocated, or the invoice-level memo when itemized by line allocations. Empty means the standard wording. Not used when the order has a single instalment, which is invoiced line by line. Cannot change once the instalment is invoiced.`),
+    ExpectedPaymentDate: z.date().nullable().describe(`
+        * * Field Name: ExpectedPaymentDate
+        * * Display Name: Expected Payment Date
+        * * SQL Data Type: date
+        * * Description: Expected cash receipt date recorded for this installment from a customer remittance notice or scheduled payment. Used by cash forecasting without altering DueDate. Cleared automatically when the installment balance reaches zero.`),
+    ExpectedPaymentSource: z.union([z.literal('Other'), z.literal('Remittance'), z.literal('ScheduledPayment')]).nullable().describe(`
+        * * Field Name: ExpectedPaymentSource
+        * * Display Name: Expected Payment Source
+        * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Other
+    *   * Remittance
+    *   * ScheduledPayment
+        * * Description: Source of ExpectedPaymentDate for this installment: Remittance, ScheduledPayment, or Other.`),
+    ExpectedPaymentNote: z.string().nullable().describe(`
+        * * Field Name: ExpectedPaymentNote
+        * * Display Name: Expected Payment Note
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.`),
     OrderHeader: z.string().nullable().describe(`
         * * Field Name: OrderHeader
         * * Display Name: Order Header
@@ -2947,6 +2973,26 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
         * * Display Name: Initial Payment Received Date
         * * SQL Data Type: date
         * * Description: The day the initial payment's money arrived, when it differs from the order's date (for example a wire received before the order was entered). The payment created at confirm is dated from this day, and from OrderDate when it is NULL. Read only at confirm; changing it afterwards does not move the payment, whose date finance corrects on the payment itself.`),
+    ExpectedPaymentDate: z.date().nullable().describe(`
+        * * Field Name: ExpectedPaymentDate
+        * * Display Name: Expected Payment Date
+        * * SQL Data Type: date
+        * * Description: Expected cash receipt date recorded from a customer remittance notice or scheduled payment. Used by cash forecasting in place of standard days-to-pay without altering the invoice due date. Cleared automatically when the order balance reaches zero.`),
+    ExpectedPaymentSource: z.union([z.literal('Other'), z.literal('Remittance'), z.literal('ScheduledPayment')]).nullable().describe(`
+        * * Field Name: ExpectedPaymentSource
+        * * Display Name: Expected Payment Source
+        * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Other
+    *   * Remittance
+    *   * ScheduledPayment
+        * * Description: Source of ExpectedPaymentDate: Remittance, ScheduledPayment, or Other.`),
+    ExpectedPaymentNote: z.string().nullable().describe(`
+        * * Field Name: ExpectedPaymentNote
+        * * Display Name: Expected Payment Note
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name
@@ -7414,6 +7460,28 @@ export const mjBizAppsOrdersSubscriptionSchema = z.object({
         * * SQL Data Type: bit
         * * Default Value: 0
         * * Description: Whether the discount on the term being renewed carries into the renewal. Off by default: a first-term discount lapses and the renewal starts from the undiscounted price. Set it for a discount agreed to continue, such as a multi-year concession.`),
+    CancelAtPeriodEnd: z.boolean().describe(`
+        * * Field Name: CancelAtPeriodEnd
+        * * Display Name: Cancel At Period End
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when the customer has given notice that this subscription will cancel at the end of its current term. Keeps the subscription active through its paid term while preventing automated renewal spawning and excluding future renewals from cash forecasts.`),
+    CancelNoticeDate: z.date().nullable().describe(`
+        * * Field Name: CancelNoticeDate
+        * * Display Name: Cancel Notice Date
+        * * SQL Data Type: date
+        * * Description: Date the customer gave notice to cancel at period end.`),
+    CancelNoticeReason: z.string().nullable().describe(`
+        * * Field Name: CancelNoticeReason
+        * * Display Name: Cancel Notice Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Optional reason recorded when a subscription is marked Cancel at Period End.`),
+    RetainPaymentScheduleOnRenewal: z.boolean().describe(`
+        * * Field Name: RetainPaymentScheduleOnRenewal
+        * * Display Name: Retain Payment Schedule On Renewal
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when renewals of this subscription should retain the prior order's multi-installment payment schedule proportions and timing.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name

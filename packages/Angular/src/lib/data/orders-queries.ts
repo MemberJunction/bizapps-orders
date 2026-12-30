@@ -151,12 +151,13 @@ async function run<T>(
     user?: UserInfo,
 ): Promise<T[]> {
     const rv = new RunView();
+    const effectiveLimit = maxRows !== undefined && maxRows > 0 ? maxRows : undefined;
     const result = await rv.RunView<T>(
         {
             EntityName: entityName,
             ExtraFilter: filters.filter(Boolean).join(' AND '),
             OrderBy: orderBy,
-            MaxRows: maxRows ?? 500,
+            ...(effectiveLimit !== undefined ? { MaxRows: effectiveLimit } : { IgnoreMaxRows: true }),
             ResultType: 'entity_object',
         },
         user ?? currentUser(),
@@ -1895,13 +1896,25 @@ function rollupLabels(
     return { Company, Account, Dimension, DimensionValue };
 }
 
-/** What this order started, as grid params. Null when the order has no lines. */
-export function SubscriptionViewParams(orderLineIDs: string[]): RunViewParams | null {
-    const list = uuidList(orderLineIDs);
-    if (!list) return null;
+/**
+ * Subscriptions touched by this order, as grid params: both subscriptions started by its lines
+ * (`OrderLineID IN (...)`) and subscriptions renewed or extended by its lines (`ID IN (...)`,
+ * from `OrderLine.SubscriptionID` and `OrderLine.RenewsSubscriptionID`, golive #522).
+ * Null when the order has no lines and no referenced subscriptions.
+ */
+export function SubscriptionViewParams(
+    orderLineIDs: string[],
+    subscriptionIDs: string[] = [],
+): RunViewParams | null {
+    const lineList = uuidList(orderLineIDs);
+    const subList = uuidList(subscriptionIDs);
+    const clauses: string[] = [];
+    if (lineList) clauses.push(`OrderLineID IN (${lineList})`);
+    if (subList) clauses.push(`ID IN (${subList})`);
+    if (!clauses.length) return null;
     return {
         EntityName: MJO_ENTITIES.Subscription,
-        ExtraFilter: `OrderLineID IN (${list})`,
+        ExtraFilter: clauses.join(' OR '),
         OrderBy: 'StartDate DESC',
         ResultType: 'entity_object',
     };
@@ -2398,6 +2411,24 @@ export function ContinuationStartFrom(state: MJOSubscriptionContinuation | null)
 }
 
 /**
+ * The term start a renewal line shows once its order is booked: the period confirm wrote on the line.
+ *
+ * `ContinuationStartFrom` is a forecast, and only a line that has not booked a term may use it.
+ * Confirm creates the term the line bought, so from then on the subscription's latest term IS this
+ * line's, and "the day after it ends" is the start of the NEXT renewal. Read on a booked line it
+ * shows a term start one whole term late, after the term end beside it.
+ *
+ * Null when the line carries no period, so the caller falls back to the ordinary display.
+ */
+export function BookedTermStart(servicePeriodStart: Date | string | null | undefined): Date | null {
+    if (!servicePeriodStart) return null;
+    const start = servicePeriodStart instanceof Date ? servicePeriodStart : new Date(servicePeriodStart);
+    if (Number.isNaN(start.getTime())) return null;
+    // UTC components, for the reason `ContinuationStartFrom` gives: a SQL `date` is UTC midnight.
+    return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+}
+
+/**
  * A live subscription the subscriber already holds for a product, with where its coverage ends —
  * what a new line for that product would extend at confirm (golive #299).
  */
@@ -2574,13 +2605,13 @@ function FilterRecognitionEntries(
  * preview); a picker that searches must not.
  */
 export async function GetProducts(
-    options: { Search?: string; MaxRows?: number; User?: UserInfo } = {},
+    options: { Search?: string; MaxRows?: number; IncludeInactive?: boolean; User?: UserInfo } = {},
 ): Promise<mjBizAppsOrdersProductEntity[]> {
     const md = new Metadata();
     await LoadOrdersEngine(Metadata.Provider, options.User ?? md.CurrentUser);
     const q = options.Search?.trim().toLowerCase() ?? '';
     const matches = OrdersEngine.Instance.Products.filter((p) => {
-        if (p.Status !== 'Active') return false;
+        if (!options.IncludeInactive && p.Status !== 'Active') return false;
         if (p.Name?.startsWith('IT-ORD-')) return false;
         if (q && !p.Name?.toLowerCase().includes(q) && !(p.SKU ?? '').toLowerCase().includes(q)) return false;
         return true;
@@ -2631,11 +2662,14 @@ export interface MJOProductOption {
      */
     ContainsSubscription: boolean;
     /**
-     * The product's `IsSellableNew` is off. Only set when the caller asked `GetCatalogOptions` to keep
-     * such products: the line editor needs them to describe lines already on an order, and leaves them
-     * out of the add-product picker itself.
+     * The product's `IsSellableNew` is off, or its `Status` is not `'Active'` (e.g. Discontinued).
+     * Only set when the caller asked `GetCatalogOptions` to keep such products: the line editor
+     * needs them to describe lines already on an order, and leaves them out of the add-product
+     * picker itself (golive #524).
      */
     NotSellableNew?: boolean;
+    /** The product's current catalog status (`'Active'`, `'Discontinued'`, `'Draft'`, etc.). */
+    Status?: string;
 }
 
 /** Flatten a product + its type into the picker row. */
@@ -2839,7 +2873,7 @@ export async function GetCatalogOptions(user?: UserInfo, includeNotSellableNew =
     // Not offered for a new sale (bc-aidp-next-golive#360): catch-all products imported invoice lines book
     // to, and products kept for converted subscriptions. Only the picker skips them; pricing does not
     // read the flag, so orders and renewals that already hold them keep saving.
-    const products = (await GetProducts({ User: user })).filter(
+    const products = (await GetProducts({ User: user, IncludeInactive: includeNotSellableNew })).filter(
         (p) => includeNotSellableNew || p.IsSellableNew !== false,
     );
     const engine = OrdersEngine.Instance;
@@ -2852,7 +2886,8 @@ export async function GetCatalogOptions(user?: UserInfo, includeNotSellableNew =
             list ? Number(list.Amount) : null,
             withSubscription.has(product.ID.toLowerCase()),
         );
-        if (product.IsSellableNew === false) option.NotSellableNew = true;
+        option.Status = product.Status ?? 'Active';
+        if (product.IsSellableNew === false || product.Status !== 'Active') option.NotSellableNew = true;
         return option;
     });
 }

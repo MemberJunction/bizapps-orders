@@ -4834,6 +4834,9 @@ export class mjBizAppsOrdersOrderCompanyPolicy_ {
     @Field(() => Float, {nullable: true, description: "Percent added to a subscription's price when it renews, for every product this company sells. The last step of the inheritance walk: a subscription, its product or its product category overrides it. NULL means no increase. The increase applies from the first day of the renewal term, so every invoice in that term carries the same price."}) 
     RenewalIncreasePercent?: number;
         
+    @Field(() => Boolean, {nullable: true, description: "Default value applied to Subscription.RetainPaymentScheduleOnRenewal for new subscriptions created under this company."}) 
+    DefaultRetainPaymentScheduleOnRenewal?: boolean;
+        
     @Field({nullable: true}) 
     @MaxLength(200)
     DefaultPriceList?: string;
@@ -4872,6 +4875,9 @@ export class CreatemjBizAppsOrdersOrderCompanyPolicyInput {
     @Field(() => Float, { nullable: true })
     RenewalIncreasePercent: number | null;
 
+    @Field(() => Boolean, { nullable: true })
+    DefaultRetainPaymentScheduleOnRenewal?: boolean;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -4905,6 +4911,9 @@ export class UpdatemjBizAppsOrdersOrderCompanyPolicyInput {
 
     @Field(() => Float, { nullable: true })
     RenewalIncreasePercent?: number | null;
+
+    @Field(() => Boolean, { nullable: true })
+    DefaultRetainPaymentScheduleOnRenewal?: boolean;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -5480,6 +5489,17 @@ export class mjBizAppsOrdersOrderHeaderPaymentSchedule_ {
     @MaxLength(500)
     InvoiceText?: string;
         
+    @Field({nullable: true, description: "Expected cash receipt date recorded for this installment from a customer remittance notice or scheduled payment. Used by cash forecasting without altering DueDate. Cleared automatically when the installment balance reaches zero."}) 
+    ExpectedPaymentDate?: Date;
+        
+    @Field({nullable: true, description: "Source of ExpectedPaymentDate for this installment: Remittance, ScheduledPayment, or Other."}) 
+    @MaxLength(30)
+    ExpectedPaymentSource?: string;
+        
+    @Field({nullable: true, description: "Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate."}) 
+    @MaxLength(500)
+    ExpectedPaymentNote?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(40)
     OrderHeader?: string;
@@ -5562,6 +5582,15 @@ export class CreatemjBizAppsOrdersOrderHeaderPaymentScheduleInput {
     @Field({ nullable: true })
     InvoiceText: string | null;
 
+    @Field({ nullable: true })
+    ExpectedPaymentDate: Date | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentSource: string | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentNote: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -5631,6 +5660,15 @@ export class UpdatemjBizAppsOrdersOrderHeaderPaymentScheduleInput {
 
     @Field({ nullable: true })
     InvoiceText?: string | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentDate?: Date | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentSource?: string | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentNote?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -5828,6 +5866,17 @@ export class mjBizAppsOrdersOrderHeader_ {
         
     @Field({nullable: true, description: "The day the initial payment's money arrived, when it differs from the order's date (for example a wire received before the order was entered). The payment created at confirm is dated from this day, and from OrderDate when it is NULL. Read only at confirm; changing it afterwards does not move the payment, whose date finance corrects on the payment itself."}) 
     InitialPaymentReceivedDate?: Date;
+        
+    @Field({nullable: true, description: "Expected cash receipt date recorded from a customer remittance notice or scheduled payment. Used by cash forecasting in place of standard days-to-pay without altering the invoice due date. Cleared automatically when the order balance reaches zero."}) 
+    ExpectedPaymentDate?: Date;
+        
+    @Field({nullable: true, description: "Source of ExpectedPaymentDate: Remittance, ScheduledPayment, or Other."}) 
+    @MaxLength(30)
+    ExpectedPaymentSource?: string;
+        
+    @Field({nullable: true, description: "Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate."}) 
+    @MaxLength(500)
+    ExpectedPaymentNote?: string;
         
     @Field({nullable: true}) 
     @MaxLength(50)
@@ -6037,6 +6086,15 @@ export class CreatemjBizAppsOrdersOrderHeaderInput {
     @Field({ nullable: true })
     InitialPaymentReceivedDate: Date | null;
 
+    @Field({ nullable: true })
+    ExpectedPaymentDate: Date | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentSource: string | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentNote: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -6166,6 +6224,15 @@ export class UpdatemjBizAppsOrdersOrderHeaderInput {
 
     @Field({ nullable: true })
     InitialPaymentReceivedDate?: Date | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentDate?: Date | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentSource?: string | null;
+
+    @Field({ nullable: true })
+    ExpectedPaymentNote?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -15121,6 +15188,19 @@ export class mjBizAppsOrdersSubscription_ {
     @Field(() => Boolean, {nullable: true, description: "Whether the discount on the term being renewed carries into the renewal. Off by default: a first-term discount lapses and the renewal starts from the undiscounted price. Set it for a discount agreed to continue, such as a multi-year concession."}) 
     CarryDiscountOnRenewal?: boolean;
         
+    @Field(() => Boolean, {nullable: true, description: "True when the customer has given notice that this subscription will cancel at the end of its current term. Keeps the subscription active through its paid term while preventing automated renewal spawning and excluding future renewals from cash forecasts."}) 
+    CancelAtPeriodEnd?: boolean;
+        
+    @Field({nullable: true, description: "Date the customer gave notice to cancel at period end."}) 
+    CancelNoticeDate?: Date;
+        
+    @Field({nullable: true, description: "Optional reason recorded when a subscription is marked Cancel at Period End."}) 
+    @MaxLength(500)
+    CancelNoticeReason?: string;
+        
+    @Field(() => Boolean, {nullable: true, description: "True when renewals of this subscription should retain the prior order's multi-installment payment schedule proportions and timing."}) 
+    RetainPaymentScheduleOnRenewal?: boolean;
+        
     @Field({nullable: true}) 
     @MaxLength(50)
     Company?: string;
@@ -15233,6 +15313,18 @@ export class CreatemjBizAppsOrdersSubscriptionInput {
     @Field(() => Boolean, { nullable: true })
     CarryDiscountOnRenewal?: boolean;
 
+    @Field(() => Boolean, { nullable: true })
+    CancelAtPeriodEnd?: boolean;
+
+    @Field({ nullable: true })
+    CancelNoticeDate: Date | null;
+
+    @Field({ nullable: true })
+    CancelNoticeReason: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    RetainPaymentScheduleOnRenewal?: boolean;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -15308,6 +15400,18 @@ export class UpdatemjBizAppsOrdersSubscriptionInput {
 
     @Field(() => Boolean, { nullable: true })
     CarryDiscountOnRenewal?: boolean;
+
+    @Field(() => Boolean, { nullable: true })
+    CancelAtPeriodEnd?: boolean;
+
+    @Field({ nullable: true })
+    CancelNoticeDate?: Date | null;
+
+    @Field({ nullable: true })
+    CancelNoticeReason?: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    RetainPaymentScheduleOnRenewal?: boolean;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
