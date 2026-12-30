@@ -1,5 +1,11 @@
 # @mj-biz-apps/orders-actions
 
+## 7.2.0
+
+### Minor Changes
+
+- e983157: Add V202612292326**v7.2.x**Metadata_Sync metadata sync migration for next.
+
 ## 7.1.0
 
 ## 7.0.0

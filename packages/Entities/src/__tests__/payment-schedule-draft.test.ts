@@ -6,11 +6,16 @@ import {
     AllocationPercent,
     AllocationGap,
     HasOpenAllocations,
+    LineLeftAfterSchedule,
     LineLeftFor,
+    RemainingBalancePercentOf,
+    RemainingBalanceShareOf,
+    RemainingBalanceShares,
     ScheduleDraftIssues,
     ScheduleDraftProblems,
     ScheduleGap,
     SetAllocationAmount,
+    SetAllocationInvoiceText,
     SetAllocationPercent,
     SetAmountToAllocated,
     ToReplaceScheduleInput,
@@ -189,5 +194,67 @@ describe('the payment schedule draft', () => {
         const issues = ScheduleDraftIssues(draft([first, second]));
         expect(issues.filter((i) => i.MismatchedRow !== null)).toEqual([{ Text: 'Installment 1 is $100.00, but its lines total $90.00.', MismatchedRow: 0 }]);
         expect(issues.map((i) => i.Text)).toEqual(ScheduleDraftProblems(draft([first, second])));
+    });
+
+    it('stores per-allocation invoice text, preserves it when adjusting amount/percent, and sends it in ReplacePaymentSchedule input (golive #510)', () => {
+        const first = row({ Amount: 90 });
+        const d = draft([first]);
+        SetAllocationAmount(first, LICENCE, 90);
+        SetAllocationInvoiceText(first, LICENCE, '  Licence\n  50%  ');
+        expect(first.Allocations[0].InvoiceText).toBe('Licence 50%');
+
+        // Changing percent or amount keeps the typed allocation invoice text.
+        SetAllocationPercent(d, first, LICENCE, 25);
+        expect(first.Allocations[0].InvoiceText).toBe('Licence 50%');
+        expect(ToReplaceScheduleInput(d).Rows[0].Allocations).toEqual([
+            { OrderLineID: LICENCE, Amount: 45, Percent: 25, InvoiceText: 'Licence 50%' },
+        ]);
+
+        // Clearing the text drops InvoiceText from the payload.
+        SetAllocationInvoiceText(first, LICENCE, '   ');
+        expect(first.Allocations[0].InvoiceText).toBeUndefined();
+        expect(ToReplaceScheduleInput(d).Rows[0].Allocations).toEqual([{ OrderLineID: LICENCE, Amount: 45, Percent: 25 }]);
+    });
+
+    it('spreads Remaining balance installments across unallocated line pools and lowers Left to bill (golive #513)', () => {
+        // Order lines: Team = 120, Licence = 180 (total 300).
+        const first = row({ Key: 'r1', Amount: 100 });
+        const second = row({ Key: 'r2', Amount: 100 });
+        const d = draft([first, second]);
+        d.Lines[0].Gross = 120;
+        d.OrderTotal = 300;
+
+        // Each 100 Remaining balance installment takes 40% of 100 = 40 from Team and 60 from Licence.
+        expect(RemainingBalanceShareOf(d, first, TEAM)).toBe(40);
+        expect(RemainingBalanceShareOf(d, first, LICENCE)).toBe(60);
+        expect(RemainingBalancePercentOf(d, first, LICENCE)).toBeCloseTo(33.3333, 4);
+
+        // Only 200 of 300 is scheduled so far -> Left to bill reflects the remaining 100 (40 Team, 60 Licence).
+        expect(LineLeftAfterSchedule(d, TEAM)).toBe(40);
+        expect(LineLeftAfterSchedule(d, LICENCE)).toBe(60);
+
+        // Adding the third 100 Remaining balance installment brings Left to bill to 0 on both lines.
+        const third = row({ Key: 'r3', Amount: 100 });
+        d.Rows.push(third);
+        expect(LineLeftAfterSchedule(d, TEAM)).toBe(0);
+        expect(LineLeftAfterSchedule(d, LICENCE)).toBe(0);
+        expect(RemainingBalanceShares(d).get('r3')?.get(TEAM.toLowerCase())).toBe(40);
+        expect(RemainingBalanceShares(d).get('r3')?.get(LICENCE.toLowerCase())).toBe(60);
+    });
+
+    it('recomputes Remaining balance shares when another installment explicitly allocates a line (golive #513)', () => {
+        // Team = 120, Licence = 180. Installment 1 explicitly bills all 120 of Team.
+        const first = row({ Key: 'r1', Amount: 120, Allocations: [{ OrderLineID: TEAM, Amount: 120, Percent: 100 }] });
+        const second = row({ Key: 'r2', Amount: 90 });
+        const d = draft([first, second]);
+        d.Lines[0].Gross = 120;
+        d.OrderTotal = 300;
+
+        // Remaining balance installment 2 only splits what is left (Licence 180), taking 90 of Licence and 0 of Team.
+        expect(RemainingBalanceShareOf(d, second, TEAM)).toBe(0);
+        expect(RemainingBalanceShareOf(d, second, LICENCE)).toBe(90);
+        expect(RemainingBalancePercentOf(d, second, LICENCE)).toBe(50);
+        expect(LineLeftAfterSchedule(d, TEAM)).toBe(0);
+        expect(LineLeftAfterSchedule(d, LICENCE)).toBe(90);
     });
 });

@@ -13,6 +13,7 @@ import {
     RequireUUID,
     type mjBizAppsOrdersOrderHeaderEntity,
 } from '@mj-biz-apps/orders-entities';
+import { FormatExternalPaymentPollError } from '../data/external-payment-poll-error';
 import { FormatInstantDate, FormatMoney } from '../panels/money-format';
 import {
     BilledOnScheduleFromRows,
@@ -612,7 +613,7 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
             const result = await new OrdersPollExternalPaymentsOperation().Execute({ Preview: false });
             const out = result.Output;
             if (!result.Success || !out) {
-                this.Notice = { Tone: 'error', Text: result.ErrorMessage?.trim() || 'The payment check could not run.' };
+                this.Notice = FormatExternalPaymentPollError(result.ErrorMessage, 'order');
                 return;
             }
             this.Notice = {
@@ -623,6 +624,8 @@ export class ExternalInvoicesPanel extends BaseFormPanel<mjBizAppsOrdersOrderHea
             if (typeof (this.FormComponent as { RefreshRecord?: () => Promise<boolean> } | null)?.RefreshRecord === 'function') {
                 await (this.FormComponent as unknown as { RefreshRecord(): Promise<boolean> }).RefreshRecord();
             }
+        } catch (error) {
+            this.Notice = FormatExternalPaymentPollError(error, 'order');
         } finally {
             this.Busy = false;
             this.cdr.detectChanges();

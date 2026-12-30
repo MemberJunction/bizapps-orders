@@ -40,6 +40,18 @@
             "checksum": "894a52a68ad5beb47098c392f12bd9f4c8d8211b0997d6e6adcf83ddc54cdab3"
           }
         }
+      ],
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/party-order-lifetime.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "7ECB1A89-473A-4519-BCB4-FE2AD5F4F05C"
+          }
+        }
       ]
     },
     "primaryKey": {

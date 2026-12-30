@@ -3981,5 +3981,113 @@
       "lastModified": "2026-12-02T03:23:17.579Z",
       "checksum": "4b4913129641164035dc468cbf29e8014cc285f9dbaaacb51b60fe5c68a55155"
     }
+  },
+  {
+    "fields": {
+      "Category": "Instalment",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Instalment Line Allocations&Name=InvoiceText"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Default Settings",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Company Policies&Name=DefaultRetainPaymentScheduleOnRenewal"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Financial Summary",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=ExpectedPaymentDate"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Financial Summary",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=ExpectedPaymentSource"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Financial Summary",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=ExpectedPaymentNote"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Payment Status",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules&Name=ExpectedPaymentDate"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Payment Status",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules&Name=ExpectedPaymentSource"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Payment Status",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Header Payment Schedules&Name=ExpectedPaymentNote"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Renewal Settings",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=CancelAtPeriodEnd"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Renewal Settings",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=CancelNoticeDate"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Renewal Settings",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=CancelNoticeReason"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Renewal Settings",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=RetainPaymentScheduleOnRenewal"
+    }
   }
 ]

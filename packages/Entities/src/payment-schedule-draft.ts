@@ -44,6 +44,8 @@ export interface ScheduleDraftLine {
     LineNumber: number;
     /** The product name. The line's Description is an internal note and is not part of it. */
     Label: string;
+    /** The order line's own invoice text, used as the fallback when an allocation has none of its own (golive #510). */
+    InvoiceText?: string | null;
     /** The line's total, tax and charges included. */
     Gross: number;
     /** What instalments already invoiced billed of it. */
@@ -56,6 +58,8 @@ export interface ScheduleDraftAllocation {
     Amount: number;
     /** The percent as typed, or null when the amount was typed. Shown and sent through {@link AllocationPercent}. */
     Percent: number | null;
+    /** Optional invoice text for this allocated line on this instalment (golive #510). */
+    InvoiceText?: string | null;
 }
 
 /** One instalment in the editor. */
@@ -126,17 +130,139 @@ export function AllocationGap(row: ScheduleDraftRow): number {
 }
 
 /**
- * What a line has left for this instalment to bill: its total, less what invoices already billed of it
- * and what the other instalments not yet invoiced are allocated.
+ * Largest-remainder penny split matching `SplitExactly` in CoreEntitiesServer: spreads `totalCents`
+ * across `weights` so the shares sum to `totalCents` exactly, breaking ties by earliest index.
+ */
+function splitCents(totalCents: number, weights: number[]): number[] {
+    const n = weights.length;
+    if (n === 0 || totalCents <= 0) return new Array<number>(n).fill(0);
+    const weightSum = weights.reduce((s, w) => s + w, 0);
+    if (!(weightSum > 0)) {
+        const base = Math.floor(totalCents / n);
+        const out = new Array<number>(n).fill(base);
+        for (let i = 0; i < totalCents - base * n; i++) out[i] += 1;
+        return out;
+    }
+    const exact = weights.map((w) => (totalCents * w) / weightSum);
+    const floors = exact.map((e) => Math.floor(e));
+    let remainder = totalCents - floors.reduce((s, f) => s + f, 0);
+    const order = exact
+        .map((e, i) => ({ i, rem: e - Math.floor(e) }))
+        .sort((a, b) => (b.rem === a.rem ? a.i - b.i : b.rem - a.rem));
+    const out = [...floors];
+    for (let k = 0; k < order.length && remainder > 0; k++, remainder--) out[order[k].i] += 1;
+    return out;
+}
+
+/**
+ * How each open "Remaining balance" installment (one with no explicit line allocations) spreads
+ * across what is left of the order's lines after invoiced amounts and explicit open allocations
+ * (golive #513). Uses the same instalment-order largest-remainder split the invoicing server uses.
+ *
+ * Returns a map keyed by `row.Key`, then lower-cased `line.ID`, to the share in dollars.
+ */
+export function RemainingBalanceShares(draft: PaymentScheduleDraft): Map<string, Map<string, number>> {
+    const out = new Map<string, Map<string, number>>();
+    const remainingRows = draft.Rows.filter((r) => !r.Locked && r.Allocations.length === 0 && cents(r.Amount) > 0);
+    if (!remainingRows.length || !draft.Lines.length) return out;
+
+    const lineIDs = draft.Lines.map((l) => lower(l.ID));
+    const pool = draft.Lines.map((line) => {
+        const allocated = draft.Rows.filter((r) => !r.Locked)
+            .flatMap((r) => r.Allocations)
+            .filter((a) => lower(a.OrderLineID) === lower(line.ID))
+            .reduce((t, a) => t + cents(a.Amount), 0);
+        return Math.max(0, cents(line.Gross) - cents(line.Invoiced) - allocated);
+    });
+
+    remainingRows.forEach((row, idx) => {
+        const rowCents = cents(row.Amount);
+        const poolSum = pool.reduce((s, p) => s + p, 0);
+        const isLast = idx === remainingRows.length - 1;
+        let shares: number[];
+        if (poolSum <= 0) {
+            shares = new Array<number>(lineIDs.length).fill(0);
+        } else if (isLast && rowCents === poolSum) {
+            shares = [...pool];
+        } else {
+            shares = splitCents(rowCents, pool);
+        }
+        const byLine = new Map<string, number>();
+        for (let i = 0; i < lineIDs.length; i++) {
+            byLine.set(lineIDs[i], money(shares[i]));
+            pool[i] = Math.max(0, pool[i] - shares[i]);
+        }
+        out.set(row.Key, byLine);
+    });
+    return out;
+}
+
+/**
+ * The computed share (in dollars) a Remaining balance installment bills of `lineID`, or null when
+ * the installment is locked or already has explicit line allocations (golive #513).
+ */
+export function RemainingBalanceShareOf(
+    draft: PaymentScheduleDraft,
+    row: ScheduleDraftRow,
+    lineID: string,
+): number | null {
+    if (row.Locked || row.Allocations.length > 0) return null;
+    const shares = RemainingBalanceShares(draft).get(row.Key);
+    if (!shares) return null;
+    return shares.get(lower(lineID)) ?? 0;
+}
+
+/**
+ * The computed percent of `line.Gross` a Remaining balance installment bills of `lineID`, rounded to
+ * four decimal places, or null when not applicable (golive #513).
+ */
+export function RemainingBalancePercentOf(
+    draft: PaymentScheduleDraft,
+    row: ScheduleDraftRow,
+    lineID: string,
+): number | null {
+    const share = RemainingBalanceShareOf(draft, row, lineID);
+    if (share == null || !(share > 0)) return null;
+    const line = draft.Lines.find((l) => lower(l.ID) === lower(lineID));
+    const gross = line ? cents(line.Gross) : 0;
+    if (!(gross > 0)) return null;
+    return Math.round((cents(share) / gross) * 1000000) / 10000;
+}
+
+/**
+ * What a line has left for this instalment to allocate explicitly: its total, less what invoices
+ * already billed of it and what the other open instalments explicitly allocate.
  */
 export function LineLeftFor(draft: PaymentScheduleDraft, lineID: string, row: ScheduleDraftRow): number {
     const line = draft.Lines.find((l) => lower(l.ID) === lower(lineID));
     if (!line) return 0;
-    const elsewhere = draft.Rows.filter((r) => r !== row && !r.Locked)
+    const key = lower(lineID);
+    const elsewhereAllocated = draft.Rows.filter((r) => r !== row && !r.Locked)
         .flatMap((r) => r.Allocations)
-        .filter((a) => lower(a.OrderLineID) === lower(lineID))
+        .filter((a) => lower(a.OrderLineID) === key)
         .reduce((t, a) => t + cents(a.Amount), 0);
-    return money(cents(line.Gross) - cents(line.Invoiced) - elsewhere);
+    return money(cents(line.Gross) - cents(line.Invoiced) - elsewhereAllocated);
+}
+
+/**
+ * What a line has left unbilled across the entire schedule — subtracting invoiced amounts, all
+ * explicit open allocations, and all open Remaining balance shares (golive #513).
+ */
+export function LineLeftAfterSchedule(draft: PaymentScheduleDraft, lineID: string): number {
+    const line = draft.Lines.find((l) => lower(l.ID) === lower(lineID));
+    if (!line) return 0;
+    const key = lower(lineID);
+    const allocated = draft.Rows.filter((r) => !r.Locked)
+        .flatMap((r) => r.Allocations)
+        .filter((a) => lower(a.OrderLineID) === key)
+        .reduce((t, a) => t + cents(a.Amount), 0);
+    const shares = RemainingBalanceShares(draft);
+    let remaining = 0;
+    for (const row of draft.Rows) {
+        if (row.Locked || row.Allocations.length > 0) continue;
+        remaining += cents(shares.get(row.Key)?.get(key) ?? 0);
+    }
+    return money(cents(line.Gross) - cents(line.Invoiced) - allocated - remaining);
 }
 
 /** What an instalment bills a line, or null when it does not name it. */
@@ -179,13 +305,28 @@ export function AllocationPercent(draft: PaymentScheduleDraft, allocation: Sched
     return derived > 0 && derived <= 100 ? derived : null;
 }
 
+/** Set the optional invoice text for a line already allocated to this instalment (golive #510). */
+export function SetAllocationInvoiceText(row: ScheduleDraftRow, lineID: string, text: string | null): void {
+    const existing = AllocationOf(row, lineID);
+    if (!existing) return;
+    const cleaned = text == null ? null : text.replace(/\s+/g, ' ').trim() || null;
+    if (cleaned === null) delete existing.InvoiceText;
+    else existing.InvoiceText = cleaned;
+}
+
 function setAllocation(row: ScheduleDraftRow, lineID: string, amount: number | null, percent: number | null): void {
     const at = row.Allocations.findIndex((a) => lower(a.OrderLineID) === lower(lineID));
     if (amount == null || !(cents(amount) > 0)) {
         if (at >= 0) row.Allocations.splice(at, 1);
         return;
     }
-    const value = { OrderLineID: lineID, Amount: money(cents(amount)), Percent: percent };
+    const priorText = at >= 0 ? row.Allocations[at].InvoiceText : undefined;
+    const value: ScheduleDraftAllocation = {
+        OrderLineID: lineID,
+        Amount: money(cents(amount)),
+        Percent: percent,
+        ...(priorText ? { InvoiceText: priorText } : {}),
+    };
     if (at >= 0) row.Allocations[at] = value;
     else row.Allocations.push(value);
 }
@@ -259,7 +400,19 @@ export function ToReplaceScheduleInput(draft: PaymentScheduleDraft, preview = fa
         Amount: Number(r.Amount ?? 0),
         Description: r.Description?.trim() || null,
         InvoiceText: r.InvoiceText?.replace(/\s+/g, ' ').trim() || null,
-        ...(r.Locked ? {} : { Allocations: r.Allocations.map((a) => ({ OrderLineID: a.OrderLineID, Amount: a.Amount, Percent: AllocationPercent(draft, a) })) }),
+        ...(r.Locked
+            ? {}
+            : {
+                  Allocations: r.Allocations.map((a) => {
+                      const text = a.InvoiceText?.replace(/\s+/g, ' ').trim() || null;
+                      return {
+                          OrderLineID: a.OrderLineID,
+                          Amount: a.Amount,
+                          Percent: AllocationPercent(draft, a),
+                          ...(text ? { InvoiceText: text } : {}),
+                      };
+                  }),
+              }),
     }));
     return { OrderHeaderID: draft.OrderHeaderID, Rows: rows, ...(preview ? { Preview: true } : {}) };
 }
@@ -306,7 +459,7 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
             {
                 EntityName: LINE_ENTITY,
                 ExtraFilter: `OrderHeaderID = '${orderID}'`,
-                Fields: ['ID', 'LineNumber', 'Product', 'Description', 'LineTotalGross'],
+                Fields: ['ID', 'LineNumber', 'Product', 'Description', 'InvoiceText', 'LineTotalGross'],
                 OrderBy: 'LineNumber',
                 ResultType: 'simple',
             },
@@ -328,7 +481,7 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
     const onLines = idList('ReversesOrderLineID', (lines.Results ?? []) as Array<{ ID: string }>);
     const [allocations, billings, returns] = await rv.RunViews(
         [
-            { EntityName: ALLOCATION_ENTITY, ExtraFilter: onRows, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent'], ResultType: 'simple' },
+            { EntityName: ALLOCATION_ENTITY, ExtraFilter: onRows, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent', 'InvoiceText'], ResultType: 'simple' },
             { EntityName: BILLING_ENTITY, ExtraFilter: onRows, Fields: ['OrderLineID', 'Amount'], ResultType: 'simple' },
             { EntityName: LINE_ENTITY, ExtraFilter: `ScheduleReduction > 0 AND ${onLines}`, Fields: ['ReversesOrderLineID', 'ScheduleReduction'], ResultType: 'simple' },
         ],
@@ -352,23 +505,49 @@ export async function LoadPaymentScheduleDraft(orderHeaderID: string, provider?:
     }
     const reducedTotal = [...reduced.values()].reduce((t, c) => t + c, 0);
     const byRow = new Map<string, ScheduleDraftAllocation[]>();
-    for (const a of (allocations.Results ?? []) as Array<{ OrderHeaderPaymentScheduleID: string; OrderLineID: string; Amount: number; Percent: number | null }>) {
+    for (const a of (allocations.Results ?? []) as Array<{
+        OrderHeaderPaymentScheduleID: string;
+        OrderLineID: string;
+        Amount: number;
+        Percent: number | null;
+        InvoiceText?: string | null;
+    }>) {
         const key = lower(a.OrderHeaderPaymentScheduleID);
-        byRow.set(key, [...(byRow.get(key) ?? []), { OrderLineID: a.OrderLineID, Amount: Number(a.Amount), Percent: a.Percent == null ? null : Number(a.Percent) }]);
+        const text = a.InvoiceText && String(a.InvoiceText).trim() ? String(a.InvoiceText).trim() : null;
+        byRow.set(key, [
+            ...(byRow.get(key) ?? []),
+            {
+                OrderLineID: a.OrderLineID,
+                Amount: Number(a.Amount),
+                Percent: a.Percent == null ? null : Number(a.Percent),
+                ...(text ? { InvoiceText: text } : {}),
+            },
+        ]);
     }
     return {
         OrderHeaderID: orderID,
         OrderNumber: order.OrderNumber ?? '',
         OrderStatus: order.Status,
         OrderTotal: money(cents(Number(order.TotalGross ?? 0)) - reducedTotal),
-        Lines: ((lines.Results ?? []) as Array<{ ID: string; LineNumber: number; Product: string | null; Description: string | null; LineTotalGross: number | null }>).map((l) => ({
-            ID: l.ID,
-            LineNumber: Number(l.LineNumber),
-            // The product alone: a line's Description is an internal note, and the line number already tells two lines of one product apart.
-            Label: (l.Product && String(l.Product).trim()) || `Line ${l.LineNumber}`,
-            Gross: money(cents(Number(l.LineTotalGross ?? 0)) - (reduced.get(lower(l.ID)) ?? 0)),
-            Invoiced: money(invoiced.get(lower(l.ID)) ?? 0),
-        })),
+        Lines: ((lines.Results ?? []) as Array<{
+            ID: string;
+            LineNumber: number;
+            Product: string | null;
+            Description: string | null;
+            InvoiceText?: string | null;
+            LineTotalGross: number | null;
+        }>).map((l) => {
+            const lineText = l.InvoiceText && String(l.InvoiceText).trim() ? String(l.InvoiceText).trim() : null;
+            return {
+                ID: l.ID,
+                LineNumber: Number(l.LineNumber),
+                // The product alone: a line's Description is an internal note, and the line number already tells two lines of one product apart.
+                Label: (l.Product && String(l.Product).trim()) || `Line ${l.LineNumber}`,
+                ...(lineText ? { InvoiceText: lineText } : {}),
+                Gross: money(cents(Number(l.LineTotalGross ?? 0)) - (reduced.get(lower(l.ID)) ?? 0)),
+                Invoiced: money(invoiced.get(lower(l.ID)) ?? 0),
+            };
+        }),
         Rows: ((rows.Results ?? []) as RowRecord[]).map((r) => ({
             Key: newKey(),
             ID: r.ID,

@@ -40,6 +40,18 @@
             "checksum": "894a52a68ad5beb47098c392f12bd9f4c8d8211b0997d6e6adcf83ddc54cdab3"
           }
         }
+      ],
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/party-orders-overview.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "301F7042-63D1-4EC7-8BD2-AE6DBCEB2786"
+          }
+        }
       ]
     },
     "primaryKey": {

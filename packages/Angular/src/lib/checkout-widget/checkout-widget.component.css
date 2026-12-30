@@ -349,6 +349,24 @@
     font-size: 0.85rem;
 }
 
+.mj-no-payment-notice {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 0.85rem;
+}
+
+.mj-buyer-contact-section {
+    padding-top: 4px;
+}
+
+.mj-buyer-contact-grid {
+    margin-top: 10px;
+}
+
 .mj-checkout-total-row {
     display: flex;
     justify-content: space-between;
@@ -533,4 +551,27 @@
         min-width: 0;
         flex: 1 1 160px;
     }
+}
+
+/* Compact mode (an MJ Pages block's CompactMode): tighter padding and section spacing. */
+.mj-checkout-widget-container.is-compact {
+    padding: 14px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-widget-header {
+    margin-bottom: 10px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-form-grid {
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-widget-actions {
+    margin-top: 8px;
+    gap: 6px;
+}
+
+.mj-checkout-widget-container.is-compact .mj-btn-submit {
+    padding: 10px;
 }

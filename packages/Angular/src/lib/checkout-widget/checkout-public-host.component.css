@@ -296,3 +296,12 @@
         max-width: 100%;
     }
 }
+
+/* Compact mode: less outer space around the checkout and its success / renewal screens. */
+.mj-checkout-public.is-compact {
+    max-width: 560px;
+}
+
+.mj-checkout-public.is-compact .mj-checkout-public__status {
+    padding: 1rem 0;
+}

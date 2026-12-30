@@ -217,6 +217,13 @@ export class MJOPricingScheduler {
         }
 
         const issued = ++this.sequence;
+        // A booked/locked order displays the prices and totals it was confirmed with, never
+        // re-evaluating today's catalog — retiring a product must not blank past orders (golive #524).
+        if (order.MoneyLocked) {
+            this.applied = issued;
+            onState({ Result: this.summarizeBookedOrder(order), Loading: false, Error: null });
+            return;
+        }
         try {
             const local = await this.priceLocally(order, issued, onState);
             if (local) return;
@@ -362,6 +369,8 @@ export class MJOPricingScheduler {
             IncludeDefaultsForStatedLines: true,
             // A band still to pick on one line leaves that line unpriced, not the order (golive #470).
             LeaveUndecidedBandsUnpriced: true,
+            // A discontinued product on a draft/quote warns on that line without blanking the order (golive #524).
+            RecordSellabilityAsLineError: true,
         });
 
         if (issued <= this.applied) return true; // overtaken, but it WAS handled
@@ -401,6 +410,28 @@ export class MJOPricingScheduler {
             Error: null,
         });
         return true;
+    }
+
+    /**
+     * Build a pricing summary directly from a booked order's stored line amounts and totals,
+     * without consulting today's catalog (golive #524).
+     */
+    private summarizeBookedOrder(order: OrderHeaderEntity): MJOPricingResult {
+        const priced = order.Lines.Items.map((line) => ({
+            ...ReadPricedLineAmounts(line),
+            ProductPriceID: line.ProductPriceID ?? null,
+            Error: null,
+        }));
+        const sum = (pick: (l: (typeof priced)[number]) => number) =>
+            round(priced.reduce((t, l) => t + pick(l), 0));
+        return this.summarize(order, {
+            Lines: priced,
+            Totals: {
+                Net: sum((l) => l.LineTotalNet),
+                Discount: sum((l) => l.DiscountAmount),
+                Gross: sum((l) => l.LineTotalGross),
+            },
+        });
     }
 
     /**
