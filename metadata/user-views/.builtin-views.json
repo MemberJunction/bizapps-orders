@@ -13,32 +13,133 @@
       "FilterState": {
         "logic": "and",
         "filters": [
-          { "field": "Status", "operator": "neq", "value": "Voided" }
+          {
+            "field": "Status",
+            "operator": "neq",
+            "value": "Voided"
+          }
         ]
       },
-      "WhereClause": "",
       "CustomWhereClause": false,
       "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"},{\"field\":\"OrderNumber\",\"direction\":\"desc\"}]",
       "ViewTypeID": "@lookup:MJ: View Types.Name=Grid",
       "GridState": {
         "sortSettings": [
-          { "field": "OrderDate", "dir": "desc" },
-          { "field": "OrderNumber", "dir": "desc" }
+          {
+            "field": "OrderDate",
+            "dir": "desc"
+          },
+          {
+            "field": "OrderNumber",
+            "dir": "desc"
+          }
         ],
         "columnSettings": [
-          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 140, "pinned": "left" },
-          { "Name": "OrderDate", "DisplayName": "Order Date", "orderIndex": 1, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
-          { "Name": "OrderType", "DisplayName": "Type", "orderIndex": 2, "width": 120 },
-          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 110 },
-          { "Name": "BillToOrganization", "DisplayName": "Bill-To Organization", "orderIndex": 4, "width": 200 },
-          { "Name": "BillToPerson", "DisplayName": "Bill-To Person", "orderIndex": 5, "width": 170 },
-          { "Name": "Company", "DisplayName": "Company", "orderIndex": 6, "width": 150 },
-          { "Name": "TotalGross", "DisplayName": "Total Gross", "orderIndex": 7, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "AmountPaid", "DisplayName": "Paid", "orderIndex": 8, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 9, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "DueDate", "DisplayName": "Due Date", "orderIndex": 10, "width": 120, "format": { "type": "date", "dateFormat": "medium" } },
-          { "Name": "FulfillmentStatus", "DisplayName": "Fulfillment", "orderIndex": 11, "width": 135 },
-          { "Name": "PaymentTermsType", "DisplayName": "Terms", "orderIndex": 12, "width": 120 }
+          {
+            "Name": "OrderNumber",
+            "DisplayName": "Order #",
+            "orderIndex": 0,
+            "width": 140,
+            "pinned": "left"
+          },
+          {
+            "Name": "OrderDate",
+            "DisplayName": "Order Date",
+            "orderIndex": 1,
+            "width": 125,
+            "format": {
+              "type": "date",
+              "dateFormat": "medium"
+            }
+          },
+          {
+            "Name": "OrderType",
+            "DisplayName": "Type",
+            "orderIndex": 2,
+            "width": 120
+          },
+          {
+            "Name": "Status",
+            "DisplayName": "Status",
+            "orderIndex": 3,
+            "width": 110
+          },
+          {
+            "Name": "BillToOrganization",
+            "DisplayName": "Bill-To Organization",
+            "orderIndex": 4,
+            "width": 200
+          },
+          {
+            "Name": "BillToPerson",
+            "DisplayName": "Bill-To Person",
+            "orderIndex": 5,
+            "width": 170
+          },
+          {
+            "Name": "Company",
+            "DisplayName": "Company",
+            "orderIndex": 6,
+            "width": 150
+          },
+          {
+            "Name": "TotalGross",
+            "DisplayName": "Total Gross",
+            "orderIndex": 7,
+            "width": 125,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "AmountPaid",
+            "DisplayName": "Paid",
+            "orderIndex": 8,
+            "width": 120,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "Balance",
+            "DisplayName": "Open AR",
+            "orderIndex": 9,
+            "width": 125,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "DueDate",
+            "DisplayName": "Due Date",
+            "orderIndex": 10,
+            "width": 120,
+            "format": {
+              "type": "date",
+              "dateFormat": "medium"
+            }
+          },
+          {
+            "Name": "FulfillmentStatus",
+            "DisplayName": "Fulfillment",
+            "orderIndex": 11,
+            "width": 135
+          },
+          {
+            "Name": "PaymentTermsType",
+            "DisplayName": "Terms",
+            "orderIndex": 12,
+            "width": 120
+          }
         ]
       },
       "DisplayState": {
@@ -57,12 +158,54 @@
                 "Balance": "sum"
               },
               "conditionalFormatRules": [
-                { "id": "ord-confirmed", "field": "Status", "style": "badge", "op": "eq", "value": "Confirmed", "tone": "success" },
-                { "id": "ord-quoted", "field": "Status", "style": "badge", "op": "eq", "value": "Quoted", "tone": "info" },
-                { "id": "ord-draft", "field": "Status", "style": "badge", "op": "eq", "value": "Draft", "tone": "neutral" },
-                { "id": "ord-voided", "field": "Status", "style": "badge", "op": "eq", "value": "Voided", "tone": "error" },
-                { "id": "ord-open-ar", "field": "Balance", "style": "badge", "op": "gt", "value": 0, "tone": "warning" },
-                { "id": "ord-overdue", "field": "IsOverdue", "style": "badge", "op": "eq", "value": 1, "tone": "error" }
+                {
+                  "id": "ord-confirmed",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Confirmed",
+                  "tone": "success"
+                },
+                {
+                  "id": "ord-quoted",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Quoted",
+                  "tone": "info"
+                },
+                {
+                  "id": "ord-draft",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Draft",
+                  "tone": "neutral"
+                },
+                {
+                  "id": "ord-voided",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Voided",
+                  "tone": "error"
+                },
+                {
+                  "id": "ord-open-ar",
+                  "field": "Balance",
+                  "style": "badge",
+                  "op": "gt",
+                  "value": 0,
+                  "tone": "warning"
+                },
+                {
+                  "id": "ord-overdue",
+                  "field": "IsOverdue",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": 1,
+                  "tone": "error"
+                }
               ],
               "masterDetail": {
                 "enabled": true,
@@ -97,7 +240,20 @@
                     "id": "ord-overview",
                     "type": "record-overview",
                     "title": "Order Summary",
-                    "fields": ["OrderNumber", "OrderType", "Status", "OrderDate", "DueDate", "Company", "BillToOrganization", "BillToPerson", "PaymentTermsType", "TotalGross", "AmountPaid", "Balance"],
+                    "fields": [
+                      "OrderNumber",
+                      "OrderType",
+                      "Status",
+                      "OrderDate",
+                      "DueDate",
+                      "Company",
+                      "BillToOrganization",
+                      "BillToPerson",
+                      "PaymentTermsType",
+                      "TotalGross",
+                      "AmountPaid",
+                      "Balance"
+                    ],
                     "columns": 3,
                     "showOpenRecordButton": true,
                     "mode": "summary"
@@ -189,28 +345,106 @@
       "FilterState": {
         "logic": "and",
         "filters": [
-          { "field": "Status", "operator": "eq", "value": "Confirmed" },
-          { "field": "OrderType", "operator": "eq", "value": "Sale" }
+          {
+            "field": "Status",
+            "operator": "eq",
+            "value": "Confirmed"
+          },
+          {
+            "field": "OrderType",
+            "operator": "eq",
+            "value": "Sale"
+          }
         ]
       },
-      "WhereClause": "",
       "CustomWhereClause": false,
       "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"}]",
       "ViewTypeID": "@lookup:MJ: View Types.Name=Chart",
       "GridState": {
         "sortSettings": [
-          { "field": "OrderDate", "dir": "desc" }
+          {
+            "field": "OrderDate",
+            "dir": "desc"
+          }
         ],
         "columnSettings": [
-          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 140, "pinned": "left" },
-          { "Name": "OrderDate", "DisplayName": "Order Date", "orderIndex": 1, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
-          { "Name": "Company", "DisplayName": "Company", "orderIndex": 2, "width": 150 },
-          { "Name": "BillToOrganization", "DisplayName": "Bill-To Organization", "orderIndex": 3, "width": 200 },
-          { "Name": "BillToPerson", "DisplayName": "Bill-To Person", "orderIndex": 4, "width": 170 },
-          { "Name": "TotalGross", "DisplayName": "Total Gross", "orderIndex": 5, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "AmountPaid", "DisplayName": "Paid", "orderIndex": 6, "width": 120, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 7, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "FulfillmentStatus", "DisplayName": "Fulfillment", "orderIndex": 8, "width": 135 }
+          {
+            "Name": "OrderNumber",
+            "DisplayName": "Order #",
+            "orderIndex": 0,
+            "width": 140,
+            "pinned": "left"
+          },
+          {
+            "Name": "OrderDate",
+            "DisplayName": "Order Date",
+            "orderIndex": 1,
+            "width": 125,
+            "format": {
+              "type": "date",
+              "dateFormat": "medium"
+            }
+          },
+          {
+            "Name": "Company",
+            "DisplayName": "Company",
+            "orderIndex": 2,
+            "width": 150
+          },
+          {
+            "Name": "BillToOrganization",
+            "DisplayName": "Bill-To Organization",
+            "orderIndex": 3,
+            "width": 200
+          },
+          {
+            "Name": "BillToPerson",
+            "DisplayName": "Bill-To Person",
+            "orderIndex": 4,
+            "width": 170
+          },
+          {
+            "Name": "TotalGross",
+            "DisplayName": "Total Gross",
+            "orderIndex": 5,
+            "width": 125,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "AmountPaid",
+            "DisplayName": "Paid",
+            "orderIndex": 6,
+            "width": 120,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "Balance",
+            "DisplayName": "Open AR",
+            "orderIndex": 7,
+            "width": 125,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "FulfillmentStatus",
+            "DisplayName": "Fulfillment",
+            "orderIndex": 8,
+            "width": 135
+          }
         ]
       },
       "DisplayState": {
@@ -255,26 +489,89 @@
       "FilterState": {
         "logic": "and",
         "filters": [
-          { "field": "Status", "operator": "neq", "value": "Voided" }
+          {
+            "field": "Status",
+            "operator": "neq",
+            "value": "Voided"
+          }
         ]
       },
-      "WhereClause": "",
       "CustomWhereClause": false,
       "SortState": "[{\"field\":\"OrderDate\",\"direction\":\"desc\"}]",
       "ViewTypeID": "@lookup:MJ: View Types.Name=Pivot",
       "GridState": {
         "sortSettings": [
-          { "field": "OrderDate", "dir": "desc" }
+          {
+            "field": "OrderDate",
+            "dir": "desc"
+          }
         ],
         "columnSettings": [
-          { "Name": "OrderNumber", "DisplayName": "Order #", "orderIndex": 0, "width": 140, "pinned": "left" },
-          { "Name": "Company", "DisplayName": "Company", "orderIndex": 1, "width": 150 },
-          { "Name": "OrderType", "DisplayName": "Order Type", "orderIndex": 2, "width": 125 },
-          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 110 },
-          { "Name": "OrderDate", "DisplayName": "Order Date", "orderIndex": 4, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
-          { "Name": "BillToOrganization", "DisplayName": "Bill-To Organization", "orderIndex": 5, "width": 200 },
-          { "Name": "TotalGross", "DisplayName": "Gross Bookings", "orderIndex": 6, "width": 130, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "Balance", "DisplayName": "Open AR", "orderIndex": 7, "width": 125, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } }
+          {
+            "Name": "OrderNumber",
+            "DisplayName": "Order #",
+            "orderIndex": 0,
+            "width": 140,
+            "pinned": "left"
+          },
+          {
+            "Name": "Company",
+            "DisplayName": "Company",
+            "orderIndex": 1,
+            "width": 150
+          },
+          {
+            "Name": "OrderType",
+            "DisplayName": "Order Type",
+            "orderIndex": 2,
+            "width": 125
+          },
+          {
+            "Name": "Status",
+            "DisplayName": "Status",
+            "orderIndex": 3,
+            "width": 110
+          },
+          {
+            "Name": "OrderDate",
+            "DisplayName": "Order Date",
+            "orderIndex": 4,
+            "width": 125,
+            "format": {
+              "type": "date",
+              "dateFormat": "medium"
+            }
+          },
+          {
+            "Name": "BillToOrganization",
+            "DisplayName": "Bill-To Organization",
+            "orderIndex": 5,
+            "width": 200
+          },
+          {
+            "Name": "TotalGross",
+            "DisplayName": "Gross Bookings",
+            "orderIndex": 6,
+            "width": 130,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "Balance",
+            "DisplayName": "Open AR",
+            "orderIndex": 7,
+            "width": 125,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          }
         ]
       },
       "DisplayState": {
@@ -283,15 +580,39 @@
           {
             "viewTypeId": "@lookup:MJ: View Types.Name=Pivot",
             "config": {
-              "rowFields": ["Company", "OrderType"],
-              "columnFields": ["OrderDate"],
+              "rowFields": [
+                "Company",
+                "OrderType"
+              ],
+              "columnFields": [
+                "OrderDate"
+              ],
               "dateBuckets": {
                 "OrderDate": "quarter"
               },
               "values": [
-                { "field": "TotalGross", "op": "sum", "label": "Gross Bookings", "format": "currency", "currencyCode": "USD", "decimals": 0 },
-                { "field": "Balance", "op": "sum", "label": "Open AR", "format": "currency", "currencyCode": "USD", "decimals": 0 },
-                { "field": "ID", "op": "count", "label": "Orders", "format": "integer" }
+                {
+                  "field": "TotalGross",
+                  "op": "sum",
+                  "label": "Gross Bookings",
+                  "format": "currency",
+                  "currencyCode": "USD",
+                  "decimals": 0
+                },
+                {
+                  "field": "Balance",
+                  "op": "sum",
+                  "label": "Open AR",
+                  "format": "currency",
+                  "currencyCode": "USD",
+                  "decimals": 0
+                },
+                {
+                  "field": "ID",
+                  "op": "count",
+                  "label": "Orders",
+                  "format": "integer"
+                }
               ],
               "showGrandTotals": true,
               "showSubtotals": true,
@@ -322,29 +643,99 @@
       "FilterState": {
         "logic": "and",
         "filters": [
-          { "field": "Status", "operator": "eq", "value": "Active" }
+          {
+            "field": "Status",
+            "operator": "eq",
+            "value": "Active"
+          }
         ]
       },
-      "WhereClause": "",
       "CustomWhereClause": false,
       "SortState": "[{\"field\":\"ProductCategory\",\"direction\":\"asc\"},{\"field\":\"Name\",\"direction\":\"asc\"}]",
       "ViewTypeID": "@lookup:MJ: View Types.Name=Cards",
       "GridState": {
         "sortSettings": [
-          { "field": "ProductCategory", "dir": "asc" },
-          { "field": "Name", "dir": "asc" }
+          {
+            "field": "ProductCategory",
+            "dir": "asc"
+          },
+          {
+            "field": "Name",
+            "dir": "asc"
+          }
         ],
         "columnSettings": [
-          { "Name": "Name", "DisplayName": "Product", "orderIndex": 0, "width": 230, "pinned": "left" },
-          { "Name": "SKU", "DisplayName": "SKU", "orderIndex": 1, "width": 130 },
-          { "Name": "ProductType", "DisplayName": "Product Type", "orderIndex": 2, "width": 140 },
-          { "Name": "ProductCategory", "DisplayName": "Category", "orderIndex": 3, "width": 160 },
-          { "Name": "StandaloneSellingPrice", "DisplayName": "SSP", "orderIndex": 4, "width": 115, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
-          { "Name": "RevenueRecognitionType", "DisplayName": "Rev Rec", "orderIndex": 5, "width": 150 },
-          { "Name": "SubscriptionType", "DisplayName": "Subscription", "orderIndex": 6, "width": 150 },
-          { "Name": "IsTaxable", "DisplayName": "Taxable", "orderIndex": 7, "width": 90, "format": { "type": "boolean", "booleanDisplay": "icon" } },
-          { "Name": "Company", "DisplayName": "Company", "orderIndex": 8, "width": 145 },
-          { "Name": "Status", "DisplayName": "Status", "orderIndex": 9, "width": 100 }
+          {
+            "Name": "Name",
+            "DisplayName": "Product",
+            "orderIndex": 0,
+            "width": 230,
+            "pinned": "left"
+          },
+          {
+            "Name": "SKU",
+            "DisplayName": "SKU",
+            "orderIndex": 1,
+            "width": 130
+          },
+          {
+            "Name": "ProductType",
+            "DisplayName": "Product Type",
+            "orderIndex": 2,
+            "width": 140
+          },
+          {
+            "Name": "ProductCategory",
+            "DisplayName": "Category",
+            "orderIndex": 3,
+            "width": 160
+          },
+          {
+            "Name": "StandaloneSellingPrice",
+            "DisplayName": "SSP",
+            "orderIndex": 4,
+            "width": 115,
+            "format": {
+              "type": "currency",
+              "currencyCode": "USD",
+              "decimals": 2,
+              "align": "right"
+            }
+          },
+          {
+            "Name": "RevenueRecognitionType",
+            "DisplayName": "Rev Rec",
+            "orderIndex": 5,
+            "width": 150
+          },
+          {
+            "Name": "SubscriptionType",
+            "DisplayName": "Subscription",
+            "orderIndex": 6,
+            "width": 150
+          },
+          {
+            "Name": "IsTaxable",
+            "DisplayName": "Taxable",
+            "orderIndex": 7,
+            "width": 90,
+            "format": {
+              "type": "boolean",
+              "booleanDisplay": "icon"
+            }
+          },
+          {
+            "Name": "Company",
+            "DisplayName": "Company",
+            "orderIndex": 8,
+            "width": 145
+          },
+          {
+            "Name": "Status",
+            "DisplayName": "Status",
+            "orderIndex": 9,
+            "width": 100
+          }
         ]
       },
       "DisplayState": {
@@ -360,7 +751,11 @@
               "metricField": "StandaloneSellingPrice",
               "metricFormat": "currency",
               "badgeField": "ProductType",
-              "footerFields": ["ProductCategory", "RevenueRecognitionType", "Status"],
+              "footerFields": [
+                "ProductCategory",
+                "RevenueRecognitionType",
+                "Status"
+              ],
               "groupByField": "ProductCategory",
               "showQuickActions": true,
               "enableMultiSelect": false
@@ -372,10 +767,38 @@
               "density": "comfortable",
               "showColumnFilters": false,
               "conditionalFormatRules": [
-                { "id": "prod-active", "field": "Status", "style": "badge", "op": "eq", "value": "Active", "tone": "success" },
-                { "id": "prod-draft", "field": "Status", "style": "badge", "op": "eq", "value": "Draft", "tone": "info" },
-                { "id": "prod-eol", "field": "Status", "style": "badge", "op": "eq", "value": "EOL", "tone": "warning" },
-                { "id": "prod-disc", "field": "Status", "style": "badge", "op": "eq", "value": "Discontinued", "tone": "error" }
+                {
+                  "id": "prod-active",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Active",
+                  "tone": "success"
+                },
+                {
+                  "id": "prod-draft",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Draft",
+                  "tone": "info"
+                },
+                {
+                  "id": "prod-eol",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "EOL",
+                  "tone": "warning"
+                },
+                {
+                  "id": "prod-disc",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Discontinued",
+                  "tone": "error"
+                }
               ],
               "masterDetail": {
                 "enabled": true,
@@ -452,20 +875,89 @@
       "ViewTypeID": "@lookup:MJ: View Types.Name=Kanban",
       "GridState": {
         "sortSettings": [
-          { "field": "EndDate", "dir": "asc" },
-          { "field": "SubscriptionNumber", "dir": "asc" }
+          {
+            "field": "EndDate",
+            "dir": "asc"
+          },
+          {
+            "field": "SubscriptionNumber",
+            "dir": "asc"
+          }
         ],
         "columnSettings": [
-          { "Name": "SubscriptionNumber", "DisplayName": "Subscription #", "orderIndex": 0, "width": 150, "pinned": "left" },
-          { "Name": "Status", "DisplayName": "Status", "orderIndex": 1, "width": 110 },
-          { "Name": "Product", "DisplayName": "Product", "orderIndex": 2, "width": 200 },
-          { "Name": "SubscriptionType", "DisplayName": "Type", "orderIndex": 3, "width": 150 },
-          { "Name": "HolderOrganization", "DisplayName": "Holder Org", "orderIndex": 4, "width": 190 },
-          { "Name": "BeneficiaryPerson", "DisplayName": "Beneficiary", "orderIndex": 5, "width": 165 },
-          { "Name": "StartDate", "DisplayName": "Start", "orderIndex": 6, "width": 120, "format": { "type": "date", "dateFormat": "medium" } },
-          { "Name": "EndDate", "DisplayName": "End / Renewal", "orderIndex": 7, "width": 125, "format": { "type": "date", "dateFormat": "medium" } },
-          { "Name": "AutoRenew", "DisplayName": "Auto-Renew", "orderIndex": 8, "width": 105, "format": { "type": "boolean", "booleanDisplay": "icon" } },
-          { "Name": "Company", "DisplayName": "Company", "orderIndex": 9, "width": 145 }
+          {
+            "Name": "SubscriptionNumber",
+            "DisplayName": "Subscription #",
+            "orderIndex": 0,
+            "width": 150,
+            "pinned": "left"
+          },
+          {
+            "Name": "Status",
+            "DisplayName": "Status",
+            "orderIndex": 1,
+            "width": 110
+          },
+          {
+            "Name": "Product",
+            "DisplayName": "Product",
+            "orderIndex": 2,
+            "width": 200
+          },
+          {
+            "Name": "SubscriptionType",
+            "DisplayName": "Type",
+            "orderIndex": 3,
+            "width": 150
+          },
+          {
+            "Name": "HolderOrganization",
+            "DisplayName": "Holder Org",
+            "orderIndex": 4,
+            "width": 190
+          },
+          {
+            "Name": "BeneficiaryPerson",
+            "DisplayName": "Beneficiary",
+            "orderIndex": 5,
+            "width": 165
+          },
+          {
+            "Name": "StartDate",
+            "DisplayName": "Start",
+            "orderIndex": 6,
+            "width": 120,
+            "format": {
+              "type": "date",
+              "dateFormat": "medium"
+            }
+          },
+          {
+            "Name": "EndDate",
+            "DisplayName": "End / Renewal",
+            "orderIndex": 7,
+            "width": 125,
+            "format": {
+              "type": "date",
+              "dateFormat": "medium"
+            }
+          },
+          {
+            "Name": "AutoRenew",
+            "DisplayName": "Auto-Renew",
+            "orderIndex": 8,
+            "width": 105,
+            "format": {
+              "type": "boolean",
+              "booleanDisplay": "icon"
+            }
+          },
+          {
+            "Name": "Company",
+            "DisplayName": "Company",
+            "orderIndex": 9,
+            "width": 145
+          }
         ]
       },
       "DisplayState": {
@@ -476,7 +968,13 @@
             "config": {
               "groupByField": "Status",
               "swimlaneField": "Company",
-              "columnOrder": ["Trialing", "Active", "Paused", "Migrated", "Canceled"],
+              "columnOrder": [
+                "Trialing",
+                "Active",
+                "Paused",
+                "Migrated",
+                "Canceled"
+              ],
               "titleField": "SubscriptionNumber",
               "subtitleField": "Product",
               "badgeField": "SubscriptionType",
@@ -498,11 +996,46 @@
                 "SubscriptionNumber": "count"
               },
               "conditionalFormatRules": [
-                { "id": "sub-active", "field": "Status", "style": "badge", "op": "eq", "value": "Active", "tone": "success" },
-                { "id": "sub-trial", "field": "Status", "style": "badge", "op": "eq", "value": "Trialing", "tone": "info" },
-                { "id": "sub-paused", "field": "Status", "style": "badge", "op": "eq", "value": "Paused", "tone": "warning" },
-                { "id": "sub-migrated", "field": "Status", "style": "badge", "op": "eq", "value": "Migrated", "tone": "brand" },
-                { "id": "sub-canceled", "field": "Status", "style": "badge", "op": "eq", "value": "Canceled", "tone": "error" }
+                {
+                  "id": "sub-active",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Active",
+                  "tone": "success"
+                },
+                {
+                  "id": "sub-trial",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Trialing",
+                  "tone": "info"
+                },
+                {
+                  "id": "sub-paused",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Paused",
+                  "tone": "warning"
+                },
+                {
+                  "id": "sub-migrated",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Migrated",
+                  "tone": "brand"
+                },
+                {
+                  "id": "sub-canceled",
+                  "field": "Status",
+                  "style": "badge",
+                  "op": "eq",
+                  "value": "Canceled",
+                  "tone": "error"
+                }
               ],
               "masterDetail": {
                 "enabled": true,
