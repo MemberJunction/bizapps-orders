@@ -150,6 +150,7 @@ import {
 } from './entity-names.js';
 import type { OrderHeaderPaymentScheduleEntityServer } from './OrderHeaderPaymentScheduleEntityServer.js';
 import { CheckOrderBillToName, LoadBillToName } from './RailCustomerNameLimit.js';
+import { AlignOrderDateToWonDeal } from './WonDealOrderDate.js';
 import { Today, AllocateProRata, AuthorizeManualDiscount, DeletePromotionAdjustments, DeleteTaxCharges, LineGross, LoadOrdersEngine, NetAfterDiscount, OrderPricingService, OrdersEngine, ReadStandingDiscounts, ReadStatedTaxCharges, ResolvePrice, ResolveTax, ResolveTaxability, RunCharges, RunPromotions, SplitChargesByLine, WriteAdjustments, WriteCharges, type ComputeChargesResult, type ManualDiscountRequest, type PromotableLine, type PromotionRunResult, type RequestedCharge, type ResolvedPrice, type ResolvedTaxability, type StackingMode, type TaxAddress, type TaxabilityCategoryLevel } from '@mj-biz-apps/orders-entities';
 
 import {
@@ -846,6 +847,17 @@ export class OrderEntityServer extends OrderHeaderEntity {
         //
         // The values land on `this`, so they are persisted by the same `super.Save()` as everything
         // else and remain atomic with the booking.
+        // ALIGN ORDER DATE TO WON DEAL'S CLOSE DATE (bc-aidp-next-golive#570) before due-date
+        // resolution, subscription starts and journal entries read `this.OrderDate`. Skips when
+        // Finance explicitly edited `OrderDate` on this save or when no won deal is linked.
+        if (booking && this.ContextCurrentUser) {
+            await AlignOrderDateToWonDeal(
+                this,
+                this.ProviderToUse as unknown as IMetadataProvider,
+                this.ContextCurrentUser,
+            );
+        }
+
         if (booking) await this.resolveDueDate();
         // A LINE FOR A PRODUCT THE CUSTOMER ALREADY HOLDS MUST SAY WHAT IT IS (golive #467). Reads
         // only, so outside the transaction like the due date above. A refusal reads like every other

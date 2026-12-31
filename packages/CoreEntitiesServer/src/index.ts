@@ -258,6 +258,10 @@ export type { RenewalSubjectRow, RenewalSourceLineRow, PricedRenewal, RenewalPri
 export { GetRenewalWorklistOperation, LoadGetRenewalWorklistOperation } from './GetRenewalWorklistOperation.js';
 export { SetRenewalSettingsOperation, LoadSetRenewalSettingsOperation, RequireIncreasePercent } from './SetRenewalSettingsOperation.js';
 export { ChangeSubscriptionProductOperation, LoadChangeSubscriptionProductOperation } from './ChangeSubscriptionProductOperation.js';
+export { ChangeSubscriptionPlanOperation, LoadChangeSubscriptionPlanOperation } from './ChangeSubscriptionPlanOperation.js';
+export { WriteOffReceivableOperation, LoadWriteOffReceivableOperation } from './WriteOffReceivableOperation.js';
+export { AlignOrderDateToWonDeal, SalesDealsReadable, ToCalendarDateValue, WonDealCloseDateForOrder, SALES_DEALS_ENTITY, SALES_DEAL_STATUS_TYPES_ENTITY } from './WonDealOrderDate.js';
+export type { OrderDateAlignSubject } from './WonDealOrderDate.js';
 export { LoadRenewalPass, ReadPassMode, RENEWAL_JOB_ID, RENEWAL_PREVIEW_PARAM_ID, type RenewalPass, type RenewalPassMode } from './RenewalPassMode.js';
 export { ContractIncreaseForOrder, ContractIncreaseForOrderLine, ContractsReadable, ApplyContractIncreaseOnCreate, DEALS_ENTITY, CONTRACTS_ENTITY, type ContractIncrease, type IncreaseOnCreateSubject } from './ContractIncrease.js';
 

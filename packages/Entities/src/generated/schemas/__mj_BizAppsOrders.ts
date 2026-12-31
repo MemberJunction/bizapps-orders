@@ -2993,6 +2993,12 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
         * * Display Name: Expected Payment Note
         * * SQL Data Type: nvarchar(500)
         * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.`),
+    WrittenOffAmount: z.number().describe(`
+        * * Field Name: WrittenOffAmount
+        * * Display Name: Written Off Amount
+        * * SQL Data Type: decimal(18, 2)
+        * * Default Value: 0
+        * * Description: Cumulative bad-debt receivable amount written off on this order via Orders.WriteOffReceivable. Subtracted from Balance by spRecalcOrderHeaderTotals without altering AmountPaid.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name

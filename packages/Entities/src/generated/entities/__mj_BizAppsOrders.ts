@@ -9291,6 +9291,20 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     }
 
     /**
+    * * Field Name: WrittenOffAmount
+    * * Display Name: Written Off Amount
+    * * SQL Data Type: decimal(18, 2)
+    * * Default Value: 0
+    * * Description: Cumulative bad-debt receivable amount written off on this order via Orders.WriteOffReceivable. Subtracted from Balance by spRecalcOrderHeaderTotals without altering AmountPaid.
+    */
+    get WrittenOffAmount(): number {
+        return this.Get('WrittenOffAmount');
+    }
+    set WrittenOffAmount(value: number) {
+        this.Set('WrittenOffAmount', value);
+    }
+
+    /**
     * * Field Name: Company
     * * Display Name: Company Name
     * * SQL Data Type: nvarchar(50)
