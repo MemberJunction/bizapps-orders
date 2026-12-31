@@ -194,7 +194,7 @@ export function SqlId(ctx: IntegrationCheckContext, ident: string): string {
 
 /** Dialect-safe qualified table reference (`"schema"."table"` on PG, `[schema].[table]` on SQL Server). */
 export function SqlTable(ctx: IntegrationCheckContext, schema: string, table: string): string {
-    return `${SqlId(ctx, schema)}.${SqlId(ctx, table)}`;
+    return IsPostgresContext(ctx) ? `"${schema.toLowerCase()}"."${table}"` : `[${schema}].[${table}]`;
 }
 
 /** Dialect-safe string cast for GUID comparisons (`CAST("ID" AS VARCHAR(50))` on PG, `CAST([ID] AS NVARCHAR(50))` on SQL Server). */

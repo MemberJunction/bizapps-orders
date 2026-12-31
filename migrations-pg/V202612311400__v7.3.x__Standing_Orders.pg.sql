@@ -1180,7 +1180,7 @@ BEGIN
                 p_Quantity,
                 CASE WHEN p_UnitPrice_Clear = TRUE THEN NULL ELSE p_UnitPrice END,
                 p_RunAsOfDate,
-                CASE WHEN p_ProcessedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ProcessedAt, (sysdatetimeoffset())) END,
+                CASE WHEN p_ProcessedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ProcessedAt, NOW()) END,
                 CASE WHEN p_ResolvedAt_Clear = TRUE THEN NULL ELSE p_ResolvedAt END,
                 CASE WHEN p_ResolvedByUserID_Clear = TRUE THEN NULL ELSE p_ResolvedByUserID END,
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
@@ -1218,7 +1218,7 @@ BEGIN
                 p_Quantity,
                 CASE WHEN p_UnitPrice_Clear = TRUE THEN NULL ELSE p_UnitPrice END,
                 p_RunAsOfDate,
-                CASE WHEN p_ProcessedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ProcessedAt, (sysdatetimeoffset())) END,
+                CASE WHEN p_ProcessedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ProcessedAt, NOW()) END,
                 CASE WHEN p_ResolvedAt_Clear = TRUE THEN NULL ELSE p_ResolvedAt END,
                 CASE WHEN p_ResolvedByUserID_Clear = TRUE THEN NULL ELSE p_ResolvedByUserID END,
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END

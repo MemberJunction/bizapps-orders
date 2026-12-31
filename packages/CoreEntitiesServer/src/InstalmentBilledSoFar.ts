@@ -23,7 +23,7 @@ import type { mjBizAppsOrdersInstalmentLineBillingEntity } from '@mj-biz-apps/or
 
 import { SplitExactly } from './BundleBehavior.js';
 import { SliceLayout, SliceLayoutParts, type InstalmentBilledPart, type InstalmentLineFacts } from './InstalmentInvoiceEntry.js';
-import { INSTALMENT_LINE_BILLING_ENTITY } from './entity-names.js';
+import { INSTALMENT_LINE_BILLING_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { RequireUUID, RequireUUIDs } from './sql-guards.js';
 
 /** One recorded piece: what one invoiced instalment billed one line for one part. */
@@ -116,12 +116,25 @@ function replayUnrecorded(booked: SlicedLine[], rows: BilledSoFarRow[], recorded
 /** Every recorded piece of an order's instalments. Reads only. */
 export async function ReadInstalmentLineBillings(orderHeaderID: string, provider: IMetadataProvider, user: UserInfo): Promise<RecordedBilledPart[]> {
     const orderID = RequireUUID(orderHeaderID, 'OrderHeaderID');
-    const result = await RunView.FromMetadataProvider(provider).RunView<RecordedBilledPart>(
+    const rv = RunView.FromMetadataProvider(provider);
+    const schedules = await rv.RunView<{ ID: string }>(
+        {
+            EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+            ExtraFilter: `OrderHeaderID = '${orderID}'`,
+            Fields: ['ID'],
+            ResultType: 'simple',
+            BypassCache: true,
+        },
+        user,
+    );
+    if (!schedules.Success) throw new Error(`The installments of order ${orderID} could not be read: ${schedules.ErrorMessage ?? 'unknown error'}`);
+    const scheduleIDs = (schedules.Results ?? []).map((s) => s.ID).filter((id): id is string => !!id);
+    if (!scheduleIDs.length) return [];
+    const idList = RequireUUIDs(scheduleIDs, 'OrderHeaderPaymentScheduleID').map((id) => `'${id}'`).join(',');
+    const result = await rv.RunView<RecordedBilledPart>(
         {
             EntityName: INSTALMENT_LINE_BILLING_ENTITY,
-            ExtraFilter:
-                `OrderHeaderPaymentScheduleID IN (SELECT ID FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule ` +
-                `WHERE OrderHeaderID = '${orderID}')`,
+            ExtraFilter: `OrderHeaderPaymentScheduleID IN (${idList})`,
             Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Part', 'ChargeTypeID', 'Amount'],
             ResultType: 'simple',
             BypassCache: true,

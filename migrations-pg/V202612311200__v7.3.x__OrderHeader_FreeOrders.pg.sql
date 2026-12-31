@@ -315,6 +315,19 @@ EXCEPTION WHEN invalid_table_definition THEN
     END LOOP;
   END IF;
   EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  -- PG parity cleanup: SQL Server dropped OrderHeader.PaymentStatus in V202608241300;
+  -- drop any lingering PG column and its EntityField metadata before rebuilding views.
+  ALTER TABLE __mj_BizAppsOrders."OrderHeader" DROP CONSTRAINT IF EXISTS "CK_OrderHeader_PaymentStatus";
+  ALTER TABLE __mj_BizAppsOrders."OrderHeader" DROP COLUMN IF EXISTS "PaymentStatus";
+  DELETE FROM __mj."EntityFieldValue"
+   WHERE "EntityFieldID" IN (
+     SELECT "ID" FROM __mj."EntityField"
+      WHERE "EntityID" = 'FC529BC8-FF09-44A9-B454-26EAFDAC791B'
+        AND "Name" = 'PaymentStatus'
+   );
+  DELETE FROM __mj."EntityField"
+   WHERE "EntityID" = 'FC529BC8-FF09-44A9-B454-26EAFDAC791B'
+     AND "Name" = 'PaymentStatus';
   EXECUTE vsql;
   IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
     FOR v_n IN 1..array_length(v_captured, 1) LOOP
@@ -391,6 +404,19 @@ EXCEPTION WHEN invalid_table_definition THEN
     END LOOP;
   END IF;
   EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  -- PG parity cleanup: SQL Server dropped OrderHeader.PaymentStatus in V202608241300;
+  -- drop any lingering PG column and its EntityField metadata before rebuilding views.
+  ALTER TABLE __mj_BizAppsOrders."OrderHeader" DROP CONSTRAINT IF EXISTS "CK_OrderHeader_PaymentStatus";
+  ALTER TABLE __mj_BizAppsOrders."OrderHeader" DROP COLUMN IF EXISTS "PaymentStatus";
+  DELETE FROM __mj."EntityFieldValue"
+   WHERE "EntityFieldID" IN (
+     SELECT "ID" FROM __mj."EntityField"
+      WHERE "EntityID" = 'FC529BC8-FF09-44A9-B454-26EAFDAC791B'
+        AND "Name" = 'PaymentStatus'
+   );
+  DELETE FROM __mj."EntityField"
+   WHERE "EntityID" = 'FC529BC8-FF09-44A9-B454-26EAFDAC791B'
+     AND "Name" = 'PaymentStatus';
   EXECUTE vsql;
   IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
     FOR v_n IN 1..array_length(v_captured, 1) LOOP

@@ -1066,15 +1066,23 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
     }
 
     private async nextSequence(table: 'OrderSequence' | 'PaymentSequence' | 'SubscriptionSequence'): Promise<number> {
-        const provider = this.ProviderToUse as unknown as { ExecuteSQL: (sql: string, params?: unknown[]) => Promise<unknown> };
-        const rows = (await provider.ExecuteSQL(
-            `DECLARE @seq TABLE (Seq INT);
-             UPDATE __mj_BizAppsOrders.${table} WITH (UPDLOCK, HOLDLOCK)
-             SET NextSequenceNumber = NextSequenceNumber + 1
-             OUTPUT deleted.NextSequenceNumber INTO @seq(Seq)
-             WHERE ID = 1;
-             SELECT Seq FROM @seq;`,
-        )) as Array<{ Seq?: number }> | { Results?: Array<{ Seq?: number }> } | undefined;
+        const provider = this.ProviderToUse as unknown as {
+            PlatformKey?: string;
+            ExecuteSQL: (sql: string, params?: unknown[]) => Promise<unknown>;
+        };
+        const isPostgres = String(provider?.PlatformKey ?? '').toLowerCase() === 'postgresql';
+        const sql = isPostgres
+            ? `UPDATE __mj_bizappsorders."${table}"
+               SET "NextSequenceNumber" = "NextSequenceNumber" + 1
+               WHERE "ID" = 1
+               RETURNING ("NextSequenceNumber" - 1) AS "Seq";`
+            : `DECLARE @seq TABLE (Seq INT);
+               UPDATE __mj_BizAppsOrders.${table} WITH (UPDLOCK, HOLDLOCK)
+               SET NextSequenceNumber = NextSequenceNumber + 1
+               OUTPUT deleted.NextSequenceNumber INTO @seq(Seq)
+               WHERE ID = 1;
+               SELECT Seq FROM @seq;`;
+        const rows = (await provider.ExecuteSQL(sql)) as Array<{ Seq?: number }> | { Results?: Array<{ Seq?: number }> } | undefined;
         const list = Array.isArray(rows) ? rows : (rows?.Results ?? []);
         const val = list[0]?.Seq;
         if (typeof val !== 'number' || val <= 0) {

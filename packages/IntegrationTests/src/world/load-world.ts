@@ -173,14 +173,26 @@ async function productTypeMap(ctx: IntegrationCheckContext): Promise<Record<stri
 
 const SYSTEM_EMAILS = new Set(['not.set@nowhere.com', 'anonymous@magic-link.local']);
 
-/** Batching assigns the approval Task to ApprovalCFOUserID. Prefer a real Explorer user over the System API-key principal. */
+/** Batching assigns the approval Task to ApprovalCFOUserID. Prefer a real Explorer user over the System API-key principal; seed a deterministic IT CFO user on fresh databases. */
 async function resolveCFOUserID(ctx: IntegrationCheckContext): Promise<string> {
     const email = (ctx.User?.Email ?? '').toLowerCase();
     if (ctx.User?.ID && email && !SYSTEM_EMAILS.has(email)) return ctx.User.ID;
     const users = await FindRows<{ ID: string; Email: string }>(ctx, 'MJ: Users', `Email IS NOT NULL`, ['ID', 'Email']);
     const human = users.find((u) => u.Email && !SYSTEM_EMAILS.has(u.Email.toLowerCase()));
-    Assert(!!human?.ID, 'no human MJ: User to stamp as ApprovalCFOUserID');
-    return human!.ID;
+    if (human?.ID) return human.ID;
+    return Upsert(
+        ctx,
+        'MJ: Users',
+        `Email = 'cfo@ord-world.example'`,
+        {
+            Name: 'ORD-WORLD CFO',
+            FirstName: 'World',
+            LastName: 'CFO',
+            Email: 'cfo@ord-world.example',
+            Type: 'Owner',
+            IsActive: true,
+        },
+    );
 }
 
 async function loadCompanies(ctx: IntegrationCheckContext, world: WorldState, currencyCode: string, cfoUserId: string): Promise<void> {
