@@ -5878,6 +5878,12 @@ export class mjBizAppsOrdersOrderHeader_ {
     @MaxLength(500)
     ExpectedPaymentNote?: string;
         
+    @Field(() => Float, {nullable: true, description: "The order's recurring revenue per month: each subscription line's net amount divided by the months it covers (its service period, or its subscription type's term when it has none). One-time lines add nothing. Maintained by spRecalcOrderHeaderTotals whenever a line changes; never set by hand."}) 
+    RecurringMonthlyTotal?: number;
+        
+    @Field(() => Float, {nullable: true, description: "The order's recurring revenue per year: twelve times RecurringMonthlyTotal. Maintained by spRecalcOrderHeaderTotals whenever a line changes; never set by hand."}) 
+    RecurringAnnualTotal?: number;
+        
     @Field({nullable: true}) 
     @MaxLength(50)
     Company?: string;
@@ -6095,6 +6101,12 @@ export class CreatemjBizAppsOrdersOrderHeaderInput {
     @Field({ nullable: true })
     ExpectedPaymentNote: string | null;
 
+    @Field(() => Float, { nullable: true })
+    RecurringMonthlyTotal: number | null;
+
+    @Field(() => Float, { nullable: true })
+    RecurringAnnualTotal: number | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -6233,6 +6245,12 @@ export class UpdatemjBizAppsOrdersOrderHeaderInput {
 
     @Field({ nullable: true })
     ExpectedPaymentNote?: string | null;
+
+    @Field(() => Float, { nullable: true })
+    RecurringMonthlyTotal?: number | null;
+
+    @Field(() => Float, { nullable: true })
+    RecurringAnnualTotal?: number | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

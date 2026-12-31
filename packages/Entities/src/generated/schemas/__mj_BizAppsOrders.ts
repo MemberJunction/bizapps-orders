@@ -2993,6 +2993,16 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
         * * Display Name: Expected Payment Note
         * * SQL Data Type: nvarchar(500)
         * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.`),
+    RecurringMonthlyTotal: z.number().nullable().describe(`
+        * * Field Name: RecurringMonthlyTotal
+        * * Display Name: Recurring Monthly Total
+        * * SQL Data Type: decimal(18, 2)
+        * * Description: The order's recurring revenue per month: each subscription line's net amount divided by the months it covers (its service period, or its subscription type's term when it has none). One-time lines add nothing. Maintained by spRecalcOrderHeaderTotals whenever a line changes; never set by hand.`),
+    RecurringAnnualTotal: z.number().nullable().describe(`
+        * * Field Name: RecurringAnnualTotal
+        * * Display Name: Recurring Annual Total
+        * * SQL Data Type: decimal(18, 2)
+        * * Description: The order's recurring revenue per year: twelve times RecurringMonthlyTotal. Maintained by spRecalcOrderHeaderTotals whenever a line changes; never set by hand.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name

@@ -9291,6 +9291,32 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     }
 
     /**
+    * * Field Name: RecurringMonthlyTotal
+    * * Display Name: Recurring Monthly Total
+    * * SQL Data Type: decimal(18, 2)
+    * * Description: The order's recurring revenue per month: each subscription line's net amount divided by the months it covers (its service period, or its subscription type's term when it has none). One-time lines add nothing. Maintained by spRecalcOrderHeaderTotals whenever a line changes; never set by hand.
+    */
+    get RecurringMonthlyTotal(): number | null {
+        return this.Get('RecurringMonthlyTotal');
+    }
+    set RecurringMonthlyTotal(value: number | null) {
+        this.Set('RecurringMonthlyTotal', value);
+    }
+
+    /**
+    * * Field Name: RecurringAnnualTotal
+    * * Display Name: Recurring Annual Total
+    * * SQL Data Type: decimal(18, 2)
+    * * Description: The order's recurring revenue per year: twelve times RecurringMonthlyTotal. Maintained by spRecalcOrderHeaderTotals whenever a line changes; never set by hand.
+    */
+    get RecurringAnnualTotal(): number | null {
+        return this.Get('RecurringAnnualTotal');
+    }
+    set RecurringAnnualTotal(value: number | null) {
+        this.Set('RecurringAnnualTotal', value);
+    }
+
+    /**
     * * Field Name: Company
     * * Display Name: Company Name
     * * SQL Data Type: nvarchar(50)

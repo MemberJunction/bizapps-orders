@@ -4089,5 +4089,23 @@
     "primaryKey": {
       "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=RetainPaymentScheduleOnRenewal"
     }
+  },
+  {
+    "fields": {
+      "Category": "Financial Summary",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=RecurringMonthlyTotal"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Financial Summary",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=RecurringAnnualTotal"
+    }
   }
 ]
