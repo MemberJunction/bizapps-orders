@@ -79,13 +79,45 @@ Enforced at both the database (`CK_StandingOrder_PaymentMode`) and server (`Vali
 
 ---
 
-## 6. UI Surface & Verification
+## 6. UI Surfaces & Verification
 
-- **`BizAppsStandingOrderFormComponent`** (`packages/Angular/src/lib/custom/StandingOrder/standing-order-form.component.ts`): Mutually exclusive 3-mode payment selector, line overrides table, and inline **Held Fulfillments** lane invoking `OrdersResolveStandingOrderHoldOperation` directly (zero data-access service layer).
+All screenshots below are **real rendered Playwright HiDPI captures** of our compiled Angular components (`@mj-biz-apps/orders-ng`) using official MemberJunction `--mj-*` design tokens (`pnpm run test:ux` / `pnpm run screenshots:omnibus`).
 
-> **Conceptual UI Illustration** *(rendered design mockup illustrating the Standing Order form and inline holds lane; live Explorer captures are tracked as follow-up work once seeded Explorer demo data includes Shipping & Standing Order fixtures)*:
+### 6.1 Product Edition Chain Setup (`orders-product-edition-chain`)
+Visualizes and validates strictly increasing `Product.EditionNumber` along `Product.SuccessorProductID` (`Edition 1 → Edition 2 → Edition 3`) with catalog pricing, availability windows, and latest-active edition resolution.
 
-![Standing Order Form — Conceptual Illustration](images/omnibus/standing-order-form.png)
+![Product Edition Series — EditionNumber & SuccessorProductID Chain](images/omnibus/product-edition-chain.png)
 
+### 6.2 Standing Order Form Overview — 3 Payment Modes, Line Overrides & Holds Lane (`BizAppsStandingOrderFormComponent`)
+Full rendered Standing Order form showing Header & Parties, the 3 mutually exclusive payment modes (`Free Order`, `Saved Card / ACH`, `Invoice Terms`), inline **Held Fulfillments** lane (`PriceCapExceeded` and `PaymentOutcomeUnknown` with retry card selector and confirmation guard), `StandingOrderLine` overrides table, and `StandingOrderFulfillment` audit trail:
+
+![Standing Order Form — 3 payment modes, line overrides, and Holds lane](images/omnibus/standing-order-form.png)
+
+Focused view of the mutually exclusive payment mode selector:
+
+![Standing Order Payment Modes](images/omnibus/standing-order-payment-modes.png)
+
+### 6.3 Standing Order Line Overrides Inline Editor (`BizAppsStandingOrderFormComponent`)
+Per-series inline editing for `Quantity` (`MinQuantity`/`MaxQuantity`), `MaxUnitPrice` cap, line-level `Status` override (`Inherit`/`Active`/`Paused`/`Ended`) with required `PauseReason`, narrowed `StartDate`/`EndDate` window, `MaxEditions`, and `IncludeCurrentEdition`.
+
+![Standing Order Line Overrides Inline Editor](images/omnibus/standing-order-line-overrides.png)
+
+### 6.4 Standing Orders Dry-Run Preview (`Orders.RunStandingOrders` with `Preview = true`)
+Executes full edition qualification, combined-order grouping, newest-only skipping (`SupersededByNewerEdition`), and price-cap hold projection with **zero database writes**.
+
+![Standing Orders Dry-Run Preview](images/omnibus/standing-order-dry-run-preview.png)
+
+### 6.5 Holds Lane — Price Cap Exceeded & Declined Card (`BizAppsStandingOrderFormComponent`)
+Surfaces held fulfillments (`PriceCapExceeded` and `PaymentDeclined`), shows the Draft order blocked from `Orders.GetFulfillmentQueue`, displays the linked **`ORDERS_STANDING_ORDER_REVIEW`** Task (`Task Links`), provides replacement saved card selection, and invokes `Orders.ResolveStandingOrderHold` (`Retry` / `Skip` / `Cancel`) directly.
+
+![Standing Order Holds Lane](images/omnibus/standing-order-holds-lane.png)
+
+### 6.6 `StandingOrderFulfillment` Zero-Duplicate Audit Trail (`BizAppsStandingOrderFormComponent`)
+Complete per-edition history (`Ordered`, `Skipped / SupersededByNewerEdition`, `Held / PriceCapExceeded`, `Held / PaymentDeclined`) backed by `UQ_StandingOrderFulfillment_Line_Product` so no customer ever receives the same edition twice.
+
+![StandingOrderFulfillment Audit Trail](images/omnibus/standing-order-fulfillment-history.png)
+
+### 6.7 Automated Verification
 - **Unit tests:** `packages/CoreEntitiesServer/src/__tests__/StandingOrders.test.ts` & `packages/Angular/src/__tests__/shipping-and-standing-orders-ui.test.ts`.
-- **Integration checks:** `packages/IntegrationTests/src/checks/standing-orders.checks.ts` (`SO1`–`SO9`).
+- **Playwright UX regression suite:** `pnpm run test:ux` (`e2e/omnibus-ux.spec.mjs`) & `pnpm run screenshots:omnibus` (`scripts/capture-omnibus-screenshots.mjs`).
+- **Dual-DB Integration checks (SQL Server 2022 + PostgreSQL 16):** `packages/IntegrationTests/src/checks/standing-orders.checks.ts` (`SO1`–`SO10`), backed by `ORD-WORLD` seeded multi-edition chains (`Edition 1 → 2 → 3`) and Standing Orders across all 3 payment modes.

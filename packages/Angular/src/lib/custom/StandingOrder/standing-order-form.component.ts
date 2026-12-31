@@ -16,7 +16,9 @@ import {
     LoadOrdersEngine,
     OrdersEngine,
     OrdersResolveStandingOrderHoldOperation,
+    OrdersRunStandingOrdersOperation,
     RequireUUID,
+    type OrdersRunStandingOrdersOutput,
     type mjBizAppsOrdersPaymentTermsTypeEntity,
     type mjBizAppsOrdersProductEntity,
     type mjBizAppsOrdersStandingOrderEntity,
@@ -48,7 +50,19 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                             <h2 class="mjo-so-title">{{ record.StandingOrderNumber || 'New Standing Order' }}</h2>
                             <span class="mjo-so-sub">Automatic edition fulfillment · Payment mode: {{ ActivePaymentMode }}</span>
                         </div>
-                        <span class="mjo-so-status" [attr.data-status]="record.Status">{{ record.Status }}</span>
+                        <div class="mjo-so-header-actions">
+                            @if (record.IsSaved) {
+                                <button
+                                    type="button"
+                                    class="mjo-so-btn"
+                                    [disabled]="RunningPreview"
+                                    (click)="RunDryRunPreview()"
+                                    data-testid="standing-order-preview-btn">
+                                    {{ RunningPreview ? 'Running preview…' : 'Dry-Run Preview' }}
+                                </button>
+                            }
+                            <span class="mjo-so-status" [attr.data-status]="record.Status">{{ record.Status }}</span>
+                        </div>
                     </header>
 
                     <section class="mjo-so-section">
@@ -240,6 +254,11 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                                         <div class="mjo-so-sub">
                                             Edition #{{ h.EditionNumber ?? '—' }} · Qty {{ h.Quantity }}
                                             @if (h.UnitPrice != null) { · Observed price {{ h.UnitPrice }} }
+                                            @if (h.OrderHeaderID) { · Draft order blocked from fulfillment queue }
+                                        </div>
+                                        <div class="mjo-so-hold-task" data-testid="standing-order-review-task-badge">
+                                            Linked via <strong>Task Links</strong>: <code>ORDERS_STANDING_ORDER_REVIEW</code>
+                                            @if (h.OrderHeader) { · Order {{ h.OrderHeader }} }
                                         </div>
                                         @if (IsCardHold(h.HoldReason)) {
                                             <label class="mjo-so-field">
@@ -411,6 +430,129 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                             </div>
                         }
                     </section>
+
+                    @if (PreviewOutput || PreviewError) {
+                        <section class="mjo-so-preview" data-testid="standing-order-dry-run-preview">
+                            <div class="mjo-so-preview-head">
+                                <div>
+                                    <h3 class="mjo-so-section-title">Standing Order Dry-Run Preview</h3>
+                                    <span class="mjo-so-sub">Preview = true · Evaluates qualifying editions &amp; grouping with zero database writes</span>
+                                </div>
+                                <span class="mjo-so-badge mjo-so-badge--info">Dry-Run Only (0 Writes)</span>
+                            </div>
+                            @if (PreviewError) {
+                                <div class="mjo-so-hold-banner">{{ PreviewError }}</div>
+                            }
+                            @if (PreviewOutput) {
+                                <div class="mjo-so-preview-grid">
+                                    @for (grp of PreviewOutput.ProposedOrders; track grp.GroupKey) {
+                                        <div class="mjo-so-preview-card" data-testid="standing-order-preview-group">
+                                            <div class="mjo-so-preview-head">
+                                                <strong>Grouped Order · {{ grp.PaymentMode }}</strong>
+                                                <span class="mjo-so-badge mjo-so-badge--ok">
+                                                    {{ grp.Lines.length }} line(s) · Est. {{ FormatMoney(grp.EstimatedTotal) }}
+                                                </span>
+                                            </div>
+                                            <table class="mjo-so-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Edition</th>
+                                                        <th>Product</th>
+                                                        <th>Qty</th>
+                                                        <th>Unit Price</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @for (pl of grp.Lines; track pl.StandingOrderLineID + ':' + pl.ProductID) {
+                                                        <tr>
+                                                            <td>Ed. #{{ pl.EditionNumber ?? '—' }}</td>
+                                                            <td>{{ ProductNameByID(pl.ProductID) }}</td>
+                                                            <td>{{ pl.Quantity }}</td>
+                                                            <td>
+                                                                {{ FormatMoney(pl.UnitPrice) }}
+                                                                @if (pl.CapExceeded) {
+                                                                    <span class="mjo-so-badge" data-fstatus="Held">Cap Exceeded</span>
+                                                                }
+                                                            </td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                            @if (grp.Skipped.length > 0) {
+                                                <div class="mjo-so-sub" data-testid="standing-order-preview-skipped">
+                                                    <strong>Skipped Superseded Editions ({{ grp.Skipped.length }}):</strong>
+                                                    @for (sk of grp.Skipped; track sk.StandingOrderLineID + ':' + sk.ProductID) {
+                                                        <div>{{ ProductNameByID(sk.ProductID) }} — <code>{{ sk.Reason }}</code></div>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    @if (PreviewOutput.Held.length > 0) {
+                                        <div class="mjo-so-preview-card" data-testid="standing-order-preview-held">
+                                            <strong>Projected Holds ({{ PreviewOutput.Held.length }})</strong>
+                                            @for (hl of PreviewOutput.Held; track hl.StandingOrderID + ':' + (hl.StandingOrderLineID || 'grp') + ':' + hl.Reason) {
+                                                <div class="mjo-so-sub">
+                                                    {{ LineLabelByID(hl.StandingOrderLineID) }} — <code>{{ hl.Reason }}</code>
+                                                    @if (hl.TaskID) { · Linked <code>ORDERS_STANDING_ORDER_REVIEW</code> Task }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    @if (FulfillmentHistory.length > 0) {
+                        <section class="mjo-so-section" data-testid="standing-order-fulfillment-history">
+                            <div class="mjo-so-preview-head">
+                                <div>
+                                    <h3 class="mjo-so-section-title">Fulfillment History Audit Trail ({{ FulfillmentHistory.length }})</h3>
+                                    <span class="mjo-so-sub">Zero-duplicate edition tracking enforced by <code>UQ_StandingOrderFulfillment_Line_Product</code></span>
+                                </div>
+                                <span class="mjo-so-badge mjo-so-badge--ok">Unique (Line, Edition) Enforced</span>
+                            </div>
+                            <table class="mjo-so-table">
+                                <thead>
+                                    <tr>
+                                        <th>Edition</th>
+                                        <th>Fulfilled Product</th>
+                                        <th>Qty</th>
+                                        <th>Unit Price</th>
+                                        <th>Status</th>
+                                        <th>Reason / Order</th>
+                                        <th>Processed</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (fh of FulfillmentHistory; track fh.ID) {
+                                        <tr data-testid="standing-order-history-row">
+                                            <td>Ed. #{{ fh.EditionNumber ?? '—' }}</td>
+                                            <td>{{ fh.FulfilledProduct || ProductNameByID(fh.FulfilledProductID) }}</td>
+                                            <td>{{ fh.Quantity }}</td>
+                                            <td>{{ fh.UnitPrice != null ? FormatMoney(fh.UnitPrice) : '—' }}</td>
+                                            <td>
+                                                <span class="mjo-so-badge" [attr.data-fstatus]="fh.Status">{{ fh.Status }}</span>
+                                            </td>
+                                            <td>
+                                                @if (fh.OrderHeader) {
+                                                    <span>{{ fh.OrderHeader }}</span>
+                                                } @else if (fh.SkipReason) {
+                                                    <code>{{ fh.SkipReason }}</code>
+                                                } @else if (fh.HoldReason) {
+                                                    <code>{{ fh.HoldReason }}</code>
+                                                } @else {
+                                                    <span>—</span>
+                                                }
+                                            </td>
+                                            <td>{{ FormatDateInput(fh.ProcessedAt || fh.RunAsOfDate) }}</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </section>
+                    }
                 </div>
             </mj-record-form-container>
         }
@@ -474,7 +616,7 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
             }
             .mjo-so-grid {
                 display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
                 gap: var(--mj-space-3, 12px);
             }
             .mjo-so-field {
@@ -483,6 +625,30 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                 gap: 4px;
                 font-size: var(--mj-text-xs, 12px);
                 color: var(--mj-text-secondary);
+                min-width: 0;
+            }
+            /* Stack mj-form-field label above control inside multi-column cards so the default
+               200px horizontal label column never squeezes FK/date inputs to a sliver. */
+            .mjo-so-field ::ng-deep .mj-forms-field {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 4px;
+                padding: 0;
+            }
+            .mjo-so-field ::ng-deep .mj-forms-field-label {
+                font-size: var(--mj-text-xs, 12px);
+                font-weight: 500;
+                color: var(--mj-text-secondary);
+                padding-top: 0;
+            }
+            .mjo-so-field ::ng-deep .mj-forms-field--editing:hover {
+                margin: 0;
+                padding: 0;
+            }
+            .mjo-so-field ::ng-deep .mj-fk-search .mj-forms-field-input {
+                padding-right: 48px;
+                text-overflow: ellipsis;
             }
             .mjo-so-field input,
             .mjo-so-field select {
@@ -570,6 +736,74 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                 flex-direction: column;
                 gap: var(--mj-space-1, 4px);
             }
+            .mjo-so-header-actions {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .mjo-so-hold-task {
+                margin-top: 4px;
+                font-size: 11px;
+                color: var(--mj-text-secondary);
+            }
+            .mjo-so-preview {
+                border: 1px solid var(--mj-status-info-border, var(--mj-border-default));
+                border-radius: var(--mj-radius-md, 8px);
+                padding: var(--mj-space-3, 12px);
+                background: var(--mj-bg-surface-sunken);
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+            .mjo-so-preview-head {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            .mjo-so-preview-grid {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+            .mjo-so-preview-card {
+                background: var(--mj-bg-surface);
+                border: 1px solid var(--mj-border-subtle);
+                border-radius: var(--mj-radius-sm, 6px);
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .mjo-so-badge {
+                display: inline-flex;
+                align-items: center;
+                padding: 2px 9px;
+                border-radius: 999px;
+                font-size: 11px;
+                font-weight: 600;
+                background: var(--mj-bg-surface-sunken);
+                color: var(--mj-text-secondary);
+            }
+            .mjo-so-badge--ok,
+            .mjo-so-badge[data-fstatus='Ordered'] {
+                background: var(--mj-status-success-bg, #ecfdf5);
+                color: var(--mj-status-success-text, #047857);
+            }
+            .mjo-so-badge--info {
+                background: var(--mj-status-info-bg, #eff6ff);
+                color: var(--mj-status-info-text, #1d4ed8);
+            }
+            .mjo-so-badge[data-fstatus='Held'] {
+                background: var(--mj-status-warning-bg, #fffbeb);
+                color: var(--mj-status-warning-text, #b45309);
+            }
+            .mjo-so-badge[data-fstatus='Skipped'],
+            .mjo-so-badge[data-fstatus='Cancelled'] {
+                background: var(--mj-bg-surface-sunken);
+                color: var(--mj-text-muted);
+            }
             .mjo-so-empty,
             .mjo-so-hold-banner {
                 font-size: var(--mj-text-xs, 12px);
@@ -584,6 +818,10 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
     public Products: mjBizAppsOrdersProductEntity[] = [];
     public Lines: mjBizAppsOrdersStandingOrderLineEntity[] = [];
     public HeldFulfillments: mjBizAppsOrdersStandingOrderFulfillmentEntity[] = [];
+    public FulfillmentHistory: mjBizAppsOrdersStandingOrderFulfillmentEntity[] = [];
+    public RunningPreview = false;
+    public PreviewOutput: OrdersRunStandingOrdersOutput | null = null;
+    public PreviewError: string | null = null;
     public ResolvingHold = false;
     public HoldStatusMessage: string | null = null;
     public AddingLine = false;
@@ -745,20 +983,64 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
 
         if (this.Lines.length > 0) {
             const lineIDs = this.Lines.map((l) => `'${RequireUUID(l.ID, 'StandingOrderLineID')}'`).join(',');
-            const holdsRes = await rv.RunView<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
+            const fulfRes = await rv.RunView<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
                 {
                     EntityName: MJO_ENTITIES.StandingOrderFulfillment,
-                    ExtraFilter: `StandingOrderLineID IN (${lineIDs}) AND Status = 'Held'`,
+                    ExtraFilter: `StandingOrderLineID IN (${lineIDs})`,
                     OrderBy: 'ProcessedAt DESC',
                     ResultType: 'entity_object',
                 },
                 provider.CurrentUser,
             );
-            this.HeldFulfillments = holdsRes.Success ? holdsRes.Results ?? [] : [];
+            const allFulfillments = fulfRes.Success ? fulfRes.Results ?? [] : [];
+            this.FulfillmentHistory = allFulfillments;
+            this.HeldFulfillments = allFulfillments.filter((f) => f.Status === 'Held');
         } else {
+            this.FulfillmentHistory = [];
             this.HeldFulfillments = [];
         }
         this.cdr.markForCheck();
+    }
+
+    public async RunDryRunPreview(): Promise<void> {
+        if (!this.record?.IsSaved || !this.record?.ID || this.RunningPreview) return;
+        this.RunningPreview = true;
+        this.PreviewError = null;
+        this.cdr.markForCheck();
+        try {
+            const op = new OrdersRunStandingOrdersOperation();
+            const res = await op.Execute({
+                StandingOrderIDs: [this.record.ID],
+                Preview: true,
+            });
+            if (!res.Success || !res.Output) {
+                throw new Error(res.ErrorMessage || 'Dry-run preview failed.');
+            }
+            this.PreviewOutput = res.Output;
+        } catch (err) {
+            this.PreviewError = err instanceof Error ? err.message : 'Dry-run preview failed.';
+        } finally {
+            this.RunningPreview = false;
+            this.cdr.markForCheck();
+        }
+    }
+
+    public LineLabelByID(lineID: string | null | undefined): string {
+        if (!lineID) return 'Standing Order Group';
+        const match = this.Lines.find((l) => l.ID.toLowerCase() === lineID.toLowerCase());
+        if (!match) return 'Standing Order Line';
+        const prod = match.TrackedProduct || this.ProductNameByID(match.TrackedProductID);
+        return `Line #${match.LineNumber} · ${prod}`;
+    }
+
+    public ProductNameByID(productID: string | null | undefined): string {
+        if (!productID) return '—';
+        const match = this.Products.find((p) => p.ID.toLowerCase() === productID.toLowerCase());
+        return match?.Name ?? OrdersEngine.Instance.ProductByID(productID)?.Name ?? productID;
+    }
+
+    public FormatMoney(amount: number | null | undefined): string {
+        return amount != null ? `$${Number(amount).toFixed(2)}` : '—';
     }
 
     public IsCardHold(holdReason: string | null | undefined): boolean {

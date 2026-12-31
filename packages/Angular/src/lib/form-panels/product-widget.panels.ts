@@ -224,6 +224,14 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
                 <mj-form-field
                     [Record]="Record"
                     [ShowLabel]="true"
+                    FieldName="EditionNumber"
+                    Type="number"
+                    [EditMode]="EditMode"
+                    [FormContext]="FormContext">
+                </mj-form-field>
+                <mj-form-field
+                    [Record]="Record"
+                    [ShowLabel]="true"
                     FieldName="SuccessorProductID"
                     Type="textbox"
                     [EditMode]="EditMode"

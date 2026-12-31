@@ -150,6 +150,7 @@ describe('Contributed sections declare their fields where mj-collapsible-panel c
                 'EntitlementGrantTiming',
                 'EntitlementQuantityMode',
                 'EntitlementValidityMode',
+                'EditionNumber',
                 'SuccessorProductID',
             ],
         },

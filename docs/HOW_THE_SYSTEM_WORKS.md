@@ -176,14 +176,25 @@ Authorized users (`Orders: Approve Free Orders` / `MJ.BizApps.Orders.Order.FreeO
 - **Reversals:** Reversing a free order preserves `DiscountPct = 1`, credits `$0` A/R, and cleanly unwinds `Dr Sales / Cr Sales Discounts` so a free return never credits cash/AR for catalog value.
 - **Inventory & COGS note (intentionally out of scope):** Inventory valuation and COGS relief for free/giveaway shipments will be added in a future release once BizApps Inventory exists.
 
-> **Conceptual Architecture & GL Illustration** *(rendered diagram illustrating the 100% giveaway discount GL booking)*:
+#### Real Rendered UI Walkthrough (Playwright Verified)
 
-![Free Order 100% Giveaway Discount GL Booking — Conceptual Illustration](images/omnibus/free-order-giveaway-gl.png)
+Full rendered `BizAppsOrderHeaderFormComponent` showing **Free order** checked, **Reason** populated, `$0.00` billed/AR hero summary, balanced 100% giveaway discount GL summary (`Dr Sales Discounts — 100% Giveaway` / `Cr Product Sales`), and catalog-priced order lines:
+
+![Free Order Form — Free Order checked, Reason populated, and 100% giveaway discount lines/GL summary](images/omnibus/free-order-giveaway-gl.png)
+
+1. **Free Order Entry (`BizAppsOrderHeaderFormComponent`):** Authorized users (`MJ.BizApps.Orders.Order.FreeOrder`) enable **Free order** and provide a mandatory **Reason**; catalog unit prices stay visible while a 100% giveaway discount brings net billed total to `$0.00`.
+
+![Free Order Entry — Checkbox, Permission Gate & Reason Input](images/omnibus/free-order-entry.png)
+
+2. **Confirmed Free Order & Balanced Giveaway GL:** Confirming locks money fields, books balanced GL entries (`Dr 4900 Sales Discounts & Giveaways` / `Cr 4000 Publication & Guide Sales`), records `$0.00` A/R and zero `PaymentHeader` rows, and preserves `DiscountPct = 1` on reversals.
+
+![Confirmed Free Order — Preserved Catalog Prices, 100% Giveaway Discount & Balanced GL](images/omnibus/free-order-confirmed-giveaway-gl.png)
 
 ### 4.5 Shipping Engine & Standing Orders
 
-- **Shipping Engine ([`shipping-engine.md`](shipping-engine.md)):** Six carrier tables (`ShippingProvider`, `ShippingProviderAccount`, `OrderShipment`, `OrderShipmentLine`, `ShipmentEventType`, `OrderShipmentEvent`), six `BaseShippingProvider` drivers (`FedEx`, `UPS`, `USPS` v3, `DHL Express`, `EasyPost`, `Manual`), encrypted carrier credentials via `MJ: Credentials`, inbound webhooks (`ShippingWebhookExtension`), weekly batch label throttling, automatic fulfillment on carrier pickup (`Orders.FulfillOrderLines`), and strictly **zero journal entries on shipping** (D15).
-- **Standing Orders ([`standing-orders.md`](standing-orders.md)):** `Product.EditionNumber` + `SuccessorProductID` edition chains and three tables (`StandingOrder`, `StandingOrderLine`, `StandingOrderFulfillment`) supporting three mutually exclusive payment modes (`Free`, `Saved Card / ACH`, `Invoice Terms`), header/line override precedence, newest-only edition qualification with permanent skip of older editions, database-enforced once-per-edition uniqueness, price-cap & payment-decline holds linked via `Task Links`, and an idempotent CRM signal pause hook.
+- **Shipping Engine ([`shipping-engine.md`](shipping-engine.md)):** Six carrier tables (`ShippingProvider`, `ShippingProviderAccount`, `OrderShipment`, `OrderShipmentLine`, `ShipmentEventType`, `OrderShipmentEvent`), six `BaseShippingProvider` drivers (`FedEx`, `UPS`, `USPS` v3, `DHL Express`, `EasyPost`, `Manual`), encrypted carrier credentials via `MJ: Credentials`, inbound webhooks (`ShippingWebhookExtension`), weekly batch label throttling, automatic fulfillment on carrier pickup (`Orders.FulfillOrderLines`), and strictly **zero journal entries on shipping** (D15). Includes 7 real Playwright UI captures (`docs/images/omnibus/shipping-*.png`) and live dual-DB integration checks (`SH1`–`SH9`).
+- **Standing Orders ([`standing-orders.md`](standing-orders.md)):** `Product.EditionNumber` + `SuccessorProductID` edition chains and three tables (`StandingOrder`, `StandingOrderLine`, `StandingOrderFulfillment`) supporting three mutually exclusive payment modes (`Free`, `Saved Card / ACH`, `Invoice Terms`), header/line override precedence, newest-only edition qualification with permanent skip of older editions, database-enforced once-per-edition uniqueness, price-cap & payment-decline holds linked via `Task Links`, and an idempotent CRM signal pause hook. Includes 6 real Playwright UI captures (`docs/images/omnibus/product-edition-chain.png`, `docs/images/omnibus/standing-order-*.png`) and live dual-DB integration checks (`SO1`–`SO10`).
+- **IT World & UX Regression Coverage:** `ORD-WORLD` (`packages/IntegrationTests/src/world/`) seeds mock `ShippingProviderAccount` rows (`Manual` + `FedExSandbox` backed by test `MJ: Credentials`), multi-edition product chains (`PUB-GUIDE-ED1 → ED2 → ED3`, `LAB-COMP-ED1 → ED2`), and `StandingOrder` fixtures across all three payment modes. Run `pnpm run test:ux` for the 15-scenario compiled Angular Playwright UX regression suite and `pnpm run screenshots:omnibus` to deterministically refresh all 15 HiDPI PNGs.
 
 ---
 

@@ -40,7 +40,8 @@ The files in this folder describe the system as it is built. Plans for work not 
 |---|---|
 | [reviewing-the-data.md](reviewing-the-data.md) | The two committed datasets and the queries to inspect them. |
 | [adversarial-order-cases.md](adversarial-order-cases.md) | Edge cases tried against booking, with each bug's status and the integration check that covers it. |
-| [../packages/IntegrationTests/README.md](../packages/IntegrationTests/README.md) | How to run the integration suite and add a bundle. |
+| [../packages/IntegrationTests/README.md](../packages/IntegrationTests/README.md) | How to run the dual-DB integration suite (SQL Server + PostgreSQL) and `ORD-WORLD` fixtures (`catalog-world`, `free-orders`, `shipping`, `standing-orders`). |
+| [../e2e/omnibus-ux.spec.mjs](../e2e/omnibus-ux.spec.mjs) | 15-scenario compiled Angular Playwright UX regression suite (`pnpm run test:ux`) & HiDPI capture pipeline (`pnpm run screenshots:omnibus` → `docs/images/omnibus/`). |
 
 ## Records
 

@@ -13,7 +13,13 @@ import {
     OrdersPlanShipmentsOperation,
     OrdersResolveStandingOrderHoldOperation,
     OrdersRetryShipmentLabelsOperation,
+    OrdersRunStandingOrdersOperation,
 } from '@mj-biz-apps/orders-entities';
+import {
+    BuildProductEditionChain,
+    BuildTrackingMilestones,
+    RankShippingAccountsForCompany,
+} from '../lib/panels';
 import {
     BuildFulfillmentExceptionsSummary,
     BuildShippingQueueSummary,
@@ -666,5 +672,92 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
             ManualTrackingNumbers: { 'ship-manual-failed': 'MAN-FAILED-999' },
         });
         expect(widget.ManualTrackingInputs['ship-manual-failed']).toBeUndefined();
+    });
+
+    it('RankShippingAccountsForCompany selects winning active account by IsDefault DESC, Priority ASC within StartsAt/EndsAt', () => {
+        const providers = [
+            { ID: 'p-fx', Code: 'FedEx', Name: 'FedEx', Sequence: 1 },
+        ] as never[];
+        const accounts = [
+            { ID: 'a-exp', CompanyID: 'co-1', ShippingProviderID: 'p-fx', Name: 'FedEx 2025 Expired', Status: 'Active', Priority: 1, IsDefault: true, StartsAt: '2025-01-01', EndsAt: '2025-12-31' },
+            { ID: 'a-pri20', CompanyID: 'co-1', ShippingProviderID: 'p-fx', Name: 'FedEx Backup', Status: 'Active', Priority: 20, IsDefault: false, StartsAt: '2026-01-01', EndsAt: null },
+            { ID: 'a-pri10', CompanyID: 'co-1', ShippingProviderID: 'p-fx', Name: 'FedEx Primary', Status: 'Active', Priority: 10, IsDefault: true, StartsAt: '2026-01-01', EndsAt: null },
+            { ID: 'a-fut', CompanyID: 'co-1', ShippingProviderID: 'p-fx', Name: 'FedEx 2027 Scheduled', Status: 'Active', Priority: 5, IsDefault: true, StartsAt: '2027-01-01', EndsAt: null },
+        ] as never[];
+        const ranked = RankShippingAccountsForCompany(accounts, providers, new Date('2026-06-15T00:00:00Z'));
+        const winner = ranked.find((r) => r.IsWinningAccount);
+        expect(winner?.Account.ID).toBe('a-pri10');
+        expect(ranked.find((r) => r.Account.ID === 'a-pri20')?.EffectiveRank).toBe(2);
+        expect(ranked.find((r) => r.Account.ID === 'a-exp')?.WindowState).toBe('Expired');
+        expect(ranked.find((r) => r.Account.ID === 'a-fut')?.WindowState).toBe('Scheduled');
+    });
+
+    it('BuildTrackingMilestones maps all 5 canonical shipping stages monotonically', () => {
+        const ms = BuildTrackingMilestones('Delivered', [
+            { ID: 'e1', EventCode: 'LabelCreated', EventLabel: 'LabelCreated', OccurredAt: '2026-06-15T10:00:00Z', Location: 'Madison, WI', Description: 'Label created', CarrierEventKey: 'k1' },
+            { ID: 'e2', EventCode: 'Delivered', EventLabel: 'Delivered', OccurredAt: '2026-06-18T14:22:00Z', Location: 'Chicago, IL', Description: 'Delivered', CarrierEventKey: 'k2' },
+        ]);
+        expect(ms).toHaveLength(5);
+        expect(ms.every((m) => m.State === 'completed')).toBe(true);
+        expect(ms[4].Location).toBe('Chicago, IL');
+    });
+
+    it('BuildProductEditionChain walks Edition 1 -> Edition 2 -> Edition 3 and detects cycles or non-increasing numbers', () => {
+        const products = [
+            { ID: 'ed1', Name: 'Cheese Guide Ed 1', SKU: 'CG-1', EditionNumber: 1, Status: 'Active', SuccessorProductID: 'ed2' },
+            { ID: 'ed2', Name: 'Cheese Guide Ed 2', SKU: 'CG-2', EditionNumber: 2, Status: 'Active', SuccessorProductID: 'ed3' },
+            { ID: 'ed3', Name: 'Cheese Guide Ed 3', SKU: 'CG-3', EditionNumber: 3, Status: 'Active', SuccessorProductID: null },
+        ] as never[];
+        const prices = [
+            { ProductID: 'ed1', Amount: 65 },
+            { ProductID: 'ed2', Amount: 75 },
+            { ProductID: 'ed3', Amount: 90 },
+        ] as never[];
+        const chain = BuildProductEditionChain('ed1', products, prices);
+        expect(chain.Valid).toBe(true);
+        expect(chain.Nodes).toHaveLength(3);
+        expect(chain.Nodes[2].IsLatestActive).toBe(true);
+        expect(chain.Nodes[2].UnitPrice).toBe(90);
+        expect(chain.Nodes[0].IsSuperseded).toBe(true);
+    });
+
+    it('BizAppsStandingOrderFormComponent RunDryRunPreview calls OrdersRunStandingOrdersOperation with Preview=true', async () => {
+        const form = Object.create(BizAppsStandingOrderFormComponent.prototype) as BizAppsStandingOrderFormComponent;
+        Object.assign(form, {
+            record: { ID: 'so-preview-1', IsSaved: true },
+            cdr: mockCdr,
+            RunningPreview: false,
+            PreviewOutput: null,
+            PreviewError: null,
+            Products: [{ ID: 'ed3', Name: 'Artisan Manual Ed 3' }],
+        });
+        const runSpy = vi.spyOn(OrdersRunStandingOrdersOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: {
+                Success: true,
+                Message: 'Preview ok',
+                ProposedOrders: [
+                    {
+                        GroupKey: 'g1',
+                        CompanyID: 'co-1',
+                        ShipToAddressID: 'addr-1',
+                        PaymentMode: 'InvoiceTerms',
+                        IsFreeOrder: false,
+                        Lines: [{ StandingOrderID: 'so-preview-1', StandingOrderLineID: 'l1', ProductID: 'ed3', EditionNumber: 3, Quantity: 2, UnitPrice: 90, CapExceeded: false }],
+                        Skipped: [{ StandingOrderLineID: 'l1', ProductID: 'ed2', Reason: 'SupersededByNewerEdition' }],
+                        EstimatedTotal: 180,
+                    },
+                ],
+                Placed: [],
+                Held: [],
+                Failures: [],
+            },
+        } as never);
+
+        await form.RunDryRunPreview();
+        expect(runSpy).toHaveBeenCalledWith({ StandingOrderIDs: ['so-preview-1'], Preview: true });
+        expect(form.PreviewOutput?.ProposedOrders).toHaveLength(1);
+        expect(form.PreviewOutput?.ProposedOrders[0].Skipped[0].Reason).toBe('SupersededByNewerEdition');
+        expect(form.ProductNameByID('ed3')).toBe('Artisan Manual Ed 3');
     });
 });

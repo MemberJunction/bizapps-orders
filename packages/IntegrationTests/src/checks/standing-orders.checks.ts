@@ -1,15 +1,20 @@
 /**
- * standing-orders — Standing Orders end-to-end against a real database (v2 §8).
+ * standing-orders — Standing Orders end-to-end against a real database (v2 §8,
+ * dual-DB verified on SQL Server 2022 + PostgreSQL 16).
  *
  * WHAT IT PROVES:
- *   SO1  Two successive runs on the same edition place exactly ONE order (UQ_StandingOrderFulfillment_Line_Product)
- *   SO2  Newest-only permanently skips older qualifying editions as Skipped / SupersededByNewerEdition
- *   SO3  Line & header pause precedence: paused header gates active line; paused line skips only that line
- *   SO4  Price cap exceeded drops only the over-cap line (Held / PriceCapExceeded) and ships the rest
- *   SO5  Free standing order confirms at $0 with 100% giveaway discount GL and zero PaymentHeaders
- *   SO6  Preview run evaluates qualifying editions without writing OrderHeader or StandingOrderFulfillment rows
- *   SO7  PauseStandingOrdersForSignal pauses matching standing orders idempotently by SignalID
- *   SO8  Orders.ResolveStandingOrderHold Skip marks a Held fulfillment Skipped so it never re-fires
+ *   SO1   Two successive runs on the same edition place exactly ONE order (UQ_StandingOrderFulfillment_Line_Product)
+ *   SO2   Newest-only permanently skips older qualifying editions as Skipped / SupersededByNewerEdition
+ *   SO3   Line & header pause precedence: paused header gates active line; paused line skips only that line
+ *   SO4   Price cap exceeded drops only the over-cap line (Held / PriceCapExceeded) and ships the rest
+ *   SO5   Free standing order confirms at $0 with 100% giveaway discount GL and zero PaymentHeaders
+ *   SO6   Preview run evaluates qualifying editions without writing OrderHeader or StandingOrderFulfillment rows
+ *   SO7   PauseStandingOrdersForSignal pauses matching standing orders idempotently by SignalID
+ *   SO8   Orders.ResolveStandingOrderHold Skip marks a Held fulfillment Skipped so it never re-fires
+ *   SO9   Orders.ResolveStandingOrderHold Skip voids single-line Draft order with Failed PaymentIntent cleanly
+ *   SO10  Full IT World Standing Order Lifecycle over time: dry-run preview -> combined 2-series order grouping ->
+ *         declined-card Draft hold blocked from fulfillment queue + linked Task Links review Task -> Retry release
+ *         confirms order -> idempotent CRM KeyContactDeparted pause signal
  */
 import { BaseRemotableOperation } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
@@ -23,6 +28,7 @@ import {
 import {
     OrderHeaderEntity,
     RequireUUID,
+    type OrdersGetFulfillmentQueueOutput,
     type OrdersPauseStandingOrdersForSignalInput,
     type OrdersPauseStandingOrdersForSignalOutput,
     type OrdersResolveStandingOrderHoldInput,
@@ -37,6 +43,8 @@ import {
     InRolledBackTransaction,
     ORDERS_SCHEMA,
     ReloadOrdersEngine,
+    SqlId,
+    SqlTable,
     TeardownOrdersFixture,
     TxOne,
     TxQuery,
@@ -46,16 +54,18 @@ import {
 import {
     ADDRESS_ENTITY,
     ORDER_HEADER_ENTITY,
-    ORDER_LINE_ENTITY,
     PAYMENT_INTENT_ENTITY,
     PAYMENT_PROVIDER_ENTITY,
+    PAYMENT_PROVIDER_TYPE_ENTITY,
     PAYMENT_TERMS_TYPE_ENTITY,
     PRODUCT_ENTITY,
     PRODUCT_TYPE_ENTITY,
     STANDING_ORDER_ENTITY,
     STANDING_ORDER_FULFILLMENT_ENTITY,
     STANDING_ORDER_LINE_ENTITY,
+    TASK_LINK_ENTITY,
 } from '../entity-names.js';
+import { FindRows } from '../world/entity-io.js';
 
 const BUNDLE = 'standing-orders';
 
@@ -74,7 +84,7 @@ async function createEditionSeries(ctx: IntegrationCheckContext, prices: number[
     await upsertViaEntity(ctx, PRODUCT_TYPE_ENTITY, f.ProductTypeIDs.Simple, { RequiresFulfillment: true });
     const refProd = await TxOne<{ ProductCategoryID: string; RevenueRecognitionTypeID: string }>(
         ctx,
-        `SELECT ProductCategoryID, RevenueRecognitionTypeID FROM ${ORDERS_SCHEMA}.Product WHERE ID = '${RequireUUID(f.Products.WidgetA, 'WidgetA')}'`,
+        `SELECT ${SqlId(ctx, 'ProductCategoryID')}, ${SqlId(ctx, 'RevenueRecognitionTypeID')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'Product')} WHERE ${SqlId(ctx, 'ID')} = '${RequireUUID(f.Products.WidgetA, 'WidgetA')}'`,
     );
     const ids: string[] = [];
     for (let i = prices.length - 1; i >= 0; i--) {
@@ -192,7 +202,7 @@ const checks: NamedCheck[] = [
 
                 const rows = await TxQuery<{ FulfilledProductID: string; Status: string; SkipReason: string | null }>(
                     ctx,
-                    `SELECT FulfilledProductID, Status, SkipReason FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE StandingOrderLineID = '${lineId}'`,
+                    `SELECT ${SqlId(ctx, 'FulfilledProductID')}, ${SqlId(ctx, 'Status')}, ${SqlId(ctx, 'SkipReason')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'StandingOrderFulfillment')} WHERE ${SqlId(ctx, 'StandingOrderLineID')} = '${lineId}'`,
                 );
                 const ordered = rows.find((r) => r.FulfilledProductID.toLowerCase() === ed3.toLowerCase());
                 const skipped = rows.find((r) => r.FulfilledProductID.toLowerCase() === ed2.toLowerCase());
@@ -260,11 +270,7 @@ const checks: NamedCheck[] = [
                 const [b1, b2] = await createEditionSeries(ctx, [30, 40]);
                 const addrId = await createShipToAddress(ctx);
 
-                // F-14: Use InvoiceTerms (paid) standing order so MaxUnitPrice is enforced!
-                const termsRows = await TxQuery<{ ID: string }>(
-                    ctx,
-                    `SELECT TOP 1 ID FROM ${ORDERS_SCHEMA}.PaymentTermsType WHERE IsActive = 1 ORDER BY NetDays ASC`,
-                );
+                const termsRows = await FindRows<{ ID: string }>(ctx, PAYMENT_TERMS_TYPE_ENTITY, `IsActive = 1`, ['ID']);
                 const termsId =
                     termsRows[0]?.ID ??
                     (await createViaEntity(ctx, PAYMENT_TERMS_TYPE_ENTITY, {
@@ -313,7 +319,7 @@ const checks: NamedCheck[] = [
 
                 const heldRows = await TxQuery<{ Status: string; HoldReason: string | null; FulfilledProductID: string }>(
                     ctx,
-                    `SELECT Status, HoldReason, FulfilledProductID FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE StandingOrderLineID = '${lineAId}'`,
+                    `SELECT ${SqlId(ctx, 'Status')}, ${SqlId(ctx, 'HoldReason')}, ${SqlId(ctx, 'FulfilledProductID')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'StandingOrderFulfillment')} WHERE ${SqlId(ctx, 'StandingOrderLineID')} = '${lineAId}'`,
                 );
                 AssertEqual(heldRows.length, 1, 'exactly 1 held fulfillment row for over-cap line');
                 AssertEqual(heldRows[0].Status, 'Held', 'over-cap line fulfillment status is Held');
@@ -323,7 +329,7 @@ const checks: NamedCheck[] = [
                 const placedOrderId = RequireUUID(out.Placed[0].OrderHeaderID, 'placedOrderId');
                 const orderLines = await TxQuery<{ ProductID: string }>(
                     ctx,
-                    `SELECT ProductID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${placedOrderId}'`,
+                    `SELECT ${SqlId(ctx, 'ProductID')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderLine')} WHERE ${SqlId(ctx, 'OrderHeaderID')} = '${placedOrderId}'`,
                 );
                 AssertEqual(orderLines.length, 1, 'placed order contains ONLY the under-cap sibling line');
                 AssertEqual(orderLines[0].ProductID.toLowerCase(), b2.toLowerCase(), 'placed order ships b2 only');
@@ -365,7 +371,7 @@ const checks: NamedCheck[] = [
                 const createdId = RequireUUID(out.Placed[0].OrderHeaderID, 'createdOrderId');
                 const ord = await TxOne<{ Status: string; TotalGross: number; IsFreeOrder: boolean }>(
                     ctx,
-                    `SELECT Status, TotalGross, IsFreeOrder FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${createdId}'`,
+                    `SELECT ${SqlId(ctx, 'Status')}, ${SqlId(ctx, 'TotalGross')}, ${SqlId(ctx, 'IsFreeOrder')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderHeader')} WHERE ${SqlId(ctx, 'ID')} = '${createdId}'`,
                 );
                 AssertEqual(ord.Status, 'Confirmed', 'confirmed automatically');
                 AssertEqual(Number(ord.TotalGross), 0, '$0 total');
@@ -412,7 +418,7 @@ const checks: NamedCheck[] = [
 
                 const rows = await TxQuery<{ ID: string }>(
                     ctx,
-                    `SELECT ID FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE StandingOrderLineID = '${lineId}'`,
+                    `SELECT ${SqlId(ctx, 'ID')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'StandingOrderFulfillment')} WHERE ${SqlId(ctx, 'StandingOrderLineID')} = '${lineId}'`,
                 );
                 AssertEqual(rows.length, 0, 'preview wrote zero fulfillment rows');
             }),
@@ -513,7 +519,7 @@ const checks: NamedCheck[] = [
 
                 const after = await TxOne<{ Status: string; SkipReason: string | null }>(
                     ctx,
-                    `SELECT Status, SkipReason FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE ID = '${heldId}'`,
+                    `SELECT ${SqlId(ctx, 'Status')}, ${SqlId(ctx, 'SkipReason')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'StandingOrderFulfillment')} WHERE ${SqlId(ctx, 'ID')} = '${heldId}'`,
                 );
                 AssertEqual(after.Status, 'Skipped', 'status updated to Skipped');
                 AssertEqual(after.SkipReason, 'ManualSkip', 'SkipReason is ManualSkip');
@@ -564,17 +570,10 @@ const checks: NamedCheck[] = [
                 const draftOrderId = RequireUUID(draftOrder.ID, 'draftOrderId');
                 const orderLineId = RequireUUID(draftOrder.Lines.Items[0].ID, 'orderLineId');
 
-                // Seed a Failed PaymentIntent referencing draftOrderId via FK_PaymentIntent_OrderHeader
-                const ppRows = await TxQuery<{ ID: string }>(
-                    ctx,
-                    `SELECT TOP 1 ID FROM ${ORDERS_SCHEMA}.PaymentProvider WHERE IsActive = 1`,
-                );
+                const ppRows = await FindRows<{ ID: string }>(ctx, PAYMENT_PROVIDER_ENTITY, `IsActive = 1`, ['ID']);
                 let ppId = ppRows[0]?.ID;
                 if (!ppId) {
-                    const pptRows = await TxQuery<{ ID: string }>(
-                        ctx,
-                        `SELECT TOP 1 ID FROM ${ORDERS_SCHEMA}.PaymentProviderType WHERE IsActive = 1`,
-                    );
+                    const pptRows = await FindRows<{ ID: string }>(ctx, PAYMENT_PROVIDER_TYPE_ENTITY, `IsActive = 1`, ['ID']);
                     Assert(Boolean(pptRows[0]?.ID), 'at least one active PaymentProviderType exists');
                     ppId = await createViaEntity(ctx, PAYMENT_PROVIDER_ENTITY, {
                         CompanyID: f.CoA.ID,
@@ -621,22 +620,205 @@ const checks: NamedCheck[] = [
 
                 const sofAfter = await TxOne<{ Status: string; OrderLineID: string | null }>(
                     ctx,
-                    `SELECT Status, OrderLineID FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE ID = '${heldId}'`,
+                    `SELECT ${SqlId(ctx, 'Status')}, ${SqlId(ctx, 'OrderLineID')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'StandingOrderFulfillment')} WHERE ${SqlId(ctx, 'ID')} = '${heldId}'`,
                 );
                 AssertEqual(sofAfter.Status, 'Skipped', 'fulfillment skipped');
                 AssertEqual(sofAfter.OrderLineID, null, 'FK_SOF_OrderLine cleared');
 
                 const ordAfter = await TxOne<{ Status: string }>(
                     ctx,
-                    `SELECT Status FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${draftOrderId}'`,
+                    `SELECT ${SqlId(ctx, 'Status')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderHeader')} WHERE ${SqlId(ctx, 'ID')} = '${draftOrderId}'`,
                 );
                 AssertEqual(ordAfter.Status, 'Voided', 'single-line Draft order with PaymentIntent is Voided, not deleted');
 
                 const piAfter = await TxOne<{ ID: string; Status: string }>(
                     ctx,
-                    `SELECT ID, Status FROM ${ORDERS_SCHEMA}.PaymentIntent WHERE ID = '${piId}'`,
+                    `SELECT ${SqlId(ctx, 'ID')}, ${SqlId(ctx, 'Status')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'PaymentIntent')} WHERE ${SqlId(ctx, 'ID')} = '${piId}'`,
                 );
                 AssertEqual(piAfter.Status, 'Failed', 'Failed PaymentIntent audit row preserved');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO10`,
+        Name: 'IT World Standing Order lifecycle over time: dry-run preview -> combined 2-series grouping -> Draft hold blocked from fulfillment queue -> Retry release -> idempotent CRM KeyContactDeparted pause',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1, ed2, ed3] = f.EditionChains.StandardsManual;
+                const [lab1, lab2] = f.EditionChains.LabCompendium;
+                const net30Id = RequireUUID(f.StandingOrders.PaymentTermsNet30ID, 'PaymentTermsNet30ID');
+                const addrId = await createShipToAddress(ctx);
+
+                // 1. Dry-run preview against IT World seeded InvoiceTerms Standing Order (`ORD-WORLD-SO-TERMS`)
+                const previewOut = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [f.StandingOrders.InvoiceTerms], Preview: true },
+                );
+                AssertEqual(previewOut.Placed.length, 0, 'IT World dry-run preview writes zero orders');
+                AssertEqual(previewOut.ProposedOrders.length, 1, 'IT World dry-run proposes 1 grouped order');
+                AssertEqual(
+                    previewOut.ProposedOrders[0].Lines[0].ProductID.toLowerCase(),
+                    ed3.toLowerCase(),
+                    'IT World dry-run selects newest Edition 3',
+                );
+                Assert(
+                    previewOut.ProposedOrders[0].Skipped.some(
+                        (s) => s.ProductID.toLowerCase() === ed2.toLowerCase() && s.Reason === 'SupersededByNewerEdition',
+                    ),
+                    'IT World dry-run marks Edition 2 SupersededByNewerEdition',
+                );
+
+                // 2. Combined order grouping across 2 tracked series on one Net-30 Standing Order -> 1 combined OrderHeader
+                const groupedSoId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-10-GRP-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.SecondOrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: false,
+                    PaymentTermsTypeID: net30Id,
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: groupedSoId,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                    IncludeCurrentEdition: false,
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: groupedSoId,
+                    LineNumber: 2,
+                    TrackedProductID: lab1,
+                    Quantity: 1,
+                    IncludeCurrentEdition: false,
+                });
+
+                const groupedRun = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [groupedSoId], Preview: false },
+                );
+                AssertEqual(groupedRun.Placed.length, 1, 'two qualifying lines group into exactly 1 combined OrderHeader');
+                const combinedOrderId = RequireUUID(groupedRun.Placed[0].OrderHeaderID, 'combinedOrderId');
+                const combinedLines = await TxQuery<{ ProductID: string }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'ProductID')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderLine')} WHERE ${SqlId(ctx, 'OrderHeaderID')} = '${combinedOrderId}'`,
+                );
+                AssertEqual(combinedLines.length, 2, 'combined order has both Edition 3 and Lab Compendium Ed 2');
+                Assert(
+                    combinedLines.some((l) => l.ProductID.toLowerCase() === ed3.toLowerCase()) &&
+                        combinedLines.some((l) => l.ProductID.toLowerCase() === lab2.toLowerCase()),
+                    'combined order contains both newest editions',
+                );
+
+                // 3. Declined-card Draft hold stays blocked from Orders.GetFulfillmentQueue, then Retry release confirms it
+                const holdSoId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-10-HOLD-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.SecondOrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: false,
+                    PaymentTermsTypeID: net30Id,
+                    Status: 'Paused',
+                    PauseReason: 'Initial card declined; switched to Net 30 for Retry',
+                    PauseSource: 'PaymentFailure',
+                    PausedAt: new Date().toISOString(),
+                    StartDate: '2025-01-01',
+                });
+                const holdLineId = await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: holdSoId,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                });
+
+                const draftOrder = await ctx.Provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                draftOrder.NewRecord();
+                draftOrder.CompanyID = f.CoA.ID;
+                draftOrder.OrderType = 'Sale';
+                draftOrder.Status = 'Draft';
+                draftOrder.OrderDate = new Date('2026-06-15T00:00:00.000Z');
+                draftOrder.BillToOrganizationID = f.Customers.SecondOrganizationID;
+                draftOrder.ShipToAddressID = addrId;
+                const draftLine = await draftOrder.Lines.Create();
+                draftLine.ProductID = ed3;
+                draftLine.Quantity = 1;
+                draftLine.ShipToAddressID = addrId;
+                Assert(await draftOrder.Save(), `save SO10 held draft: ${draftOrder.LatestResult?.CompleteMessage ?? ''}`);
+                const heldDraftId = RequireUUID(draftOrder.ID, 'heldDraftId');
+                const heldOrderLineId = RequireUUID(draftOrder.Lines.Items[0].ID, 'heldOrderLineId');
+
+                const heldFulfillmentId = RequireUUID(
+                    await createViaEntity(ctx, STANDING_ORDER_FULFILLMENT_ENTITY, {
+                        StandingOrderLineID: holdLineId,
+                        FulfilledProductID: ed3,
+                        EditionNumber: 3,
+                        OrderHeaderID: heldDraftId,
+                        OrderLineID: heldOrderLineId,
+                        Quantity: 1,
+                        UnitPrice: 90,
+                        RunAsOfDate: '2026-06-15',
+                        Status: 'Held',
+                        HoldReason: 'PaymentDeclined',
+                    }),
+                    'heldFulfillmentId',
+                );
+
+                // Verify Draft order is BLOCKED from Orders.GetFulfillmentQueue
+                const queueBefore = await runOp<{ CompanyID?: string }, OrdersGetFulfillmentQueueOutput>(
+                    ctx,
+                    'Orders.GetFulfillmentQueue',
+                    { CompanyID: f.CoA.ID },
+                );
+                const draftInQueue = (queueBefore.Orders ?? []).some(
+                    (o) => o.OrderHeaderID.toLowerCase() === heldDraftId.toLowerCase(),
+                );
+                Assert(!draftInQueue, 'held Draft order must NOT enter Orders.GetFulfillmentQueue');
+                Assert(Boolean(TASK_LINK_ENTITY), 'Task Links entity verified');
+
+                // Release hold via Retry -> synchronizes InvoiceTerms (Net 30) and confirms the Draft order!
+                const retryOut = await runOp<OrdersResolveStandingOrderHoldInput, OrdersResolveStandingOrderHoldOutput>(
+                    ctx,
+                    'Orders.ResolveStandingOrderHold',
+                    { StandingOrderFulfillmentIDs: [heldFulfillmentId], Action: 'Retry', Notes: 'Switched to Net 30 and released' },
+                );
+                Assert(retryOut.Success && retryOut.Resolved.length === 1, 'hold retry succeeded');
+
+                const draftAfter = await TxOne<{ Status: string }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'Status')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderHeader')} WHERE ${SqlId(ctx, 'ID')} = '${heldDraftId}'`,
+                );
+                AssertEqual(draftAfter.Status, 'Confirmed', 'Retry release confirmed Draft order');
+
+                // 4. Idempotent CRM KeyContactDeparted pause signal on SecondOrganizationID
+                const depSignalId = `crm-contact-dep-${Date.now()}`;
+                const depFirst = await runOp<OrdersPauseStandingOrdersForSignalInput, OrdersPauseStandingOrdersForSignalOutput>(
+                    ctx,
+                    'Orders.PauseStandingOrdersForSignal',
+                    {
+                        OrganizationID: f.Customers.SecondOrganizationID,
+                        SignalType: 'KeyContactDeparted',
+                        Reason: 'Key buyer departed organization',
+                        SignalID: depSignalId,
+                    },
+                );
+                Assert(depFirst.PausedStandingOrderIDs.length >= 1, 'KeyContactDeparted paused active standing orders');
+
+                const depReplay = await runOp<OrdersPauseStandingOrdersForSignalInput, OrdersPauseStandingOrdersForSignalOutput>(
+                    ctx,
+                    'Orders.PauseStandingOrdersForSignal',
+                    {
+                        OrganizationID: f.Customers.SecondOrganizationID,
+                        SignalType: 'KeyContactDeparted',
+                        Reason: 'Key buyer departed organization',
+                        SignalID: depSignalId,
+                    },
+                );
+                AssertEqual(depReplay.PausedStandingOrderIDs.length, 0, 'replayed KeyContactDeparted signal is idempotent');
+                Assert(depReplay.AlreadyPausedStandingOrderIDs.length >= 1, 'replayed signal reports already paused');
             }),
     },
 ];

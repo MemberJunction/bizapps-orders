@@ -62,6 +62,7 @@ export const MJO_ENTITIES = {
     OrderShipmentLine: 'MJ_BizApps_Orders: Order Shipment Lines',
     ShipmentEventType: 'MJ_BizApps_Orders: Shipment Event Types',
     OrderShipmentEvent: 'MJ_BizApps_Orders: Order Shipment Events',
+    OutboundEvent: 'MJ_BizApps_Orders: Outbound Events',
     StandingOrder: 'MJ_BizApps_Orders: Standing Orders',
     StandingOrderLine: 'MJ_BizApps_Orders: Standing Order Lines',
     StandingOrderFulfillment: 'MJ_BizApps_Orders: Standing Order Fulfillments',

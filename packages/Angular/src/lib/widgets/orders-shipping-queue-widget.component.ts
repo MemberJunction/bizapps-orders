@@ -101,6 +101,10 @@ export interface ShippingQueueShipmentRow {
     LastErrorCode: mjBizAppsOrdersOrderShipmentEntity['LastErrorCode'];
     LastError: mjBizAppsOrdersOrderShipmentEntity['LastError'];
     LeaseUntil?: mjBizAppsOrdersOrderShipmentEntity['LeaseUntil'];
+    /** Optional linked `ORDERS_SHIPMENT_EXCEPTION` Task summary surfaced in the exception lane. */
+    ExceptionTaskID?: string | null;
+    ExceptionTaskName?: string | null;
+    ExceptionTaskStatus?: string | null;
 }
 
 export interface ShippingQueueSummary {
@@ -541,22 +545,30 @@ export function FormatBatchPrintLabel(
                                 </button>
                             </div>
                             @for (row of Summary.FailedRows; track row.ID) {
-                                <mj-row Density="sm" Tone="error" [Interactive]="true" (AfterSelect)="OpenShipment(row.ID)">
+                                <mj-row Density="sm" Tone="error" [Interactive]="false">
                                     <span mjRowLeading class="osq-row-leading">
                                         <input
                                             type="checkbox"
                                             [checked]="SelectedIDs.has(row.ID)"
-                                            (click)="$event.stopPropagation()"
                                             (change)="ToggleSelect(row.ID)" />
                                         <mj-icon Name="alert-triangle" Size="sm" Tone="error" [Decorative]="true" />
                                     </span>
                                     <div mjRowContent>
                                         <div class="osq-row-main">
-                                            {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                            <button type="button" class="osq-row-link" (click)="OpenShipment(row.ID)">
+                                                {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                            </button>
                                         </div>
                                         <div class="osq-row-sub osq-row-sub--error">
                                             {{ row.LastErrorCode || row.Status }}: {{ row.LastError || 'Label creation or cancellation requires action' }}
                                         </div>
+                                        @if (row.ExceptionTaskName || row.ExceptionTaskID) {
+                                            <div class="osq-row-sub" data-testid="shipping-exception-task-link">
+                                                Linked Task (<code>ORDERS_SHIPMENT_EXCEPTION</code>):
+                                                <strong>{{ row.ExceptionTaskName || row.ExceptionTaskID }}</strong>
+                                                @if (row.ExceptionTaskStatus) { · {{ row.ExceptionTaskStatus }} }
+                                            </div>
+                                        }
                                     </div>
                                     <div mjRowTrailing class="osq-row-trailing">
                                         @if (IsManualRow(row)) {
@@ -645,18 +657,19 @@ export function FormatBatchPrintLabel(
                         <div class="osq-empty">No pending boxes waiting for labels.</div>
                     }
                     @for (row of Summary.ReadyRows; track row.ID) {
-                        <mj-row Density="sm" Tone="neutral" [Interactive]="true" (AfterSelect)="OpenShipment(row.ID)">
+                        <mj-row Density="sm" Tone="neutral" [Interactive]="false">
                             <span mjRowLeading class="osq-row-leading">
                                 <input
                                     type="checkbox"
                                     [checked]="SelectedIDs.has(row.ID)"
-                                    (click)="$event.stopPropagation()"
                                     (change)="ToggleSelect(row.ID)" />
                                 <mj-icon Name="activity" Size="sm" Tone="warning" [Decorative]="true" />
                             </span>
                             <div mjRowContent>
                                 <div class="osq-row-main">
-                                    {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                    <button type="button" class="osq-row-link" (click)="OpenShipment(row.ID)">
+                                        {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                    </button>
                                 </div>
                                 <div class="osq-row-sub">
                                     {{ row.CarrierCode || 'Default carrier' }} · {{ row.ServiceLevel || 'Default service' }} · {{ row.LabelFormat || 'PDF' }}
@@ -693,13 +706,15 @@ export function FormatBatchPrintLabel(
                             <span class="osq-lane-title">Labelled &amp; In Transit ({{ Summary.ActiveRows.length }})</span>
                         </div>
                         @for (row of Summary.ActiveRows; track row.ID) {
-                            <mj-row Density="sm" [Tone]="StatusTone(row.Status)" [Interactive]="true" (AfterSelect)="OpenShipment(row.ID)">
+                            <mj-row Density="sm" [Tone]="StatusTone(row.Status)" [Interactive]="false">
                                 <span mjRowLeading class="osq-row-leading">
                                     <mj-icon Name="truck" Size="sm" [Tone]="StatusTone(row.Status)" [Decorative]="true" />
                                 </span>
                                 <div mjRowContent>
                                     <div class="osq-row-main">
-                                        {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                        <button type="button" class="osq-row-link" (click)="OpenShipment(row.ID)">
+                                            {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                        </button>
                                     </div>
                                     <div class="osq-row-sub">
                                         {{ row.CarrierCode || 'Carrier' }} · {{ row.TrackingNumber || 'Pending tracking' }}
@@ -897,6 +912,21 @@ export function FormatBatchPrintLabel(
             .osq-row-main {
                 font-weight: 500;
                 color: var(--mj-text-primary);
+            }
+            .osq-row-link {
+                appearance: none;
+                border: 0;
+                padding: 0;
+                background: transparent;
+                font: inherit;
+                font-weight: 500;
+                color: var(--mj-text-primary);
+                text-align: left;
+                cursor: pointer;
+            }
+            .osq-row-link:hover {
+                color: var(--mj-brand-primary);
+                text-decoration: underline;
             }
             .osq-row-sub {
                 font-size: var(--mj-text-xs, 12px);

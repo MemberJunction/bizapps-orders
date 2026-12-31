@@ -169,7 +169,7 @@ import {
 
                     <label class="mjo-spa-field mjo-spa-field--full">
                         <span>Non-Secret Config JSON</span>
-                        <textarea rows="4" [(ngModel)]="record.ConfigJSON" [disabled]="!EditMode" data-testid="spa-config-json"></textarea>
+                        <textarea rows="8" [(ngModel)]="record.ConfigJSON" [disabled]="!EditMode" data-testid="spa-config-json"></textarea>
                     </label>
 
                     <label class="mjo-spa-field mjo-spa-field--full">
@@ -220,7 +220,7 @@ import {
             }
             .mjo-spa-grid {
                 display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
                 gap: var(--mj-space-3, 12px);
             }
             .mjo-spa-field {
@@ -229,6 +229,30 @@ import {
                 gap: 4px;
                 font-size: var(--mj-text-xs, 12px);
                 color: var(--mj-text-secondary);
+                min-width: 0;
+            }
+            /* Stack mj-form-field label above control inside multi-column cards so the default
+               200px horizontal label column never squeezes FK/date inputs to a sliver. */
+            .mjo-spa-field ::ng-deep .mj-forms-field {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 4px;
+                padding: 0;
+            }
+            .mjo-spa-field ::ng-deep .mj-forms-field-label {
+                font-size: var(--mj-text-xs, 12px);
+                font-weight: 500;
+                color: var(--mj-text-secondary);
+                padding-top: 0;
+            }
+            .mjo-spa-field ::ng-deep .mj-forms-field--editing:hover {
+                margin: 0;
+                padding: 0;
+            }
+            .mjo-spa-field ::ng-deep .mj-fk-search .mj-forms-field-input {
+                padding-right: 48px;
+                text-overflow: ellipsis;
             }
             .mjo-spa-field input,
             .mjo-spa-field select,

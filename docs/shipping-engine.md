@@ -95,15 +95,49 @@ erDiagram
 
 ## 6. UI Surfaces & Verification
 
-- **`orders-shipping-queue-widget`** (`packages/Angular/src/lib/widgets/orders-shipping-queue-widget.component.ts`): L2 compiled dashboard widget showing batch print with weekly quota counter, red `LabelFailed` exception lane with one-click retry, and inline box-splitting drawer.
-- **`BizAppsShippingProviderAccountFormComponent`** (`packages/Angular/src/lib/custom/ShippingProviderAccount/`): Custom form referencing `MJ: Credentials` by pointer only.
-- **`orders-fulfillment-exceptions-widget`**: Extended to surface `Carrier Exceptions` and `Label Failed` counts in the same batched `RunViews` call.
+All screenshots below are **real rendered Playwright HiDPI captures** of our compiled Angular components (`@mj-biz-apps/orders-ng`) using official MemberJunction `--mj-*` design tokens (`pnpm run test:ux` / `pnpm run screenshots:omnibus`).
 
-> **Conceptual UI Illustrations** *(rendered design mockups illustrating the widget and form workflows; live Explorer captures are tracked as follow-up work once seeded Explorer demo data includes Shipping & Standing Order fixtures)*:
+### 6.1 Out-of-the-Box Shipping Providers Catalog (`orders-shipping-setup-panel`)
+Six carrier drivers (`FedEx`, `UPS`, `USPS`, `DHL Express`, `EasyPost`, `Manual`) ship pre-registered with capability badges (`Labels`, `Void`, `Webhooks`, `Address Check`), `MJ: Credential Type` links, and carrier tracking URL templates.
 
-![Shipping Queue Widget — Conceptual Illustration](images/omnibus/shipping-queue-widget.png)
-![Shipping Provider Account Form — Conceptual Illustration](images/omnibus/shipping-provider-account-form.png)
+![Out-of-the-Box Shipping Providers Catalog](images/omnibus/shipping-provider-catalog.png)
 
+### 6.2 Shipping Provider Account Setup (`BizAppsShippingProviderAccountFormComponent`)
+Each company configures carrier accounts with a pointer to an encrypted `MJ: Credentials` row (`CredentialID`), `ShipFromAddressID`, `Priority`, effective window (`StartsAt`/`EndsAt`), `Status`, `WeeklyLabelLimit`, `DefaultServiceLevel`, `LabelFormat`, non-secret `ConfigJSON`, and `Comments`.
+
+![Shipping Provider Account Form](images/omnibus/shipping-provider-account-form.png)
+
+### 6.3 Multi-Account Priority & Effective Schedule Windows (`orders-shipping-setup-panel`)
+`ShippingAccountSelector` evaluates `Status = Active` and `StartsAt <= asOf < EndsAt`, sorting eligible accounts by `IsDefault DESC, Priority ASC, Name ASC` to select the winning `#1` account per company/carrier while gracefully skipping expired and future-scheduled contracts.
+
+![Multi-Account Priority & Effective Schedule Windows](images/omnibus/shipping-multi-account-priority.png)
+
+### 6.4 Batch Label Creation, Packing Slips, Box-Split Drawer & Weekly Throttle (`orders-shipping-queue-widget`)
+The L2 compiled dashboard widget combines multi-select batch label purchase with live weekly quota countdown, red `LabelFailed` / `ManualReviewRequired` action-required lane, active `Labelled & In Transit` tracking with one-click `Reprint`, and inline multi-box splitting:
+
+![Shipping Queue Widget — Multi-select batch labels, weekly throttle counter, box-split drawer, and LabelFailed lane](images/omnibus/shipping-queue-widget.png)
+
+Focused batch-print & file-backed PDF/PNG/ZPL download view:
+
+![Shipping Queue — Batch Labels, Packing Slips & Weekly Throttle](images/omnibus/shipping-queue-batch-throttle.png)
+
+### 6.5 Multi-Box & Partial-Fulfillment Split Drawer (`orders-shipping-queue-widget`)
+Operators split any `OrderLine` across multiple boxes with real-time quantity conservation validation (`Box 1 + Box 2 = Line Total`), per-box weight, and service level override before invoking `Orders.PlanShipments`.
+
+![Shipping Queue — Multi-Box Split Drawer](images/omnibus/shipping-box-split-drawer.png)
+
+### 6.6 Shipment Tracking Timeline & Zero Accounting JEs (`orders-shipment-tracking-timeline`)
+Monotonic 5-stage milestone progress (`LabelCreated` → `DroppedOff` → `InTransit` → `OutForDelivery` → `Delivered`), explicit **Zero Accounting Journal Entries (D15)** badge, `OutboundEvent` (`ShipmentStatusChanged`) indicator, multi-box carrier-pickup fulfillment rollup, and deduplicated `OrderShipmentEvent` audit log.
+
+![Shipment Tracking Timeline & Zero Journal Entries Badge](images/omnibus/shipping-tracking-timeline.png)
+
+### 6.7 Carrier Exceptions, `LabelFailed`, `AlreadyTendered` & Linked Tasks (`orders-shipping-queue-widget`)
+Failed labels (`AddressInvalid`), `AlreadyTendered` cancellations, and `ManualReviewRequired` rows surface in the red Action Required lane with linked **`ORDERS_SHIPMENT_EXCEPTION`** Tasks (`Task Links`), safe bulk `Retry failed` (excluding manual-review rows), and the `Verify & resolve` operator attestation panel.
+
+![Shipping Exceptions — LabelFailed, AlreadyTendered & Linked Exception Task](images/omnibus/shipping-exceptions-label-failed.png)
+
+### 6.8 Automated Verification
 - **Unit tests:** `packages/CoreEntitiesServer/src/__tests__/ShippingEngine.test.ts` (all 6 drivers, HMAC, resolver, pure rules) & `packages/Angular/src/__tests__/shipping-and-standing-orders-ui.test.ts`.
-- **Integration checks:** `packages/IntegrationTests/src/checks/shipping.checks.ts` (`SH1`–`SH8`).
+- **Playwright UX regression suite:** `pnpm run test:ux` (`e2e/omnibus-ux.spec.mjs`) & `pnpm run screenshots:omnibus` (`scripts/capture-omnibus-screenshots.mjs`).
+- **Dual-DB Integration checks (SQL Server 2022 + PostgreSQL 16):** `packages/IntegrationTests/src/checks/shipping.checks.ts` (`SH1`–`SH9`), backed by `ORD-WORLD` seeded `ShippingProviderAccount` fixtures (`Manual` & `FedExSandbox`).
 - **Live sandbox harness (opt-in, never in CI):** `test-harnesses/shipping-live.mjs`.
