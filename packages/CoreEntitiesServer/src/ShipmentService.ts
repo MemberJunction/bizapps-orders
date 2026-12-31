@@ -511,7 +511,7 @@ export async function PlanShipments(
             {
                 EntityName: ORDER_SHIPMENT_ENTITY,
                 ExtraFilter: `OrderHeaderID = '${orderID}'`,
-                Fields: ['ID', 'OrderHeaderID', 'PackageSequence', 'Status', 'TrackingNumber'],
+                Fields: ['ID', 'OrderHeaderID', 'PackageSequence', 'Status', 'TrackingNumber', 'LastErrorCode'],
                 IgnoreMaxRows: true,
                 ResultType: 'simple',
             },
@@ -552,6 +552,7 @@ export async function PlanShipments(
         PackageSequence: number;
         Status: string;
         TrackingNumber: string | null;
+        LastErrorCode: string | null;
     }>;
     const existingShipByID = new Map(existingShips.map((s) => [s.ID.toLowerCase(), s]));
     const providersByID = new Map(
@@ -638,12 +639,19 @@ export async function PlanShipments(
                     Shipments: [],
                 };
             }
+            // F-1: Never allow re-planning a LabelFailed row whose carrier outcome is unknown or held for manual review!
+            const hasUnknownOutcome =
+                existing.LastErrorCode === 'CarrierOutcomeUnknown' ||
+                existing.LastErrorCode === 'ManualReviewRequired';
             const canReplan =
-                existing.Status === 'Pending' || (existing.Status === 'LabelFailed' && !existing.TrackingNumber);
+                existing.Status === 'Pending' ||
+                (existing.Status === 'LabelFailed' && !existing.TrackingNumber && !hasUnknownOutcome);
             if (!canReplan) {
                 return {
                     Success: false,
-                    Message: `OrderShipment '${existingShipmentID}' has status '${existing.Status}' and cannot be re-planned.`,
+                    Message: hasUnknownOutcome
+                        ? `OrderShipment '${existingShipmentID}' is held with '${existing.LastErrorCode}' and cannot be re-planned until carrier outcome is reconciled.`
+                        : `OrderShipment '${existingShipmentID}' has status '${existing.Status}' and cannot be re-planned.`,
                     Shipments: [],
                 };
             }
@@ -845,19 +853,20 @@ async function claimLabelLease(
 }
 
 /**
- * Per-shipment cancellation check (F-4 & F-18):
- * - Returns `true` ONLY when the parent order is no longer `Confirmed` OR every packed unit on
- *   THIS shipment has been reversed by confirmed Cancellation lines (so partial cancellations
- *   NEVER cancel unaffected boxes!).
- * - Throws on transient query failure so callers record an error and leave shipment status
- *   unchanged instead of permanently cancelling a valid shipment.
+ * Per-shipment cancellation classification (F-4 & F-9):
+ * - `'FullyCancelled'`: parent order is no longer `Confirmed`, OR every packed unit across every
+ *   line in THIS box has been completely reversed (`remainingActive === 0` for all lines in the box).
+ * - `'PartiallyReversed'`: some units on a line in THIS box were reversed so the box's packed
+ *   quantities no longer match remaining active units, but at least one unit still needs to ship
+ *   (box must be re-planned rather than silently cancelled or shipped with cancelled units).
+ * - `'Active'`: box is unaffected and safe to label.
  */
-async function isShipmentCancelledByReversals(
+async function classifyShipmentCancellation(
     shipmentID: string,
     orderHeaderID: string,
     provider: IMetadataProvider,
     user: UserInfo,
-): Promise<boolean> {
+): Promise<'Active' | 'PartiallyReversed' | 'FullyCancelled'> {
     const orderID = RequireUUID(orderHeaderID, 'OrderHeaderID');
     const shipID = RequireUUID(shipmentID, 'OrderShipmentID');
     const [hdrRes, shipLinesRes, cancelOrdersRes] = await RunViewsBatch(
@@ -895,19 +904,19 @@ async function isShipmentCancelledByReversals(
     if (!hdr) {
         throw new Error(`Parent OrderHeader '${orderID}' for shipment '${shipID}' was not found.`);
     }
-    if (hdr.Status !== 'Confirmed') return true;
+    if (hdr.Status !== 'Confirmed') return 'FullyCancelled';
 
     if (!cancelOrdersRes?.Success) {
         throw new Error(`Could not verify cancellation orders for '${orderID}': ${cancelOrdersRes?.ErrorMessage ?? 'query failed'}`);
     }
     const cancelOrders = (cancelOrdersRes.Results ?? []) as Array<{ ID: string }>;
-    if (cancelOrders.length === 0) return false;
+    if (cancelOrders.length === 0) return 'Active';
 
     if (!shipLinesRes?.Success) {
         throw new Error(`Could not load shipment lines for '${shipID}': ${shipLinesRes?.ErrorMessage ?? 'query failed'}`);
     }
     const shipLines = (shipLinesRes.Results ?? []) as Array<{ OrderLineID: string; Quantity: number }>;
-    if (shipLines.length === 0) return false;
+    if (shipLines.length === 0) return 'Active';
 
     const lineIDs = [...new Set(shipLines.map((l) => RequireUUID(l.OrderLineID, 'OrderLineID')))];
     const cancelOrderIDs = cancelOrders.map((c) => `'${RequireUUID(c.ID, 'OrderHeaderID')}'`).join(',');
@@ -950,14 +959,20 @@ async function isShipmentCancelledByReversals(
         reversedQtyByLine.set(k, (reversedQtyByLine.get(k) ?? 0) + Math.abs(Number(r.Quantity ?? 0)));
     }
 
-    // Cancel THIS box ONLY if every packed line in this box has been reversed beyond remaining uncancelled units
-    return shipLines.every((sl) => {
+    let allFullyReversed = true;
+    let anyShortfall = false;
+    for (const sl of shipLines) {
         const k = sl.OrderLineID.toLowerCase();
         const orig = origQtyByLine.get(k) ?? Number(sl.Quantity ?? 0);
         const rev = reversedQtyByLine.get(k) ?? 0;
         const remainingActive = Math.max(0, orig - rev);
-        return remainingActive < Number(sl.Quantity ?? 0);
-    });
+        if (remainingActive > 0) allFullyReversed = false;
+        if (remainingActive < Number(sl.Quantity ?? 0)) anyShortfall = true;
+    }
+
+    if (allFullyReversed) return 'FullyCancelled';
+    if (anyShortfall) return 'PartiallyReversed';
+    return 'Active';
 }
 
 /**
@@ -1098,10 +1113,10 @@ export async function CreateShipmentLabels(
             continue;
         }
 
-        // F-4: Check per-shipment cancellation (throws on read error; NEVER mutates in Preview mode)
-        let boxCancelled = false;
+        // F-4 & F-9: Check per-shipment cancellation (throws on read error; NEVER mutates in Preview mode)
+        let cancelState: 'Active' | 'PartiallyReversed' | 'FullyCancelled' = 'Active';
         try {
-            boxCancelled = await isShipmentCancelledByReversals(shipment.ID, shipment.OrderHeaderID, provider, user);
+            cancelState = await classifyShipmentCancellation(shipment.ID, shipment.OrderHeaderID, provider, user);
         } catch (err) {
             out.Failed.push({
                 OrderShipmentID: shipment.ID,
@@ -1111,7 +1126,7 @@ export async function CreateShipmentLabels(
             });
             continue;
         }
-        if (boxCancelled) {
+        if (cancelState === 'FullyCancelled') {
             if (!preview) {
                 shipment.Status = 'Cancelled';
                 shipment.CancelledAt = new Date();
@@ -1125,6 +1140,45 @@ export async function CreateShipmentLabels(
                 Error: 'Shipment lines were cancelled prior to label creation.',
             });
             continue;
+        }
+        if (cancelState === 'PartiallyReversed') {
+            out.Failed.push({
+                OrderShipmentID: shipment.ID,
+                Status: shipment.Status,
+                ErrorCode: 'BoxNeedsReplan',
+                Error: 'Box contains partially reversed order lines; re-plan box quantities before creating a label.',
+            });
+            continue;
+        }
+
+        // F-1: ManualReviewRequired blocks repurchase until an operator explicitly passes ConfirmNoExistingLabel=true!
+        if (!preview && shipment.LastErrorCode === 'ManualReviewRequired') {
+            if (!input.ConfirmNoExistingLabel) {
+                out.Failed.push({
+                    OrderShipmentID: shipment.ID,
+                    Status: shipment.Status,
+                    ErrorCode: 'ManualReviewRequired',
+                    Error:
+                        shipment.LastError ??
+                        'Shipment is held for manual carrier verification. Confirm in carrier portal and retry with ConfirmNoExistingLabel=true.',
+                });
+                continue;
+            }
+            const note = `[OperatorConfirmedNoLabel user=${user.ID} at=${new Date().toISOString()}${input.OperatorConfirmationNote ? ` note=${input.OperatorConfirmationNote}` : ''}]`;
+            shipment.Notes = shipment.Notes ? `${shipment.Notes}\n${note}` : note;
+            shipment.LastErrorCode = null;
+            shipment.LastError = null;
+            shipment.LabelAttempt = (shipment.LabelAttempt ?? 0) + 1;
+            shipment.IdempotencyKey = `shp:${shipment.ID}:${shipment.LabelAttempt}`;
+            if (!(await shipment.Save())) {
+                out.Failed.push({
+                    OrderShipmentID: shipment.ID,
+                    Status: shipment.Status,
+                    ErrorCode: 'ManualReviewRequired',
+                    Error: `Could not persist operator confirmation note: ${shipment.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                });
+                continue;
+            }
         }
 
         // F-3: Enforce reconcile-first inside CreateShipmentLabels for unknown outcomes so EVERY caller
@@ -1867,22 +1921,68 @@ export async function CancelShipment(
     }
 
     if (shipment.Status === 'Pending' || shipment.Status === 'LabelFailed') {
-        shipment.Status = 'Cancelled';
-        shipment.CancelledAt = new Date();
-        shipment.CancelReason = reason ?? 'Cancelled prior to label creation';
-        shipment.NextAttemptAt = null;
-        shipment.LeaseUntil = null;
-        if (!(await shipment.Save())) {
-            return {
-                Success: false,
-                Message: `Could not persist Cancelled status: ${shipment.LatestResult?.CompleteMessage ?? 'save failed'}`,
-                OrderShipmentID: id,
-                Status: shipment.Status,
-                Outcome: 'Refused',
-            };
+        // F-4: Never silently cancel a LabelFailed row whose carrier outcome is unknown or under manual review!
+        const hasUnknownOutcome =
+            shipment.Status === 'LabelFailed' &&
+            (shipment.LastErrorCode === 'CarrierOutcomeUnknown' || shipment.LastErrorCode === 'ManualReviewRequired');
+        if (hasUnknownOutcome) {
+            const rec = await reconcileUnknownLabelOutcome(shipment, provider, user);
+            if (rec.Outcome === 'Adopted' && shipment.TrackingNumber) {
+                // Label WAS created at the carrier -> fall through to void it via Driver.CancelLabel below!
+            } else if (rec.Outcome === 'Blocked') {
+                shipment.Status = 'CancelRequested';
+                shipment.CancelReason = reason ?? 'Cancel requested with unknown carrier outcome';
+                shipment.LastErrorCode = 'ManualReviewRequired';
+                shipment.LastError = rec.Reason ?? 'Carrier outcome unknown; verify and void in carrier portal before closing cancel.';
+                shipment.LeaseUntil = null;
+                shipment.NextAttemptAt = null;
+                await shipment.Save();
+                const taskID = await RaiseShipmentExceptionTask(shipment, shipment.LastError, provider, user);
+                return {
+                    Success: false,
+                    Message: shipment.LastError,
+                    OrderShipmentID: id,
+                    Status: shipment.Status,
+                    Outcome: 'Refused',
+                    ExceptionTaskID: taskID,
+                };
+            } else {
+                // Confirmed not created at carrier -> safe to mark Cancelled
+                shipment.Status = 'Cancelled';
+                shipment.CancelledAt = new Date();
+                shipment.CancelReason = reason ?? 'Cancelled prior to label creation';
+                shipment.NextAttemptAt = null;
+                shipment.LeaseUntil = null;
+                if (!(await shipment.Save())) {
+                    return {
+                        Success: false,
+                        Message: `Could not persist Cancelled status: ${shipment.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                        OrderShipmentID: id,
+                        Status: shipment.Status,
+                        Outcome: 'Refused',
+                    };
+                }
+                await recordSystemShipmentEvent(shipment, 'Cancelled', 'System', shipment.CancelReason, provider, user);
+                return { Success: true, OrderShipmentID: id, Status: 'Cancelled', Outcome: 'Cancelled' };
+            }
+        } else {
+            shipment.Status = 'Cancelled';
+            shipment.CancelledAt = new Date();
+            shipment.CancelReason = reason ?? 'Cancelled prior to label creation';
+            shipment.NextAttemptAt = null;
+            shipment.LeaseUntil = null;
+            if (!(await shipment.Save())) {
+                return {
+                    Success: false,
+                    Message: `Could not persist Cancelled status: ${shipment.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                    OrderShipmentID: id,
+                    Status: shipment.Status,
+                    Outcome: 'Refused',
+                };
+            }
+            await recordSystemShipmentEvent(shipment, 'Cancelled', 'System', shipment.CancelReason, provider, user);
+            return { Success: true, OrderShipmentID: id, Status: 'Cancelled', Outcome: 'Cancelled' };
         }
-        await recordSystemShipmentEvent(shipment, 'Cancelled', 'System', shipment.CancelReason, provider, user);
-        return { Success: true, OrderShipmentID: id, Status: 'Cancelled', Outcome: 'Cancelled' };
     }
 
     // F-25: Label purchase is currently in flight -> mark CancelRequested so CreateShipmentLabels voids immediately on return
@@ -1907,9 +2007,11 @@ export async function CancelShipment(
         };
     }
 
+    // F-4: Set a LeaseUntil while CancelShipment executes its carrier void call so background sweeps cannot race!
     const priorStatus = shipment.Status;
     shipment.Status = 'CancelRequested';
     shipment.CancelReason = reason ?? 'Pre-ship cancellation';
+    shipment.LeaseUntil = new Date(Date.now() + LABEL_LEASE_MS);
     if (!(await shipment.Save())) {
         return {
             Success: false,
@@ -1931,6 +2033,7 @@ export async function CancelShipment(
         if (res.Success && (res.Outcome === 'Voided' || res.Outcome === 'AlreadyVoided')) {
             shipment.Status = 'Cancelled';
             shipment.CancelledAt = new Date();
+            shipment.LeaseUntil = null;
             if (!(await shipment.Save())) {
                 throw new Error(`Carrier voided label, but saving Cancelled status failed: ${shipment.LatestResult?.CompleteMessage}`);
             }
@@ -1945,6 +2048,7 @@ export async function CancelShipment(
 
         if (res.Outcome === 'AlreadyTendered') {
             shipment.Status = priorStatus;
+            shipment.LeaseUntil = null;
             shipment.LastErrorCode = 'AlreadyTendered';
             shipment.LastError = SanitizeShippingError(res.Reason ?? 'Package already tendered to carrier; recall or RTS required.');
             await shipment.Save();
@@ -1966,6 +2070,7 @@ export async function CancelShipment(
         }
 
         shipment.Status = priorStatus;
+        shipment.LeaseUntil = null;
         shipment.LastError = SanitizeShippingError(res.Reason ?? 'Carrier refused void.');
         await shipment.Save();
         return {
@@ -1977,6 +2082,7 @@ export async function CancelShipment(
         };
     } catch (err) {
         shipment.Status = priorStatus;
+        shipment.LeaseUntil = null;
         shipment.LastError = SanitizeShippingError(err);
         await shipment.Save();
         return {
@@ -1991,7 +2097,8 @@ export async function CancelShipment(
 
 /**
  * Called when a confirmed Cancellation order reverses lines on an origin order (v1 A-3.3).
- * F-25: Includes `LabelRequested` rows so in-flight label requests are marked `CancelRequested`.
+ * F-25 & F-9: Includes `LabelRequested` rows so in-flight label requests are marked `CancelRequested`,
+ * and checks `RunView.Success` on every read.
  */
 export async function CancelOrderShipments(
     orderHeaderID: string,
@@ -2011,6 +2118,9 @@ export async function CancelOrderShipments(
         },
         user,
     );
+    if (!shipsRes.Success) {
+        throw new Error(`CancelOrderShipments failed to load shipments for order '${orderID}': ${shipsRes.ErrorMessage ?? 'query failed'}`);
+    }
     let targets = shipsRes.Results ?? [];
     if (targets.length === 0) return [];
 
@@ -2026,6 +2136,9 @@ export async function CancelOrderShipments(
             },
             user,
         );
+        if (!slRes.Success) {
+            throw new Error(`CancelOrderShipments failed to load shipment lines for order '${orderID}': ${slRes.ErrorMessage ?? 'query failed'}`);
+        }
         const affectedShips = new Set(
             (slRes.Results ?? [])
                 .filter((sl) => lineSet.has(sl.OrderLineID.toLowerCase()))
@@ -2042,15 +2155,13 @@ export async function CancelOrderShipments(
 }
 
 /**
- * `Orders.RetryShipmentLabels` (F-4 & F-20):
- * - When `OrderShipmentIDs` is supplied by an operator, retries ANY `LabelFailed` or `LabelRequested`
- *   row regardless of `NextAttemptAt` (so definite refusals fixed by the user retry immediately!).
- * - When running as the unattended scheduled sweep, selects only due `LabelFailed` (`NextAttemptAt <= now`)
- *   and expired `LabelRequested` leases (`LeaseUntil < now`).
- * - C-2 orphan-label mitigation: for BOTH `LabelRequested` AND `LabelFailed` with `CarrierOutcomeUnknown`,
- *   ALWAYS checks `LookupByReference(IdempotencyKey)` first if the driver supports it; if the driver
- *   does NOT support reference lookup, holds the shipment (`ManualReviewRequired`) and raises an
- *   `ORDERS_SHIPMENT_EXCEPTION` Task instead of blindly repurchasing a duplicate label!
+ * `Orders.RetryShipmentLabels` (F-1, F-4 & F-20):
+ * - Automatic sweeps exclude `LastErrorCode = 'ManualReviewRequired'` so rows awaiting human
+ *   carrier-portal verification NEVER starve the sweep or get repeatedly retried.
+ * - Explicit operator retries ALSO refuse `ManualReviewRequired` rows unless `ConfirmNoExistingLabel`
+ *   is explicitly true (and record the operator attestation before retrying or closing a cancel).
+ * - For `CancelRequested` rows with a known `TrackingNumber`, voids directly via `Driver.CancelLabel`
+ *   instead of running `LookupByReference`.
  */
 export async function RetryShipmentLabels(
     input: OrdersRetryShipmentLabelsInput,
@@ -2061,13 +2172,12 @@ export async function RetryShipmentLabels(
     const maxCount = input.MaxCount != null ? Math.max(1, Number(input.MaxCount)) : 50;
     const nowDate = new Date();
     const nowIso = nowDate.toISOString();
+    const explicitIDs = Boolean(input.OrderShipmentIDs?.length);
 
     const rv = new RunView(provider as unknown as IRunViewProvider);
-    // F-3 & F-9: Include expired CancelRequested rows so stalled in-flight cancels finish voiding;
-    // exclude rows with an unexpired lease even when explicit OrderShipmentIDs are supplied!
-    const filter = input.OrderShipmentIDs?.length
-        ? `ID IN (${input.OrderShipmentIDs.map((id) => `'${RequireUUID(id, 'OrderShipmentID')}'`).join(',')}) AND Status IN ('LabelFailed', 'LabelRequested', 'CancelRequested')`
-        : `(Status = 'LabelFailed' AND NextAttemptAt IS NOT NULL AND NextAttemptAt <= '${EscapeSQLString(nowIso)}') OR (Status IN ('LabelRequested', 'CancelRequested') AND (LeaseUntil IS NULL OR LeaseUntil < '${EscapeSQLString(nowIso)}'))`;
+    const filter = explicitIDs
+        ? `ID IN (${input.OrderShipmentIDs!.map((id) => `'${RequireUUID(id, 'OrderShipmentID')}'`).join(',')}) AND Status IN ('LabelFailed', 'LabelRequested', 'CancelRequested')`
+        : `(Status = 'LabelFailed' AND NextAttemptAt IS NOT NULL AND NextAttemptAt <= '${EscapeSQLString(nowIso)}' AND (LastErrorCode IS NULL OR LastErrorCode <> 'ManualReviewRequired')) OR (Status IN ('LabelRequested', 'CancelRequested') AND (LeaseUntil IS NULL OR LeaseUntil < '${EscapeSQLString(nowIso)}') AND (LastErrorCode IS NULL OR LastErrorCode <> 'ManualReviewRequired'))`;
 
     const dueRes = await rv.RunView<mjBizAppsOrdersOrderShipmentEntity>(
         {
@@ -2079,8 +2189,11 @@ export async function RetryShipmentLabels(
         user,
     );
     const rawDue = dueRes.Results ?? [];
-    // F-3: Strictly skip rows with an unexpired lease (including when explicit IDs were supplied!)
+    // F-3 & F-4: Strictly skip rows with an unexpired lease, and skip ManualReviewRequired in sweeps!
     const due = rawDue.filter((s) => {
+        if (!explicitIDs && s.LastErrorCode === 'ManualReviewRequired') {
+            return false;
+        }
         if (s.Status === 'LabelRequested' || s.Status === 'CancelRequested') {
             if (s.LeaseUntil && new Date(s.LeaseUntil).getTime() > nowDate.getTime()) {
                 return false;
@@ -2106,29 +2219,65 @@ export async function RetryShipmentLabels(
     const toRetryIDs: string[] = [];
 
     for (const s of due) {
-        // F-9: Reconcile expired CancelRequested rows -> look up any purchased label, void it, and mark Cancelled!
+        // F-1 & F-4: Block ManualReviewRequired unless operator explicitly confirms ConfirmNoExistingLabel=true!
+        if (s.LastErrorCode === 'ManualReviewRequired') {
+            if (!input.ConfirmNoExistingLabel) {
+                heldForManualReview++;
+                continue;
+            }
+            if (s.Status === 'CancelRequested') {
+                const note = `[OperatorConfirmedCancelNoLabel user=${user.ID} at=${new Date().toISOString()}${input.OperatorConfirmationNote ? ` note=${input.OperatorConfirmationNote}` : ''}]`;
+                s.Notes = s.Notes ? `${s.Notes}\n${note}` : note;
+                s.Status = 'Cancelled';
+                s.CancelledAt = new Date();
+                s.LeaseUntil = null;
+                s.NextAttemptAt = null;
+                s.LastErrorCode = null;
+                s.LastError = null;
+                await s.Save();
+                await recordSystemShipmentEvent(s, 'Cancelled', 'System', 'Operator confirmed no label exists; cancel finalized', provider, user);
+                cancelledFromSweep++;
+                continue;
+            }
+            // For LabelFailed + ConfirmNoExistingLabel=true, pass straight to CreateShipmentLabels which records attestation & buys
+            toRetryIDs.push(s.ID);
+            continue;
+        }
+
+        // F-4 & F-9: Reconcile expired CancelRequested rows
         if (s.Status === 'CancelRequested') {
             try {
                 const { Driver, Account } = await ResolveShippingDriver(s.ShippingProviderAccountID, provider, user);
-                if (!Driver.Capabilities.SupportsReferenceLookup) {
-                    const reason = `Shipment was CancelRequested while a ${Account.ProviderCode} label call was in flight and ${Account.ProviderCode} lacks reference lookup. Verify and void manually in carrier portal.`;
-                    s.LastErrorCode = 'ManualReviewRequired';
-                    s.LastError = reason;
-                    s.NextAttemptAt = null;
-                    await s.Save();
-                    await RaiseShipmentExceptionTask(s, reason, provider, user);
-                    heldForManualReview++;
-                    continue;
+                // F-4: If TrackingNumber is ALREADY populated on the row, void it DIRECTLY (never skip via LookupByReference)!
+                let trackingToVoid = s.TrackingNumber ?? null;
+                let refToVoid = s.CarrierShipmentRef ?? null;
+
+                if (!trackingToVoid) {
+                    if (!Driver.Capabilities.SupportsReferenceLookup) {
+                        const reason = `Shipment was CancelRequested while a ${Account.ProviderCode} label call was in flight and ${Account.ProviderCode} lacks reference lookup. Verify and void manually in carrier portal.`;
+                        s.LastErrorCode = 'ManualReviewRequired';
+                        s.LastError = reason;
+                        s.NextAttemptAt = null;
+                        await s.Save();
+                        await RaiseShipmentExceptionTask(s, reason, provider, user);
+                        heldForManualReview++;
+                        continue;
+                    }
+                    const found = await Driver.LookupByReference(s.IdempotencyKey);
+                    if (found.Found && found.TrackingNumber) {
+                        trackingToVoid = found.TrackingNumber;
+                        refToVoid = found.CarrierShipmentRef ?? found.TrackingNumber;
+                    }
                 }
-                const found = await Driver.LookupByReference(s.IdempotencyKey);
-                if (found.Found && found.TrackingNumber) {
+
+                if (trackingToVoid) {
                     const voidRes = await Driver.CancelLabel({
-                        TrackingNumber: found.TrackingNumber,
-                        CarrierShipmentRef: found.CarrierShipmentRef,
+                        TrackingNumber: trackingToVoid,
+                        CarrierShipmentRef: refToVoid,
                         IdempotencyKey: `void-sweep:${s.ID}:${Date.now()}`,
                     });
-                    s.TrackingNumber = found.TrackingNumber;
-                    s.CarrierShipmentRef = found.CarrierShipmentRef ?? found.TrackingNumber;
+                    s.TrackingNumber = trackingToVoid;
+                    s.CarrierShipmentRef = refToVoid ?? trackingToVoid;
                     if (voidRes.Success && (voidRes.Outcome === 'Voided' || voidRes.Outcome === 'AlreadyVoided')) {
                         s.Status = 'Cancelled';
                         s.CancelledAt = new Date();
@@ -2137,7 +2286,7 @@ export async function RetryShipmentLabels(
                         s.LastErrorCode = null;
                         s.LastError = null;
                         await s.Save();
-                        await recordSystemShipmentEvent(s, 'Cancelled', 'System', 'Voided in-flight label during cancel sweep', provider, user);
+                        await recordSystemShipmentEvent(s, 'Cancelled', 'System', 'Voided carrier label during cancel sweep', provider, user);
                         cancelledFromSweep++;
                     } else {
                         s.Status = 'LabelCreated';
@@ -2147,7 +2296,7 @@ export async function RetryShipmentLabels(
                         await s.Save();
                         await RaiseShipmentExceptionTask(
                             s,
-                            `CancelRequested sweep found label ${found.TrackingNumber} at ${Account.ProviderCode}, but void failed: ${s.LastError}`,
+                            `CancelRequested sweep found label ${trackingToVoid} at ${Account.ProviderCode}, but void failed: ${s.LastError}`,
                             provider,
                             user,
                         );
@@ -2155,6 +2304,7 @@ export async function RetryShipmentLabels(
                     }
                     continue;
                 }
+
                 // Confirmed no label was purchased -> finalize Cancelled cleanly!
                 s.Status = 'Cancelled';
                 s.CancelledAt = new Date();
@@ -2190,7 +2340,16 @@ export async function RetryShipmentLabels(
     }
 
     const batch = toRetryIDs.length
-        ? await CreateShipmentLabels({ OrderShipmentIDs: toRetryIDs, Preview: false }, provider, user)
+        ? await CreateShipmentLabels(
+              {
+                  OrderShipmentIDs: toRetryIDs,
+                  Preview: false,
+                  ConfirmNoExistingLabel: input.ConfirmNoExistingLabel,
+                  OperatorConfirmationNote: input.OperatorConfirmationNote,
+              },
+              provider,
+              user,
+          )
         : { Created: [], Failed: [], Throttled: [] };
 
     return {
@@ -2478,10 +2637,19 @@ export async function GetShipmentDocuments(
                 });
             }
         } else if (!s.LabelURL) {
-            failures.push({
-                OrderShipmentID: s.ID,
-                Error: `Shipment '${s.ID}' (tracking ${s.TrackingNumber ?? 'none'}) has no stored label file or label URL. Reprint from the carrier portal if adopted by reference.`,
-            });
+            // F-3: Manual shipments never have carrier-generated label files by design; only report missing
+            // label as a failure for non-Manual carrier shipments!
+            const acct = OrdersEngine.Instance.ShippingProviderAccountByID(s.ShippingProviderAccountID);
+            const prov = acct ? OrdersEngine.Instance.ShippingProviderByID(acct.ShippingProviderID) : undefined;
+            const isManualShipment =
+                (s.CarrierCode ?? '').toLowerCase() === 'manual' ||
+                (prov?.Code ?? '').toLowerCase() === 'manual';
+            if (!isManualShipment) {
+                failures.push({
+                    OrderShipmentID: s.ID,
+                    Error: `Shipment '${s.ID}' (tracking ${s.TrackingNumber ?? 'none'}) has no stored label file or label URL. Reprint from the carrier portal if adopted by reference.`,
+                });
+            }
         }
 
         // Embed label representation in the merged packet alongside the packing slip (F-10)

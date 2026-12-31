@@ -109,6 +109,9 @@ async function seedShippingProviderAndAccount(
             SupportsTracking: true,
             SupportsWebhooks: code === 'FedEx' || code === 'EasyPost',
         }));
+    if (!existing[0]?.ID) {
+        await ReloadOrdersEngine(ctx);
+    }
 
     // F-7: When the synced ShippingProvider declares a CredentialTypeID (e.g., FedEx), create a real
     // test MJ: Credentials row of that exact type so ShippingProviderAccountEntityServer accepts the save!
@@ -243,6 +246,19 @@ const checks: NamedCheck[] = [
                     },
                 );
                 Assert(planned.Success && planned.Shipments.length === 3, '3 boxes planned');
+
+                // Assign manual tracking numbers via Orders.CreateShipmentLabels before carrier pickup (CK_OrderShipment_Tracked)
+                const manualNums: Record<string, string> = {};
+                const shipIds = planned.Shipments.map((s, idx) => {
+                    manualNums[s.OrderShipmentID] = `MAN-SH1-BOX${idx + 1}`;
+                    return s.OrderShipmentID;
+                });
+                const labeled = await runOp<OrdersCreateShipmentLabelsInput, OrdersCreateShipmentLabelsOutput>(
+                    ctx,
+                    'Orders.CreateShipmentLabels',
+                    { OrderShipmentIDs: shipIds, Preview: false, ManualTrackingNumbers: manualNums },
+                );
+                AssertEqual(labeled.Created.length, 3, '3 manual labels created');
 
                 for (let i = 0; i < 3; i++) {
                     await runOp<OrdersRecordShipmentEventInput, OrdersRecordShipmentEventOutput>(
@@ -390,11 +406,14 @@ const checks: NamedCheck[] = [
                 );
                 Assert(out.Success && out.Outcome === 'Voided', 'shipment voided');
 
-                const lineAfter = await TxOne<{ FulfillmentStatus: string }>(
+                const lineAfter = await TxOne<{ FulfillmentStatus: string | null }>(
                     ctx,
                     `SELECT FulfillmentStatus FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineId}'`,
                 );
-                AssertEqual(lineAfter.FulfillmentStatus, 'Pending', 'OrderLine remains Pending');
+                Assert(
+                    lineAfter.FulfillmentStatus == null || lineAfter.FulfillmentStatus === 'Pending',
+                    `OrderLine remains unfulfilled (got '${String(lineAfter.FulfillmentStatus)}')`,
+                );
             }),
     },
     {

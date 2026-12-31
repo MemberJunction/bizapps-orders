@@ -48,9 +48,11 @@ import { DHLExpressShippingProvider } from '../DHLExpressShippingProvider.js';
 import { EasyPostShippingProvider } from '../EasyPostShippingProvider.js';
 import { ManualShippingProvider } from '../ManualShippingProvider.js';
 import {
+    CancelShipment,
     CreateShipmentLabels,
     GetShipmentDocuments,
     IngestCarrierEvents,
+    PlanShipments,
     RenderPackingSlipTemplate,
     RetryShipmentLabels,
     UseShippingFileStorage,
@@ -1611,5 +1613,245 @@ describe('ShipmentService orchestration (F-1, F-2, F-3, F-4, F-5, F-20, F-21, F-
         expect(ok.Succeeded).toBe(1);
         expect(shipment.Status).toBe('LabelCreated');
         expect(shipment.LabelFormat).toBe('PNG');
+    });
+
+    it('F-1: UPS second retry after ManualReviewRequired buys 0 labels, PlanShipments refuses unknown-outcome re-plan, EasyPost throws when 5 pages exhausted', async () => {
+        // 1. EasyPost LookupByReference throws when 5 pages exhaust with has_more=true (never treats as Found: false!)
+        const ep = new EasyPostShippingProvider();
+        ep.Configure(makeAccountConfig({ ProviderCode: 'EasyPost' }), { apiKey: 'EZTEST', environment: 'sandbox' });
+        let pageCalls = 0;
+        UseShippingHttpFetch(async () => {
+            pageCalls++;
+            return jsonResponse({
+                has_more: true,
+                shipments: [{ id: `shp_p${pageCalls}`, reference: `other-${pageCalls}`, tracking_code: `T${pageCalls}` }],
+            });
+        });
+        await expect(ep.LookupByReference('shp:on-page-6:0')).rejects.toThrow(/exhausted 5 pages/i);
+        expect(pageCalls).toBe(5);
+
+        // 2. UPS: first retry sets ManualReviewRequired (0 purchases), second retry ALSO buys 0 labels!
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderByID').mockReturnValue({
+            ID: PROV_ID,
+            Code: 'UPS',
+            Name: 'UPS',
+            CredentialTypeID: 'ct-ups',
+            IsActive: true,
+        } as never);
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderAccountByID').mockReturnValue({
+            ID: ACCT_ID,
+            ShippingProviderID: PROV_ID,
+            CompanyID: 'comp-1',
+            Name: 'UPS Sandbox',
+            CredentialID: CRED_ID,
+            CarrierAccountNumber: '123456',
+            Status: 'Active',
+            IsLiveMode: false,
+            DefaultServiceLevel: '03',
+            LabelFormat: 'PNG',
+            WeeklyLabelLimit: null,
+            ShipFromAddressID: null,
+            ConfigJSON: JSON.stringify({ shipFrom: SHIP_FROM }),
+        } as never);
+        UseShippingFileStorage({
+            storeBase64: async ({ ContentType }) => ({ FileID: 'f7777777-7777-4777-8777-777777777771', ContentType, ProviderKey: 'k' }),
+            readBase64: async () => btoa('png'),
+        });
+        let upsPurchaseCalls = 0;
+        UseShippingHttpFetch(async (url) => {
+            if (url.includes('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            upsPurchaseCalls++;
+            return jsonResponse({
+                ShipmentResponse: {
+                    ShipmentResults: {
+                        ShipmentIdentificationNumber: '1ZNEW',
+                        PackageResults: [{ TrackingNumber: '1ZNEW', ShippingLabel: { GraphicImage: btoa('png') } }],
+                    },
+                },
+            });
+        });
+
+        const upsShip = makeShipmentEntity({ Status: 'LabelFailed', LastErrorCode: 'CarrierOutcomeUnknown', LabelFormat: 'PNG' });
+        const prov = makeOrchestrationProvider(upsShip);
+
+        const retry1 = await RetryShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, prov, mockUser);
+        expect(retry1.Failed).toBe(1);
+        expect(upsShip.LastErrorCode).toBe('ManualReviewRequired');
+        expect(upsPurchaseCalls).toBe(0);
+
+        // Second retry WITHOUT ConfirmNoExistingLabel -> STILL 0 purchases!
+        const retry2 = await RetryShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, prov, mockUser);
+        expect(retry2.Failed).toBe(1);
+        expect(upsPurchaseCalls).toBe(0);
+
+        // Direct CreateShipmentLabels WITHOUT ConfirmNoExistingLabel -> STILL 0 purchases!
+        const createBlocked = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, prov, mockUser);
+        expect(createBlocked.Failed[0]?.ErrorCode).toBe('ManualReviewRequired');
+        expect(upsPurchaseCalls).toBe(0);
+
+        // PlanShipments refuses re-planning a LabelFailed row with ManualReviewRequired!
+        const origRV = (prov as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView;
+        (prov as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView = vi.fn().mockImplementation(async (p: { EntityName: string }) => {
+            if (p.EntityName === 'MJ_BizApps_Orders: Order Headers') {
+                return { Success: true, Results: [{ ID: ORDER_ID, OrderNumber: 'ORD-1', CompanyID: 'comp-1', Status: 'Confirmed' }] };
+            }
+            return origRV(p);
+        });
+        (prov as unknown as { RunViews: ReturnType<typeof vi.fn> }).RunViews = vi.fn().mockImplementation(async (arr: Array<{ EntityName: string }>) =>
+            Promise.all(arr.map((p) => (prov as unknown as { RunView: (x: unknown) => Promise<unknown> }).RunView(p))),
+        );
+        const replanRefused = await PlanShipments(
+            {
+                OrderHeaderID: ORDER_ID,
+                Boxes: [{ OrderShipmentID: SHIP_ID, ShippingProviderAccountID: ACCT_ID, Lines: [{ OrderLineID: LINE_ID, Quantity: 2 }] }],
+            },
+            prov,
+            mockUser,
+        );
+        expect(replanRefused.Success).toBe(false);
+        expect(replanRefused.Message).toMatch(/ManualReviewRequired/);
+
+        // Retry WITH explicit ConfirmNoExistingLabel=true records attestation and purchases!
+        const retryConfirmed = await RetryShipmentLabels(
+            { OrderShipmentIDs: [SHIP_ID], Preview: false, ConfirmNoExistingLabel: true, OperatorConfirmationNote: 'Verified absent in UPS portal' },
+            prov,
+            mockUser,
+        );
+        expect(retryConfirmed.Succeeded).toBe(1);
+        expect(upsPurchaseCalls).toBe(1);
+        expect(String(upsShip.Notes ?? '')).toContain('OperatorConfirmedNoLabel');
+    });
+
+    it('F-3: GetShipmentDocuments succeeds for Manual shipments without label file, and mixed batches return valid docs plus per-shipment Failures', async () => {
+        const SHIP2_ID = '22222222-2222-4222-8222-222222222222';
+        UseShippingFileStorage({
+            storeBase64: async ({ ContentType }) => ({ FileID: 'f3333333-3333-4333-8333-333333333331', ContentType, ProviderKey: 'k' }),
+            readBase64: async (id) => (id === 'f1111111-1111-4111-8111-111111111111' ? btoa('%PDF-1.4 ok') : null),
+        });
+
+        // 1. Manual shipment with no LabelFileID succeeds cleanly
+        const manualShip = makeShipmentEntity({
+            Status: 'LabelCreated',
+            CarrierCode: 'Manual',
+            TrackingNumber: 'MAN-001',
+            LabelFileID: null,
+            LabelURL: null,
+        });
+        const provManual = makeOrchestrationProvider(manualShip);
+        const manualDocs = await GetShipmentDocuments({ OrderShipmentIDs: [SHIP_ID], IncludePackingSlips: true }, provManual, mockUser);
+        expect(manualDocs.Success).toBe(true);
+        expect(manualDocs.Documents).toHaveLength(1);
+        expect(manualDocs.Documents[0].PackingSlipHTML).toContain('MAN-001');
+
+        // 2. Mixed batch: FedEx s1 (good PDF) + FedEx s2 (missing label) -> returns BOTH docs AND Failures[0] for s2!
+        const goodShip = makeShipmentEntity({
+            ID: SHIP_ID,
+            Status: 'LabelCreated',
+            CarrierCode: 'FedEx',
+            LabelFormat: 'PDF',
+            LabelFileID: 'f1111111-1111-4111-8111-111111111111',
+            TrackingNumber: '7946GOOD',
+        });
+        const missingShip = makeShipmentEntity({
+            ID: SHIP2_ID,
+            PackageSequence: 2,
+            Status: 'LabelCreated',
+            CarrierCode: 'FedEx',
+            LabelFormat: 'PDF',
+            LabelFileID: null,
+            LabelURL: null,
+            TrackingNumber: '7946MISSING',
+        });
+        const provMixed = makeOrchestrationProvider(goodShip);
+        const origRV = (provMixed as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView;
+        (provMixed as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView = vi.fn().mockImplementation(async (p: { EntityName: string; ExtraFilter?: string }) => {
+            if (p.EntityName === 'MJ_BizApps_Orders: Order Shipments' && !p.ExtraFilter?.includes("Status <> 'Cancelled'")) {
+                return { Success: true, Results: [goodShip, missingShip] };
+            }
+            return origRV(p);
+        });
+        const mixed = await GetShipmentDocuments({ OrderShipmentIDs: [SHIP_ID, SHIP2_ID], IncludePackingSlips: false }, provMixed, mockUser);
+        expect(mixed.Success).toBe(false);
+        expect(mixed.Documents).toHaveLength(2);
+        expect(mixed.Documents[0].LabelContentBase64).toBe(btoa('%PDF-1.4 ok'));
+        expect(mixed.Failures).toHaveLength(1);
+        expect(mixed.Failures?.[0]?.OrderShipmentID).toBe(SHIP2_ID);
+    });
+
+    it('F-4 & F-9: CancelShipment reconciles CarrierOutcomeUnknown and sets lease; sweep voids known TrackingNumber directly; partial reversal returns BoxNeedsReplan', async () => {
+        // 1. CancelShipment on LabelFailed + CarrierOutcomeUnknown reconciles via LookupByReference and voids!
+        const sUnknown = makeShipmentEntity({ Status: 'LabelFailed', LastErrorCode: 'CarrierOutcomeUnknown' });
+        let leaseSetDuringVoid = false;
+        let voidCalledForAdopted = false;
+        UseShippingHttpFetch(async (url) => {
+            if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            if (url.endsWith('/track/v1/referencenumbers')) {
+                return jsonResponse({ output: { cstrackResults: [{ trackingNumberInfo: { trackingNumber: '7946-LIVE' } }] } });
+            }
+            if (url.endsWith('/ship/v1/shipments/cancel')) {
+                leaseSetDuringVoid = sUnknown.LeaseUntil != null;
+                voidCalledForAdopted = true;
+                return jsonResponse({ output: { cancelledShipment: true } });
+            }
+            return jsonResponse({}, 404);
+        });
+        const provCancel = makeOrchestrationProvider(sUnknown);
+        (provCancel as unknown as { GetEntityObject: ReturnType<typeof vi.fn> }).GetEntityObject = vi.fn().mockImplementation(async (name: string) =>
+            name.includes('Order Shipments') ? sUnknown : { ID: 'ev-1', NewRecord: vi.fn(), Save: vi.fn().mockResolvedValue(true) },
+        );
+        const cancelRes = await CancelShipment(SHIP_ID, 'Customer cancelled', provCancel, mockUser);
+        expect(voidCalledForAdopted).toBe(true);
+        expect(leaseSetDuringVoid).toBe(true);
+        expect(cancelRes.Success).toBe(true);
+        expect(sUnknown.Status).toBe('Cancelled');
+        expect(sUnknown.LeaseUntil).toBeNull();
+
+        // 2. Sweep on CancelRequested with ALREADY-KNOWN TrackingNumber voids directly without LookupByReference!
+        const sKnownTrack = makeShipmentEntity({
+            Status: 'CancelRequested',
+            TrackingNumber: '7946-KNOWN-TRACK',
+            LeaseUntil: new Date(Date.now() - 60_000),
+        });
+        let lookupCalled = false;
+        let directVoidCalled = false;
+        UseShippingHttpFetch(async (url) => {
+            if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            if (url.endsWith('/track/v1/referencenumbers')) {
+                lookupCalled = true;
+                return jsonResponse({ output: { cstrackResults: [] } });
+            }
+            if (url.endsWith('/ship/v1/shipments/cancel')) {
+                directVoidCalled = true;
+                return jsonResponse({ output: { cancelledShipment: true } });
+            }
+            return jsonResponse({}, 404);
+        });
+        const provKnown = makeOrchestrationProvider(sKnownTrack);
+        const sweepKnown = await RetryShipmentLabels({ Preview: false }, provKnown, mockUser);
+        expect(lookupCalled).toBe(false);
+        expect(directVoidCalled).toBe(true);
+        expect(sweepKnown.Succeeded).toBe(1);
+        expect(sKnownTrack.Status).toBe('Cancelled');
+
+        // 3. F-9: Partial reversal of 1 of 2 units in a box returns BoxNeedsReplan and leaves shipment Pending!
+        const sPartial = makeShipmentEntity({ Status: 'Pending' });
+        const provPart = makeOrchestrationProvider(sPartial);
+        const origRV = (provPart as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView;
+        (provPart as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView = vi.fn().mockImplementation(async (p: { EntityName: string; ExtraFilter?: string }) => {
+            if (p.EntityName === 'MJ_BizApps_Orders: Order Headers' && p.ExtraFilter?.includes("OrderType = 'Cancellation'")) {
+                return { Success: true, Results: [{ ID: '66666666-6666-4666-8666-666666666669' }] };
+            }
+            if (p.EntityName === 'MJ_BizApps_Orders: Order Lines' && p.ExtraFilter?.includes('ReversesOrderLineID')) {
+                // Only 1 of the 2 units on LINE_ID was cancelled -> 1 unit still active!
+                return { Success: true, Results: [{ ReversesOrderLineID: LINE_ID, Quantity: -1 }] };
+            }
+            return origRV(p);
+        });
+        (provPart as unknown as { RunViews: ReturnType<typeof vi.fn> }).RunViews = vi.fn().mockImplementation(async (arr: Array<{ EntityName: string; ExtraFilter?: string }>) =>
+            Promise.all(arr.map((p) => (provPart as unknown as { RunView: (x: unknown) => Promise<unknown> }).RunView(p))),
+        );
+        const partOut = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provPart, mockUser);
+        expect(partOut.Failed[0]?.ErrorCode).toBe('BoxNeedsReplan');
+        expect(sPartial.Status).toBe('Pending');
     });
 });

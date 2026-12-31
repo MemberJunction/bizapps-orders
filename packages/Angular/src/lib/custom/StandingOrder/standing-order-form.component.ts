@@ -664,16 +664,57 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         const provider = this.activeProvider;
         const soID = RequireUUID(this.record.ID, 'StandingOrderID');
         const rv = RunView.FromMetadataProvider(provider);
-        const linesRes = await rv.RunView<mjBizAppsOrdersStandingOrderLineEntity>(
+
+        // F-11: Batch independent StandingOrderLine and CustomerPaymentMethod reads into ONE RunViews call (Rule 3)!
+        const ownerClauses: string[] = [];
+        if (this.record.BillToPersonID) {
+            ownerClauses.push(`OwnerPersonID = '${RequireUUID(this.record.BillToPersonID, 'BillToPersonID')}'`);
+        }
+        if (this.record.BillToOrganizationID) {
+            ownerClauses.push(`OwnerOrganizationID = '${RequireUUID(this.record.BillToOrganizationID, 'BillToOrganizationID')}'`);
+        }
+        const batchQueries: Array<{
+            EntityName: string;
+            ExtraFilter: string;
+            OrderBy: string;
+            Fields?: string[];
+            ResultType: 'entity_object' | 'simple';
+        }> = [
             {
                 EntityName: MJO_ENTITIES.StandingOrderLine,
                 ExtraFilter: `StandingOrderID = '${soID}'`,
                 OrderBy: 'LineNumber ASC',
                 ResultType: 'entity_object',
             },
-            provider.CurrentUser,
-        );
-        this.Lines = linesRes.Success ? linesRes.Results ?? [] : [];
+        ];
+        if (ownerClauses.length > 0) {
+            batchQueries.push({
+                EntityName: MJO_ENTITIES.CustomerPaymentMethod,
+                ExtraFilter: `IsActive = 1 AND (${ownerClauses.join(' OR ')})`,
+                Fields: ['ID', 'DisplayLabel'],
+                OrderBy: 'IsDefault DESC, DisplayLabel ASC',
+                ResultType: 'simple',
+            });
+        }
+
+        const batchResults = await rv.RunViews(batchQueries, provider.CurrentUser);
+        const linesRes = batchResults?.[0];
+        this.Lines = linesRes?.Success
+            ? ((linesRes.Results as mjBizAppsOrdersStandingOrderLineEntity[] | undefined) ?? [])
+            : [];
+
+        if (ownerClauses.length > 0) {
+            const pmRes = batchResults?.[1];
+            if (pmRes?.Success) {
+                this.CustomerPaymentMethods =
+                    (pmRes.Results as Array<{ ID: string; DisplayLabel: string | null }> | undefined) ?? [];
+            } else {
+                this.CustomerPaymentMethods = [];
+                this.HoldStatusMessage = `Could not load saved payment methods: ${pmRes?.ErrorMessage || 'query failed'}`;
+            }
+        } else {
+            this.CustomerPaymentMethods = [];
+        }
 
         if (this.Lines.length > 0) {
             const lineIDs = this.Lines.map((l) => `'${RequireUUID(l.ID, 'StandingOrderLineID')}'`).join(',');
@@ -689,30 +730,6 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
             this.HeldFulfillments = holdsRes.Success ? holdsRes.Results ?? [] : [];
         } else {
             this.HeldFulfillments = [];
-        }
-
-        // Load active saved payment methods for the Bill-To party so Retry can choose a replacement card (F-13)
-        const ownerClauses: string[] = [];
-        if (this.record.BillToPersonID) {
-            ownerClauses.push(`OwnerPersonID = '${RequireUUID(this.record.BillToPersonID, 'BillToPersonID')}'`);
-        }
-        if (this.record.BillToOrganizationID) {
-            ownerClauses.push(`OwnerOrganizationID = '${RequireUUID(this.record.BillToOrganizationID, 'BillToOrganizationID')}'`);
-        }
-        if (ownerClauses.length > 0) {
-            const pmRes = await rv.RunView<{ ID: string; DisplayLabel: string | null }>(
-                {
-                    EntityName: MJO_ENTITIES.CustomerPaymentMethod,
-                    ExtraFilter: `IsActive = 1 AND (${ownerClauses.join(' OR ')})`,
-                    Fields: ['ID', 'DisplayLabel'],
-                    OrderBy: 'IsDefault DESC, DisplayLabel ASC',
-                    ResultType: 'simple',
-                },
-                provider.CurrentUser,
-            );
-            this.CustomerPaymentMethods = pmRes.Success ? pmRes.Results ?? [] : [];
-        } else {
-            this.CustomerPaymentMethods = [];
         }
         this.cdr.markForCheck();
     }
@@ -741,13 +758,27 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         line[field] = trimmed ? new Date(`${trimmed}T00:00:00.000Z`) : null;
     }
 
+    private revertEditingLine(): void {
+        if (!this.EditingLineID) return;
+        const openLine = this.Lines.find((l) => l.ID === this.EditingLineID);
+        if (openLine && typeof openLine.Revert === 'function') {
+            openLine.Revert();
+        }
+    }
+
     public StartEditLine(line: mjBizAppsOrdersStandingOrderLineEntity): void {
+        // F-8: Revert any previously open edited line before switching rows
+        if (this.EditingLineID && this.EditingLineID !== line.ID) {
+            this.revertEditingLine();
+        }
         this.EditingLineID = line.ID;
         this.LineError = null;
         this.cdr.markForCheck();
     }
 
     public CancelEditLine(): void {
+        // F-8: Undo unsaved inline edits on Cancel so stale values never remain in the table!
+        this.revertEditingLine();
         this.EditingLineID = null;
         this.LineError = null;
         this.cdr.markForCheck();

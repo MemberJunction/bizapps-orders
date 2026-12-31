@@ -21,6 +21,7 @@ import {
     type NamedCheck,
 } from '@memberjunction/testing-integration';
 import {
+    OrderHeaderEntity,
     RequireUUID,
     type OrdersPauseStandingOrdersForSignalInput,
     type OrdersPauseStandingOrdersForSignalOutput,
@@ -35,6 +36,7 @@ import {
     Fx,
     InRolledBackTransaction,
     ORDERS_SCHEMA,
+    ReloadOrdersEngine,
     TeardownOrdersFixture,
     TxOne,
     TxQuery,
@@ -43,6 +45,10 @@ import {
 } from '../fixture.js';
 import {
     ADDRESS_ENTITY,
+    ORDER_HEADER_ENTITY,
+    ORDER_LINE_ENTITY,
+    PAYMENT_INTENT_ENTITY,
+    PAYMENT_PROVIDER_ENTITY,
     PAYMENT_TERMS_TYPE_ENTITY,
     PRODUCT_ENTITY,
     PRODUCT_TYPE_ENTITY,
@@ -66,6 +72,10 @@ async function runOp<TInput, TOutput>(ctx: IntegrationCheckContext, key: string,
 async function createEditionSeries(ctx: IntegrationCheckContext, prices: number[]): Promise<string[]> {
     const f = Fx();
     await upsertViaEntity(ctx, PRODUCT_TYPE_ENTITY, f.ProductTypeIDs.Simple, { RequiresFulfillment: true });
+    const refProd = await TxOne<{ ProductCategoryID: string; RevenueRecognitionTypeID: string }>(
+        ctx,
+        `SELECT ProductCategoryID, RevenueRecognitionTypeID FROM ${ORDERS_SCHEMA}.Product WHERE ID = '${RequireUUID(f.Products.WidgetA, 'WidgetA')}'`,
+    );
     const ids: string[] = [];
     for (let i = prices.length - 1; i >= 0; i--) {
         const successorId = ids[0] ?? null;
@@ -73,6 +83,8 @@ async function createEditionSeries(ctx: IntegrationCheckContext, prices: number[
             Name: `Manual Edition ${i + 1}`,
             SKU: `SO-ED-${i + 1}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`,
             ProductTypeID: f.ProductTypeIDs.Simple,
+            ProductCategoryID: refProd.ProductCategoryID,
+            RevenueRecognitionTypeID: refProd.RevenueRecognitionTypeID,
             CompanyID: f.CoA.ID,
             Status: 'Active',
             EditionNumber: i + 1,
@@ -82,6 +94,7 @@ async function createEditionSeries(ctx: IntegrationCheckContext, prices: number[
         await CreateProductPrice(ctx, prodId, prices[i]);
         ids.unshift(prodId);
     }
+    await ReloadOrdersEngine(ctx);
     return ids;
 }
 
@@ -504,6 +517,126 @@ const checks: NamedCheck[] = [
                 );
                 AssertEqual(after.Status, 'Skipped', 'status updated to Skipped');
                 AssertEqual(after.SkipReason, 'ManualSkip', 'SkipReason is ManualSkip');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO9`,
+        Name: 'Orders.ResolveStandingOrderHold Skip voids single-line Draft order with Failed PaymentIntent without FK failure',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1, ed2] = await createEditionSeries(ctx, [30, 50]);
+                const addrId = await createShipToAddress(ctx);
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-9-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Seeded SO for declined draft test',
+                    Status: 'Paused',
+                    PauseReason: 'Card declined',
+                    PauseSource: 'PaymentFailure',
+                    PausedAt: new Date().toISOString(),
+                    StartDate: '2025-01-01',
+                });
+                const solId = await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                });
+
+                const draftOrder = await ctx.Provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                draftOrder.NewRecord();
+                draftOrder.CompanyID = f.CoA.ID;
+                draftOrder.OrderType = 'Sale';
+                draftOrder.Status = 'Draft';
+                draftOrder.OrderDate = new Date('2026-06-15T00:00:00.000Z');
+                draftOrder.BillToOrganizationID = f.Customers.OrganizationID;
+                draftOrder.ShipToAddressID = addrId;
+                const draftLine = await draftOrder.Lines.Create();
+                draftLine.ProductID = ed2;
+                draftLine.Quantity = 1;
+                draftLine.ShipToAddressID = addrId;
+                Assert(await draftOrder.Save(), `save SO9 draft order: ${draftOrder.LatestResult?.CompleteMessage ?? ''}`);
+                const draftOrderId = RequireUUID(draftOrder.ID, 'draftOrderId');
+                const orderLineId = RequireUUID(draftOrder.Lines.Items[0].ID, 'orderLineId');
+
+                // Seed a Failed PaymentIntent referencing draftOrderId via FK_PaymentIntent_OrderHeader
+                const ppRows = await TxQuery<{ ID: string }>(
+                    ctx,
+                    `SELECT TOP 1 ID FROM ${ORDERS_SCHEMA}.PaymentProvider WHERE IsActive = 1`,
+                );
+                let ppId = ppRows[0]?.ID;
+                if (!ppId) {
+                    const pptRows = await TxQuery<{ ID: string }>(
+                        ctx,
+                        `SELECT TOP 1 ID FROM ${ORDERS_SCHEMA}.PaymentProviderType WHERE IsActive = 1`,
+                    );
+                    Assert(Boolean(pptRows[0]?.ID), 'at least one active PaymentProviderType exists');
+                    ppId = await createViaEntity(ctx, PAYMENT_PROVIDER_ENTITY, {
+                        CompanyID: f.CoA.ID,
+                        PaymentProviderTypeID: pptRows[0].ID,
+                        Name: `SO9 Provider ${Date.now()}`,
+                        IsActive: true,
+                    });
+                }
+                const piId = RequireUUID(
+                    await createViaEntity(ctx, PAYMENT_INTENT_ENTITY, {
+                        PaymentProviderID: ppId,
+                        ProviderIntentID: `pi_so9_failed_${Date.now()}`,
+                        OrderHeaderID: draftOrderId,
+                        Amount: 50,
+                        CurrencyCode: 'USD',
+                        Status: 'Failed',
+                        IdempotencyKey: `so9-failed-${Date.now()}`,
+                    }),
+                    'piId',
+                );
+
+                const heldId = RequireUUID(
+                    await createViaEntity(ctx, STANDING_ORDER_FULFILLMENT_ENTITY, {
+                        StandingOrderLineID: solId,
+                        FulfilledProductID: ed2,
+                        EditionNumber: 2,
+                        OrderHeaderID: draftOrderId,
+                        OrderLineID: orderLineId,
+                        Quantity: 1,
+                        UnitPrice: 50,
+                        RunAsOfDate: '2026-06-15',
+                        Status: 'Held',
+                        HoldReason: 'PaymentDeclined',
+                    }),
+                    'heldId',
+                );
+
+                const out = await runOp<OrdersResolveStandingOrderHoldInput, OrdersResolveStandingOrderHoldOutput>(
+                    ctx,
+                    'Orders.ResolveStandingOrderHold',
+                    { StandingOrderFulfillmentIDs: [heldId], Action: 'Skip', Notes: 'Customer skipped declined edition' },
+                );
+                Assert(out.Success && out.Resolved.length === 1, 'skip succeeds with Failed PaymentIntent present');
+
+                const sofAfter = await TxOne<{ Status: string; OrderLineID: string | null }>(
+                    ctx,
+                    `SELECT Status, OrderLineID FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE ID = '${heldId}'`,
+                );
+                AssertEqual(sofAfter.Status, 'Skipped', 'fulfillment skipped');
+                AssertEqual(sofAfter.OrderLineID, null, 'FK_SOF_OrderLine cleared');
+
+                const ordAfter = await TxOne<{ Status: string }>(
+                    ctx,
+                    `SELECT Status FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${draftOrderId}'`,
+                );
+                AssertEqual(ordAfter.Status, 'Voided', 'single-line Draft order with PaymentIntent is Voided, not deleted');
+
+                const piAfter = await TxOne<{ ID: string; Status: string }>(
+                    ctx,
+                    `SELECT ID, Status FROM ${ORDERS_SCHEMA}.PaymentIntent WHERE ID = '${piId}'`,
+                );
+                AssertEqual(piAfter.Status, 'Failed', 'Failed PaymentIntent audit row preserved');
             }),
     },
 ];

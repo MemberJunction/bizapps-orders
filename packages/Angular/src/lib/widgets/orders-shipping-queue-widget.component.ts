@@ -572,6 +572,15 @@ export function FormatBatchPrintLabel(
                                 </div>
                             </div>
                             <div mjRowTrailing class="osq-row-trailing">
+                                @if (row.CarrierCode === 'Manual') {
+                                    <input
+                                        type="text"
+                                        class="osq-field"
+                                        placeholder="Manual tracking #"
+                                        [(ngModel)]="ManualTrackingInputs[row.ID]"
+                                        (click)="$event.stopPropagation()"
+                                        data-testid="shipping-manual-tracking-input" />
+                                }
                                 <button
                                     type="button"
                                     class="osq-btn osq-btn--sm"
@@ -924,6 +933,8 @@ export class OrdersShippingQueueWidgetComponent
     public SplitLines: SplitBoxLineDraft[] = [];
     public LastDocuments: PrintableShipmentDocument[] = [];
     public LastMergedFileID: string | null = null;
+    /** F-3: Manual tracking numbers keyed by OrderShipmentID for Manual provider rows. */
+    public ManualTrackingInputs: Record<string, string> = {};
 
     @Input()
     public set WidgetHostProps(value: OrdersWidgetHostProps | null) {
@@ -1107,16 +1118,12 @@ export class OrdersShippingQueueWidgetComponent
         try {
             const docOp = new OrdersGetShipmentDocumentsOperation();
             const docRes = await docOp.Execute({ OrderShipmentIDs: [shipmentID], IncludePackingSlips: true });
-            if (!docRes.Success || !docRes.Output?.Success) {
-                throw new Error(
-                    docRes.ErrorMessage ||
-                        docRes.Output?.Message ||
-                        'Could not retrieve printable documents for reprint.',
-                );
+            if (!docRes.Success || !docRes.Output) {
+                throw new Error(docRes.ErrorMessage || 'Could not retrieve printable documents for reprint.');
             }
             const docOut: OrdersGetShipmentDocumentsOutput = docRes.Output;
             this.LastMergedFileID = docOut.MergedFileID ?? null;
-            this.LastDocuments = docOut.Documents.map((d) => ({
+            this.LastDocuments = (docOut.Documents ?? []).map((d) => ({
                 OrderShipmentID: d.OrderShipmentID,
                 Format: d.Format,
                 LabelURL: d.LabelURL ?? null,
@@ -1127,6 +1134,12 @@ export class OrdersShippingQueueWidgetComponent
                 PackingSlipHTML: d.PackingSlipHTML ?? null,
                 RawZPL: d.RawZPL ?? null,
             }));
+            if (!docOut.Success) {
+                this.ErrorMessage =
+                    docOut.Failures?.map((f) => f.Error).join('; ') ||
+                    docOut.Message ||
+                    'Some documents had warnings or missing label files.';
+            }
             this.StatusBanner = `Reprint ready for shipment ${shipmentID}.`;
         } catch (err) {
             this.ErrorMessage = err instanceof Error ? err.message : 'Could not retrieve shipment documents.';
@@ -1201,8 +1214,17 @@ export class OrdersShippingQueueWidgetComponent
         this.StatusBanner = null;
         this.cdr.markForCheck();
         try {
+            const manualMap: Record<string, string> = {};
+            for (const id of ids) {
+                const v = (this.ManualTrackingInputs[id] ?? '').trim();
+                if (v) manualMap[id] = v;
+            }
             const createOp = new OrdersCreateShipmentLabelsOperation();
-            const res = await createOp.Execute({ OrderShipmentIDs: ids, Preview: false });
+            const res = await createOp.Execute({
+                OrderShipmentIDs: ids,
+                Preview: false,
+                ...(Object.keys(manualMap).length > 0 ? { ManualTrackingNumbers: manualMap } : {}),
+            });
             if (!res.Success || !res.Output) {
                 throw new Error(res.ErrorMessage || 'Label creation failed.');
             }
@@ -1213,15 +1235,15 @@ export class OrdersShippingQueueWidgetComponent
             if (createdIDs.length > 0) {
                 const docOp = new OrdersGetShipmentDocumentsOperation();
                 const docRes = await docOp.Execute({ OrderShipmentIDs: createdIDs, IncludePackingSlips: true });
-                if (!docRes.Success || !docRes.Output?.Success) {
+                if (!docRes.Success || !docRes.Output) {
                     this.ErrorMessage =
                         docRes.ErrorMessage ||
-                        docRes.Output?.Message ||
                         'Labels were purchased, but retrieving printable documents failed.';
                 } else {
+                    // F-3: Always show ALL returned documents even on partial batch failure, and list Failures beside them!
                     const docOut: OrdersGetShipmentDocumentsOutput = docRes.Output;
                     this.LastMergedFileID = docOut.MergedFileID ?? null;
-                    this.LastDocuments = docOut.Documents.map((d) => ({
+                    this.LastDocuments = (docOut.Documents ?? []).map((d) => ({
                         OrderShipmentID: d.OrderShipmentID,
                         Format: d.Format,
                         LabelURL: d.LabelURL ?? urlByShipment.get(d.OrderShipmentID) ?? null,
@@ -1232,6 +1254,12 @@ export class OrdersShippingQueueWidgetComponent
                         PackingSlipHTML: d.PackingSlipHTML ?? null,
                         RawZPL: d.RawZPL ?? null,
                     }));
+                    if (!docOut.Success) {
+                        this.ErrorMessage =
+                            docOut.Failures?.map((f) => `${f.OrderShipmentID ?? 'Batch'}: ${f.Error}`).join('; ') ||
+                            docOut.Message ||
+                            'Some shipments are missing printable label files.';
+                    }
                 }
             }
             this.StatusBanner = `Created ${out.Created.length} label(s), ${out.Failed.length} failed, ${out.Throttled.length} throttled.`;
@@ -1246,8 +1274,15 @@ export class OrdersShippingQueueWidgetComponent
     }
 
     public async RetryFailedLabels(): Promise<void> {
-        const failedIDs = this.Summary.FailedRows.map((r) => r.ID);
-        if (failedIDs.length === 0) return;
+        // F-1: Exclude ManualReviewRequired rows from bulk retry — they require explicit carrier-portal confirmation!
+        const failedIDs = this.Summary.FailedRows
+            .filter((r) => r.LastErrorCode !== 'ManualReviewRequired')
+            .map((r) => r.ID);
+        if (failedIDs.length === 0) {
+            this.ErrorMessage = 'All failed shipments require manual carrier verification before retrying.';
+            this.cdr.markForCheck();
+            return;
+        }
         this.Working = true;
         this.ErrorMessage = null;
         this.cdr.markForCheck();

@@ -3,7 +3,8 @@
     "fields": {
       "Name": "Orders: Standard Packing Slip",
       "Description": "Rendered packing slip for an OrderShipment box listing package sequence, tracking number, ship-to address, and packed line quantities.",
-      "CategoryID": "@lookup:MJ: Template Categories.Name=Orders",
+      "CategoryID": "@lookup:MJ: Template Categories.Name=Orders: Documents",
+      "UserID": "@lookup:MJ: Users.Name=System",
       "IsActive": true
     },
     "primaryKey": {

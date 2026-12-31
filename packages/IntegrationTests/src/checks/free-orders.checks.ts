@@ -18,11 +18,10 @@ import {
     type IntegrationCheckContext,
     type NamedCheck,
 } from '@memberjunction/testing-integration';
-import { RequireUUID, type mjBizAppsOrdersOrderHeaderEntity } from '@mj-biz-apps/orders-entities';
+import { OrderHeaderEntity, RequireUUID, type mjBizAppsOrdersOrderHeaderEntity } from '@mj-biz-apps/orders-entities';
 import {
     ACCT_SCHEMA,
     CreateOrdersFixture,
-    CreateProductPrice,
     Fx,
     InRolledBackTransaction,
     ORDERS_SCHEMA,
@@ -43,33 +42,26 @@ const checks: NamedCheck[] = [
         Fn: (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                await CreateProductPrice(ctx, f.Products.DiscountedA, 120);
-
-                const orderId = RequireUUID(
-                    await createViaEntity(ctx, ORDER_HEADER_ENTITY, {
-                        CompanyID: f.CoA.ID,
-                        OrderType: 'Sale',
-                        Status: 'Draft',
-                        BillToOrganizationID: f.Customers.OrganizationID,
-                        IsFreeOrder: true,
-                        FreeOrderReason: 'Complimentary member sample',
-                    }),
-                    'orderId',
-                );
-                await createViaEntity(ctx, ORDER_LINE_ENTITY, {
-                    OrderHeaderID: orderId,
-                    LineNumber: 1,
-                    ProductID: f.Products.DiscountedA,
-                    Quantity: 2,
-                    UnitPrice: 120,
-                    DiscountPct: 1,
-                });
 
                 const md = new Metadata();
-                const reloaded = await md.GetEntityObject<mjBizAppsOrdersOrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                const order = await md.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                order.NewRecord();
+                order.CompanyID = f.CoA.ID;
+                order.OrderType = 'Sale';
+                order.Status = 'Draft';
+                order.BillToOrganizationID = f.Customers.OrganizationID;
+                order.IsFreeOrder = true;
+                order.FreeOrderReason = 'Complimentary member sample';
+                const draftLine = await order.Lines.Create();
+                draftLine.ProductID = f.Products.DiscountedA;
+                draftLine.Quantity = 2;
+                Assert(await order.Save(), `save draft free order: ${order.LatestResult?.CompleteMessage ?? ''}`);
+                const orderId = RequireUUID(order.ID, 'orderId');
+
+                const reloaded = await md.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
                 Assert(await reloaded.Load(orderId), 'reload draft free order');
                 reloaded.Status = 'Confirmed';
-                Assert(await reloaded.Save(), `confirm free order: ${reloaded.LatestResult?.Message ?? ''}`);
+                Assert(await reloaded.Save(), `confirm free order: ${reloaded.LatestResult?.CompleteMessage ?? ''}`);
 
                 const hdr = await TxOne<{ TotalGross: number; IsFreeOrder: boolean }>(
                     ctx,
@@ -82,7 +74,7 @@ const checks: NamedCheck[] = [
                     ctx,
                     `SELECT ID, UnitPrice, DiscountPct, LineTotalNet, JournalEntryID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderId}'`,
                 );
-                AssertEqual(Number(line.UnitPrice), 120, 'UnitPrice retains engine price');
+                AssertEqual(Number(line.UnitPrice), 150, 'UnitPrice retains engine catalog price ($150)');
                 AssertEqual(Number(line.DiscountPct), 1, 'DiscountPct is 100%');
                 AssertEqual(Number(line.LineTotalNet), 0, 'LineTotalNet is 0');
                 Assert(Boolean(line.JournalEntryID), '100% giveaway discount JE booked');
@@ -101,8 +93,8 @@ const checks: NamedCheck[] = [
                 Assert(jeLines.length >= 2, 'balanced giveaway JE lines exist');
                 const debits = jeLines.reduce((s, r) => s + Number(r.DebitAmount ?? 0), 0);
                 const credits = jeLines.reduce((s, r) => s + Number(r.CreditAmount ?? 0), 0);
-                AssertEqual(Math.round(debits * 100), 24000, 'Dr Sales Discounts = $240 gross');
-                AssertEqual(Math.round(credits * 100), 24000, 'Cr Sales = $240 gross');
+                AssertEqual(Math.round(debits * 100), 30000, 'Dr Sales Discounts = $300 gross');
+                AssertEqual(Math.round(credits * 100), 30000, 'Cr Sales = $300 gross');
             }),
     },
     {
@@ -132,54 +124,46 @@ const checks: NamedCheck[] = [
         Fn: (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                await CreateProductPrice(ctx, f.Products.DiscountedA, 80);
 
-                const origId = RequireUUID(
-                    await createViaEntity(ctx, ORDER_HEADER_ENTITY, {
-                        CompanyID: f.CoA.ID,
-                        OrderType: 'Sale',
-                        Status: 'Draft',
-                        BillToOrganizationID: f.Customers.OrganizationID,
-                        IsFreeOrder: true,
-                        FreeOrderReason: 'Sample giveaway',
-                    }),
-                    'origId',
-                );
-                const origLineId = await createViaEntity(ctx, ORDER_LINE_ENTITY, {
-                    OrderHeaderID: origId,
-                    LineNumber: 1,
-                    ProductID: f.Products.DiscountedA,
-                    Quantity: 1,
-                    UnitPrice: 80,
-                    DiscountPct: 1,
-                });
                 const md = new Metadata();
-                const origEnt = await md.GetEntityObject<mjBizAppsOrdersOrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                const origOrder = await md.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                origOrder.NewRecord();
+                origOrder.CompanyID = f.CoA.ID;
+                origOrder.OrderType = 'Sale';
+                origOrder.Status = 'Draft';
+                origOrder.BillToOrganizationID = f.Customers.OrganizationID;
+                origOrder.IsFreeOrder = true;
+                origOrder.FreeOrderReason = 'Sample giveaway';
+                const origLine = await origOrder.Lines.Create();
+                origLine.ProductID = f.Products.DiscountedA;
+                origLine.Quantity = 1;
+                Assert(await origOrder.Save(), `save orig draft: ${origOrder.LatestResult?.CompleteMessage ?? ''}`);
+                const origId = RequireUUID(origOrder.ID, 'origId');
+                const origLineId = RequireUUID(origOrder.Lines.Items[0].ID, 'origLineId');
+
+                const origEnt = await md.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
                 Assert(await origEnt.Load(origId), 'load orig');
                 origEnt.Status = 'Confirmed';
-                Assert(await origEnt.Save(), 'confirm orig');
+                Assert(await origEnt.Save(), `confirm orig: ${origEnt.LatestResult?.CompleteMessage ?? ''}`);
 
-                const revId = RequireUUID(
-                    await createViaEntity(ctx, ORDER_HEADER_ENTITY, {
-                        CompanyID: f.CoA.ID,
-                        OrderType: 'Return',
-                        Status: 'Draft',
-                        BillToOrganizationID: f.Customers.OrganizationID,
-                        ReversesOrderHeaderID: origId,
-                    }),
-                    'revId',
-                );
-                await createViaEntity(ctx, ORDER_LINE_ENTITY, {
-                    OrderHeaderID: revId,
-                    LineNumber: 1,
-                    ProductID: f.Products.DiscountedA,
-                    Quantity: -1,
-                    ReversesOrderLineID: origLineId,
-                });
-                const revEnt = await md.GetEntityObject<mjBizAppsOrdersOrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                const revOrder = await md.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                revOrder.NewRecord();
+                revOrder.CompanyID = f.CoA.ID;
+                revOrder.OrderType = 'Return';
+                revOrder.Status = 'Draft';
+                revOrder.BillToOrganizationID = f.Customers.OrganizationID;
+                revOrder.ReversesOrderHeaderID = origId;
+                const revLine = await revOrder.Lines.Create();
+                revLine.ProductID = f.Products.DiscountedA;
+                revLine.Quantity = -1;
+                revLine.ReversesOrderLineID = origLineId;
+                Assert(await revOrder.Save(), `save rev draft: ${revOrder.LatestResult?.CompleteMessage ?? ''}`);
+                const revId = RequireUUID(revOrder.ID, 'revId');
+
+                const revEnt = await md.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
                 Assert(await revEnt.Load(revId), 'load rev');
                 revEnt.Status = 'Confirmed';
-                Assert(await revEnt.Save(), `confirm rev: ${revEnt.LatestResult?.Message ?? ''}`);
+                Assert(await revEnt.Save(), `confirm rev: ${revEnt.LatestResult?.CompleteMessage ?? ''}`);
 
                 const revHdr = await TxOne<{ TotalGross: number }>(
                     ctx,
@@ -195,30 +179,25 @@ const checks: NamedCheck[] = [
         Fn: (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                const orderId = RequireUUID(
-                    await createViaEntity(ctx, ORDER_HEADER_ENTITY, {
-                        CompanyID: f.CoA.ID,
-                        OrderType: 'Sale',
-                        Status: 'Draft',
-                        BillToOrganizationID: f.Customers.OrganizationID,
-                        IsFreeOrder: true,
-                        FreeOrderReason: 'Editorial review copy',
-                    }),
-                    'orderId',
-                );
-                await createViaEntity(ctx, ORDER_LINE_ENTITY, {
-                    OrderHeaderID: orderId,
-                    LineNumber: 1,
-                    ProductID: f.Products.DiscountedA,
-                    Quantity: 3,
-                    UnitPrice: 50,
-                    DiscountPct: 1,
-                });
+                const md = new Metadata();
+                const order = await md.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                order.NewRecord();
+                order.CompanyID = f.CoA.ID;
+                order.OrderType = 'Sale';
+                order.Status = 'Draft';
+                order.BillToOrganizationID = f.Customers.OrganizationID;
+                order.IsFreeOrder = true;
+                order.FreeOrderReason = 'Editorial review copy';
+                const draftLine = await order.Lines.Create();
+                draftLine.ProductID = f.Products.DiscountedA;
+                draftLine.Quantity = 3;
+                Assert(await order.Save(), `save draft free order: ${order.LatestResult?.CompleteMessage ?? ''}`);
+                const orderId = RequireUUID(order.ID, 'orderId');
                 const line = await TxOne<{ UnitPrice: number; DiscountPct: number; DiscountAmount: number; LineTotalNet: number; LineTotalGross: number }>(
                     ctx,
                     `SELECT UnitPrice, DiscountPct, DiscountAmount, LineTotalNet, LineTotalGross FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderId}'`,
                 );
-                AssertEqual(Number(line.UnitPrice), 50, 'UnitPrice retains catalog $50');
+                AssertEqual(Number(line.UnitPrice), 150, 'UnitPrice retains catalog $150');
                 AssertEqual(Number(line.DiscountPct), 1, 'DiscountPct is 100% giveaway');
                 AssertEqual(Number(line.DiscountAmount), 0, 'DiscountAmount is 0 (100% discount is on DiscountPct)');
                 AssertEqual(Number(line.LineTotalNet), 0, 'LineTotalNet = 0');

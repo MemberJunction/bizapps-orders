@@ -219,7 +219,7 @@ export function LinesNowFulfilled(
 
     const done: string[] = [];
     for (const line of orderLines) {
-        if (line.FulfillmentStatus !== 'Pending') continue;
+        if ((line.FulfillmentStatus ?? 'Pending') !== 'Pending') continue;
         const required = Number(line.Quantity ?? 0);
         if (required <= 0) continue;
         const shipped = shippedByLine.get(line.ID.toLowerCase()) ?? 0;

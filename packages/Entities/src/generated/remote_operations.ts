@@ -3979,6 +3979,10 @@ export interface OrdersCreateShipmentLabelsInput {
     Preview?: boolean;
     /** Manual driver only: tracking number keyed by OrderShipmentID. */
     ManualTrackingNumbers?: Record<string, string>;
+    /** Explicit operator attestation that no label exists at the carrier before retrying a ManualReviewRequired row. */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional audit note recorded when ConfirmNoExistingLabel is true. */
+    OperatorConfirmationNote?: string | null;
 }
 
 export interface CreatedShipmentLabelEntry {
@@ -4081,6 +4085,10 @@ export interface OrdersRetryShipmentLabelsInput {
     OrderShipmentIDs?: string[];
     MaxCount?: number;
     Preview?: boolean;
+    /** Explicit operator attestation that no label exists at the carrier before retrying/closing a ManualReviewRequired row. */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional audit note recorded when ConfirmNoExistingLabel is true. */
+    OperatorConfirmationNote?: string | null;
 }
 
 export interface OrdersRetryShipmentLabelsOutput {

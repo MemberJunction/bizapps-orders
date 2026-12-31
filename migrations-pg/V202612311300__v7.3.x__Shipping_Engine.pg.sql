@@ -624,11 +624,1656 @@ BEGIN
     VALUES ('296d0888-ac0f-4aa4-87e1-9b6e47ceef91', v_ef_id, 3, 'ShipmentStatusChanged', 'ShipmentStatusChanged', NOW(), NOW());
   END IF;
 END $$;
-CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOutboundEvents" AS
+DO $do$
+DECLARE
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
+  v_target_name CONSTANT TEXT := 'vwOutboundEvents';
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwOutboundEvents" AS
 SELECT
     o.*,
     mjBizAppsOrdersOrderHeader_OrderHeaderID."OrderNumber" AS "OrderHeader",
     mjBizAppsOrdersOrderShipment_OrderShipmentID."TrackingNumber" AS "OrderShipment"
 FROM __mj_BizAppsOrders."OutboundEvent" AS o
 LEFT OUTER JOIN __mj_BizAppsOrders."OrderHeader" AS mjBizAppsOrdersOrderHeader_OrderHeaderID ON o."OrderHeaderID" = mjBizAppsOrdersOrderHeader_OrderHeaderID."ID"
-LEFT OUTER JOIN __mj_BizAppsOrders."OrderShipment" AS mjBizAppsOrdersOrderShipment_OrderShipmentID ON o."OrderShipmentID" = mjBizAppsOrdersOrderShipment_OrderShipmentID."ID";
+LEFT OUTER JOIN __mj_BizAppsOrders."OrderShipment" AS mjBizAppsOrdersOrderShipment_OrderShipmentID ON o."OrderShipmentID" = mjBizAppsOrdersOrderShipment_OrderShipmentID."ID"$vsql$;
+  v_target_oid OID;
+  v_dep RECORD;
+  v_captured JSONB[] := ARRAY[]::JSONB[];
+  v_n INTEGER;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  SELECT c.oid INTO v_target_oid
+  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+  WHERE n.nspname = v_target_schema AND c.relname = v_target_name AND c.relkind = 'v';
+  IF v_target_oid IS NOT NULL THEN
+    FOR v_dep IN
+      WITH RECURSIVE deps AS (
+        SELECT c.oid, c.relname AS name, n.nspname AS schema, 1 AS depth
+        FROM pg_rewrite r
+        JOIN pg_depend d ON d.objid = r.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE d.refobjid = v_target_oid AND d.deptype = 'n'
+          AND c.oid <> v_target_oid AND c.relkind = 'v'
+        UNION
+        SELECT c.oid, c.relname, n.nspname, p.depth + 1
+        FROM deps p
+        JOIN pg_rewrite r ON TRUE
+        JOIN pg_depend d ON d.objid = r.oid AND d.refobjid = p.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE c.relkind = 'v' AND c.oid <> p.oid
+      )
+      SELECT oid, name, schema, MAX(depth) AS max_depth,
+             pg_catalog.pg_get_viewdef(oid, true) AS viewdef
+      FROM deps GROUP BY oid, name, schema
+      ORDER BY MAX(depth) ASC
+    LOOP
+      v_captured := v_captured || jsonb_build_object(
+        'schema', v_dep.schema, 'name', v_dep.name, 'def', v_dep.viewdef);
+    END LOOP;
+  END IF;
+  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  EXECUTE vsql;
+  IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
+    FOR v_n IN 1..array_length(v_captured, 1) LOOP
+      BEGIN
+        EXECUTE format('CREATE VIEW %I.%I AS %s',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
+      EXCEPTION WHEN others THEN
+        RAISE WARNING 'Could not restore dependent view %.%: %',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', SQLERRM;
+      END;
+    END LOOP;
+  END IF;
+END;
+$do$;
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsOrders."vwOutboundEvents" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- =============================================================================
+-- PostgreSQL Triggers & CRUD Functions (MJ 6.3 parity)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateShippingProvider_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateShippingProvider" ON __mj_BizAppsOrders."ShippingProvider";
+CREATE TRIGGER "trgUpdateShippingProvider"
+    BEFORE UPDATE ON __mj_BizAppsOrders."ShippingProvider"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateShippingProvider_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateShippingProviderAccount_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateShippingProviderAccount" ON __mj_BizAppsOrders."ShippingProviderAccount";
+CREATE TRIGGER "trgUpdateShippingProviderAccount"
+    BEFORE UPDATE ON __mj_BizAppsOrders."ShippingProviderAccount"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateShippingProviderAccount_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateOrderShipment_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateOrderShipment" ON __mj_BizAppsOrders."OrderShipment";
+CREATE TRIGGER "trgUpdateOrderShipment"
+    BEFORE UPDATE ON __mj_BizAppsOrders."OrderShipment"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateOrderShipment_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateOrderShipmentLine_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateOrderShipmentLine" ON __mj_BizAppsOrders."OrderShipmentLine";
+CREATE TRIGGER "trgUpdateOrderShipmentLine"
+    BEFORE UPDATE ON __mj_BizAppsOrders."OrderShipmentLine"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateOrderShipmentLine_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateShipmentEventType_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateShipmentEventType" ON __mj_BizAppsOrders."ShipmentEventType";
+CREATE TRIGGER "trgUpdateShipmentEventType"
+    BEFORE UPDATE ON __mj_BizAppsOrders."ShipmentEventType"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateShipmentEventType_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateOrderShipmentEvent_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateOrderShipmentEvent" ON __mj_BizAppsOrders."OrderShipmentEvent";
+CREATE TRIGGER "trgUpdateOrderShipmentEvent"
+    BEFORE UPDATE ON __mj_BizAppsOrders."OrderShipmentEvent"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateOrderShipmentEvent_func"();
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateShippingProvider'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateShippingProvider"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Code VARCHAR(40) DEFAULT NULL,
+    IN p_Name VARCHAR(100) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_CredentialTypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CredentialTypeID UUID DEFAULT NULL,
+    IN p_IsAggregator_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsAggregator BOOLEAN DEFAULT NULL,
+    IN p_SupportsLabels_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SupportsLabels BOOLEAN DEFAULT NULL,
+    IN p_SupportsVoid_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SupportsVoid BOOLEAN DEFAULT NULL,
+    IN p_SupportsWebhooks_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SupportsWebhooks BOOLEAN DEFAULT NULL,
+    IN p_SupportsAddressValidation_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SupportsAddressValidation BOOLEAN DEFAULT NULL,
+    IN p_TrackingUrlTemplate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TrackingUrlTemplate VARCHAR(500) DEFAULT NULL,
+    IN p_Sequence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_IsActive_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsActive BOOLEAN DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwShippingProviders" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."ShippingProvider"
+            (
+                "ID",
+                "Code",
+                "Name",
+                "Description",
+                "CredentialTypeID",
+                "IsAggregator",
+                "SupportsLabels",
+                "SupportsVoid",
+                "SupportsWebhooks",
+                "SupportsAddressValidation",
+                "TrackingUrlTemplate",
+                "Sequence",
+                "IsActive"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Code,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE p_Description END,
+                CASE WHEN p_CredentialTypeID_Clear = TRUE THEN NULL ELSE p_CredentialTypeID END,
+                CASE WHEN p_IsAggregator_Clear = TRUE THEN NULL ELSE COALESCE(p_IsAggregator, FALSE) END,
+                CASE WHEN p_SupportsLabels_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsLabels, TRUE) END,
+                CASE WHEN p_SupportsVoid_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsVoid, TRUE) END,
+                CASE WHEN p_SupportsWebhooks_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsWebhooks, FALSE) END,
+                CASE WHEN p_SupportsAddressValidation_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsAddressValidation, FALSE) END,
+                CASE WHEN p_TrackingUrlTemplate_Clear = TRUE THEN NULL ELSE p_TrackingUrlTemplate END,
+                CASE WHEN p_Sequence_Clear = TRUE THEN NULL ELSE COALESCE(p_Sequence, 0) END,
+                CASE WHEN p_IsActive_Clear = TRUE THEN NULL ELSE COALESCE(p_IsActive, TRUE) END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."ShippingProvider"
+            (
+                "Code",
+                "Name",
+                "Description",
+                "CredentialTypeID",
+                "IsAggregator",
+                "SupportsLabels",
+                "SupportsVoid",
+                "SupportsWebhooks",
+                "SupportsAddressValidation",
+                "TrackingUrlTemplate",
+                "Sequence",
+                "IsActive"
+            )
+        VALUES
+            (
+                p_Code,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE p_Description END,
+                CASE WHEN p_CredentialTypeID_Clear = TRUE THEN NULL ELSE p_CredentialTypeID END,
+                CASE WHEN p_IsAggregator_Clear = TRUE THEN NULL ELSE COALESCE(p_IsAggregator, FALSE) END,
+                CASE WHEN p_SupportsLabels_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsLabels, TRUE) END,
+                CASE WHEN p_SupportsVoid_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsVoid, TRUE) END,
+                CASE WHEN p_SupportsWebhooks_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsWebhooks, FALSE) END,
+                CASE WHEN p_SupportsAddressValidation_Clear = TRUE THEN NULL ELSE COALESCE(p_SupportsAddressValidation, FALSE) END,
+                CASE WHEN p_TrackingUrlTemplate_Clear = TRUE THEN NULL ELSE p_TrackingUrlTemplate END,
+                CASE WHEN p_Sequence_Clear = TRUE THEN NULL ELSE COALESCE(p_Sequence, 0) END,
+                CASE WHEN p_IsActive_Clear = TRUE THEN NULL ELSE COALESCE(p_IsActive, TRUE) END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwShippingProviders" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateShippingProvider" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateShippingProvider'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateShippingProvider"(
+    IN p_ID UUID,
+    IN p_Code VARCHAR(40) DEFAULT NULL,
+    IN p_Name VARCHAR(100) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_CredentialTypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CredentialTypeID UUID DEFAULT NULL,
+    IN p_IsAggregator BOOLEAN DEFAULT NULL,
+    IN p_SupportsLabels BOOLEAN DEFAULT NULL,
+    IN p_SupportsVoid BOOLEAN DEFAULT NULL,
+    IN p_SupportsWebhooks BOOLEAN DEFAULT NULL,
+    IN p_SupportsAddressValidation BOOLEAN DEFAULT NULL,
+    IN p_TrackingUrlTemplate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TrackingUrlTemplate VARCHAR(500) DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwShippingProviders" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."ShippingProvider"
+    SET
+        "Code" = COALESCE(p_Code, "Code"),
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "CredentialTypeID" = CASE WHEN p_CredentialTypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_CredentialTypeID, "CredentialTypeID") END,
+        "IsAggregator" = COALESCE(p_IsAggregator, "IsAggregator"),
+        "SupportsLabels" = COALESCE(p_SupportsLabels, "SupportsLabels"),
+        "SupportsVoid" = COALESCE(p_SupportsVoid, "SupportsVoid"),
+        "SupportsWebhooks" = COALESCE(p_SupportsWebhooks, "SupportsWebhooks"),
+        "SupportsAddressValidation" = COALESCE(p_SupportsAddressValidation, "SupportsAddressValidation"),
+        "TrackingUrlTemplate" = CASE WHEN p_TrackingUrlTemplate_Clear = TRUE THEN NULL ELSE COALESCE(p_TrackingUrlTemplate, "TrackingUrlTemplate") END,
+        "Sequence" = COALESCE(p_Sequence, "Sequence"),
+        "IsActive" = COALESCE(p_IsActive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwShippingProviders" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateShippingProvider" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteShippingProvider'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteShippingProvider"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."ShippingProvider" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteShippingProvider" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateShippingProviderAccount'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateShippingProviderAccount"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_ShippingProviderID UUID DEFAULT NULL,
+    IN p_CompanyID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(200) DEFAULT NULL,
+    IN p_CredentialID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CredentialID UUID DEFAULT NULL,
+    IN p_CarrierAccountNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierAccountNumber VARCHAR(50) DEFAULT NULL,
+    IN p_IsLiveMode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsLiveMode BOOLEAN DEFAULT NULL,
+    IN p_Status_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_Priority_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Priority INTEGER DEFAULT NULL,
+    IN p_StartsAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EndsAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_IsDefault_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsDefault BOOLEAN DEFAULT NULL,
+    IN p_WeeklyLabelLimit_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WeeklyLabelLimit INTEGER DEFAULT NULL,
+    IN p_ShipFromAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipFromAddressID UUID DEFAULT NULL,
+    IN p_DefaultServiceLevel_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DefaultServiceLevel VARCHAR(60) DEFAULT NULL,
+    IN p_LabelFormat_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelFormat VARCHAR(10) DEFAULT NULL,
+    IN p_ConfigJSON_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfigJSON TEXT DEFAULT NULL,
+    IN p_Comments_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Comments TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwShippingProviderAccounts" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."ShippingProviderAccount"
+            (
+                "ID",
+                "ShippingProviderID",
+                "CompanyID",
+                "Name",
+                "CredentialID",
+                "CarrierAccountNumber",
+                "IsLiveMode",
+                "Status",
+                "Priority",
+                "StartsAt",
+                "EndsAt",
+                "IsDefault",
+                "WeeklyLabelLimit",
+                "ShipFromAddressID",
+                "DefaultServiceLevel",
+                "LabelFormat",
+                "ConfigJSON",
+                "Comments"
+            )
+        VALUES
+            (
+                p_ID,
+                p_ShippingProviderID,
+                p_CompanyID,
+                p_Name,
+                CASE WHEN p_CredentialID_Clear = TRUE THEN NULL ELSE p_CredentialID END,
+                CASE WHEN p_CarrierAccountNumber_Clear = TRUE THEN NULL ELSE p_CarrierAccountNumber END,
+                CASE WHEN p_IsLiveMode_Clear = TRUE THEN NULL ELSE COALESCE(p_IsLiveMode, FALSE) END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE COALESCE(p_Status, 'Pending') END,
+                CASE WHEN p_Priority_Clear = TRUE THEN NULL ELSE COALESCE(p_Priority, 100) END,
+                CASE WHEN p_StartsAt_Clear = TRUE THEN NULL ELSE p_StartsAt END,
+                CASE WHEN p_EndsAt_Clear = TRUE THEN NULL ELSE p_EndsAt END,
+                CASE WHEN p_IsDefault_Clear = TRUE THEN NULL ELSE COALESCE(p_IsDefault, FALSE) END,
+                CASE WHEN p_WeeklyLabelLimit_Clear = TRUE THEN NULL ELSE p_WeeklyLabelLimit END,
+                CASE WHEN p_ShipFromAddressID_Clear = TRUE THEN NULL ELSE p_ShipFromAddressID END,
+                CASE WHEN p_DefaultServiceLevel_Clear = TRUE THEN NULL ELSE p_DefaultServiceLevel END,
+                CASE WHEN p_LabelFormat_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelFormat, 'PDF') END,
+                CASE WHEN p_ConfigJSON_Clear = TRUE THEN NULL ELSE p_ConfigJSON END,
+                CASE WHEN p_Comments_Clear = TRUE THEN NULL ELSE p_Comments END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."ShippingProviderAccount"
+            (
+                "ShippingProviderID",
+                "CompanyID",
+                "Name",
+                "CredentialID",
+                "CarrierAccountNumber",
+                "IsLiveMode",
+                "Status",
+                "Priority",
+                "StartsAt",
+                "EndsAt",
+                "IsDefault",
+                "WeeklyLabelLimit",
+                "ShipFromAddressID",
+                "DefaultServiceLevel",
+                "LabelFormat",
+                "ConfigJSON",
+                "Comments"
+            )
+        VALUES
+            (
+                p_ShippingProviderID,
+                p_CompanyID,
+                p_Name,
+                CASE WHEN p_CredentialID_Clear = TRUE THEN NULL ELSE p_CredentialID END,
+                CASE WHEN p_CarrierAccountNumber_Clear = TRUE THEN NULL ELSE p_CarrierAccountNumber END,
+                CASE WHEN p_IsLiveMode_Clear = TRUE THEN NULL ELSE COALESCE(p_IsLiveMode, FALSE) END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE COALESCE(p_Status, 'Pending') END,
+                CASE WHEN p_Priority_Clear = TRUE THEN NULL ELSE COALESCE(p_Priority, 100) END,
+                CASE WHEN p_StartsAt_Clear = TRUE THEN NULL ELSE p_StartsAt END,
+                CASE WHEN p_EndsAt_Clear = TRUE THEN NULL ELSE p_EndsAt END,
+                CASE WHEN p_IsDefault_Clear = TRUE THEN NULL ELSE COALESCE(p_IsDefault, FALSE) END,
+                CASE WHEN p_WeeklyLabelLimit_Clear = TRUE THEN NULL ELSE p_WeeklyLabelLimit END,
+                CASE WHEN p_ShipFromAddressID_Clear = TRUE THEN NULL ELSE p_ShipFromAddressID END,
+                CASE WHEN p_DefaultServiceLevel_Clear = TRUE THEN NULL ELSE p_DefaultServiceLevel END,
+                CASE WHEN p_LabelFormat_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelFormat, 'PDF') END,
+                CASE WHEN p_ConfigJSON_Clear = TRUE THEN NULL ELSE p_ConfigJSON END,
+                CASE WHEN p_Comments_Clear = TRUE THEN NULL ELSE p_Comments END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwShippingProviderAccounts" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateShippingProviderAccount" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateShippingProviderAccount'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateShippingProviderAccount"(
+    IN p_ID UUID,
+    IN p_ShippingProviderID UUID DEFAULT NULL,
+    IN p_CompanyID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(200) DEFAULT NULL,
+    IN p_CredentialID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CredentialID UUID DEFAULT NULL,
+    IN p_CarrierAccountNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierAccountNumber VARCHAR(50) DEFAULT NULL,
+    IN p_IsLiveMode BOOLEAN DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_Priority INTEGER DEFAULT NULL,
+    IN p_StartsAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EndsAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_IsDefault BOOLEAN DEFAULT NULL,
+    IN p_WeeklyLabelLimit_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WeeklyLabelLimit INTEGER DEFAULT NULL,
+    IN p_ShipFromAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipFromAddressID UUID DEFAULT NULL,
+    IN p_DefaultServiceLevel_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DefaultServiceLevel VARCHAR(60) DEFAULT NULL,
+    IN p_LabelFormat VARCHAR(10) DEFAULT NULL,
+    IN p_ConfigJSON_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfigJSON TEXT DEFAULT NULL,
+    IN p_Comments_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Comments TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwShippingProviderAccounts" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."ShippingProviderAccount"
+    SET
+        "ShippingProviderID" = COALESCE(p_ShippingProviderID, "ShippingProviderID"),
+        "CompanyID" = COALESCE(p_CompanyID, "CompanyID"),
+        "Name" = COALESCE(p_Name, "Name"),
+        "CredentialID" = CASE WHEN p_CredentialID_Clear = TRUE THEN NULL ELSE COALESCE(p_CredentialID, "CredentialID") END,
+        "CarrierAccountNumber" = CASE WHEN p_CarrierAccountNumber_Clear = TRUE THEN NULL ELSE COALESCE(p_CarrierAccountNumber, "CarrierAccountNumber") END,
+        "IsLiveMode" = COALESCE(p_IsLiveMode, "IsLiveMode"),
+        "Status" = COALESCE(p_Status, "Status"),
+        "Priority" = COALESCE(p_Priority, "Priority"),
+        "StartsAt" = CASE WHEN p_StartsAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartsAt, "StartsAt") END,
+        "EndsAt" = CASE WHEN p_EndsAt_Clear = TRUE THEN NULL ELSE COALESCE(p_EndsAt, "EndsAt") END,
+        "IsDefault" = COALESCE(p_IsDefault, "IsDefault"),
+        "WeeklyLabelLimit" = CASE WHEN p_WeeklyLabelLimit_Clear = TRUE THEN NULL ELSE COALESCE(p_WeeklyLabelLimit, "WeeklyLabelLimit") END,
+        "ShipFromAddressID" = CASE WHEN p_ShipFromAddressID_Clear = TRUE THEN NULL ELSE COALESCE(p_ShipFromAddressID, "ShipFromAddressID") END,
+        "DefaultServiceLevel" = CASE WHEN p_DefaultServiceLevel_Clear = TRUE THEN NULL ELSE COALESCE(p_DefaultServiceLevel, "DefaultServiceLevel") END,
+        "LabelFormat" = COALESCE(p_LabelFormat, "LabelFormat"),
+        "ConfigJSON" = CASE WHEN p_ConfigJSON_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfigJSON, "ConfigJSON") END,
+        "Comments" = CASE WHEN p_Comments_Clear = TRUE THEN NULL ELSE COALESCE(p_Comments, "Comments") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwShippingProviderAccounts" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateShippingProviderAccount" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteShippingProviderAccount'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteShippingProviderAccount"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."ShippingProviderAccount" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteShippingProviderAccount" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateOrderShipment'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateOrderShipment"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_OrderHeaderID UUID DEFAULT NULL,
+    IN p_ShippingProviderAccountID UUID DEFAULT NULL,
+    IN p_CarrierCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierCode VARCHAR(40) DEFAULT NULL,
+    IN p_PackageSequence INTEGER DEFAULT NULL,
+    IN p_ServiceLevel_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ServiceLevel VARCHAR(60) DEFAULT NULL,
+    IN p_Status_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_IdempotencyKey VARCHAR(100) DEFAULT NULL,
+    IN p_LabelAttempt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelAttempt INTEGER DEFAULT NULL,
+    IN p_TrackingNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TrackingNumber VARCHAR(60) DEFAULT NULL,
+    IN p_MasterTrackingNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MasterTrackingNumber VARCHAR(60) DEFAULT NULL,
+    IN p_CarrierShipmentRef_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierShipmentRef VARCHAR(100) DEFAULT NULL,
+    IN p_LabelFormat_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelFormat VARCHAR(10) DEFAULT NULL,
+    IN p_LabelURL_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelURL VARCHAR(1000) DEFAULT NULL,
+    IN p_LabelFileID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelFileID UUID DEFAULT NULL,
+    IN p_PackingSlipFileID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PackingSlipFileID UUID DEFAULT NULL,
+    IN p_WeightValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WeightValue NUMERIC(10,3) DEFAULT NULL,
+    IN p_WeightUnit_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WeightUnit VARCHAR(4) DEFAULT NULL,
+    IN p_DimensionsJSON_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DimensionsJSON TEXT DEFAULT NULL,
+    IN p_CarrierChargeAmount_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierChargeAmount NUMERIC(18,2) DEFAULT NULL,
+    IN p_ShipToAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToAddressID UUID DEFAULT NULL,
+    IN p_ShipToAddressSnapshot TEXT DEFAULT NULL,
+    IN p_ShipToPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToPersonID UUID DEFAULT NULL,
+    IN p_ShipToOrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToOrganizationID UUID DEFAULT NULL,
+    IN p_LabelCreatedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelCreatedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CarrierAcceptedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierAcceptedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ShippedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShippedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EstimatedDeliveryAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EstimatedDeliveryAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DeliveredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DeliveredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_SignedBy_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SignedBy VARCHAR(200) DEFAULT NULL,
+    IN p_CancelledAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancelledAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CancelReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancelReason VARCHAR(500) DEFAULT NULL,
+    IN p_Attempts_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Attempts INTEGER DEFAULT NULL,
+    IN p_NextAttemptAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextAttemptAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_LeaseUntil_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LeaseUntil TIMESTAMPTZ DEFAULT NULL,
+    IN p_LastAttemptAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastAttemptAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_LastErrorCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastErrorCode VARCHAR(60) DEFAULT NULL,
+    IN p_LastError_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastError VARCHAR(2000) DEFAULT NULL,
+    IN p_LastTrackedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastTrackedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOrderShipments" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."OrderShipment"
+            (
+                "ID",
+                "OrderHeaderID",
+                "ShippingProviderAccountID",
+                "CarrierCode",
+                "PackageSequence",
+                "ServiceLevel",
+                "Status",
+                "IdempotencyKey",
+                "LabelAttempt",
+                "TrackingNumber",
+                "MasterTrackingNumber",
+                "CarrierShipmentRef",
+                "LabelFormat",
+                "LabelURL",
+                "LabelFileID",
+                "PackingSlipFileID",
+                "WeightValue",
+                "WeightUnit",
+                "DimensionsJSON",
+                "CarrierChargeAmount",
+                "ShipToAddressID",
+                "ShipToAddressSnapshot",
+                "ShipToPersonID",
+                "ShipToOrganizationID",
+                "LabelCreatedAt",
+                "CarrierAcceptedAt",
+                "ShippedAt",
+                "EstimatedDeliveryAt",
+                "DeliveredAt",
+                "SignedBy",
+                "CancelledAt",
+                "CancelReason",
+                "Attempts",
+                "NextAttemptAt",
+                "LeaseUntil",
+                "LastAttemptAt",
+                "LastErrorCode",
+                "LastError",
+                "LastTrackedAt",
+                "Notes"
+            )
+        VALUES
+            (
+                p_ID,
+                p_OrderHeaderID,
+                p_ShippingProviderAccountID,
+                CASE WHEN p_CarrierCode_Clear = TRUE THEN NULL ELSE p_CarrierCode END,
+                p_PackageSequence,
+                CASE WHEN p_ServiceLevel_Clear = TRUE THEN NULL ELSE p_ServiceLevel END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE COALESCE(p_Status, 'Pending') END,
+                p_IdempotencyKey,
+                CASE WHEN p_LabelAttempt_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelAttempt, 0) END,
+                CASE WHEN p_TrackingNumber_Clear = TRUE THEN NULL ELSE p_TrackingNumber END,
+                CASE WHEN p_MasterTrackingNumber_Clear = TRUE THEN NULL ELSE p_MasterTrackingNumber END,
+                CASE WHEN p_CarrierShipmentRef_Clear = TRUE THEN NULL ELSE p_CarrierShipmentRef END,
+                CASE WHEN p_LabelFormat_Clear = TRUE THEN NULL ELSE p_LabelFormat END,
+                CASE WHEN p_LabelURL_Clear = TRUE THEN NULL ELSE p_LabelURL END,
+                CASE WHEN p_LabelFileID_Clear = TRUE THEN NULL ELSE p_LabelFileID END,
+                CASE WHEN p_PackingSlipFileID_Clear = TRUE THEN NULL ELSE p_PackingSlipFileID END,
+                CASE WHEN p_WeightValue_Clear = TRUE THEN NULL ELSE p_WeightValue END,
+                CASE WHEN p_WeightUnit_Clear = TRUE THEN NULL ELSE p_WeightUnit END,
+                CASE WHEN p_DimensionsJSON_Clear = TRUE THEN NULL ELSE p_DimensionsJSON END,
+                CASE WHEN p_CarrierChargeAmount_Clear = TRUE THEN NULL ELSE p_CarrierChargeAmount END,
+                CASE WHEN p_ShipToAddressID_Clear = TRUE THEN NULL ELSE p_ShipToAddressID END,
+                p_ShipToAddressSnapshot,
+                CASE WHEN p_ShipToPersonID_Clear = TRUE THEN NULL ELSE p_ShipToPersonID END,
+                CASE WHEN p_ShipToOrganizationID_Clear = TRUE THEN NULL ELSE p_ShipToOrganizationID END,
+                CASE WHEN p_LabelCreatedAt_Clear = TRUE THEN NULL ELSE p_LabelCreatedAt END,
+                CASE WHEN p_CarrierAcceptedAt_Clear = TRUE THEN NULL ELSE p_CarrierAcceptedAt END,
+                CASE WHEN p_ShippedAt_Clear = TRUE THEN NULL ELSE p_ShippedAt END,
+                CASE WHEN p_EstimatedDeliveryAt_Clear = TRUE THEN NULL ELSE p_EstimatedDeliveryAt END,
+                CASE WHEN p_DeliveredAt_Clear = TRUE THEN NULL ELSE p_DeliveredAt END,
+                CASE WHEN p_SignedBy_Clear = TRUE THEN NULL ELSE p_SignedBy END,
+                CASE WHEN p_CancelledAt_Clear = TRUE THEN NULL ELSE p_CancelledAt END,
+                CASE WHEN p_CancelReason_Clear = TRUE THEN NULL ELSE p_CancelReason END,
+                CASE WHEN p_Attempts_Clear = TRUE THEN NULL ELSE COALESCE(p_Attempts, 0) END,
+                CASE WHEN p_NextAttemptAt_Clear = TRUE THEN NULL ELSE p_NextAttemptAt END,
+                CASE WHEN p_LeaseUntil_Clear = TRUE THEN NULL ELSE p_LeaseUntil END,
+                CASE WHEN p_LastAttemptAt_Clear = TRUE THEN NULL ELSE p_LastAttemptAt END,
+                CASE WHEN p_LastErrorCode_Clear = TRUE THEN NULL ELSE p_LastErrorCode END,
+                CASE WHEN p_LastError_Clear = TRUE THEN NULL ELSE p_LastError END,
+                CASE WHEN p_LastTrackedAt_Clear = TRUE THEN NULL ELSE p_LastTrackedAt END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."OrderShipment"
+            (
+                "OrderHeaderID",
+                "ShippingProviderAccountID",
+                "CarrierCode",
+                "PackageSequence",
+                "ServiceLevel",
+                "Status",
+                "IdempotencyKey",
+                "LabelAttempt",
+                "TrackingNumber",
+                "MasterTrackingNumber",
+                "CarrierShipmentRef",
+                "LabelFormat",
+                "LabelURL",
+                "LabelFileID",
+                "PackingSlipFileID",
+                "WeightValue",
+                "WeightUnit",
+                "DimensionsJSON",
+                "CarrierChargeAmount",
+                "ShipToAddressID",
+                "ShipToAddressSnapshot",
+                "ShipToPersonID",
+                "ShipToOrganizationID",
+                "LabelCreatedAt",
+                "CarrierAcceptedAt",
+                "ShippedAt",
+                "EstimatedDeliveryAt",
+                "DeliveredAt",
+                "SignedBy",
+                "CancelledAt",
+                "CancelReason",
+                "Attempts",
+                "NextAttemptAt",
+                "LeaseUntil",
+                "LastAttemptAt",
+                "LastErrorCode",
+                "LastError",
+                "LastTrackedAt",
+                "Notes"
+            )
+        VALUES
+            (
+                p_OrderHeaderID,
+                p_ShippingProviderAccountID,
+                CASE WHEN p_CarrierCode_Clear = TRUE THEN NULL ELSE p_CarrierCode END,
+                p_PackageSequence,
+                CASE WHEN p_ServiceLevel_Clear = TRUE THEN NULL ELSE p_ServiceLevel END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE COALESCE(p_Status, 'Pending') END,
+                p_IdempotencyKey,
+                CASE WHEN p_LabelAttempt_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelAttempt, 0) END,
+                CASE WHEN p_TrackingNumber_Clear = TRUE THEN NULL ELSE p_TrackingNumber END,
+                CASE WHEN p_MasterTrackingNumber_Clear = TRUE THEN NULL ELSE p_MasterTrackingNumber END,
+                CASE WHEN p_CarrierShipmentRef_Clear = TRUE THEN NULL ELSE p_CarrierShipmentRef END,
+                CASE WHEN p_LabelFormat_Clear = TRUE THEN NULL ELSE p_LabelFormat END,
+                CASE WHEN p_LabelURL_Clear = TRUE THEN NULL ELSE p_LabelURL END,
+                CASE WHEN p_LabelFileID_Clear = TRUE THEN NULL ELSE p_LabelFileID END,
+                CASE WHEN p_PackingSlipFileID_Clear = TRUE THEN NULL ELSE p_PackingSlipFileID END,
+                CASE WHEN p_WeightValue_Clear = TRUE THEN NULL ELSE p_WeightValue END,
+                CASE WHEN p_WeightUnit_Clear = TRUE THEN NULL ELSE p_WeightUnit END,
+                CASE WHEN p_DimensionsJSON_Clear = TRUE THEN NULL ELSE p_DimensionsJSON END,
+                CASE WHEN p_CarrierChargeAmount_Clear = TRUE THEN NULL ELSE p_CarrierChargeAmount END,
+                CASE WHEN p_ShipToAddressID_Clear = TRUE THEN NULL ELSE p_ShipToAddressID END,
+                p_ShipToAddressSnapshot,
+                CASE WHEN p_ShipToPersonID_Clear = TRUE THEN NULL ELSE p_ShipToPersonID END,
+                CASE WHEN p_ShipToOrganizationID_Clear = TRUE THEN NULL ELSE p_ShipToOrganizationID END,
+                CASE WHEN p_LabelCreatedAt_Clear = TRUE THEN NULL ELSE p_LabelCreatedAt END,
+                CASE WHEN p_CarrierAcceptedAt_Clear = TRUE THEN NULL ELSE p_CarrierAcceptedAt END,
+                CASE WHEN p_ShippedAt_Clear = TRUE THEN NULL ELSE p_ShippedAt END,
+                CASE WHEN p_EstimatedDeliveryAt_Clear = TRUE THEN NULL ELSE p_EstimatedDeliveryAt END,
+                CASE WHEN p_DeliveredAt_Clear = TRUE THEN NULL ELSE p_DeliveredAt END,
+                CASE WHEN p_SignedBy_Clear = TRUE THEN NULL ELSE p_SignedBy END,
+                CASE WHEN p_CancelledAt_Clear = TRUE THEN NULL ELSE p_CancelledAt END,
+                CASE WHEN p_CancelReason_Clear = TRUE THEN NULL ELSE p_CancelReason END,
+                CASE WHEN p_Attempts_Clear = TRUE THEN NULL ELSE COALESCE(p_Attempts, 0) END,
+                CASE WHEN p_NextAttemptAt_Clear = TRUE THEN NULL ELSE p_NextAttemptAt END,
+                CASE WHEN p_LeaseUntil_Clear = TRUE THEN NULL ELSE p_LeaseUntil END,
+                CASE WHEN p_LastAttemptAt_Clear = TRUE THEN NULL ELSE p_LastAttemptAt END,
+                CASE WHEN p_LastErrorCode_Clear = TRUE THEN NULL ELSE p_LastErrorCode END,
+                CASE WHEN p_LastError_Clear = TRUE THEN NULL ELSE p_LastError END,
+                CASE WHEN p_LastTrackedAt_Clear = TRUE THEN NULL ELSE p_LastTrackedAt END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOrderShipments" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateOrderShipment" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateOrderShipment'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateOrderShipment"(
+    IN p_ID UUID,
+    IN p_OrderHeaderID UUID DEFAULT NULL,
+    IN p_ShippingProviderAccountID UUID DEFAULT NULL,
+    IN p_CarrierCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierCode VARCHAR(40) DEFAULT NULL,
+    IN p_PackageSequence INTEGER DEFAULT NULL,
+    IN p_ServiceLevel_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ServiceLevel VARCHAR(60) DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_IdempotencyKey VARCHAR(100) DEFAULT NULL,
+    IN p_LabelAttempt INTEGER DEFAULT NULL,
+    IN p_TrackingNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TrackingNumber VARCHAR(60) DEFAULT NULL,
+    IN p_MasterTrackingNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MasterTrackingNumber VARCHAR(60) DEFAULT NULL,
+    IN p_CarrierShipmentRef_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierShipmentRef VARCHAR(100) DEFAULT NULL,
+    IN p_LabelFormat_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelFormat VARCHAR(10) DEFAULT NULL,
+    IN p_LabelURL_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelURL VARCHAR(1000) DEFAULT NULL,
+    IN p_LabelFileID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelFileID UUID DEFAULT NULL,
+    IN p_PackingSlipFileID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PackingSlipFileID UUID DEFAULT NULL,
+    IN p_WeightValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WeightValue NUMERIC(10,3) DEFAULT NULL,
+    IN p_WeightUnit_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WeightUnit VARCHAR(4) DEFAULT NULL,
+    IN p_DimensionsJSON_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DimensionsJSON TEXT DEFAULT NULL,
+    IN p_CarrierChargeAmount_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierChargeAmount NUMERIC(18,2) DEFAULT NULL,
+    IN p_ShipToAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToAddressID UUID DEFAULT NULL,
+    IN p_ShipToAddressSnapshot TEXT DEFAULT NULL,
+    IN p_ShipToPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToPersonID UUID DEFAULT NULL,
+    IN p_ShipToOrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToOrganizationID UUID DEFAULT NULL,
+    IN p_LabelCreatedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LabelCreatedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CarrierAcceptedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierAcceptedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ShippedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShippedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EstimatedDeliveryAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EstimatedDeliveryAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DeliveredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DeliveredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_SignedBy_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SignedBy VARCHAR(200) DEFAULT NULL,
+    IN p_CancelledAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancelledAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CancelReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancelReason VARCHAR(500) DEFAULT NULL,
+    IN p_Attempts INTEGER DEFAULT NULL,
+    IN p_NextAttemptAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextAttemptAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_LeaseUntil_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LeaseUntil TIMESTAMPTZ DEFAULT NULL,
+    IN p_LastAttemptAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastAttemptAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_LastErrorCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastErrorCode VARCHAR(60) DEFAULT NULL,
+    IN p_LastError_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastError VARCHAR(2000) DEFAULT NULL,
+    IN p_LastTrackedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastTrackedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOrderShipments" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."OrderShipment"
+    SET
+        "OrderHeaderID" = COALESCE(p_OrderHeaderID, "OrderHeaderID"),
+        "ShippingProviderAccountID" = COALESCE(p_ShippingProviderAccountID, "ShippingProviderAccountID"),
+        "CarrierCode" = CASE WHEN p_CarrierCode_Clear = TRUE THEN NULL ELSE COALESCE(p_CarrierCode, "CarrierCode") END,
+        "PackageSequence" = COALESCE(p_PackageSequence, "PackageSequence"),
+        "ServiceLevel" = CASE WHEN p_ServiceLevel_Clear = TRUE THEN NULL ELSE COALESCE(p_ServiceLevel, "ServiceLevel") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "IdempotencyKey" = COALESCE(p_IdempotencyKey, "IdempotencyKey"),
+        "LabelAttempt" = COALESCE(p_LabelAttempt, "LabelAttempt"),
+        "TrackingNumber" = CASE WHEN p_TrackingNumber_Clear = TRUE THEN NULL ELSE COALESCE(p_TrackingNumber, "TrackingNumber") END,
+        "MasterTrackingNumber" = CASE WHEN p_MasterTrackingNumber_Clear = TRUE THEN NULL ELSE COALESCE(p_MasterTrackingNumber, "MasterTrackingNumber") END,
+        "CarrierShipmentRef" = CASE WHEN p_CarrierShipmentRef_Clear = TRUE THEN NULL ELSE COALESCE(p_CarrierShipmentRef, "CarrierShipmentRef") END,
+        "LabelFormat" = CASE WHEN p_LabelFormat_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelFormat, "LabelFormat") END,
+        "LabelURL" = CASE WHEN p_LabelURL_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelURL, "LabelURL") END,
+        "LabelFileID" = CASE WHEN p_LabelFileID_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelFileID, "LabelFileID") END,
+        "PackingSlipFileID" = CASE WHEN p_PackingSlipFileID_Clear = TRUE THEN NULL ELSE COALESCE(p_PackingSlipFileID, "PackingSlipFileID") END,
+        "WeightValue" = CASE WHEN p_WeightValue_Clear = TRUE THEN NULL ELSE COALESCE(p_WeightValue, "WeightValue") END,
+        "WeightUnit" = CASE WHEN p_WeightUnit_Clear = TRUE THEN NULL ELSE COALESCE(p_WeightUnit, "WeightUnit") END,
+        "DimensionsJSON" = CASE WHEN p_DimensionsJSON_Clear = TRUE THEN NULL ELSE COALESCE(p_DimensionsJSON, "DimensionsJSON") END,
+        "CarrierChargeAmount" = CASE WHEN p_CarrierChargeAmount_Clear = TRUE THEN NULL ELSE COALESCE(p_CarrierChargeAmount, "CarrierChargeAmount") END,
+        "ShipToAddressID" = CASE WHEN p_ShipToAddressID_Clear = TRUE THEN NULL ELSE COALESCE(p_ShipToAddressID, "ShipToAddressID") END,
+        "ShipToAddressSnapshot" = COALESCE(p_ShipToAddressSnapshot, "ShipToAddressSnapshot"),
+        "ShipToPersonID" = CASE WHEN p_ShipToPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_ShipToPersonID, "ShipToPersonID") END,
+        "ShipToOrganizationID" = CASE WHEN p_ShipToOrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_ShipToOrganizationID, "ShipToOrganizationID") END,
+        "LabelCreatedAt" = CASE WHEN p_LabelCreatedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LabelCreatedAt, "LabelCreatedAt") END,
+        "CarrierAcceptedAt" = CASE WHEN p_CarrierAcceptedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CarrierAcceptedAt, "CarrierAcceptedAt") END,
+        "ShippedAt" = CASE WHEN p_ShippedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ShippedAt, "ShippedAt") END,
+        "EstimatedDeliveryAt" = CASE WHEN p_EstimatedDeliveryAt_Clear = TRUE THEN NULL ELSE COALESCE(p_EstimatedDeliveryAt, "EstimatedDeliveryAt") END,
+        "DeliveredAt" = CASE WHEN p_DeliveredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DeliveredAt, "DeliveredAt") END,
+        "SignedBy" = CASE WHEN p_SignedBy_Clear = TRUE THEN NULL ELSE COALESCE(p_SignedBy, "SignedBy") END,
+        "CancelledAt" = CASE WHEN p_CancelledAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelledAt, "CancelledAt") END,
+        "CancelReason" = CASE WHEN p_CancelReason_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelReason, "CancelReason") END,
+        "Attempts" = COALESCE(p_Attempts, "Attempts"),
+        "NextAttemptAt" = CASE WHEN p_NextAttemptAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextAttemptAt, "NextAttemptAt") END,
+        "LeaseUntil" = CASE WHEN p_LeaseUntil_Clear = TRUE THEN NULL ELSE COALESCE(p_LeaseUntil, "LeaseUntil") END,
+        "LastAttemptAt" = CASE WHEN p_LastAttemptAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastAttemptAt, "LastAttemptAt") END,
+        "LastErrorCode" = CASE WHEN p_LastErrorCode_Clear = TRUE THEN NULL ELSE COALESCE(p_LastErrorCode, "LastErrorCode") END,
+        "LastError" = CASE WHEN p_LastError_Clear = TRUE THEN NULL ELSE COALESCE(p_LastError, "LastError") END,
+        "LastTrackedAt" = CASE WHEN p_LastTrackedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastTrackedAt, "LastTrackedAt") END,
+        "Notes" = CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, "Notes") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOrderShipments" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateOrderShipment" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteOrderShipment'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteOrderShipment"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."OrderShipment" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteOrderShipment" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateOrderShipmentLine'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateOrderShipmentLine"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_OrderShipmentID UUID DEFAULT NULL,
+    IN p_OrderLineID UUID DEFAULT NULL,
+    IN p_Quantity NUMERIC(18,4) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOrderShipmentLines" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."OrderShipmentLine"
+            (
+                "ID",
+                "OrderShipmentID",
+                "OrderLineID",
+                "Quantity"
+            )
+        VALUES
+            (
+                p_ID,
+                p_OrderShipmentID,
+                p_OrderLineID,
+                p_Quantity
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."OrderShipmentLine"
+            (
+                "OrderShipmentID",
+                "OrderLineID",
+                "Quantity"
+            )
+        VALUES
+            (
+                p_OrderShipmentID,
+                p_OrderLineID,
+                p_Quantity
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOrderShipmentLines" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateOrderShipmentLine" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateOrderShipmentLine'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateOrderShipmentLine"(
+    IN p_ID UUID,
+    IN p_OrderShipmentID UUID DEFAULT NULL,
+    IN p_OrderLineID UUID DEFAULT NULL,
+    IN p_Quantity NUMERIC(18,4) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOrderShipmentLines" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."OrderShipmentLine"
+    SET
+        "OrderShipmentID" = COALESCE(p_OrderShipmentID, "OrderShipmentID"),
+        "OrderLineID" = COALESCE(p_OrderLineID, "OrderLineID"),
+        "Quantity" = COALESCE(p_Quantity, "Quantity"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOrderShipmentLines" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateOrderShipmentLine" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteOrderShipmentLine'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteOrderShipmentLine"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."OrderShipmentLine" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteOrderShipmentLine" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateShipmentEventType'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateShipmentEventType"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Code VARCHAR(40) DEFAULT NULL,
+    IN p_Name VARCHAR(100) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_ResultingStatus VARCHAR(20) DEFAULT NULL,
+    IN p_IsCarrierPossession_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsCarrierPossession BOOLEAN DEFAULT NULL,
+    IN p_IsTerminal_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsTerminal BOOLEAN DEFAULT NULL,
+    IN p_IsException_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsException BOOLEAN DEFAULT NULL,
+    IN p_RaisesOutboundEvent_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RaisesOutboundEvent BOOLEAN DEFAULT NULL,
+    IN p_IsActive_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsActive BOOLEAN DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwShipmentEventTypes" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."ShipmentEventType"
+            (
+                "ID",
+                "Code",
+                "Name",
+                "Description",
+                "Sequence",
+                "ResultingStatus",
+                "IsCarrierPossession",
+                "IsTerminal",
+                "IsException",
+                "RaisesOutboundEvent",
+                "IsActive"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Code,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE p_Description END,
+                p_Sequence,
+                p_ResultingStatus,
+                CASE WHEN p_IsCarrierPossession_Clear = TRUE THEN NULL ELSE COALESCE(p_IsCarrierPossession, FALSE) END,
+                CASE WHEN p_IsTerminal_Clear = TRUE THEN NULL ELSE COALESCE(p_IsTerminal, FALSE) END,
+                CASE WHEN p_IsException_Clear = TRUE THEN NULL ELSE COALESCE(p_IsException, FALSE) END,
+                CASE WHEN p_RaisesOutboundEvent_Clear = TRUE THEN NULL ELSE COALESCE(p_RaisesOutboundEvent, TRUE) END,
+                CASE WHEN p_IsActive_Clear = TRUE THEN NULL ELSE COALESCE(p_IsActive, TRUE) END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."ShipmentEventType"
+            (
+                "Code",
+                "Name",
+                "Description",
+                "Sequence",
+                "ResultingStatus",
+                "IsCarrierPossession",
+                "IsTerminal",
+                "IsException",
+                "RaisesOutboundEvent",
+                "IsActive"
+            )
+        VALUES
+            (
+                p_Code,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE p_Description END,
+                p_Sequence,
+                p_ResultingStatus,
+                CASE WHEN p_IsCarrierPossession_Clear = TRUE THEN NULL ELSE COALESCE(p_IsCarrierPossession, FALSE) END,
+                CASE WHEN p_IsTerminal_Clear = TRUE THEN NULL ELSE COALESCE(p_IsTerminal, FALSE) END,
+                CASE WHEN p_IsException_Clear = TRUE THEN NULL ELSE COALESCE(p_IsException, FALSE) END,
+                CASE WHEN p_RaisesOutboundEvent_Clear = TRUE THEN NULL ELSE COALESCE(p_RaisesOutboundEvent, TRUE) END,
+                CASE WHEN p_IsActive_Clear = TRUE THEN NULL ELSE COALESCE(p_IsActive, TRUE) END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwShipmentEventTypes" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateShipmentEventType" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateShipmentEventType'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateShipmentEventType"(
+    IN p_ID UUID,
+    IN p_Code VARCHAR(40) DEFAULT NULL,
+    IN p_Name VARCHAR(100) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_ResultingStatus VARCHAR(20) DEFAULT NULL,
+    IN p_IsCarrierPossession BOOLEAN DEFAULT NULL,
+    IN p_IsTerminal BOOLEAN DEFAULT NULL,
+    IN p_IsException BOOLEAN DEFAULT NULL,
+    IN p_RaisesOutboundEvent BOOLEAN DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwShipmentEventTypes" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."ShipmentEventType"
+    SET
+        "Code" = COALESCE(p_Code, "Code"),
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "Sequence" = COALESCE(p_Sequence, "Sequence"),
+        "ResultingStatus" = COALESCE(p_ResultingStatus, "ResultingStatus"),
+        "IsCarrierPossession" = COALESCE(p_IsCarrierPossession, "IsCarrierPossession"),
+        "IsTerminal" = COALESCE(p_IsTerminal, "IsTerminal"),
+        "IsException" = COALESCE(p_IsException, "IsException"),
+        "RaisesOutboundEvent" = COALESCE(p_RaisesOutboundEvent, "RaisesOutboundEvent"),
+        "IsActive" = COALESCE(p_IsActive, "IsActive"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwShipmentEventTypes" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateShipmentEventType" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteShipmentEventType'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteShipmentEventType"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."ShipmentEventType" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteShipmentEventType" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateOrderShipmentEvent'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateOrderShipmentEvent"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_OrderShipmentID UUID DEFAULT NULL,
+    IN p_ShipmentEventTypeID UUID DEFAULT NULL,
+    IN p_EventAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ReceivedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ReceivedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Source VARCHAR(20) DEFAULT NULL,
+    IN p_CarrierEventKey VARCHAR(200) DEFAULT NULL,
+    IN p_CarrierEventCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierEventCode VARCHAR(60) DEFAULT NULL,
+    IN p_CarrierDescription_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierDescription VARCHAR(500) DEFAULT NULL,
+    IN p_LocationCity_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationCity VARCHAR(100) DEFAULT NULL,
+    IN p_LocationStateProvince_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationStateProvince VARCHAR(100) DEFAULT NULL,
+    IN p_LocationPostalCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationPostalCode VARCHAR(20) DEFAULT NULL,
+    IN p_LocationCountry_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationCountry VARCHAR(2) DEFAULT NULL,
+    IN p_SignedBy_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SignedBy VARCHAR(200) DEFAULT NULL,
+    IN p_RawPayloadJSON_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RawPayloadJSON TEXT DEFAULT NULL,
+    IN p_RecordedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RecordedByUserID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOrderShipmentEvents" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."OrderShipmentEvent"
+            (
+                "ID",
+                "OrderShipmentID",
+                "ShipmentEventTypeID",
+                "EventAt",
+                "ReceivedAt",
+                "Source",
+                "CarrierEventKey",
+                "CarrierEventCode",
+                "CarrierDescription",
+                "LocationCity",
+                "LocationStateProvince",
+                "LocationPostalCode",
+                "LocationCountry",
+                "SignedBy",
+                "RawPayloadJSON",
+                "RecordedByUserID"
+            )
+        VALUES
+            (
+                p_ID,
+                p_OrderShipmentID,
+                p_ShipmentEventTypeID,
+                p_EventAt,
+                CASE WHEN p_ReceivedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ReceivedAt, (sysdatetimeoffset())) END,
+                p_Source,
+                p_CarrierEventKey,
+                CASE WHEN p_CarrierEventCode_Clear = TRUE THEN NULL ELSE p_CarrierEventCode END,
+                CASE WHEN p_CarrierDescription_Clear = TRUE THEN NULL ELSE p_CarrierDescription END,
+                CASE WHEN p_LocationCity_Clear = TRUE THEN NULL ELSE p_LocationCity END,
+                CASE WHEN p_LocationStateProvince_Clear = TRUE THEN NULL ELSE p_LocationStateProvince END,
+                CASE WHEN p_LocationPostalCode_Clear = TRUE THEN NULL ELSE p_LocationPostalCode END,
+                CASE WHEN p_LocationCountry_Clear = TRUE THEN NULL ELSE p_LocationCountry END,
+                CASE WHEN p_SignedBy_Clear = TRUE THEN NULL ELSE p_SignedBy END,
+                CASE WHEN p_RawPayloadJSON_Clear = TRUE THEN NULL ELSE p_RawPayloadJSON END,
+                CASE WHEN p_RecordedByUserID_Clear = TRUE THEN NULL ELSE p_RecordedByUserID END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."OrderShipmentEvent"
+            (
+                "OrderShipmentID",
+                "ShipmentEventTypeID",
+                "EventAt",
+                "ReceivedAt",
+                "Source",
+                "CarrierEventKey",
+                "CarrierEventCode",
+                "CarrierDescription",
+                "LocationCity",
+                "LocationStateProvince",
+                "LocationPostalCode",
+                "LocationCountry",
+                "SignedBy",
+                "RawPayloadJSON",
+                "RecordedByUserID"
+            )
+        VALUES
+            (
+                p_OrderShipmentID,
+                p_ShipmentEventTypeID,
+                p_EventAt,
+                CASE WHEN p_ReceivedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ReceivedAt, (sysdatetimeoffset())) END,
+                p_Source,
+                p_CarrierEventKey,
+                CASE WHEN p_CarrierEventCode_Clear = TRUE THEN NULL ELSE p_CarrierEventCode END,
+                CASE WHEN p_CarrierDescription_Clear = TRUE THEN NULL ELSE p_CarrierDescription END,
+                CASE WHEN p_LocationCity_Clear = TRUE THEN NULL ELSE p_LocationCity END,
+                CASE WHEN p_LocationStateProvince_Clear = TRUE THEN NULL ELSE p_LocationStateProvince END,
+                CASE WHEN p_LocationPostalCode_Clear = TRUE THEN NULL ELSE p_LocationPostalCode END,
+                CASE WHEN p_LocationCountry_Clear = TRUE THEN NULL ELSE p_LocationCountry END,
+                CASE WHEN p_SignedBy_Clear = TRUE THEN NULL ELSE p_SignedBy END,
+                CASE WHEN p_RawPayloadJSON_Clear = TRUE THEN NULL ELSE p_RawPayloadJSON END,
+                CASE WHEN p_RecordedByUserID_Clear = TRUE THEN NULL ELSE p_RecordedByUserID END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOrderShipmentEvents" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateOrderShipmentEvent" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateOrderShipmentEvent'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateOrderShipmentEvent"(
+    IN p_ID UUID,
+    IN p_OrderShipmentID UUID DEFAULT NULL,
+    IN p_ShipmentEventTypeID UUID DEFAULT NULL,
+    IN p_EventAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ReceivedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Source VARCHAR(20) DEFAULT NULL,
+    IN p_CarrierEventKey VARCHAR(200) DEFAULT NULL,
+    IN p_CarrierEventCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierEventCode VARCHAR(60) DEFAULT NULL,
+    IN p_CarrierDescription_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CarrierDescription VARCHAR(500) DEFAULT NULL,
+    IN p_LocationCity_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationCity VARCHAR(100) DEFAULT NULL,
+    IN p_LocationStateProvince_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationStateProvince VARCHAR(100) DEFAULT NULL,
+    IN p_LocationPostalCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationPostalCode VARCHAR(20) DEFAULT NULL,
+    IN p_LocationCountry_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LocationCountry VARCHAR(2) DEFAULT NULL,
+    IN p_SignedBy_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SignedBy VARCHAR(200) DEFAULT NULL,
+    IN p_RawPayloadJSON_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RawPayloadJSON TEXT DEFAULT NULL,
+    IN p_RecordedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RecordedByUserID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOrderShipmentEvents" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."OrderShipmentEvent"
+    SET
+        "OrderShipmentID" = COALESCE(p_OrderShipmentID, "OrderShipmentID"),
+        "ShipmentEventTypeID" = COALESCE(p_ShipmentEventTypeID, "ShipmentEventTypeID"),
+        "EventAt" = COALESCE(p_EventAt, "EventAt"),
+        "ReceivedAt" = COALESCE(p_ReceivedAt, "ReceivedAt"),
+        "Source" = COALESCE(p_Source, "Source"),
+        "CarrierEventKey" = COALESCE(p_CarrierEventKey, "CarrierEventKey"),
+        "CarrierEventCode" = CASE WHEN p_CarrierEventCode_Clear = TRUE THEN NULL ELSE COALESCE(p_CarrierEventCode, "CarrierEventCode") END,
+        "CarrierDescription" = CASE WHEN p_CarrierDescription_Clear = TRUE THEN NULL ELSE COALESCE(p_CarrierDescription, "CarrierDescription") END,
+        "LocationCity" = CASE WHEN p_LocationCity_Clear = TRUE THEN NULL ELSE COALESCE(p_LocationCity, "LocationCity") END,
+        "LocationStateProvince" = CASE WHEN p_LocationStateProvince_Clear = TRUE THEN NULL ELSE COALESCE(p_LocationStateProvince, "LocationStateProvince") END,
+        "LocationPostalCode" = CASE WHEN p_LocationPostalCode_Clear = TRUE THEN NULL ELSE COALESCE(p_LocationPostalCode, "LocationPostalCode") END,
+        "LocationCountry" = CASE WHEN p_LocationCountry_Clear = TRUE THEN NULL ELSE COALESCE(p_LocationCountry, "LocationCountry") END,
+        "SignedBy" = CASE WHEN p_SignedBy_Clear = TRUE THEN NULL ELSE COALESCE(p_SignedBy, "SignedBy") END,
+        "RawPayloadJSON" = CASE WHEN p_RawPayloadJSON_Clear = TRUE THEN NULL ELSE COALESCE(p_RawPayloadJSON, "RawPayloadJSON") END,
+        "RecordedByUserID" = CASE WHEN p_RecordedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_RecordedByUserID, "RecordedByUserID") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOrderShipmentEvents" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateOrderShipmentEvent" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteOrderShipmentEvent'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteOrderShipmentEvent"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."OrderShipmentEvent" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteOrderShipmentEvent" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateOutboundEvent'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateOutboundEvent"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_EventType VARCHAR(40) DEFAULT NULL,
+    IN p_OrderHeaderID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderHeaderID UUID DEFAULT NULL,
+    IN p_EntitlementGrantID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementGrantID UUID DEFAULT NULL,
+    IN p_OrderShipmentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderShipmentID UUID DEFAULT NULL,
+    IN p_PayloadJSON TEXT DEFAULT NULL,
+    IN p_OccurredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OccurredAt TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOutboundEvents" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."OutboundEvent"
+            (
+                "ID",
+                "EventType",
+                "OrderHeaderID",
+                "EntitlementGrantID",
+                "OrderShipmentID",
+                "PayloadJSON",
+                "OccurredAt"
+            )
+        VALUES
+            (
+                p_ID,
+                p_EventType,
+                CASE WHEN p_OrderHeaderID_Clear = TRUE THEN NULL ELSE p_OrderHeaderID END,
+                CASE WHEN p_EntitlementGrantID_Clear = TRUE THEN NULL ELSE p_EntitlementGrantID END,
+                CASE WHEN p_OrderShipmentID_Clear = TRUE THEN NULL ELSE p_OrderShipmentID END,
+                p_PayloadJSON,
+                CASE WHEN p_OccurredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OccurredAt, NOW()) END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."OutboundEvent"
+            (
+                "EventType",
+                "OrderHeaderID",
+                "EntitlementGrantID",
+                "OrderShipmentID",
+                "PayloadJSON",
+                "OccurredAt"
+            )
+        VALUES
+            (
+                p_EventType,
+                CASE WHEN p_OrderHeaderID_Clear = TRUE THEN NULL ELSE p_OrderHeaderID END,
+                CASE WHEN p_EntitlementGrantID_Clear = TRUE THEN NULL ELSE p_EntitlementGrantID END,
+                CASE WHEN p_OrderShipmentID_Clear = TRUE THEN NULL ELSE p_OrderShipmentID END,
+                p_PayloadJSON,
+                CASE WHEN p_OccurredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OccurredAt, NOW()) END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOutboundEvents" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateOutboundEvent" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateOutboundEvent'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateOutboundEvent"(
+    IN p_ID UUID,
+    IN p_EventType VARCHAR(40) DEFAULT NULL,
+    IN p_OrderHeaderID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderHeaderID UUID DEFAULT NULL,
+    IN p_EntitlementGrantID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementGrantID UUID DEFAULT NULL,
+    IN p_OrderShipmentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderShipmentID UUID DEFAULT NULL,
+    IN p_PayloadJSON TEXT DEFAULT NULL,
+    IN p_OccurredAt TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwOutboundEvents" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."OutboundEvent"
+    SET
+        "EventType" = COALESCE(p_EventType, "EventType"),
+        "OrderHeaderID" = CASE WHEN p_OrderHeaderID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrderHeaderID, "OrderHeaderID") END,
+        "EntitlementGrantID" = CASE WHEN p_EntitlementGrantID_Clear = TRUE THEN NULL ELSE COALESCE(p_EntitlementGrantID, "EntitlementGrantID") END,
+        "OrderShipmentID" = CASE WHEN p_OrderShipmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrderShipmentID, "OrderShipmentID") END,
+        "PayloadJSON" = COALESCE(p_PayloadJSON, "PayloadJSON"),
+        "OccurredAt" = COALESCE(p_OccurredAt, "OccurredAt"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwOutboundEvents" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateOutboundEvent" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;

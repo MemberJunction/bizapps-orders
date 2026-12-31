@@ -48,7 +48,7 @@ import {
     EnsureTaskLink,
     type ApprovalTaskContext,
 } from './ConcessionApprovalTask.js';
-import { MarkSystemFreeOrder } from './FreeOrderAuthority.js';
+import { MarkSystemFreeOrder, WithSystemFreeOrder } from './FreeOrderAuthority.js';
 import { OrdersSettings } from './OrdersSettings.js';
 import { OpenPaymentIntent, SUPPORTED_PAYMENT_CURRENCY } from './PaymentIntentService.js';
 import { RunViewsBatch } from './run-views-batch.js';
@@ -1354,7 +1354,10 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                 }
 
                 if (input.Action === 'Skip' || input.Action === 'Cancel') {
-                    // F-5: Refuse Skip/Cancel if the Draft order has a Succeeded or Processing PaymentIntent!
+                    // F-2 & F-5: Check existing PaymentIntents on the Draft order!
+                    // Refuse Skip/Cancel if any intent is Succeeded or Processing; track whether ANY
+                    // intent (e.g. Failed) exists because FK_PaymentIntent_OrderHeader blocks Draft delete.
+                    let hasAnyPaymentIntent = false;
                     if (sof.OrderHeaderID) {
                         const piRes = await rv.RunView<{ ID: string; Status: string }>(
                             {
@@ -1372,7 +1375,9 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             });
                             continue;
                         }
-                        const blocking = (piRes.Results ?? []).find(
+                        const intents = piRes.Results ?? [];
+                        hasAnyPaymentIntent = intents.length > 0;
+                        const blocking = intents.find(
                             (pi) => pi.Status === 'Succeeded' || pi.Status === 'Processing',
                         );
                         if (blocking) {
@@ -1384,8 +1389,8 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                         }
                     }
 
-                    // F-5: Execute inside ONE transaction: clear OrderLineID & save final fulfillment status FIRST
-                    // so FK_SOF_OrderLine is released BEFORE removing the Draft OrderLine & re-pricing!
+                    // F-2 & F-5: Execute inside ONE transaction: clear OrderLineID & save final fulfillment status FIRST
+                    // so FK_SOF_OrderLine is released BEFORE modifying/voiding/deleting the Draft OrderHeader!
                     const newStatus = input.Action === 'Skip' ? 'Skipped' : 'Cancelled';
                     const draftOrderID = sof.OrderHeaderID;
                     const targetOrderLineID = sof.OrderLineID;
@@ -1395,7 +1400,7 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     if (hasTx) await dbProvider.BeginTransaction();
                     try {
                         let draftOrder: OrderHeaderEntity | null = null;
-                        let deleteWholeDraft = false;
+                        let isLastLineOnDraft = false;
                         if (draftOrderID && targetOrderLineID) {
                             const order = await provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, user);
                             if ((await order.Load(draftOrderID)) && order.Status === 'Draft') {
@@ -1405,10 +1410,13 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                                 );
                                 if (targetLine) {
                                     draftOrder = order;
-                                    deleteWholeDraft = order.Lines.Items.length <= 1;
+                                    isLastLineOnDraft = order.Lines.Items.length <= 1;
                                 }
                             }
                         }
+
+                        // Only delete the Draft order if it is the last line AND has NO PaymentIntents (FK_PaymentIntent_OrderHeader!)
+                        const deleteWholeDraft = isLastLineOnDraft && !hasAnyPaymentIntent;
 
                         sof.Status = newStatus;
                         sof.SkipReason = input.Action === 'Skip' ? 'ManualSkip' : null;
@@ -1426,10 +1434,18 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
 
                         if (draftOrder && targetOrderLineID) {
                             if (deleteWholeDraft) {
-                                // Last line on Draft order: delete the empty Draft order cleanly
+                                // Last line and zero PaymentIntents: delete the empty Draft order cleanly
                                 if (!(await draftOrder.Delete())) {
                                     throw new Error(
                                         `Could not delete empty Draft order ${draftOrder.OrderNumber}: ${draftOrder.LatestResult?.CompleteMessage ?? 'delete failed'}`,
+                                    );
+                                }
+                            } else if (isLastLineOnDraft && hasAnyPaymentIntent) {
+                                // F-2: Preserve failed PaymentIntent FK by voiding the Draft order instead of deleting it!
+                                draftOrder.Status = 'Voided';
+                                if (!(await draftOrder.Save())) {
+                                    throw new Error(
+                                        `Could not void Draft order ${draftOrder.OrderNumber} with existing failed payment intent: ${draftOrder.LatestResult?.CompleteMessage ?? 'save failed'}`,
                                     );
                                 }
                             } else {
@@ -1469,7 +1485,7 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     continue;
                 }
 
-                // Action === 'Retry' (F-6, F-7 & F-26)
+                // Action === 'Retry' (F-5, F-6, F-7, F-10 & F-26)
                 if (sof.OrderHeaderID) {
                     const orderKey = sof.OrderHeaderID.toLowerCase();
                     if (handledOrderRetries.has(orderKey)) {
@@ -1499,12 +1515,17 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     const so = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
                     await so.Load(sol.StandingOrderID);
 
-                    // F-6 & F-7: Reconcile existing PaymentIntents on this order BEFORE issuing any new charge!
-                    const existingIntentsRes = await rv.RunView<{ ID: string; Status: string }>(
+                    // F-5, F-6 & F-7: Reconcile existing PaymentIntents on this order BEFORE issuing any new charge!
+                    const existingIntentsRes = await rv.RunView<{
+                        ID: string;
+                        Status: string;
+                        PaymentProviderID: string | null;
+                        ProviderIntentID: string | null;
+                    }>(
                         {
                             EntityName: PAYMENT_INTENT_ENTITY,
                             ExtraFilter: `OrderHeaderID = '${RequireUUID(order.ID, 'OrderHeaderID')}'`,
-                            Fields: ['ID', 'Status'],
+                            Fields: ['ID', 'Status', 'PaymentProviderID', 'ProviderIntentID'],
                             ResultType: 'simple',
                         },
                         user,
@@ -1542,7 +1563,7 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
 
                     // F-6: Refuse blind recharge on PaymentOutcomeUnknown ONLY when no Succeeded intent exists
                     // AND not all recorded intents settled as Failed (e.g. a Processing ACH that later Failed IS a known decline)!
-                    const isConfirmOnlyRecovery = orderHeldRows.every((r) => r.HoldReason === 'OrderConfirmFailed');
+                    const isConfirmOnlyRecovery = !succeededIntent && orderHeldRows.every((r) => r.HoldReason === 'OrderConfirmFailed');
                     if (
                         !isConfirmOnlyRecovery &&
                         !succeededIntent &&
@@ -1556,8 +1577,10 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                         continue;
                     }
 
-                    const cpmID = newCpmID ?? so.CustomerPaymentMethodID;
-                    if (newCpmID) {
+                    // Preserve the original card before optionally updating SO for a fresh charge (F-5)
+                    const originalCpmID = so.CustomerPaymentMethodID;
+                    const cpmID = newCpmID ?? originalCpmID;
+                    if (newCpmID && !succeededIntent) {
                         so.CustomerPaymentMethodID = newCpmID;
                         if (!(await so.Save())) {
                             out.Failures.push({
@@ -1570,9 +1593,64 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
 
                     const today = (await CalendarDayOrToday(null, provider, user)).toISOString().slice(0, 10);
                     let intentIdToCapture: string | null = succeededIntent?.ID ?? null;
-                    let captureDetail: { PaymentProviderID: string; ProviderInstrumentRef: string; SourceCustomerPaymentMethodID: string } | null = null;
+                    let captureDetail: {
+                        PaymentProviderID: string;
+                        ProviderInstrumentRef?: string;
+                        SourceCustomerPaymentMethodID?: string;
+                    } | null = null;
 
-                    if (!isConfirmOnlyRecovery && !so.IsFreeOrder && cpmID && Number(order.TotalGross ?? 0) > 0) {
+                    if (succeededIntent) {
+                        // F-5: A Succeeded PaymentIntent ALREADY took money -> ALWAYS build captureDetail from the
+                        // original charge (NEVER skip capture if SO was switched to Free/InvoiceTerms, and NEVER
+                        // attribute the capture to a newly chosen NewCustomerPaymentMethodID!).
+                        let providerID = succeededIntent.PaymentProviderID ?? null;
+                        let instrumentRef: string | undefined;
+                        let sourceCpmID: string | undefined;
+                        if (originalCpmID) {
+                            const origCpmRes = await rv.RunView<{ ID: string; PaymentDetailID: string }>(
+                                {
+                                    EntityName: CUSTOMER_PAYMENT_METHOD_ENTITY,
+                                    ExtraFilter: `ID = '${RequireUUID(originalCpmID, 'CustomerPaymentMethodID')}'`,
+                                    Fields: ['ID', 'PaymentDetailID'],
+                                    MaxRows: 1,
+                                    ResultType: 'simple',
+                                },
+                                user,
+                            );
+                            const origPdID = origCpmRes.Success ? origCpmRes.Results?.[0]?.PaymentDetailID : undefined;
+                            if (origPdID) {
+                                const origPdRes = await rv.RunView<{
+                                    PaymentProviderID: string | null;
+                                    ProviderInstrumentRef: string | null;
+                                }>(
+                                    {
+                                        EntityName: PAYMENT_DETAIL_ENTITY,
+                                        ExtraFilter: `ID = '${RequireUUID(origPdID, 'PaymentDetailID')}'`,
+                                        Fields: ['PaymentProviderID', 'ProviderInstrumentRef'],
+                                        MaxRows: 1,
+                                        ResultType: 'simple',
+                                    },
+                                    user,
+                                );
+                                const origPd = origPdRes.Success ? origPdRes.Results?.[0] : undefined;
+                                if (!providerID && origPd?.PaymentProviderID) providerID = origPd.PaymentProviderID;
+                                if (origPd?.ProviderInstrumentRef) instrumentRef = origPd.ProviderInstrumentRef;
+                                sourceCpmID = originalCpmID;
+                            }
+                        }
+                        if (!providerID) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: `Succeeded PaymentIntent ${succeededIntent.ID} has no PaymentProviderID; cannot book capture.`,
+                            });
+                            continue;
+                        }
+                        captureDetail = {
+                            PaymentProviderID: providerID,
+                            ...(instrumentRef ? { ProviderInstrumentRef: instrumentRef } : {}),
+                            ...(sourceCpmID ? { SourceCustomerPaymentMethodID: sourceCpmID } : {}),
+                        };
+                    } else if (!isConfirmOnlyRecovery && !so.IsFreeOrder && cpmID && Number(order.TotalGross ?? 0) > 0) {
                         const cpmRes = await rv.RunView<{ ID: string; IsActive: boolean; PaymentDetailID: string }>(
                             {
                                 EntityName: CUSTOMER_PAYMENT_METHOD_ENTITY,
@@ -1584,14 +1662,14 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             user,
                         );
                         const cpmRow = cpmRes.Results?.[0];
-                        if (!intentIdToCapture && (!cpmRow || !cpmRow.IsActive)) {
+                        if (!cpmRow || !cpmRow.IsActive) {
                             out.Failures.push({
                                 StandingOrderFulfillmentID: id,
                                 Error: 'CustomerPaymentMethod is inactive; provide an active NewCustomerPaymentMethodID.',
                             });
                             continue;
                         }
-                        const pdID = cpmRow?.PaymentDetailID;
+                        const pdID = cpmRow.PaymentDetailID;
                         const pdRes = pdID
                             ? await rv.RunView<{
                                   PaymentProviderID: string | null;
@@ -1622,40 +1700,43 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             SourceCustomerPaymentMethodID: cpmID,
                         };
 
-                        if (!intentIdToCapture) {
-                            // F-7: Include payment method AND attempt count in idempotency key so same-day new-card retry works cleanly
-                            const attemptNumber = existingIntents.length + 1;
-                            const intentRes = await OpenPaymentIntent(
-                                {
-                                    PaymentProviderID: pd.PaymentProviderID,
-                                    Amount: Number(order.TotalGross),
-                                    CurrencyCode: SUPPORTED_PAYMENT_CURRENCY,
-                                    OrderHeaderID: order.ID,
-                                    BillToPersonID: order.BillToPersonID,
-                                    BillToOrganizationID: order.BillToPersonID ? null : order.BillToOrganizationID,
-                                    ProviderCustomerRef: pd.ProviderCustomerRef,
-                                    ProviderInstrumentRef: pd.ProviderInstrumentRef,
-                                    IdempotencyKey: `so-retry:${order.ID}:${cpmID}:${attemptNumber}`,
-                                    Description: `Retry standing order ${order.OrderNumber}`,
-                                },
-                                provider,
-                                user,
-                            );
-                            if (!intentRes.Success || intentRes.Status !== 'Succeeded' || !intentRes.PaymentIntentID) {
-                                out.Failures.push({
-                                    StandingOrderFulfillmentID: id,
-                                    Error: intentRes.Reason ?? `Retry card charge returned status '${intentRes.Status}'.`,
-                                });
-                                continue;
-                            }
-                            intentIdToCapture = intentRes.PaymentIntentID;
+                        // F-7: Include payment method AND attempt count in idempotency key so same-day new-card retry works cleanly
+                        const attemptNumber = existingIntents.length + 1;
+                        const intentRes = await OpenPaymentIntent(
+                            {
+                                PaymentProviderID: pd.PaymentProviderID,
+                                Amount: Number(order.TotalGross),
+                                CurrencyCode: SUPPORTED_PAYMENT_CURRENCY,
+                                OrderHeaderID: order.ID,
+                                BillToPersonID: order.BillToPersonID,
+                                BillToOrganizationID: order.BillToPersonID ? null : order.BillToOrganizationID,
+                                ProviderCustomerRef: pd.ProviderCustomerRef,
+                                ProviderInstrumentRef: pd.ProviderInstrumentRef,
+                                IdempotencyKey: `so-retry:${order.ID}:${cpmID}:${attemptNumber}`,
+                                Description: `Retry standing order ${order.OrderNumber}`,
+                            },
+                            provider,
+                            user,
+                        );
+                        if (!intentRes.Success || intentRes.Status !== 'Succeeded' || !intentRes.PaymentIntentID) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: intentRes.Reason ?? `Retry card charge returned status '${intentRes.Status}'.`,
+                            });
+                            continue;
                         }
+                        intentIdToCapture = intentRes.PaymentIntentID;
                     }
 
                     // Confirm order ONLY when still Draft (skip on F-6 capture-only recovery for already-Confirmed orders!)
+                    // F-10: If parent standing order is free, confirm inside WithSystemFreeOrder so operators resolving
+                    // an OrderConfirmFailed hold are not blocked by the interactive FreeOrder authorization gate!
                     if (order.Status === 'Draft') {
                         order.Status = 'Confirmed';
-                        if (!(await order.Save())) {
+                        const confirmedOk = so.IsFreeOrder
+                            ? await WithSystemFreeOrder(async () => order.Save())
+                            : await order.Save();
+                        if (!confirmedOk) {
                             out.Failures.push({
                                 StandingOrderFulfillmentID: id,
                                 Error: `Order confirmation failed: ${order.LatestResult?.CompleteMessage ?? 'save failed'}`,
@@ -1664,8 +1745,15 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                         }
                     }
 
-                    // Capture payment if charged/reconciled and CHECK capture result BEFORE marking fulfillments Ordered!
-                    if (intentIdToCapture && captureDetail) {
+                    // F-5: When ANY intent succeeded (prior or just-charged), CapturePayment is MANDATORY!
+                    if (intentIdToCapture) {
+                        if (!captureDetail) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: `Cannot resolve hold for order ${order.OrderNumber}: PaymentIntent ${intentIdToCapture} succeeded but capture metadata is missing.`,
+                            });
+                            continue;
+                        }
                         const cap = new CapturePaymentOperation();
                         const capRes = await cap.ExecuteServer(
                             {

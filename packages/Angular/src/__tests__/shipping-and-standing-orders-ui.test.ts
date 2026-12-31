@@ -10,6 +10,7 @@ import {
     OrdersGetShipmentDocumentsOperation,
     OrdersPlanShipmentsOperation,
     OrdersResolveStandingOrderHoldOperation,
+    OrdersRetryShipmentLabelsOperation,
 } from '@mj-biz-apps/orders-entities';
 import {
     BuildFulfillmentExceptionsSummary,
@@ -166,6 +167,63 @@ describe('OrdersShippingQueueWidget pure helpers & state', () => {
         expect(comp.HasSplitQuantityMismatch).toBe(false);
         await comp.SaveBoxSplit();
         expect(planSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('F-1 & F-3: RetryFailedLabels excludes ManualReviewRequired, and mixed-batch PrintSelectedLabels shows returned docs + ManualTrackingNumbers', async () => {
+        const injector = Injector.create({ providers: [] });
+        const comp = runInInjectionContext(injector, () => new OrdersShippingQueueWidgetComponent(mockCdr));
+        vi.spyOn(comp, 'loadContent').mockResolvedValue(undefined);
+
+        // 1. F-1: RetryFailedLabels excludes ManualReviewRequired rows
+        comp.Summary = BuildShippingQueueSummary([
+            { ...sampleRows[1], ID: 's-addr', LastErrorCode: 'AddressInvalid' },
+            { ...sampleRows[1], ID: 's-manual-review', LastErrorCode: 'ManualReviewRequired' },
+        ]);
+        const retrySpy = vi.spyOn(OrdersRetryShipmentLabelsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: { Success: true, Preview: false, Attempted: 1, Succeeded: 1, Adopted: 0, Failed: 0, Throttled: 0 },
+        } as never);
+        await comp.RetryFailedLabels();
+        expect(retrySpy).toHaveBeenCalledWith({ OrderShipmentIDs: ['s-addr'], Preview: false });
+
+        // 2. F-3: Mixed batch returns good PDF doc even when Success=false, AND passes ManualTrackingNumbers!
+        const createSpy = vi.spyOn(OrdersCreateShipmentLabelsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: {
+                Success: true,
+                Preview: false,
+                Created: [
+                    { OrderShipmentID: 's-good', Status: 'LabelCreated', TrackingNumber: '7946OK', LabelFileID: 'f-1', LabelURL: null },
+                    { OrderShipmentID: 's-miss', Status: 'LabelCreated', TrackingNumber: '7946MISS', LabelFileID: null, LabelURL: null },
+                ],
+                Failed: [],
+                Throttled: [],
+                RemainingWeeklyQuota: 48,
+            },
+        } as never);
+        vi.spyOn(OrdersGetShipmentDocumentsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: {
+                Success: false,
+                Message: 's-miss missing label',
+                Failures: [{ OrderShipmentID: 's-miss', Error: 'No stored label file' }],
+                Documents: [
+                    { OrderShipmentID: 's-good', Format: 'PDF', LabelContentBase64: btoa('%PDF-1.4 ok'), LabelContentType: 'application/pdf', PackingSlipHTML: '<html>1</html>' },
+                    { OrderShipmentID: 's-miss', Format: 'PDF', LabelContentBase64: null, LabelContentType: null, PackingSlipHTML: '<html>2</html>' },
+                ],
+            },
+        } as never);
+
+        comp.ManualTrackingInputs['s-good'] = 'MAN-TRACK-99';
+        comp.ToggleSelect('s-good');
+        comp.ToggleSelect('s-miss');
+        await comp.PrintSelectedLabels();
+        expect(createSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ ManualTrackingNumbers: { 's-good': 'MAN-TRACK-99' } }),
+        );
+        expect(comp.LastDocuments).toHaveLength(2);
+        expect(comp.LastDocuments[0].LabelContentBase64).toBe(btoa('%PDF-1.4 ok'));
+        expect(comp.ErrorMessage).toContain('s-miss');
     });
 });
 
@@ -330,5 +388,30 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
             Action: 'Retry',
             NewCustomerPaymentMethodID: 'cpm-new-card',
         });
+    });
+
+    it('F-8: CancelEditLine reverts unsaved line edits via Revert() so original values are preserved', () => {
+        const form = Object.create(BizAppsStandingOrderFormComponent.prototype) as BizAppsStandingOrderFormComponent;
+        const line = {
+            ID: 'line-edit-1',
+            Quantity: 2,
+            MaxUnitPrice: 100,
+            Revert: vi.fn().mockImplementation(() => {
+                line.Quantity = 2;
+                line.MaxUnitPrice = 100;
+            }),
+        };
+        Object.assign(form, { cdr: mockCdr, EditMode: true, Lines: [line] });
+
+        form.StartEditLine(line as never);
+        expect(form.EditingLineID).toBe('line-edit-1');
+        line.Quantity = 99;
+        line.MaxUnitPrice = 500;
+
+        form.CancelEditLine();
+        expect(line.Revert).toHaveBeenCalledTimes(1);
+        expect(line.Quantity).toBe(2);
+        expect(line.MaxUnitPrice).toBe(100);
+        expect(form.EditingLineID).toBeNull();
     });
 });

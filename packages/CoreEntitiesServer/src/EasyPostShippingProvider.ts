@@ -342,12 +342,19 @@ export class EasyPostShippingProvider extends BaseShippingProvider {
                     CarrierCode: match.selected_rate?.carrier,
                 };
             }
-            if (!json.has_more || list.length === 0) break;
+            if (!json.has_more || list.length === 0) {
+                return { Found: false };
+            }
             const lastId = list[list.length - 1]?.id;
-            if (!lastId || lastId === beforeId) break;
+            if (!lastId || lastId === beforeId) {
+                throw new Error('EasyPost LookupByReference pagination stalled with has_more=true; cannot confirm absence of label.');
+            }
             beforeId = lastId;
         }
-        return { Found: false };
+        // F-1: Never treat an exhausted pagination window with has_more=true as "confirmed not created"!
+        throw new Error(
+            `EasyPost LookupByReference exhausted ${maxPages} pages with has_more=true; cannot confirm whether '${idempotencyKey}' was already purchased.`,
+        );
     }
 
     public async VerifyAndParseWebhook(

@@ -419,7 +419,11 @@ LEFT OUTER JOIN __mj."User" AS MJUser_ResolvedByUserID ON s."ResolvedByUserID" =
 
 INSERT INTO __mj."EntityField" ("ID","EntityID","Sequence","Name","DisplayName","Description","Type","Length","Precision","Scale","AllowsNull","DefaultValue","AutoIncrement","AllowUpdateAPI","IsVirtual","IsComputed","RelatedEntityID","RelatedEntityFieldName","IsNameField","IncludeInUserSearchAPI","IncludeRelatedEntityNameFieldInBaseView","DefaultInView","IsPrimaryKey","IsUnique","RelatedEntityDisplayType","ValueListType","__mj_CreatedAt","__mj_UpdatedAt")
 SELECT '45872510-638d-4bd5-89ad-2eae5bff5905','B35DD5C3-9A6B-42D1-9049-297EE45ED2D5',(SELECT COALESCE(MAX("Sequence"),0)+1 FROM __mj."EntityField" WHERE "EntityID" = 'B35DD5C3-9A6B-42D1-9049-297EE45ED2D5'),'EditionNumber','Edition Number','Ordinal edition number within a physical product SuccessorProductID series (strictly increasing along the chain).','int',4,10,0,TRUE,NULL,FALSE,TRUE,FALSE,FALSE,NULL,NULL,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,'Search','None',NOW(),NOW() WHERE NOT EXISTS (SELECT 1 FROM __mj."EntityField" WHERE "ID" = '45872510-638d-4bd5-89ad-2eae5bff5905' OR ("EntityID" = 'B35DD5C3-9A6B-42D1-9049-297EE45ED2D5' AND "Name" = 'EditionNumber'));
-CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwProducts" AS
+DO $do$
+DECLARE
+  v_target_schema CONSTANT TEXT := '__mj_bizappsorders';
+  v_target_name CONSTANT TEXT := 'vwProducts';
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsOrders."vwProducts" AS
 SELECT
     p.*,
     mjBizAppsOrdersProductType_ProductTypeID."Name" AS "ProductType",
@@ -436,4 +440,1169 @@ INNER JOIN __mj."Company" AS MJCompany_CompanyID ON p."CompanyID" = MJCompany_Co
 LEFT OUTER JOIN __mj_BizAppsOrders."Product" AS mjBizAppsOrdersProduct_SuccessorProductID ON p."SuccessorProductID" = mjBizAppsOrdersProduct_SuccessorProductID."ID"
 INNER JOIN __mj_BizAppsOrders."RevenueRecognitionType" AS mjBizAppsOrdersRevenueRecognitionType_RevenueRecognitionTypeID ON p."RevenueRecognitionTypeID" = mjBizAppsOrdersRevenueRecognitionType_RevenueRecognitionTypeID."ID"
 LEFT OUTER JOIN __mj_BizAppsOrders."SubscriptionType" AS mjBizAppsOrdersSubscriptionType_SubscriptionTypeID ON p."SubscriptionTypeID" = mjBizAppsOrdersSubscriptionType_SubscriptionTypeID."ID"
-LEFT OUTER JOIN __mj_BizAppsOrders."SubscriptionFamily" AS mjBizAppsOrdersSubscriptionFamily_SubscriptionFamilyID ON p."SubscriptionFamilyID" = mjBizAppsOrdersSubscriptionFamily_SubscriptionFamilyID."ID";
+LEFT OUTER JOIN __mj_BizAppsOrders."SubscriptionFamily" AS mjBizAppsOrdersSubscriptionFamily_SubscriptionFamilyID ON p."SubscriptionFamilyID" = mjBizAppsOrdersSubscriptionFamily_SubscriptionFamilyID."ID"$vsql$;
+  v_target_oid OID;
+  v_dep RECORD;
+  v_captured JSONB[] := ARRAY[]::JSONB[];
+  v_n INTEGER;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  SELECT c.oid INTO v_target_oid
+  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+  WHERE n.nspname = v_target_schema AND c.relname = v_target_name AND c.relkind = 'v';
+  IF v_target_oid IS NOT NULL THEN
+    FOR v_dep IN
+      WITH RECURSIVE deps AS (
+        SELECT c.oid, c.relname AS name, n.nspname AS schema, 1 AS depth
+        FROM pg_rewrite r
+        JOIN pg_depend d ON d.objid = r.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE d.refobjid = v_target_oid AND d.deptype = 'n'
+          AND c.oid <> v_target_oid AND c.relkind = 'v'
+        UNION
+        SELECT c.oid, c.relname, n.nspname, p.depth + 1
+        FROM deps p
+        JOIN pg_rewrite r ON TRUE
+        JOIN pg_depend d ON d.objid = r.oid AND d.refobjid = p.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE c.relkind = 'v' AND c.oid <> p.oid
+      )
+      SELECT oid, name, schema, MAX(depth) AS max_depth,
+             pg_catalog.pg_get_viewdef(oid, true) AS viewdef
+      FROM deps GROUP BY oid, name, schema
+      ORDER BY MAX(depth) ASC
+    LOOP
+      v_captured := v_captured || jsonb_build_object(
+        'schema', v_dep.schema, 'name', v_dep.name, 'def', v_dep.viewdef);
+    END LOOP;
+  END IF;
+  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  EXECUTE vsql;
+  IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
+    FOR v_n IN 1..array_length(v_captured, 1) LOOP
+      BEGIN
+        EXECUTE format('CREATE VIEW %I.%I AS %s',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
+      EXCEPTION WHEN others THEN
+        RAISE WARNING 'Could not restore dependent view %.%: %',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', SQLERRM;
+      END;
+    END LOOP;
+  END IF;
+END;
+$do$;
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsOrders."vwProducts" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- =============================================================================
+-- PostgreSQL Triggers & CRUD Functions (MJ 6.3 parity)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateStandingOrder_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateStandingOrder" ON __mj_BizAppsOrders."StandingOrder";
+CREATE TRIGGER "trgUpdateStandingOrder"
+    BEFORE UPDATE ON __mj_BizAppsOrders."StandingOrder"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateStandingOrder_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateStandingOrderLine_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateStandingOrderLine" ON __mj_BizAppsOrders."StandingOrderLine";
+CREATE TRIGGER "trgUpdateStandingOrderLine"
+    BEFORE UPDATE ON __mj_BizAppsOrders."StandingOrderLine"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateStandingOrderLine_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."trgUpdateStandingOrderFulfillment_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateStandingOrderFulfillment" ON __mj_BizAppsOrders."StandingOrderFulfillment";
+CREATE TRIGGER "trgUpdateStandingOrderFulfillment"
+    BEFORE UPDATE ON __mj_BizAppsOrders."StandingOrderFulfillment"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsOrders."trgUpdateStandingOrderFulfillment_func"();
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateStandingOrder'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateStandingOrder"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_StandingOrderNumber VARCHAR(40) DEFAULT NULL,
+    IN p_CompanyID UUID DEFAULT NULL,
+    IN p_BillToPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BillToPersonID UUID DEFAULT NULL,
+    IN p_BillToOrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BillToOrganizationID UUID DEFAULT NULL,
+    IN p_ShipToPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToPersonID UUID DEFAULT NULL,
+    IN p_ShipToOrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToOrganizationID UUID DEFAULT NULL,
+    IN p_ShipToAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToAddressID UUID DEFAULT NULL,
+    IN p_BillToAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BillToAddressID UUID DEFAULT NULL,
+    IN p_IsFreeOrder_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsFreeOrder BOOLEAN DEFAULT NULL,
+    IN p_FreeOrderReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_FreeOrderReason VARCHAR(500) DEFAULT NULL,
+    IN p_CustomerPaymentMethodID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CustomerPaymentMethodID UUID DEFAULT NULL,
+    IN p_PaymentTermsTypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PaymentTermsTypeID UUID DEFAULT NULL,
+    IN p_MaxEditions_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxEditions INTEGER DEFAULT NULL,
+    IN p_StartDate DATE DEFAULT NULL,
+    IN p_EndDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndDate DATE DEFAULT NULL,
+    IN p_Status_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_PauseReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseReason VARCHAR(500) DEFAULT NULL,
+    IN p_PauseSource_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseSource VARCHAR(20) DEFAULT NULL,
+    IN p_PausedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PausedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedByUserID UUID DEFAULT NULL,
+    IN p_EndedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EndReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndReason VARCHAR(500) DEFAULT NULL,
+    IN p_OwnerUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerUserID UUID DEFAULT NULL,
+    IN p_SalesRepUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SalesRepUserID UUID DEFAULT NULL,
+    IN p_LastRunAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastRunAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwStandingOrders" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."StandingOrder"
+            (
+                "ID",
+                "StandingOrderNumber",
+                "CompanyID",
+                "BillToPersonID",
+                "BillToOrganizationID",
+                "ShipToPersonID",
+                "ShipToOrganizationID",
+                "ShipToAddressID",
+                "BillToAddressID",
+                "IsFreeOrder",
+                "FreeOrderReason",
+                "CustomerPaymentMethodID",
+                "PaymentTermsTypeID",
+                "MaxEditions",
+                "StartDate",
+                "EndDate",
+                "Status",
+                "PauseReason",
+                "PauseSource",
+                "PausedAt",
+                "PausedByUserID",
+                "EndedAt",
+                "EndReason",
+                "OwnerUserID",
+                "SalesRepUserID",
+                "LastRunAt",
+                "Notes"
+            )
+        VALUES
+            (
+                p_ID,
+                p_StandingOrderNumber,
+                p_CompanyID,
+                CASE WHEN p_BillToPersonID_Clear = TRUE THEN NULL ELSE p_BillToPersonID END,
+                CASE WHEN p_BillToOrganizationID_Clear = TRUE THEN NULL ELSE p_BillToOrganizationID END,
+                CASE WHEN p_ShipToPersonID_Clear = TRUE THEN NULL ELSE p_ShipToPersonID END,
+                CASE WHEN p_ShipToOrganizationID_Clear = TRUE THEN NULL ELSE p_ShipToOrganizationID END,
+                CASE WHEN p_ShipToAddressID_Clear = TRUE THEN NULL ELSE p_ShipToAddressID END,
+                CASE WHEN p_BillToAddressID_Clear = TRUE THEN NULL ELSE p_BillToAddressID END,
+                CASE WHEN p_IsFreeOrder_Clear = TRUE THEN NULL ELSE COALESCE(p_IsFreeOrder, FALSE) END,
+                CASE WHEN p_FreeOrderReason_Clear = TRUE THEN NULL ELSE p_FreeOrderReason END,
+                CASE WHEN p_CustomerPaymentMethodID_Clear = TRUE THEN NULL ELSE p_CustomerPaymentMethodID END,
+                CASE WHEN p_PaymentTermsTypeID_Clear = TRUE THEN NULL ELSE p_PaymentTermsTypeID END,
+                CASE WHEN p_MaxEditions_Clear = TRUE THEN NULL ELSE p_MaxEditions END,
+                p_StartDate,
+                CASE WHEN p_EndDate_Clear = TRUE THEN NULL ELSE p_EndDate END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE COALESCE(p_Status, 'Active') END,
+                CASE WHEN p_PauseReason_Clear = TRUE THEN NULL ELSE p_PauseReason END,
+                CASE WHEN p_PauseSource_Clear = TRUE THEN NULL ELSE p_PauseSource END,
+                CASE WHEN p_PausedAt_Clear = TRUE THEN NULL ELSE p_PausedAt END,
+                CASE WHEN p_PausedByUserID_Clear = TRUE THEN NULL ELSE p_PausedByUserID END,
+                CASE WHEN p_EndedAt_Clear = TRUE THEN NULL ELSE p_EndedAt END,
+                CASE WHEN p_EndReason_Clear = TRUE THEN NULL ELSE p_EndReason END,
+                CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE p_OwnerUserID END,
+                CASE WHEN p_SalesRepUserID_Clear = TRUE THEN NULL ELSE p_SalesRepUserID END,
+                CASE WHEN p_LastRunAt_Clear = TRUE THEN NULL ELSE p_LastRunAt END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."StandingOrder"
+            (
+                "StandingOrderNumber",
+                "CompanyID",
+                "BillToPersonID",
+                "BillToOrganizationID",
+                "ShipToPersonID",
+                "ShipToOrganizationID",
+                "ShipToAddressID",
+                "BillToAddressID",
+                "IsFreeOrder",
+                "FreeOrderReason",
+                "CustomerPaymentMethodID",
+                "PaymentTermsTypeID",
+                "MaxEditions",
+                "StartDate",
+                "EndDate",
+                "Status",
+                "PauseReason",
+                "PauseSource",
+                "PausedAt",
+                "PausedByUserID",
+                "EndedAt",
+                "EndReason",
+                "OwnerUserID",
+                "SalesRepUserID",
+                "LastRunAt",
+                "Notes"
+            )
+        VALUES
+            (
+                p_StandingOrderNumber,
+                p_CompanyID,
+                CASE WHEN p_BillToPersonID_Clear = TRUE THEN NULL ELSE p_BillToPersonID END,
+                CASE WHEN p_BillToOrganizationID_Clear = TRUE THEN NULL ELSE p_BillToOrganizationID END,
+                CASE WHEN p_ShipToPersonID_Clear = TRUE THEN NULL ELSE p_ShipToPersonID END,
+                CASE WHEN p_ShipToOrganizationID_Clear = TRUE THEN NULL ELSE p_ShipToOrganizationID END,
+                CASE WHEN p_ShipToAddressID_Clear = TRUE THEN NULL ELSE p_ShipToAddressID END,
+                CASE WHEN p_BillToAddressID_Clear = TRUE THEN NULL ELSE p_BillToAddressID END,
+                CASE WHEN p_IsFreeOrder_Clear = TRUE THEN NULL ELSE COALESCE(p_IsFreeOrder, FALSE) END,
+                CASE WHEN p_FreeOrderReason_Clear = TRUE THEN NULL ELSE p_FreeOrderReason END,
+                CASE WHEN p_CustomerPaymentMethodID_Clear = TRUE THEN NULL ELSE p_CustomerPaymentMethodID END,
+                CASE WHEN p_PaymentTermsTypeID_Clear = TRUE THEN NULL ELSE p_PaymentTermsTypeID END,
+                CASE WHEN p_MaxEditions_Clear = TRUE THEN NULL ELSE p_MaxEditions END,
+                p_StartDate,
+                CASE WHEN p_EndDate_Clear = TRUE THEN NULL ELSE p_EndDate END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE COALESCE(p_Status, 'Active') END,
+                CASE WHEN p_PauseReason_Clear = TRUE THEN NULL ELSE p_PauseReason END,
+                CASE WHEN p_PauseSource_Clear = TRUE THEN NULL ELSE p_PauseSource END,
+                CASE WHEN p_PausedAt_Clear = TRUE THEN NULL ELSE p_PausedAt END,
+                CASE WHEN p_PausedByUserID_Clear = TRUE THEN NULL ELSE p_PausedByUserID END,
+                CASE WHEN p_EndedAt_Clear = TRUE THEN NULL ELSE p_EndedAt END,
+                CASE WHEN p_EndReason_Clear = TRUE THEN NULL ELSE p_EndReason END,
+                CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE p_OwnerUserID END,
+                CASE WHEN p_SalesRepUserID_Clear = TRUE THEN NULL ELSE p_SalesRepUserID END,
+                CASE WHEN p_LastRunAt_Clear = TRUE THEN NULL ELSE p_LastRunAt END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwStandingOrders" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateStandingOrder" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateStandingOrder'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateStandingOrder"(
+    IN p_ID UUID,
+    IN p_StandingOrderNumber VARCHAR(40) DEFAULT NULL,
+    IN p_CompanyID UUID DEFAULT NULL,
+    IN p_BillToPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BillToPersonID UUID DEFAULT NULL,
+    IN p_BillToOrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BillToOrganizationID UUID DEFAULT NULL,
+    IN p_ShipToPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToPersonID UUID DEFAULT NULL,
+    IN p_ShipToOrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToOrganizationID UUID DEFAULT NULL,
+    IN p_ShipToAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ShipToAddressID UUID DEFAULT NULL,
+    IN p_BillToAddressID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BillToAddressID UUID DEFAULT NULL,
+    IN p_IsFreeOrder BOOLEAN DEFAULT NULL,
+    IN p_FreeOrderReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_FreeOrderReason VARCHAR(500) DEFAULT NULL,
+    IN p_CustomerPaymentMethodID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CustomerPaymentMethodID UUID DEFAULT NULL,
+    IN p_PaymentTermsTypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PaymentTermsTypeID UUID DEFAULT NULL,
+    IN p_MaxEditions_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxEditions INTEGER DEFAULT NULL,
+    IN p_StartDate DATE DEFAULT NULL,
+    IN p_EndDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndDate DATE DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_PauseReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseReason VARCHAR(500) DEFAULT NULL,
+    IN p_PauseSource_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseSource VARCHAR(20) DEFAULT NULL,
+    IN p_PausedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PausedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedByUserID UUID DEFAULT NULL,
+    IN p_EndedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EndReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndReason VARCHAR(500) DEFAULT NULL,
+    IN p_OwnerUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerUserID UUID DEFAULT NULL,
+    IN p_SalesRepUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SalesRepUserID UUID DEFAULT NULL,
+    IN p_LastRunAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastRunAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwStandingOrders" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."StandingOrder"
+    SET
+        "StandingOrderNumber" = COALESCE(p_StandingOrderNumber, "StandingOrderNumber"),
+        "CompanyID" = COALESCE(p_CompanyID, "CompanyID"),
+        "BillToPersonID" = CASE WHEN p_BillToPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_BillToPersonID, "BillToPersonID") END,
+        "BillToOrganizationID" = CASE WHEN p_BillToOrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_BillToOrganizationID, "BillToOrganizationID") END,
+        "ShipToPersonID" = CASE WHEN p_ShipToPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_ShipToPersonID, "ShipToPersonID") END,
+        "ShipToOrganizationID" = CASE WHEN p_ShipToOrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_ShipToOrganizationID, "ShipToOrganizationID") END,
+        "ShipToAddressID" = CASE WHEN p_ShipToAddressID_Clear = TRUE THEN NULL ELSE COALESCE(p_ShipToAddressID, "ShipToAddressID") END,
+        "BillToAddressID" = CASE WHEN p_BillToAddressID_Clear = TRUE THEN NULL ELSE COALESCE(p_BillToAddressID, "BillToAddressID") END,
+        "IsFreeOrder" = COALESCE(p_IsFreeOrder, "IsFreeOrder"),
+        "FreeOrderReason" = CASE WHEN p_FreeOrderReason_Clear = TRUE THEN NULL ELSE COALESCE(p_FreeOrderReason, "FreeOrderReason") END,
+        "CustomerPaymentMethodID" = CASE WHEN p_CustomerPaymentMethodID_Clear = TRUE THEN NULL ELSE COALESCE(p_CustomerPaymentMethodID, "CustomerPaymentMethodID") END,
+        "PaymentTermsTypeID" = CASE WHEN p_PaymentTermsTypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_PaymentTermsTypeID, "PaymentTermsTypeID") END,
+        "MaxEditions" = CASE WHEN p_MaxEditions_Clear = TRUE THEN NULL ELSE COALESCE(p_MaxEditions, "MaxEditions") END,
+        "StartDate" = COALESCE(p_StartDate, "StartDate"),
+        "EndDate" = CASE WHEN p_EndDate_Clear = TRUE THEN NULL ELSE COALESCE(p_EndDate, "EndDate") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "PauseReason" = CASE WHEN p_PauseReason_Clear = TRUE THEN NULL ELSE COALESCE(p_PauseReason, "PauseReason") END,
+        "PauseSource" = CASE WHEN p_PauseSource_Clear = TRUE THEN NULL ELSE COALESCE(p_PauseSource, "PauseSource") END,
+        "PausedAt" = CASE WHEN p_PausedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PausedAt, "PausedAt") END,
+        "PausedByUserID" = CASE WHEN p_PausedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_PausedByUserID, "PausedByUserID") END,
+        "EndedAt" = CASE WHEN p_EndedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_EndedAt, "EndedAt") END,
+        "EndReason" = CASE WHEN p_EndReason_Clear = TRUE THEN NULL ELSE COALESCE(p_EndReason, "EndReason") END,
+        "OwnerUserID" = CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerUserID, "OwnerUserID") END,
+        "SalesRepUserID" = CASE WHEN p_SalesRepUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_SalesRepUserID, "SalesRepUserID") END,
+        "LastRunAt" = CASE WHEN p_LastRunAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastRunAt, "LastRunAt") END,
+        "Notes" = CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, "Notes") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwStandingOrders" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateStandingOrder" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteStandingOrder'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteStandingOrder"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."StandingOrder" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteStandingOrder" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateStandingOrderLine'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateStandingOrderLine"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_StandingOrderID UUID DEFAULT NULL,
+    IN p_LineNumber INTEGER DEFAULT NULL,
+    IN p_TrackedProductID UUID DEFAULT NULL,
+    IN p_IncludeCurrentEdition_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IncludeCurrentEdition BOOLEAN DEFAULT NULL,
+    IN p_Quantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_MinQuantity_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MinQuantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_MaxQuantity_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxQuantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_MaxUnitPrice_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxUnitPrice NUMERIC(19,4) DEFAULT NULL,
+    IN p_Status_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_PauseReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseReason VARCHAR(500) DEFAULT NULL,
+    IN p_PauseSource_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseSource VARCHAR(20) DEFAULT NULL,
+    IN p_PausedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PausedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedByUserID UUID DEFAULT NULL,
+    IN p_StartDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartDate DATE DEFAULT NULL,
+    IN p_EndDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndDate DATE DEFAULT NULL,
+    IN p_MaxEditions_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxEditions INTEGER DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwStandingOrderLines" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."StandingOrderLine"
+            (
+                "ID",
+                "StandingOrderID",
+                "LineNumber",
+                "TrackedProductID",
+                "IncludeCurrentEdition",
+                "Quantity",
+                "MinQuantity",
+                "MaxQuantity",
+                "MaxUnitPrice",
+                "Status",
+                "PauseReason",
+                "PauseSource",
+                "PausedAt",
+                "PausedByUserID",
+                "StartDate",
+                "EndDate",
+                "MaxEditions",
+                "Notes"
+            )
+        VALUES
+            (
+                p_ID,
+                p_StandingOrderID,
+                p_LineNumber,
+                p_TrackedProductID,
+                CASE WHEN p_IncludeCurrentEdition_Clear = TRUE THEN NULL ELSE COALESCE(p_IncludeCurrentEdition, FALSE) END,
+                p_Quantity,
+                CASE WHEN p_MinQuantity_Clear = TRUE THEN NULL ELSE p_MinQuantity END,
+                CASE WHEN p_MaxQuantity_Clear = TRUE THEN NULL ELSE p_MaxQuantity END,
+                CASE WHEN p_MaxUnitPrice_Clear = TRUE THEN NULL ELSE p_MaxUnitPrice END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE p_Status END,
+                CASE WHEN p_PauseReason_Clear = TRUE THEN NULL ELSE p_PauseReason END,
+                CASE WHEN p_PauseSource_Clear = TRUE THEN NULL ELSE p_PauseSource END,
+                CASE WHEN p_PausedAt_Clear = TRUE THEN NULL ELSE p_PausedAt END,
+                CASE WHEN p_PausedByUserID_Clear = TRUE THEN NULL ELSE p_PausedByUserID END,
+                CASE WHEN p_StartDate_Clear = TRUE THEN NULL ELSE p_StartDate END,
+                CASE WHEN p_EndDate_Clear = TRUE THEN NULL ELSE p_EndDate END,
+                CASE WHEN p_MaxEditions_Clear = TRUE THEN NULL ELSE p_MaxEditions END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."StandingOrderLine"
+            (
+                "StandingOrderID",
+                "LineNumber",
+                "TrackedProductID",
+                "IncludeCurrentEdition",
+                "Quantity",
+                "MinQuantity",
+                "MaxQuantity",
+                "MaxUnitPrice",
+                "Status",
+                "PauseReason",
+                "PauseSource",
+                "PausedAt",
+                "PausedByUserID",
+                "StartDate",
+                "EndDate",
+                "MaxEditions",
+                "Notes"
+            )
+        VALUES
+            (
+                p_StandingOrderID,
+                p_LineNumber,
+                p_TrackedProductID,
+                CASE WHEN p_IncludeCurrentEdition_Clear = TRUE THEN NULL ELSE COALESCE(p_IncludeCurrentEdition, FALSE) END,
+                p_Quantity,
+                CASE WHEN p_MinQuantity_Clear = TRUE THEN NULL ELSE p_MinQuantity END,
+                CASE WHEN p_MaxQuantity_Clear = TRUE THEN NULL ELSE p_MaxQuantity END,
+                CASE WHEN p_MaxUnitPrice_Clear = TRUE THEN NULL ELSE p_MaxUnitPrice END,
+                CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE p_Status END,
+                CASE WHEN p_PauseReason_Clear = TRUE THEN NULL ELSE p_PauseReason END,
+                CASE WHEN p_PauseSource_Clear = TRUE THEN NULL ELSE p_PauseSource END,
+                CASE WHEN p_PausedAt_Clear = TRUE THEN NULL ELSE p_PausedAt END,
+                CASE WHEN p_PausedByUserID_Clear = TRUE THEN NULL ELSE p_PausedByUserID END,
+                CASE WHEN p_StartDate_Clear = TRUE THEN NULL ELSE p_StartDate END,
+                CASE WHEN p_EndDate_Clear = TRUE THEN NULL ELSE p_EndDate END,
+                CASE WHEN p_MaxEditions_Clear = TRUE THEN NULL ELSE p_MaxEditions END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwStandingOrderLines" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateStandingOrderLine" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateStandingOrderLine'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateStandingOrderLine"(
+    IN p_ID UUID,
+    IN p_StandingOrderID UUID DEFAULT NULL,
+    IN p_LineNumber INTEGER DEFAULT NULL,
+    IN p_TrackedProductID UUID DEFAULT NULL,
+    IN p_IncludeCurrentEdition BOOLEAN DEFAULT NULL,
+    IN p_Quantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_MinQuantity_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MinQuantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_MaxQuantity_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxQuantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_MaxUnitPrice_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxUnitPrice NUMERIC(19,4) DEFAULT NULL,
+    IN p_Status_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_PauseReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseReason VARCHAR(500) DEFAULT NULL,
+    IN p_PauseSource_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PauseSource VARCHAR(20) DEFAULT NULL,
+    IN p_PausedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PausedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PausedByUserID UUID DEFAULT NULL,
+    IN p_StartDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartDate DATE DEFAULT NULL,
+    IN p_EndDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EndDate DATE DEFAULT NULL,
+    IN p_MaxEditions_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxEditions INTEGER DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwStandingOrderLines" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."StandingOrderLine"
+    SET
+        "StandingOrderID" = COALESCE(p_StandingOrderID, "StandingOrderID"),
+        "LineNumber" = COALESCE(p_LineNumber, "LineNumber"),
+        "TrackedProductID" = COALESCE(p_TrackedProductID, "TrackedProductID"),
+        "IncludeCurrentEdition" = COALESCE(p_IncludeCurrentEdition, "IncludeCurrentEdition"),
+        "Quantity" = COALESCE(p_Quantity, "Quantity"),
+        "MinQuantity" = CASE WHEN p_MinQuantity_Clear = TRUE THEN NULL ELSE COALESCE(p_MinQuantity, "MinQuantity") END,
+        "MaxQuantity" = CASE WHEN p_MaxQuantity_Clear = TRUE THEN NULL ELSE COALESCE(p_MaxQuantity, "MaxQuantity") END,
+        "MaxUnitPrice" = CASE WHEN p_MaxUnitPrice_Clear = TRUE THEN NULL ELSE COALESCE(p_MaxUnitPrice, "MaxUnitPrice") END,
+        "Status" = CASE WHEN p_Status_Clear = TRUE THEN NULL ELSE COALESCE(p_Status, "Status") END,
+        "PauseReason" = CASE WHEN p_PauseReason_Clear = TRUE THEN NULL ELSE COALESCE(p_PauseReason, "PauseReason") END,
+        "PauseSource" = CASE WHEN p_PauseSource_Clear = TRUE THEN NULL ELSE COALESCE(p_PauseSource, "PauseSource") END,
+        "PausedAt" = CASE WHEN p_PausedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PausedAt, "PausedAt") END,
+        "PausedByUserID" = CASE WHEN p_PausedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_PausedByUserID, "PausedByUserID") END,
+        "StartDate" = CASE WHEN p_StartDate_Clear = TRUE THEN NULL ELSE COALESCE(p_StartDate, "StartDate") END,
+        "EndDate" = CASE WHEN p_EndDate_Clear = TRUE THEN NULL ELSE COALESCE(p_EndDate, "EndDate") END,
+        "MaxEditions" = CASE WHEN p_MaxEditions_Clear = TRUE THEN NULL ELSE COALESCE(p_MaxEditions, "MaxEditions") END,
+        "Notes" = CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, "Notes") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwStandingOrderLines" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateStandingOrderLine" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteStandingOrderLine'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteStandingOrderLine"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."StandingOrderLine" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteStandingOrderLine" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateStandingOrderFulfillment'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateStandingOrderFulfillment"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_StandingOrderLineID UUID DEFAULT NULL,
+    IN p_FulfilledProductID UUID DEFAULT NULL,
+    IN p_EditionNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EditionNumber INTEGER DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_HoldReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoldReason VARCHAR(30) DEFAULT NULL,
+    IN p_SkipReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SkipReason VARCHAR(30) DEFAULT NULL,
+    IN p_OrderHeaderID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderHeaderID UUID DEFAULT NULL,
+    IN p_OrderLineID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderLineID UUID DEFAULT NULL,
+    IN p_Quantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitPrice_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitPrice NUMERIC(19,4) DEFAULT NULL,
+    IN p_RunAsOfDate DATE DEFAULT NULL,
+    IN p_ProcessedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ProcessedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ResolvedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ResolvedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ResolvedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ResolvedByUserID UUID DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwStandingOrderFulfillments" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."StandingOrderFulfillment"
+            (
+                "ID",
+                "StandingOrderLineID",
+                "FulfilledProductID",
+                "EditionNumber",
+                "Status",
+                "HoldReason",
+                "SkipReason",
+                "OrderHeaderID",
+                "OrderLineID",
+                "Quantity",
+                "UnitPrice",
+                "RunAsOfDate",
+                "ProcessedAt",
+                "ResolvedAt",
+                "ResolvedByUserID",
+                "Notes"
+            )
+        VALUES
+            (
+                p_ID,
+                p_StandingOrderLineID,
+                p_FulfilledProductID,
+                CASE WHEN p_EditionNumber_Clear = TRUE THEN NULL ELSE p_EditionNumber END,
+                p_Status,
+                CASE WHEN p_HoldReason_Clear = TRUE THEN NULL ELSE p_HoldReason END,
+                CASE WHEN p_SkipReason_Clear = TRUE THEN NULL ELSE p_SkipReason END,
+                CASE WHEN p_OrderHeaderID_Clear = TRUE THEN NULL ELSE p_OrderHeaderID END,
+                CASE WHEN p_OrderLineID_Clear = TRUE THEN NULL ELSE p_OrderLineID END,
+                p_Quantity,
+                CASE WHEN p_UnitPrice_Clear = TRUE THEN NULL ELSE p_UnitPrice END,
+                p_RunAsOfDate,
+                CASE WHEN p_ProcessedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ProcessedAt, (sysdatetimeoffset())) END,
+                CASE WHEN p_ResolvedAt_Clear = TRUE THEN NULL ELSE p_ResolvedAt END,
+                CASE WHEN p_ResolvedByUserID_Clear = TRUE THEN NULL ELSE p_ResolvedByUserID END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."StandingOrderFulfillment"
+            (
+                "StandingOrderLineID",
+                "FulfilledProductID",
+                "EditionNumber",
+                "Status",
+                "HoldReason",
+                "SkipReason",
+                "OrderHeaderID",
+                "OrderLineID",
+                "Quantity",
+                "UnitPrice",
+                "RunAsOfDate",
+                "ProcessedAt",
+                "ResolvedAt",
+                "ResolvedByUserID",
+                "Notes"
+            )
+        VALUES
+            (
+                p_StandingOrderLineID,
+                p_FulfilledProductID,
+                CASE WHEN p_EditionNumber_Clear = TRUE THEN NULL ELSE p_EditionNumber END,
+                p_Status,
+                CASE WHEN p_HoldReason_Clear = TRUE THEN NULL ELSE p_HoldReason END,
+                CASE WHEN p_SkipReason_Clear = TRUE THEN NULL ELSE p_SkipReason END,
+                CASE WHEN p_OrderHeaderID_Clear = TRUE THEN NULL ELSE p_OrderHeaderID END,
+                CASE WHEN p_OrderLineID_Clear = TRUE THEN NULL ELSE p_OrderLineID END,
+                p_Quantity,
+                CASE WHEN p_UnitPrice_Clear = TRUE THEN NULL ELSE p_UnitPrice END,
+                p_RunAsOfDate,
+                CASE WHEN p_ProcessedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ProcessedAt, (sysdatetimeoffset())) END,
+                CASE WHEN p_ResolvedAt_Clear = TRUE THEN NULL ELSE p_ResolvedAt END,
+                CASE WHEN p_ResolvedByUserID_Clear = TRUE THEN NULL ELSE p_ResolvedByUserID END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE p_Notes END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwStandingOrderFulfillments" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateStandingOrderFulfillment" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateStandingOrderFulfillment'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateStandingOrderFulfillment"(
+    IN p_ID UUID,
+    IN p_StandingOrderLineID UUID DEFAULT NULL,
+    IN p_FulfilledProductID UUID DEFAULT NULL,
+    IN p_EditionNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EditionNumber INTEGER DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_HoldReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoldReason VARCHAR(30) DEFAULT NULL,
+    IN p_SkipReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SkipReason VARCHAR(30) DEFAULT NULL,
+    IN p_OrderHeaderID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderHeaderID UUID DEFAULT NULL,
+    IN p_OrderLineID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrderLineID UUID DEFAULT NULL,
+    IN p_Quantity NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitPrice_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitPrice NUMERIC(19,4) DEFAULT NULL,
+    IN p_RunAsOfDate DATE DEFAULT NULL,
+    IN p_ProcessedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ResolvedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ResolvedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ResolvedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ResolvedByUserID UUID DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwStandingOrderFulfillments" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."StandingOrderFulfillment"
+    SET
+        "StandingOrderLineID" = COALESCE(p_StandingOrderLineID, "StandingOrderLineID"),
+        "FulfilledProductID" = COALESCE(p_FulfilledProductID, "FulfilledProductID"),
+        "EditionNumber" = CASE WHEN p_EditionNumber_Clear = TRUE THEN NULL ELSE COALESCE(p_EditionNumber, "EditionNumber") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "HoldReason" = CASE WHEN p_HoldReason_Clear = TRUE THEN NULL ELSE COALESCE(p_HoldReason, "HoldReason") END,
+        "SkipReason" = CASE WHEN p_SkipReason_Clear = TRUE THEN NULL ELSE COALESCE(p_SkipReason, "SkipReason") END,
+        "OrderHeaderID" = CASE WHEN p_OrderHeaderID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrderHeaderID, "OrderHeaderID") END,
+        "OrderLineID" = CASE WHEN p_OrderLineID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrderLineID, "OrderLineID") END,
+        "Quantity" = COALESCE(p_Quantity, "Quantity"),
+        "UnitPrice" = CASE WHEN p_UnitPrice_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitPrice, "UnitPrice") END,
+        "RunAsOfDate" = COALESCE(p_RunAsOfDate, "RunAsOfDate"),
+        "ProcessedAt" = COALESCE(p_ProcessedAt, "ProcessedAt"),
+        "ResolvedAt" = CASE WHEN p_ResolvedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ResolvedAt, "ResolvedAt") END,
+        "ResolvedByUserID" = CASE WHEN p_ResolvedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_ResolvedByUserID, "ResolvedByUserID") END,
+        "Notes" = CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, "Notes") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwStandingOrderFulfillments" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateStandingOrderFulfillment" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteStandingOrderFulfillment'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spDeleteStandingOrderFulfillment"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM __mj_BizAppsOrders."StandingOrderFulfillment" WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spDeleteStandingOrderFulfillment" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateProduct'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spCreateProduct"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(200) DEFAULT NULL,
+    IN p_SKU_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SKU VARCHAR(80) DEFAULT NULL,
+    IN p_ProductTypeID UUID DEFAULT NULL,
+    IN p_ProductCategoryID UUID DEFAULT NULL,
+    IN p_CompanyID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_SuccessorProductID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SuccessorProductID UUID DEFAULT NULL,
+    IN p_AvailableFrom_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AvailableFrom DATE DEFAULT NULL,
+    IN p_AvailableTo_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AvailableTo DATE DEFAULT NULL,
+    IN p_RevenueRecognitionTypeID UUID DEFAULT NULL,
+    IN p_StandaloneSellingPrice_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StandaloneSellingPrice NUMERIC(19,4) DEFAULT NULL,
+    IN p_SubscriptionTypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SubscriptionTypeID UUID DEFAULT NULL,
+    IN p_IsTaxable_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsTaxable BOOLEAN DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TaxCategory_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaxCategory VARCHAR(50) DEFAULT NULL,
+    IN p_EntitlementGrantTiming_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementGrantTiming VARCHAR(20) DEFAULT NULL,
+    IN p_EntitlementQuantityMode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementQuantityMode VARCHAR(20) DEFAULT NULL,
+    IN p_EntitlementValidityMode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementValidityMode VARCHAR(20) DEFAULT NULL,
+    IN p_PricingDriverClass_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PricingDriverClass VARCHAR(255) DEFAULT NULL,
+    IN p_MaxQuantityPerLine_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxQuantityPerLine NUMERIC(18,4) DEFAULT NULL,
+    IN p_SubscriptionFamilyID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SubscriptionFamilyID UUID DEFAULT NULL,
+    IN p_RenewalIncreasePercent_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RenewalIncreasePercent NUMERIC(7,4) DEFAULT NULL,
+    IN p_RequiresSaleApproval_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RequiresSaleApproval BOOLEAN DEFAULT NULL,
+    IN p_IsSellableNew BOOLEAN DEFAULT NULL,
+    IN p_EditionNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EditionNumber INTEGER DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwProducts" AS
+$$
+DECLARE
+    p___mj_InsertedID UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsOrders."Product"
+            (
+                "ID",
+                "Name",
+                "SKU",
+                "ProductTypeID",
+                "ProductCategoryID",
+                "CompanyID",
+                "Status",
+                "SuccessorProductID",
+                "AvailableFrom",
+                "AvailableTo",
+                "RevenueRecognitionTypeID",
+                "StandaloneSellingPrice",
+                "SubscriptionTypeID",
+                "IsTaxable",
+                "Description",
+                "TaxCategory",
+                "EntitlementGrantTiming",
+                "EntitlementQuantityMode",
+                "EntitlementValidityMode",
+                "PricingDriverClass",
+                "MaxQuantityPerLine",
+                "SubscriptionFamilyID",
+                "RenewalIncreasePercent",
+                "RequiresSaleApproval",
+                "IsSellableNew",
+                "EditionNumber"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Name,
+                CASE WHEN p_SKU_Clear = TRUE THEN NULL ELSE p_SKU END,
+                p_ProductTypeID,
+                p_ProductCategoryID,
+                p_CompanyID,
+                COALESCE(p_Status, 'Draft'),
+                CASE WHEN p_SuccessorProductID_Clear = TRUE THEN NULL ELSE p_SuccessorProductID END,
+                CASE WHEN p_AvailableFrom_Clear = TRUE THEN NULL ELSE p_AvailableFrom END,
+                CASE WHEN p_AvailableTo_Clear = TRUE THEN NULL ELSE p_AvailableTo END,
+                p_RevenueRecognitionTypeID,
+                CASE WHEN p_StandaloneSellingPrice_Clear = TRUE THEN NULL ELSE p_StandaloneSellingPrice END,
+                CASE WHEN p_SubscriptionTypeID_Clear = TRUE THEN NULL ELSE p_SubscriptionTypeID END,
+                CASE WHEN p_IsTaxable_Clear = TRUE THEN NULL ELSE p_IsTaxable END,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE p_Description END,
+                CASE WHEN p_TaxCategory_Clear = TRUE THEN NULL ELSE p_TaxCategory END,
+                CASE WHEN p_EntitlementGrantTiming_Clear = TRUE THEN NULL ELSE p_EntitlementGrantTiming END,
+                CASE WHEN p_EntitlementQuantityMode_Clear = TRUE THEN NULL ELSE p_EntitlementQuantityMode END,
+                CASE WHEN p_EntitlementValidityMode_Clear = TRUE THEN NULL ELSE p_EntitlementValidityMode END,
+                CASE WHEN p_PricingDriverClass_Clear = TRUE THEN NULL ELSE p_PricingDriverClass END,
+                CASE WHEN p_MaxQuantityPerLine_Clear = TRUE THEN NULL ELSE p_MaxQuantityPerLine END,
+                CASE WHEN p_SubscriptionFamilyID_Clear = TRUE THEN NULL ELSE p_SubscriptionFamilyID END,
+                CASE WHEN p_RenewalIncreasePercent_Clear = TRUE THEN NULL ELSE p_RenewalIncreasePercent END,
+                CASE WHEN p_RequiresSaleApproval_Clear = TRUE THEN NULL ELSE p_RequiresSaleApproval END,
+                COALESCE(p_IsSellableNew, TRUE),
+                CASE WHEN p_EditionNumber_Clear = TRUE THEN NULL ELSE p_EditionNumber END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    ELSE
+        INSERT INTO __mj_BizAppsOrders."Product"
+            (
+                "Name",
+                "SKU",
+                "ProductTypeID",
+                "ProductCategoryID",
+                "CompanyID",
+                "Status",
+                "SuccessorProductID",
+                "AvailableFrom",
+                "AvailableTo",
+                "RevenueRecognitionTypeID",
+                "StandaloneSellingPrice",
+                "SubscriptionTypeID",
+                "IsTaxable",
+                "Description",
+                "TaxCategory",
+                "EntitlementGrantTiming",
+                "EntitlementQuantityMode",
+                "EntitlementValidityMode",
+                "PricingDriverClass",
+                "MaxQuantityPerLine",
+                "SubscriptionFamilyID",
+                "RenewalIncreasePercent",
+                "RequiresSaleApproval",
+                "IsSellableNew",
+                "EditionNumber"
+            )
+        VALUES
+            (
+                p_Name,
+                CASE WHEN p_SKU_Clear = TRUE THEN NULL ELSE p_SKU END,
+                p_ProductTypeID,
+                p_ProductCategoryID,
+                p_CompanyID,
+                COALESCE(p_Status, 'Draft'),
+                CASE WHEN p_SuccessorProductID_Clear = TRUE THEN NULL ELSE p_SuccessorProductID END,
+                CASE WHEN p_AvailableFrom_Clear = TRUE THEN NULL ELSE p_AvailableFrom END,
+                CASE WHEN p_AvailableTo_Clear = TRUE THEN NULL ELSE p_AvailableTo END,
+                p_RevenueRecognitionTypeID,
+                CASE WHEN p_StandaloneSellingPrice_Clear = TRUE THEN NULL ELSE p_StandaloneSellingPrice END,
+                CASE WHEN p_SubscriptionTypeID_Clear = TRUE THEN NULL ELSE p_SubscriptionTypeID END,
+                CASE WHEN p_IsTaxable_Clear = TRUE THEN NULL ELSE p_IsTaxable END,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE p_Description END,
+                CASE WHEN p_TaxCategory_Clear = TRUE THEN NULL ELSE p_TaxCategory END,
+                CASE WHEN p_EntitlementGrantTiming_Clear = TRUE THEN NULL ELSE p_EntitlementGrantTiming END,
+                CASE WHEN p_EntitlementQuantityMode_Clear = TRUE THEN NULL ELSE p_EntitlementQuantityMode END,
+                CASE WHEN p_EntitlementValidityMode_Clear = TRUE THEN NULL ELSE p_EntitlementValidityMode END,
+                CASE WHEN p_PricingDriverClass_Clear = TRUE THEN NULL ELSE p_PricingDriverClass END,
+                CASE WHEN p_MaxQuantityPerLine_Clear = TRUE THEN NULL ELSE p_MaxQuantityPerLine END,
+                CASE WHEN p_SubscriptionFamilyID_Clear = TRUE THEN NULL ELSE p_SubscriptionFamilyID END,
+                CASE WHEN p_RenewalIncreasePercent_Clear = TRUE THEN NULL ELSE p_RenewalIncreasePercent END,
+                CASE WHEN p_RequiresSaleApproval_Clear = TRUE THEN NULL ELSE p_RequiresSaleApproval END,
+                COALESCE(p_IsSellableNew, TRUE),
+                CASE WHEN p_EditionNumber_Clear = TRUE THEN NULL ELSE p_EditionNumber END
+            )
+        RETURNING "ID" INTO p___mj_InsertedID;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwProducts" WHERE "ID" = p___mj_InsertedID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spCreateProduct" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateProduct'
+             AND pronamespace = '__mj_bizappsorders'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsOrders."spUpdateProduct"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(200) DEFAULT NULL,
+    IN p_SKU_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SKU VARCHAR(80) DEFAULT NULL,
+    IN p_ProductTypeID UUID DEFAULT NULL,
+    IN p_ProductCategoryID UUID DEFAULT NULL,
+    IN p_CompanyID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_SuccessorProductID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SuccessorProductID UUID DEFAULT NULL,
+    IN p_AvailableFrom_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AvailableFrom DATE DEFAULT NULL,
+    IN p_AvailableTo_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AvailableTo DATE DEFAULT NULL,
+    IN p_RevenueRecognitionTypeID UUID DEFAULT NULL,
+    IN p_StandaloneSellingPrice_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StandaloneSellingPrice NUMERIC(19,4) DEFAULT NULL,
+    IN p_SubscriptionTypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SubscriptionTypeID UUID DEFAULT NULL,
+    IN p_IsTaxable_Clear BOOLEAN DEFAULT FALSE,
+    IN p_IsTaxable BOOLEAN DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TaxCategory_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaxCategory VARCHAR(50) DEFAULT NULL,
+    IN p_EntitlementGrantTiming_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementGrantTiming VARCHAR(20) DEFAULT NULL,
+    IN p_EntitlementQuantityMode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementQuantityMode VARCHAR(20) DEFAULT NULL,
+    IN p_EntitlementValidityMode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EntitlementValidityMode VARCHAR(20) DEFAULT NULL,
+    IN p_PricingDriverClass_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PricingDriverClass VARCHAR(255) DEFAULT NULL,
+    IN p_MaxQuantityPerLine_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MaxQuantityPerLine NUMERIC(18,4) DEFAULT NULL,
+    IN p_SubscriptionFamilyID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SubscriptionFamilyID UUID DEFAULT NULL,
+    IN p_RenewalIncreasePercent_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RenewalIncreasePercent NUMERIC(7,4) DEFAULT NULL,
+    IN p_RequiresSaleApproval_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RequiresSaleApproval BOOLEAN DEFAULT NULL,
+    IN p_IsSellableNew BOOLEAN DEFAULT NULL,
+    IN p_EditionNumber_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EditionNumber INTEGER DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsOrders."vwProducts" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE __mj_BizAppsOrders."Product"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "SKU" = CASE WHEN p_SKU_Clear = TRUE THEN NULL ELSE COALESCE(p_SKU, "SKU") END,
+        "ProductTypeID" = COALESCE(p_ProductTypeID, "ProductTypeID"),
+        "ProductCategoryID" = COALESCE(p_ProductCategoryID, "ProductCategoryID"),
+        "CompanyID" = COALESCE(p_CompanyID, "CompanyID"),
+        "Status" = COALESCE(p_Status, "Status"),
+        "SuccessorProductID" = CASE WHEN p_SuccessorProductID_Clear = TRUE THEN NULL ELSE COALESCE(p_SuccessorProductID, "SuccessorProductID") END,
+        "AvailableFrom" = CASE WHEN p_AvailableFrom_Clear = TRUE THEN NULL ELSE COALESCE(p_AvailableFrom, "AvailableFrom") END,
+        "AvailableTo" = CASE WHEN p_AvailableTo_Clear = TRUE THEN NULL ELSE COALESCE(p_AvailableTo, "AvailableTo") END,
+        "RevenueRecognitionTypeID" = COALESCE(p_RevenueRecognitionTypeID, "RevenueRecognitionTypeID"),
+        "StandaloneSellingPrice" = CASE WHEN p_StandaloneSellingPrice_Clear = TRUE THEN NULL ELSE COALESCE(p_StandaloneSellingPrice, "StandaloneSellingPrice") END,
+        "SubscriptionTypeID" = CASE WHEN p_SubscriptionTypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_SubscriptionTypeID, "SubscriptionTypeID") END,
+        "IsTaxable" = CASE WHEN p_IsTaxable_Clear = TRUE THEN NULL ELSE COALESCE(p_IsTaxable, "IsTaxable") END,
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "TaxCategory" = CASE WHEN p_TaxCategory_Clear = TRUE THEN NULL ELSE COALESCE(p_TaxCategory, "TaxCategory") END,
+        "EntitlementGrantTiming" = CASE WHEN p_EntitlementGrantTiming_Clear = TRUE THEN NULL ELSE COALESCE(p_EntitlementGrantTiming, "EntitlementGrantTiming") END,
+        "EntitlementQuantityMode" = CASE WHEN p_EntitlementQuantityMode_Clear = TRUE THEN NULL ELSE COALESCE(p_EntitlementQuantityMode, "EntitlementQuantityMode") END,
+        "EntitlementValidityMode" = CASE WHEN p_EntitlementValidityMode_Clear = TRUE THEN NULL ELSE COALESCE(p_EntitlementValidityMode, "EntitlementValidityMode") END,
+        "PricingDriverClass" = CASE WHEN p_PricingDriverClass_Clear = TRUE THEN NULL ELSE COALESCE(p_PricingDriverClass, "PricingDriverClass") END,
+        "MaxQuantityPerLine" = CASE WHEN p_MaxQuantityPerLine_Clear = TRUE THEN NULL ELSE COALESCE(p_MaxQuantityPerLine, "MaxQuantityPerLine") END,
+        "SubscriptionFamilyID" = CASE WHEN p_SubscriptionFamilyID_Clear = TRUE THEN NULL ELSE COALESCE(p_SubscriptionFamilyID, "SubscriptionFamilyID") END,
+        "RenewalIncreasePercent" = CASE WHEN p_RenewalIncreasePercent_Clear = TRUE THEN NULL ELSE COALESCE(p_RenewalIncreasePercent, "RenewalIncreasePercent") END,
+        "RequiresSaleApproval" = CASE WHEN p_RequiresSaleApproval_Clear = TRUE THEN NULL ELSE COALESCE(p_RequiresSaleApproval, "RequiresSaleApproval") END,
+        "IsSellableNew" = COALESCE(p_IsSellableNew, "IsSellableNew"),
+        "EditionNumber" = CASE WHEN p_EditionNumber_Clear = TRUE THEN NULL ELSE COALESCE(p_EditionNumber, "EditionNumber") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE "ID" = p_ID;
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+    IF _v_row_count = 0 THEN
+        RETURN;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsOrders."vwProducts" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsOrders."spUpdateProduct" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;

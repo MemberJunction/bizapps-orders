@@ -162,7 +162,7 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'service-period-lock': 6,
     'free-orders': 4,
     shipping: 8,
-    'standing-orders': 8,
+    'standing-orders': 9,
 };
 
 /**
