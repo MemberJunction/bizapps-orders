@@ -24,13 +24,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** Prerequisite world bundle — must run before any sharded domain bundles. */
 export const WORLD_BUNDLES = ['catalog-world'];
 
-/** Domain bundles in dependency-free order — each owns its own fixture and partitions cleanly across shards. */
+/**
+ * Domain bundles in dependency-free order — each owns its own fixture and partitions cleanly across
+ * shards. The three slowest bundles (`entitlements`, `volume`, `subscription-renewal`) occupy
+ * indices 0, 1, 2 so 3-way round-robin sharding (`idx % 3`) spreads them onto 3 distinct workers.
+ */
 export const DOMAIN_BUNDLES = [
+    'entitlements',
+    'volume',
+    'subscription-renewal',
     'order-booking',
     'revenue-recognition',
     'subscriptions',
     'subscription-cancellation',
-    'subscription-renewal',
     'payments-rollups',
     'payment-ledger',
     'intercompany',
@@ -54,8 +60,6 @@ export const DOMAIN_BUNDLES = [
     'events',
     'orders-isa',
     'line-subscriber',
-    // Slowest bundles positioned deterministically so round-robin sharding spreads them across workers.
-    'entitlements',
     'entitlement-read',
     'payment-providers',
     'ach-settlement',
@@ -73,7 +77,6 @@ export const DOMAIN_BUNDLES = [
     'outbound-events',
     'billcom-rail',
     'service-period-lock',
-    'volume',
 ];
 
 export const ALL_BUNDLES = [...WORLD_BUNDLES, ...DOMAIN_BUNDLES];

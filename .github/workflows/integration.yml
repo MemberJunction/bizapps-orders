@@ -151,7 +151,9 @@ jobs:
           (cd ../MJ && node packages/MJCLI/bin/run.js rls reconcile --mode=sensitive --skip-classify)
 
       - name: Phase 1 — Seed prerequisite catalog-world (dependency-ordered)
-        run: node test-harnesses/integration.mjs --world-only
+        run: |
+          set -o pipefail
+          node test-harnesses/integration.mjs --world-only 2>&1 | tee /tmp/orders-sql-world.log
 
       - name: Clone 3 isolated worker databases from seeded catalog-world
         run: |
@@ -196,4 +198,8 @@ jobs:
             cat "/tmp/orders-sql-shard${n}.log"
             echo "::endgroup::"
           done
-          exit "$OVERALL"
+          cat /tmp/orders-sql-world.log /tmp/orders-sql-shard1.log /tmp/orders-sql-shard2.log /tmp/orders-sql-shard3.log > /tmp/orders-sql-combined.log
+          if [ "$OVERALL" -ne 0 ]; then
+            exit "$OVERALL"
+          fi
+          node scripts/assert-check-count.mjs /tmp/orders-sql-combined.log
