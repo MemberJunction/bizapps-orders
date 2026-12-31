@@ -4089,5 +4089,41 @@
     "primaryKey": {
       "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Subscriptions&Name=RetainPaymentScheduleOnRenewal"
     }
+  },
+  {
+    "fields": {
+      "Category": "Subscription and Entitlements",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products&Name=SubscriptionFamily"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Customer Information",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=EngagementLeadUserID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Customer Information",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=EngagementLeadUser"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Shipping Details",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines&Name=ShipToAddress"
+    }
   }
 ]

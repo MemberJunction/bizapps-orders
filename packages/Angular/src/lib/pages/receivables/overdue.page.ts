@@ -18,6 +18,7 @@ import { FormatDate, FormatMoney } from '../../panels/money-format';
 import { MJAlertComponent } from '@memberjunction/ng-ui-components';
 import { MJO_ENTITIES } from '../../data/entity-names';
 import { MJO_ORDER_HEADER_GRID_STATE } from '../../data/orders-grid-state';
+import { CompanyScopeService } from '../../services/company-scope.service';
 import { MJOWorklistBarComponent, type MJOWorklistExport } from '../../panels/worklist-bar.component';
 import { CreditHeld, RestateOverdue, SumAged, type OverdueInstalment, type OverdueRow } from './overdue-page.model';
 import {
@@ -231,12 +232,13 @@ interface MJONextAction {
 
         <div class="mjo-ov__viewer-host">
             @if (OrderEntityInfo && Ready) {
-                <mj-entity-viewer
+                <mj-view-workspace
                     [Entity]="OrderEntityInfo"
-                    [ViewEntity]="OverdueView"
-                    [GridState]="OrderGridState"
-                    (RecordOpened)="OnRecordOpened($event)">
-                </mj-entity-viewer>
+                    [SelectedView]="OverdueView"
+                    [AutoSaveView]="true"
+                    (OpenRecordRequested)="OnRecordOpened($event)"
+                    (CreateNewRecordRequested)="RecordCreateRequested.emit($event.Name)">
+                </mj-view-workspace>
             } @else {
                 <div class="small muted" style="padding: 24px;">Loading overdue orders...</div>
             }
@@ -287,7 +289,7 @@ interface MJONextAction {
                 display: flex;
                 flex-direction: column;
             }
-            mj-entity-viewer {
+            mj-view-workspace {
                 display: flex;
                 flex-direction: column;
                 flex: 1 1 auto;
@@ -312,11 +314,14 @@ export class MJOOverduePageComponent implements OnInit {
      * the DOM write, and freezes the view on its pre-load values permanently.
      */
     private readonly cdr = inject(ChangeDetectorRef);
+    private readonly companyScope = inject(CompanyScopeService);
 
     /** Non-null when the worklist could not be read. Rendered instead of the aging bar. */
     public LoadError: string | null = null;
     /** Non-null when the installments could not be read, so the orders are shown as the operation returned them. */
     public InstalmentsError: string | null = null;
+    /** The grid's New button: the section opens a blank form for this entity. */
+    @Output() RecordCreateRequested = new EventEmitter<string>();
     @Output() OrderOpened = new EventEmitter<OverdueWorklistRow>();
     /** Go to another Receivables page, by its id in the rail. */
     @Output() NavigateRequested = new EventEmitter<string>();
@@ -370,13 +375,17 @@ export class MJOOverduePageComponent implements OnInit {
         if (!this.OrderEntityInfo) return null;
         const today = Today();
         const scope = this.gridScope ?? '';
-        // Keyed on the DAY as well as the entity: the filter moves at midnight and the grid must follow.
-        // And on what the page lists and the refresh count, so the grid reloads when either changes.
-        return this.overdueView.For(`${this.OrderEntityInfo.ID}|${today}|${scope}|${this.refreshCount ?? 0}`, () => ({
+        const companyScopeFilter = this.companyScope?.FilterFor('CompanyID') ?? null;
+        const baseClause = scope ? `${OverdueFilter(today)} AND ${scope}` : OverdueFilter(today);
+        const whereClause = this.companyScope ? this.companyScope.ComposeFilter(baseClause, 'CompanyID') : baseClause;
+        // Keyed on the DAY as well as the entity, company scope, what the page lists, and the refresh count:
+        // the filter moves at midnight and the grid must reload whenever scope or data changes.
+        return this.overdueView.For(`${this.OrderEntityInfo.ID}|${today}|${scope}|${companyScopeFilter ?? ''}|${this.refreshCount ?? 0}`, () => ({
             EntityID: this.OrderEntityInfo!.ID,
             Entity: this.OrderEntityInfo!.Name,
             // ONE definition of overdue (overdue.ts), the same one the worklist operation filters by.
-            WhereClause: scope ? `${OverdueFilter(today)} AND ${scope}` : OverdueFilter(today),
+            WhereClause: whereClause,
+            GridState: JSON.stringify(MJO_ORDER_HEADER_GRID_STATE),
             ID: 'preset-overdue-worklist',
             Name: 'Overdue Collections'
         } as unknown as MJUserViewEntityExtended));
@@ -412,8 +421,8 @@ export class MJOOverduePageComponent implements OnInit {
         await this.Refresh();
     }
 
-    public OnRecordOpened(event: RecordOpenedEvent): void {
-        const id = (event.compositeKey?.GetValueByFieldName('ID') ?? event.record?.['ID']) as string | undefined;
+    public OnRecordOpened(event: RecordOpenedEvent | { entity: EntityInfo; record: Record<string, unknown> }): void {
+        const id = (('compositeKey' in event ? event.compositeKey?.GetValueByFieldName('ID') : undefined) ?? event.record?.['ID']) as string | undefined;
         if (id) {
             const surrogate = { OrderHeaderID: id } as OverdueWorklistRow;
             this.OrderOpened.emit(surrogate);
@@ -574,6 +583,7 @@ export class MJOOverduePageComponent implements OnInit {
     /* ── Loading ────────────────────────────────────────────────────────── */
 
     private async load(): Promise<void> {
+        await this.companyScope.Load();
         // The worklist is assembled server-side: overdue is computed from the
         // clock, so there is no column a client could filter on.
         const seq = ++this.loadSeq;
@@ -583,7 +593,7 @@ export class MJOOverduePageComponent implements OnInit {
             // The installments ride along so each order can be restated the way Customer A/R reads it.
             // They are context for the list, not the list: if they cannot be read, the orders still show.
             const [result, instalments] = await Promise.all([
-                new OrdersGetOverdueWorklistOperation().Execute({}),
+                new OrdersGetOverdueWorklistOperation().Execute({ CompanyIDs: this.companyScope.EffectiveCompanyIDs }),
                 GetOpenInstalmentDetails().then(
                     (rows) => ({ Rows: rows as OverdueInstalment[], Error: null as string | null }),
                     (err: unknown) => ({ Rows: null, Error: err instanceof Error ? err.message : String(err) }),

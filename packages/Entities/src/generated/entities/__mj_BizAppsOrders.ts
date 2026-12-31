@@ -9291,6 +9291,20 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     }
 
     /**
+    * * Field Name: EngagementLeadUserID
+    * * Display Name: Engagement Lead
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: The user accountable for delivering this engagement and attesting percentage-of-completion progress (#397). NULL for orders without milestone/progress tracking.
+    */
+    get EngagementLeadUserID(): string | null {
+        return this.Get('EngagementLeadUserID');
+    }
+    set EngagementLeadUserID(value: string | null) {
+        this.Set('EngagementLeadUserID', value);
+    }
+
+    /**
     * * Field Name: Company
     * * Display Name: Company Name
     * * SQL Data Type: nvarchar(50)
@@ -9423,6 +9437,15 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     */
     get ConfirmedByUser(): string | null {
         return this.Get('ConfirmedByUser');
+    }
+
+    /**
+    * * Field Name: EngagementLeadUser
+    * * Display Name: Engagement Lead
+    * * SQL Data Type: nvarchar(100)
+    */
+    get EngagementLeadUser(): string | null {
+        return this.Get('EngagementLeadUser');
     }
 
     /**
@@ -11280,6 +11303,15 @@ export class mjBizAppsOrdersOrderLineEntity extends BaseEntity<mjBizAppsOrdersOr
     */
     get ProductPrice(): string | null {
         return this.Get('ProductPrice');
+    }
+
+    /**
+    * * Field Name: ShipToAddress
+    * * Display Name: Ship To Address
+    * * SQL Data Type: nvarchar(255)
+    */
+    get ShipToAddress(): string | null {
+        return this.Get('ShipToAddress');
     }
 
     /**

@@ -5,7 +5,7 @@ import { EntityViewerModule } from '@memberjunction/ng-entity-viewer';
 import { Metadata, type EntityInfo } from '@memberjunction/core';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
 import { MJAlertComponent } from '@memberjunction/ng-ui-components';
-import { GetChargeTypes, GetProductCategories, GetProducts, GetProductTypes, GetTaxOverviewData } from '../../data/orders-queries';
+import { GetChargeTypes, GetProductCategories, GetProducts, GetProductTypes, GetTaxOverviewData, RunOrdersPageLoad } from '../../data/orders-queries';
 import { MJO_ENTITIES } from '../../data/entity-names';
 import { MJONewProductDialogComponent } from './new-product-dialog.component';
 import { ToRecordOpenRequest, type RecordOpenRequest, type WorkspaceOpenEvent } from '../workspace-requests';
@@ -51,6 +51,11 @@ type OpenRecordRequest = { entity: EntityInfo; record: Record<string, unknown> }
     standalone: true,
     imports: [CommonModule, MJAlertComponent, EntityViewerModule, MJONewProductDialogComponent],
     template: `
+        @if (LoadError) {
+            <mj-alert Variant="error" Icon="fa-solid fa-triangle-exclamation" class="mjo-cat__note" role="alert">
+                {{ LoadError }}
+            </mj-alert>
+        }
         <mj-alert Variant="info" Icon="fa-solid fa-sitemap" class="mjo-cat__note">
                 Product type determines revenue recognition, taxability, fulfillment and recurrence for
                 every order line.
@@ -206,6 +211,7 @@ export class MJOProductsPageComponent implements OnInit {
     /** The product the dialog saved, opened once the dialog closes. */
     private createdProductID: string | null = null;
 
+    public LoadError: string | null = null;
     public ProductEntityInfo: EntityInfo | null = null;
     public Categories: Array<Record<string, unknown>> = [];
     public Types: Array<Record<string, unknown>> = [];
@@ -214,9 +220,15 @@ export class MJOProductsPageComponent implements OnInit {
         const md = new Metadata();
         this.ProductEntityInfo = md.Entities.find((e) => e.Name === MJO_ENTITIES.Product) || null;
         this.cdr.detectChanges();
-        const [types, categories] = await Promise.all([GetProductTypes(), GetProductCategories()]);
-        this.Types = types.map((t) => t.GetAll());
-        this.Categories = categories.map((c) => c.GetAll());
+        let types: Array<Record<string, unknown>> = [];
+        let categories: Array<Record<string, unknown>> = [];
+        this.LoadError = await RunOrdersPageLoad(async () => {
+            const [loadedTypes, loadedCategories] = await Promise.all([GetProductTypes(), GetProductCategories()]);
+            types = loadedTypes.map((t) => t.GetAll());
+            categories = loadedCategories.map((c) => c.GetAll());
+        });
+        this.Types = this.LoadError ? [] : types;
+        this.Categories = this.LoadError ? [] : categories;
         this.cdr.detectChanges();
     }
 
@@ -274,6 +286,11 @@ export class MJOProductsPageComponent implements OnInit {
     standalone: true,
     imports: [CommonModule, EntityViewerModule, MJAlertComponent],
     template: `
+        @if (LoadError) {
+            <mj-alert Variant="error" Icon="fa-solid fa-triangle-exclamation" class="mjo-cat__note" role="alert">
+                {{ LoadError }}
+            </mj-alert>
+        }
         <mj-alert Variant="info" Icon="fa-solid fa-layer-group" class="mjo-cat__note">
                 <strong>Tax is a charge.</strong>
                 State plus county plus city is three rows rather than a special case — so ordering,
@@ -492,11 +509,11 @@ export class MJOProductsPageComponent implements OnInit {
 export class MJOChargesTaxPageComponent implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);
 
+    public LoadError: string | null = null;
     /** The grid's New button: the section opens a blank form for this entity. */
     @Output() RecordCreateRequested = new EventEmitter<string>();
     /** A grid row double-click: the section opens that record's form. */
     @Output() RecordOpenRequested = new EventEmitter<RecordOpenRequest>();
-
     public ChargeTypeEntityInfo: EntityInfo | null = null;
     public Rows: mjBizAppsOrdersChargeTypeEntity[] = [];
 
@@ -508,15 +525,19 @@ export class MJOChargesTaxPageComponent implements OnInit {
     public async ngOnInit(): Promise<void> {
         const md = new Metadata();
         this.ChargeTypeEntityInfo = md.Entities.find((e) => e.Name === MJO_ENTITIES.ChargeType) || null;
-        const [rows, taxData] = await Promise.all([
-            GetChargeTypes(),
-            GetTaxOverviewData(),
-        ]);
-        this.Rows = rows;
-        this.Jurisdictions = taxData.Jurisdictions;
-        this.Rates = taxData.Rates;
-        this.Nexus = taxData.Nexus;
-        this.Exemptions = taxData.Exemptions;
+        let rows: mjBizAppsOrdersChargeTypeEntity[] = [];
+        let taxData: Awaited<ReturnType<typeof GetTaxOverviewData>> = { Jurisdictions: [], Rates: [], Nexus: [], Exemptions: [] };
+        this.LoadError = await RunOrdersPageLoad(async () => {
+            [rows, taxData] = await Promise.all([
+                GetChargeTypes(),
+                GetTaxOverviewData(),
+            ]);
+        });
+        this.Rows = this.LoadError ? [] : rows;
+        this.Jurisdictions = this.LoadError ? [] : taxData.Jurisdictions;
+        this.Rates = this.LoadError ? [] : taxData.Rates;
+        this.Nexus = this.LoadError ? [] : taxData.Nexus;
+        this.Exemptions = this.LoadError ? [] : taxData.Exemptions;
         this.cdr.detectChanges();
     }
 

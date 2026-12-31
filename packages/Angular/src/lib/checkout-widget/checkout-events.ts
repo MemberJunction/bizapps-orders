@@ -33,6 +33,7 @@ export interface CheckoutStateChangeDetail {
 /** The `checkout-complete` detail. Shaped for GA4: `amount` in major units, `currency` upper-case. */
 export interface CheckoutCompleteDetail {
     sessionId: string;
+    orderNumber: string | null;
     productName: string | null;
     productId: string | null;
     amount: number | null;
@@ -40,8 +41,6 @@ export interface CheckoutCompleteDetail {
     coupon: string | null;
     /** The booked order's id, present only when `/complete` returned one (MJ Pages revenue attribution). */
     orderId?: string;
-    /** The booked order's number, present only when the caller supplied one. */
-    orderNumber?: string;
 }
 
 /**
@@ -63,6 +62,7 @@ export interface CheckoutErrorDetail {
 
 export interface CheckoutCompleteSource {
     sessionId: string;
+    orderNumber?: unknown;
     productName?: unknown;
     productId?: unknown;
     /** The order's charged total from `/complete`, already in major units. */
@@ -72,8 +72,6 @@ export interface CheckoutCompleteSource {
     coupon?: unknown;
     /** The booked order's id from `/complete`. Attached to the detail only when a non-empty string. */
     orderId?: unknown;
-    /** The booked order's number. Attached to the detail only when a non-empty string. */
-    orderNumber?: unknown;
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -83,6 +81,7 @@ export function BuildCheckoutCompleteDetail(source: CheckoutCompleteSource): Che
     const currency = text(source.currency);
     const detail: CheckoutCompleteDetail = {
         sessionId: source.sessionId,
+        orderNumber: text(source.orderNumber),
         productName: text(source.productName),
         productId: text(source.productId),
         amount: amount === null ? null : Math.round(amount * 100) / 100,
@@ -93,10 +92,6 @@ export function BuildCheckoutCompleteDetail(source: CheckoutCompleteSource): Che
     const orderId = text(source.orderId);
     if (orderId !== null) {
         detail.orderId = orderId;
-    }
-    const orderNumber = text(source.orderNumber);
-    if (orderNumber !== null) {
-        detail.orderNumber = orderNumber;
     }
     return detail;
 }

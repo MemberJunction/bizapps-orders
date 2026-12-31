@@ -165,7 +165,7 @@ describe('page outputs are wired to the section', () => {
         expect(dash).not.toMatch(/GetOrders\(\{\s*Preset:\s*'all'\s*\}\)/);
         expect(doc).toMatch(/GetOrders\(\{\s*OrderHeaderID:\s*this\.OrderID\s*\}\)/);
         // Customer A/R reads plain rows, uncapped: a capped read newest-first drops the OLDEST debt.
-        expect(ar).toMatch(/GetReceivableOrders(?:AndInstalments)?\(\)/);
+        expect(ar).toMatch(/GetReceivableOrders(?:AndInstalments)?\(/);
         expect(ar).not.toMatch(/GetOrders\(\{\s*Preset:\s*'all'\s*\}\)/);
     });
 });

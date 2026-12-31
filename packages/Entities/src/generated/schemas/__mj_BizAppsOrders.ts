@@ -2993,6 +2993,12 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
         * * Display Name: Expected Payment Note
         * * SQL Data Type: nvarchar(500)
         * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.`),
+    EngagementLeadUserID: z.string().nullable().describe(`
+        * * Field Name: EngagementLeadUserID
+        * * Display Name: Engagement Lead
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: The user accountable for delivering this engagement and attesting percentage-of-completion progress (#397). NULL for orders without milestone/progress tracking.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name
@@ -3052,6 +3058,10 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
     ConfirmedByUser: z.string().nullable().describe(`
         * * Field Name: ConfirmedByUser
         * * Display Name: Confirmed By User
+        * * SQL Data Type: nvarchar(100)`),
+    EngagementLeadUser: z.string().nullable().describe(`
+        * * Field Name: EngagementLeadUser
+        * * Display Name: Engagement Lead
         * * SQL Data Type: nvarchar(100)`),
     __mj_Latitude_BillToAddressID: z.number().nullable().describe(`
         * * Field Name: __mj_Latitude_BillToAddressID
@@ -3653,6 +3663,10 @@ export const mjBizAppsOrdersOrderLineSchema = z.object({
         * * Field Name: ProductPrice
         * * Display Name: Product Price
         * * SQL Data Type: nvarchar(100)`),
+    ShipToAddress: z.string().nullable().describe(`
+        * * Field Name: ShipToAddress
+        * * Display Name: Ship To Address
+        * * SQL Data Type: nvarchar(255)`),
     ShipToOrganization: z.string().nullable().describe(`
         * * Field Name: ShipToOrganization
         * * Display Name: Ship To Organization Name
