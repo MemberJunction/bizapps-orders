@@ -1430,6 +1430,9 @@ export interface OrdersGetFulfillmentQueueInput {
  * each line carries what to send, how many, and where — including the ship-to that a LINE may
  * override on the header (D61), because a bundle bought for three colleagues goes to three places.
  *
+ * Extended additively with shipping-engine box/label summaries (`ShippedQuantity`, `PlannedQuantity`,
+ * `OpenShipments`, and order-level `ShipmentSummary`).
+ *
  * NO import statements — definitions are emitted verbatim.
  */
 export interface FulfillmentQueueShipmentRef {
@@ -3979,9 +3982,12 @@ export interface OrdersCreateShipmentLabelsInput {
     Preview?: boolean;
     /** Manual driver only: tracking number keyed by OrderShipmentID. */
     ManualTrackingNumbers?: Record<string, string>;
-    /** Explicit operator attestation that no label exists at the carrier before retrying a ManualReviewRequired row. */
+    /**
+     * Explicit operator attestation that they verified in the carrier portal that no label was
+     * created for a `ManualReviewRequired` shipment before authorizing a fresh purchase.
+     */
     ConfirmNoExistingLabel?: boolean;
-    /** Optional audit note recorded when ConfirmNoExistingLabel is true. */
+    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
     OperatorConfirmationNote?: string | null;
 }
 
@@ -4062,7 +4068,9 @@ export class OrdersGetShipmentDocumentsOperation extends BaseRemotableOperation<
 export interface OrdersCancelShipmentInput {
     OrderShipmentID: string;
     Reason?: string | null;
+    /** Explicit operator confirmation that the carrier portal was checked and no active label exists before closing a ManualReviewRequired / CancelRequested shipment. */
     ConfirmNoExistingLabel?: boolean;
+    /** Optional operator audit note recorded alongside ConfirmNoExistingLabel. */
     OperatorConfirmationNote?: string | null;
 }
 
@@ -4087,9 +4095,12 @@ export interface OrdersRetryShipmentLabelsInput {
     OrderShipmentIDs?: string[];
     MaxCount?: number;
     Preview?: boolean;
-    /** Explicit operator attestation that no label exists at the carrier before retrying/closing a ManualReviewRequired row. */
+    /**
+     * Explicit operator attestation that they verified in the carrier portal that no label exists
+     * for an explicitly-named `ManualReviewRequired` shipment before retrying or finishing cancel.
+     */
     ConfirmNoExistingLabel?: boolean;
-    /** Optional audit note recorded when ConfirmNoExistingLabel is true. */
+    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
     OperatorConfirmationNote?: string | null;
 }
 
@@ -4244,7 +4255,9 @@ export interface OrdersResolveStandingOrderHoldInput {
     Action: 'Retry' | 'Skip' | 'Cancel';
     NewCustomerPaymentMethodID?: string | null;
     Notes?: string | null;
+    /** Explicit operator confirmation that the payment gateway was checked and no charge exists for a PaymentOutcomeUnknown hold before Retry, Skip, or Cancel. */
     ConfirmNoExistingCharge?: boolean;
+    /** Required or optional operator note recorded alongside ConfirmNoExistingCharge. */
     OperatorConfirmationNote?: string | null;
 }
 

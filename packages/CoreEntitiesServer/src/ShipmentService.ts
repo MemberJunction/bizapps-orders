@@ -1339,7 +1339,7 @@ export async function CreateShipmentLabels(
                 ManualTrackingNumber: input.ManualTrackingNumbers?.[shipment.ID] ?? null,
             });
 
-            // Helper to detect concurrent CancelRequested written while carrier call was in flight (F-9)
+            // Helper to detect concurrent cancellation (`CancelRequested` OR `Cancelled`) written while carrier call was in flight (F-9, F-4 Cycle 5)
             const checkCancelRequested = async (): Promise<boolean> => {
                 const check = await rv.RunView<{ Status: string }>(
                     {
@@ -1351,7 +1351,8 @@ export async function CreateShipmentLabels(
                     },
                     user,
                 );
-                return Boolean(check.Success && check.Results?.[0]?.Status === 'CancelRequested');
+                const status = check.Success ? check.Results?.[0]?.Status : null;
+                return status === 'CancelRequested' || status === 'Cancelled';
             };
 
             if (!res.Success) {
@@ -1930,14 +1931,25 @@ export async function CancelShipment(
         };
     }
 
-    // F-5 (Cycle 4): Allow operator-confirmed closure of a CancelRequested or ManualReviewRequired shipment
-    // with no TrackingNumber once the carrier portal has been verified!
+    // F-5 (Cycle 4) & F-4 (Cycle 5): Allow operator-confirmed closure of a CancelRequested or ManualReviewRequired
+    // shipment with no TrackingNumber once the carrier portal has been verified — NEVER while an active purchase
+    // lease (`LeaseUntil > now`) is still in flight!
     if (
         !shipment.TrackingNumber &&
         (shipment.Status === 'CancelRequested' ||
             (shipment.Status === 'LabelFailed' && shipment.LastErrorCode === 'ManualReviewRequired'))
     ) {
         if (options?.ConfirmNoExistingLabel) {
+            if (shipment.LeaseUntil && new Date(shipment.LeaseUntil).getTime() > Date.now()) {
+                return {
+                    Success: false,
+                    Message:
+                        'Shipment has an active in-flight label purchase lease (LeaseUntil is still in the future); wait until the lease expires before confirming cancellation.',
+                    OrderShipmentID: id,
+                    Status: shipment.Status,
+                    Outcome: 'Refused',
+                };
+            }
             const noteSuffix = options.OperatorConfirmationNote?.trim()
                 ? `: ${options.OperatorConfirmationNote.trim()}`
                 : '';

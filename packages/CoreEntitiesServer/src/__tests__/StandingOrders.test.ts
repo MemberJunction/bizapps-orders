@@ -699,13 +699,15 @@ describe('StandingOrder orchestration & server guards (F-7, F-10, F-26, F-27)', 
         expect(confirmedOrder.Save).not.toHaveBeenCalled();
         expect(sofCap.Status).toBe('Ordered');
 
-        // 3. PaymentOutcomeUnknown is NEVER blindly re-charged even when older PaymentIntents are Failed (F-1 Cycle 4)!
+        // 3. F-3 (Cycle 5): PaymentOutcomeUnknown waiting on a known `[PendingPaymentIntent:<id>]` (e.g., ACH Processing)
+        // whose intent has now settled `Failed` IS a known decline -> allowed to retry with a new charge!
         const sofFailedAch: Record<string, unknown> = {
             ID: SOF_ID,
             Status: 'Held',
             HoldReason: 'PaymentOutcomeUnknown',
             OrderHeaderID: ORDER_ID,
             StandingOrderLineID: SOL_ID,
+            Notes: 'PaymentIntent pi-old-ach is Processing at gateway [PendingPaymentIntent:pi-old-ach]',
             Load: vi.fn().mockResolvedValue(true),
             Save: vi.fn().mockResolvedValue(true),
         };
@@ -741,9 +743,10 @@ describe('StandingOrder orchestration & server guards (F-7, F-10, F-26, F-27)', 
             { StandingOrderFulfillmentIDs: [SOF_ID], Action: 'Retry' },
             { provider: provAch, user: mockUser, emitProgress: () => undefined },
         );
-        expect(r3.Output?.Success).toBe(false);
-        expect(r3.Output?.Failures[0]?.Error).toMatch(/PaymentOutcomeUnknown/);
-        expect(intentSpy).not.toHaveBeenCalled();
+        expect(r3.Output?.Success).toBe(true);
+        expect(intentSpy).toHaveBeenCalledTimes(1);
+        expect(draftAchOrder.Status).toBe('Confirmed');
+        expect(sofFailedAch.Status).toBe('Ordered');
     });
 
     it('F-8: RunStandingOrdersOperation handles ACH Processing (keeps SO Active) and CapturePayment failure (never reports Charged=true)', async () => {
@@ -1568,6 +1571,304 @@ describe('StandingOrder orchestration & server guards (F-7, F-10, F-26, F-27)', 
         expect(rNoTag.Output?.Success).toBe(true);
         expect(capSpy.mock.calls[0]?.[0]?.PaymentDetail).toEqual({
             PaymentProviderID: 'pp-orig',
+        });
+    });
+
+    it('F-1 (Cycle 5): Retry refuses combined Draft order when sibling standing orders now have conflicting payment modes (Free or InvoiceTerms vs SavedCard)', async () => {
+        const SO_A = '11111111-1111-4111-8111-111111111101';
+        const SO_B = '11111111-1111-4111-8111-111111111102';
+        const SOL_A = '22222222-2222-4222-8222-222222222201';
+        const SOL_B = '22222222-2222-4222-8222-222222222202';
+        const SOF_A = '33333333-3333-4333-8333-333333333301';
+        const SOF_B = '33333333-3333-4333-8333-333333333302';
+        const NET30 = '55555555-5555-4555-8555-555555555530';
+        const op = new ResolveStandingOrderHoldOperation();
+
+        const runConflictCase = async (soAMode: Record<string, unknown>) => {
+            const sofA: Record<string, unknown> = { ID: SOF_A, Status: 'Held', HoldReason: 'PaymentDeclined', OrderHeaderID: ORDER_ID, StandingOrderLineID: SOL_A, Load: vi.fn().mockResolvedValue(true), Save: vi.fn().mockResolvedValue(true) };
+            const sofB: Record<string, unknown> = { ID: SOF_B, Status: 'Held', HoldReason: 'PaymentDeclined', OrderHeaderID: ORDER_ID, StandingOrderLineID: SOL_B, Load: vi.fn().mockResolvedValue(true), Save: vi.fn().mockResolvedValue(true) };
+            const draftOrder: Record<string, unknown> = {
+                ID: ORDER_ID,
+                OrderNumber: 'ORD-COMBINED-CONFLICT',
+                Status: 'Draft',
+                IsFreeOrder: false,
+                PaymentTermsTypeID: null,
+                TotalGross: 208,
+                Load: vi.fn().mockResolvedValue(true),
+                Save: vi.fn().mockResolvedValue(true),
+            };
+            const soA = { ID: SO_A, ...soAMode, Load: vi.fn().mockResolvedValue(true) };
+            const soB = { ID: SO_B, IsFreeOrder: false, PaymentTermsTypeID: null, CustomerPaymentMethodID: CPM_ID, Load: vi.fn().mockResolvedValue(true) };
+            const solMap: Record<string, unknown> = {
+                [SOL_A]: { ID: SOL_A, StandingOrderID: SO_A },
+                [SOL_B]: { ID: SOL_B, StandingOrderID: SO_B },
+            };
+            const soMap: Record<string, unknown> = { [SO_A]: soA, [SO_B]: soB };
+            const prov = {
+                GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                    if (name.includes('Fulfillments')) return sofA;
+                    if (name.includes('Order Headers')) return draftOrder;
+                    if (name.includes('Standing Order Lines')) {
+                        const holder: Record<string, unknown> = {};
+                        holder.Load = vi.fn().mockImplementation(async (lid: string) => {
+                            Object.assign(holder, solMap[lid]);
+                            return true;
+                        });
+                        return holder;
+                    }
+                    const holder: Record<string, unknown> = {};
+                    holder.Load = vi.fn().mockImplementation(async (sid: string) => {
+                        Object.assign(holder, soMap[sid]);
+                        return true;
+                    });
+                    return holder;
+                }),
+                RunView: vi.fn().mockImplementation(async (p: { EntityName: string }) => {
+                    if (p.EntityName.includes('Payment Intents')) return { Success: true, Results: [{ ID: 'pi-fail', Status: 'Failed' }] };
+                    return { Success: true, Results: [sofA, sofB] };
+                }),
+            } as unknown as IMetadataProvider;
+
+            const res = await op.ExecuteServer(
+                { StandingOrderFulfillmentIDs: [SOF_A], Action: 'Retry' },
+                { provider: prov, user: mockUser, emitProgress: () => undefined },
+            );
+            expect(res.Output?.Success).toBe(false);
+            expect(res.Output?.Failures[0]?.Error).toMatch(/conflicting payment modes/i);
+            expect(draftOrder.Save).not.toHaveBeenCalled();
+            expect(draftOrder.Status).toBe('Draft');
+            expect(sofB.Status).toBe('Held');
+        };
+
+        await runConflictCase({ IsFreeOrder: true, FreeOrderReason: 'VIP comp', PaymentTermsTypeID: null, CustomerPaymentMethodID: null });
+        await runConflictCase({ IsFreeOrder: false, PaymentTermsTypeID: NET30, CustomerPaymentMethodID: null });
+    });
+
+    it('F-2 (Cycle 5): Retry handles switching Free -> SavedCard and InvoiceTerms -> SavedCard cleanly (clears mode, restores price, charges & captures)', async () => {
+        const op = new ResolveStandingOrderHoldOperation();
+
+        // 1. Free -> SavedCard (was OrderConfirmFailed with IsFreeOrder=true, TotalGross=0)
+        const line1: Record<string, unknown> = { ID: 'l-1', UnitPrice: 88, Quantity: 1, DiscountPct: 1, DiscountAmount: 0, LineTotalNet: 0, LineTax: 0, LineTotalGross: 0 };
+        const freeDraft: Record<string, unknown> = {
+            ID: ORDER_ID,
+            OrderNumber: 'ORD-FREE-TO-CARD',
+            Status: 'Draft',
+            IsFreeOrder: true,
+            FreeOrderReason: 'Old free reason',
+            PaymentTermsTypeID: null,
+            TotalGross: 0,
+            CompanyID: 'c-1',
+            BillToOrganizationID: ORG_ID,
+            BillToPersonID: null,
+            Lines: { IsLoaded: true, Items: [line1] },
+            Load: vi.fn().mockResolvedValue(true),
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const sofFreeToCard: Record<string, unknown> = { ID: SOF_ID, Status: 'Held', HoldReason: 'OrderConfirmFailed', OrderHeaderID: ORDER_ID, StandingOrderLineID: SOL_ID, Load: vi.fn().mockResolvedValue(true), Save: vi.fn().mockResolvedValue(true) };
+        const sol = { ID: SOL_ID, StandingOrderID: SO_ID, Load: vi.fn().mockResolvedValue(true) };
+        const soNowCard = { ID: SO_ID, IsFreeOrder: false, FreeOrderReason: null, PaymentTermsTypeID: null, CustomerPaymentMethodID: CPM_ID, Load: vi.fn().mockResolvedValue(true) };
+
+        const openSpy = vi.spyOn(PaymentService, 'OpenPaymentIntent').mockResolvedValue({ Success: true, Status: 'Succeeded', PaymentIntentID: 'pi-switched-card' } as never);
+        const capSpy = vi.spyOn(CapturePaymentOperation.prototype, 'ExecuteServer').mockResolvedValue({ Success: true, Output: { Success: true } } as never);
+        openSpy.mockClear();
+        capSpy.mockClear();
+
+        const makeProv = (ord: Record<string, unknown>, sof: Record<string, unknown>) =>
+            ({
+                GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                    if (name.includes('Fulfillments')) return sof;
+                    if (name.includes('Order Headers')) return ord;
+                    if (name.includes('Standing Order Lines')) return sol;
+                    return soNowCard;
+                }),
+                RunView: vi.fn().mockImplementation(async (p: { EntityName: string }) => {
+                    if (p.EntityName.includes('Payment Intents')) return { Success: true, Results: [] };
+                    if (p.EntityName.includes('Customer Payment Methods')) return { Success: true, Results: [{ ID: CPM_ID, IsActive: true, PaymentDetailID: '88888888-8888-4888-8888-888888888888' }] };
+                    if (p.EntityName.includes('Payment Details')) return { Success: true, Results: [{ PaymentProviderID: 'pp-1', ProviderCustomerRef: 'cus_1', ProviderInstrumentRef: 'pm_1' }] };
+                    return { Success: true, Results: [sof] };
+                }),
+            }) as unknown as IMetadataProvider;
+
+        const r1 = await op.ExecuteServer(
+            { StandingOrderFulfillmentIDs: [SOF_ID], Action: 'Retry' },
+            { provider: makeProv(freeDraft, sofFreeToCard), user: mockUser, emitProgress: () => undefined },
+        );
+        expect(r1.Output?.Success).toBe(true);
+        expect(freeDraft.IsFreeOrder).toBe(false);
+        expect(freeDraft.TotalGross).toBe(88);
+        expect(line1.DiscountPct).toBe(0);
+        expect(openSpy).toHaveBeenCalledTimes(1);
+        expect(capSpy).toHaveBeenCalledTimes(1);
+        expect(freeDraft.Status).toBe('Confirmed');
+
+        // 2. InvoiceTerms -> SavedCard
+        openSpy.mockClear();
+        capSpy.mockClear();
+        const invDraft: Record<string, unknown> = {
+            ID: ORDER_ID,
+            OrderNumber: 'ORD-INV-TO-CARD',
+            Status: 'Draft',
+            IsFreeOrder: false,
+            PaymentTermsTypeID: '55555555-5555-4555-8555-555555555530',
+            TotalGross: 120,
+            CompanyID: 'c-1',
+            BillToOrganizationID: ORG_ID,
+            BillToPersonID: null,
+            Load: vi.fn().mockResolvedValue(true),
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const sofInvToCard: Record<string, unknown> = { ID: SOF_ID, Status: 'Held', HoldReason: 'OrderConfirmFailed', OrderHeaderID: ORDER_ID, StandingOrderLineID: SOL_ID, Load: vi.fn().mockResolvedValue(true), Save: vi.fn().mockResolvedValue(true) };
+        const r2 = await op.ExecuteServer(
+            { StandingOrderFulfillmentIDs: [SOF_ID], Action: 'Retry' },
+            { provider: makeProv(invDraft, sofInvToCard), user: mockUser, emitProgress: () => undefined },
+        );
+        expect(r2.Output?.Success).toBe(true);
+        expect(invDraft.PaymentTermsTypeID).toBeNull();
+        expect(openSpy).toHaveBeenCalledTimes(1);
+        expect(capSpy).toHaveBeenCalledTimes(1);
+        expect(invDraft.Status).toBe('Confirmed');
+    });
+
+    it('F-3 & F-5 (Cycle 5): ConfirmNoExistingCharge allows Retry after gateway timeout; Decline(A) -> Retry(B) confirm-fail -> Retry captures Card B', async () => {
+        const CPM_A = '88888888-8888-4888-8888-888888888801';
+        const CPM_B = '88888888-8888-4888-8888-888888888802';
+        const PD_A = '88888888-8888-4888-8888-888888888811';
+        const PD_B = '88888888-8888-4888-8888-888888888812';
+        const op = new ResolveStandingOrderHoldOperation();
+
+        // 1. F-3: Gateway timeout held with [UnrecordedGatewayAttempt:...] -> Retry with ConfirmNoExistingCharge: true succeeds!
+        const sofTimeout: Record<string, unknown> = {
+            ID: SOF_ID,
+            Status: 'Held',
+            HoldReason: 'PaymentOutcomeUnknown',
+            OrderHeaderID: ORDER_ID,
+            StandingOrderLineID: SOL_ID,
+            Notes: 'Gateway error [UnrecordedGatewayAttempt:so:ord:2026-06-15]',
+            Load: vi.fn().mockResolvedValue(true),
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const ordTimeout: Record<string, unknown> = {
+            ID: ORDER_ID,
+            OrderNumber: 'ORD-TIMEOUT-CONFIRM',
+            Status: 'Draft',
+            TotalGross: 88,
+            CompanyID: 'c-1',
+            BillToOrganizationID: ORG_ID,
+            BillToPersonID: null,
+            Load: vi.fn().mockResolvedValue(true),
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const sol = { ID: SOL_ID, StandingOrderID: SO_ID, Load: vi.fn().mockResolvedValue(true) };
+        const so = { ID: SO_ID, IsFreeOrder: false, CustomerPaymentMethodID: CPM_B, PaymentTermsTypeID: null, Load: vi.fn().mockResolvedValue(true), Save: vi.fn().mockResolvedValue(true) };
+        vi.spyOn(PaymentService, 'OpenPaymentIntent').mockResolvedValueOnce({ Success: true, Status: 'Succeeded', PaymentIntentID: 'pi-after-confirm' } as never);
+        const capSpy = vi.spyOn(CapturePaymentOperation.prototype, 'ExecuteServer').mockResolvedValue({ Success: true, Output: { Success: true } } as never);
+        capSpy.mockClear();
+
+        const provTimeout = {
+            GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                if (name.includes('Fulfillments')) return sofTimeout;
+                if (name.includes('Order Headers')) return ordTimeout;
+                if (name.includes('Standing Order Lines')) return sol;
+                return so;
+            }),
+            RunView: vi.fn().mockImplementation(async (p: { EntityName: string }) => {
+                if (p.EntityName.includes('Payment Intents')) return { Success: true, Results: [] };
+                if (p.EntityName.includes('Customer Payment Methods')) return { Success: true, Results: [{ ID: CPM_B, IsActive: true, PaymentDetailID: PD_B }] };
+                if (p.EntityName.includes('Payment Details')) return { Success: true, Results: [{ PaymentProviderID: 'pp-1', ProviderCustomerRef: 'cus_1', ProviderInstrumentRef: 'pm_card_B' }] };
+                return { Success: true, Results: [sofTimeout] };
+            }),
+        } as unknown as IMetadataProvider;
+
+        const rConfirmedRetry = await op.ExecuteServer(
+            {
+                StandingOrderFulfillmentIDs: [SOF_ID],
+                Action: 'Retry',
+                ConfirmNoExistingCharge: true,
+                OperatorConfirmationNote: 'Checked Stripe: zero charges',
+            },
+            { provider: provTimeout, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(rConfirmedRetry.Output?.Success).toBe(true);
+        expect(String(sofTimeout.Notes)).toContain('Checked Stripe: zero charges');
+        expect(sofTimeout.Status).toBe('Ordered');
+
+        // 2. F-5: Decline Card A (even if old note had tag for A) -> Retry charges Card B (pi-card-b) -> confirm fails -> next Retry captures Card B!
+        let allowConfirm = false;
+        const sofDeclineThenB: Record<string, unknown> = {
+            ID: SOF_ID,
+            Status: 'Held',
+            HoldReason: 'PaymentDeclined',
+            OrderHeaderID: ORDER_ID,
+            StandingOrderLineID: SOL_ID,
+            Notes: `Card A declined [ChargedCPM:${CPM_A}]`,
+            LatestResult: { CompleteMessage: '' },
+            Load: vi.fn().mockResolvedValue(true),
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const ordDeclineThenB: Record<string, unknown> = {
+            ID: ORDER_ID,
+            OrderNumber: 'ORD-A-THEN-B',
+            Status: 'Draft',
+            TotalGross: 88,
+            CompanyID: 'c-1',
+            BillToOrganizationID: ORG_ID,
+            BillToPersonID: null,
+            LatestResult: { CompleteMessage: 'Temp confirm lock' },
+            Load: vi.fn().mockResolvedValue(true),
+            Save: vi.fn().mockImplementation(async () => allowConfirm),
+        };
+        const soA = { ID: SO_ID, IsFreeOrder: false, CustomerPaymentMethodID: CPM_A, PaymentTermsTypeID: null, Load: vi.fn().mockResolvedValue(true), Save: vi.fn().mockResolvedValue(true) };
+        let intentsList: Array<Record<string, unknown>> = [{ ID: 'pi-declined-a', Status: 'Failed', PaymentProviderID: 'pp-1' }];
+        vi.spyOn(PaymentService, 'OpenPaymentIntent').mockImplementationOnce(async () => {
+            intentsList = [...intentsList, { ID: 'pi-card-b', Status: 'Succeeded', PaymentProviderID: 'pp-1' }];
+            return { Success: true, Status: 'Succeeded', PaymentIntentID: 'pi-card-b' } as never;
+        });
+
+        const provAB = {
+            GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                if (name.includes('Fulfillments')) return sofDeclineThenB;
+                if (name.includes('Order Headers')) return ordDeclineThenB;
+                if (name.includes('Standing Order Lines')) return sol;
+                return soA;
+            }),
+            RunView: vi.fn().mockImplementation(async (p: { EntityName: string; ExtraFilter?: string }) => {
+                if (p.EntityName.includes('Payment Intents')) return { Success: true, Results: intentsList };
+                if (p.EntityName.includes('Customer Payment Methods')) {
+                    const isB = p.ExtraFilter?.includes(CPM_B);
+                    return { Success: true, Results: [{ ID: isB ? CPM_B : CPM_A, IsActive: true, PaymentDetailID: isB ? PD_B : PD_A }] };
+                }
+                if (p.EntityName.includes('Payment Details')) {
+                    const isB = p.ExtraFilter?.includes(PD_B);
+                    return {
+                        Success: true,
+                        Results: [{ PaymentProviderID: 'pp-1', ProviderCustomerRef: 'cus_1', ProviderInstrumentRef: isB ? 'pm_card_B' : 'pm_card_A' }],
+                    };
+                }
+                return { Success: true, Results: [sofDeclineThenB] };
+            }),
+        } as unknown as IMetadataProvider;
+
+        // First Retry with Card B: charge succeeds, confirm fails -> tags [ChargedCPM:CPM_B:pi-card-b]
+        const rChargeBConfirmFail = await op.ExecuteServer(
+            { StandingOrderFulfillmentIDs: [SOF_ID], Action: 'Retry', NewCustomerPaymentMethodID: CPM_B },
+            { provider: provAB, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(rChargeBConfirmFail.Output?.Success).toBe(false);
+        expect(String(sofDeclineThenB.Notes)).toContain(`[ChargedCPM:${CPM_B}:pi-card-b]`);
+
+        // Second Retry: confirm succeeds & capture MUST record Card B (NEVER Card A!)
+        allowConfirm = true;
+        ordDeclineThenB.Status = 'Draft';
+        capSpy.mockClear();
+        const rRecoverB = await op.ExecuteServer(
+            { StandingOrderFulfillmentIDs: [SOF_ID], Action: 'Retry' },
+            { provider: provAB, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(rRecoverB.Output?.Success).toBe(true);
+        expect(capSpy.mock.calls[0]?.[0]?.PaymentDetail).toEqual({
+            PaymentProviderID: 'pp-1',
+            ProviderInstrumentRef: 'pm_card_B',
+            SourceCustomerPaymentMethodID: CPM_B,
         });
     });
 });

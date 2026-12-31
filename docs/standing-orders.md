@@ -69,7 +69,12 @@ Enforced at both the database (`CK_StandingOrder_PaymentMode`) and server (`Vali
 ## 5. Operations, Schedule & CRM Signal Hook
 
 - **`Orders.RunStandingOrders`:** Evaluates eligible standing orders, honors `StandingOrderRunIntervalDays` (default `7` days; set to `14` for biweekly cadence via weekly cron, evaluated per standing order), and supports `Preview: true` (writes nothing). Supplying explicit `StandingOrderIDs` bypasses the interval gate for targeted manual runs. The scheduled job ships **`Status: Disabled`** and **`Preview: true`**.
-- **`Orders.ResolveStandingOrderHold`:** Resolves held fulfillments (`Action: 'Retry' | 'Skip' | 'Cancel'`). `Skip` records `ManualSkip` so the edition never re-fires; `Retry` re-attempts placement or card capture.
+- **`Orders.ResolveStandingOrderHold`:** Resolves held fulfillments (`Action: 'Retry' | 'Skip' | 'Cancel'`). `Skip` records `ManualSkip` so the edition never re-fires; `Retry` re-attempts placement, synchronizes payment-mode changes (`Free`, `InvoiceTerms`, or `SavedCard`) on single-mode Drafts (refusing combined Drafts whose parent standing orders now have conflicting payment modes), and completes capture recovery when a `Succeeded` `PaymentIntent` already exists.
+  - **Operator recovery for `PaymentOutcomeUnknown`:**
+    1. **In-flight ACH/bank settlement (`[PendingPaymentIntent:<id>]`):** Once the bank returns/fails the intent and its `PaymentIntent.Status` updates to `Failed`, `Retry` automatically recognizes the known decline and allows a fresh charge (optionally with `NewCustomerPaymentMethodID`).
+    2. **Gateway timeout / unrecorded attempt (`[UnrecordedGatewayAttempt:<key>]`):** `Retry`, `Skip`, and `Cancel` are all refused until an operator checks the payment gateway portal:
+       - If **no charge exists** at the gateway, check **Confirmed no gateway charge exists** (passing `ConfirmNoExistingCharge: true` and `OperatorConfirmationNote`) and click **Retry** to re-charge/place, or **Skip** / **Cancel** to void the Draft order (never deleted, preserving the audit trail).
+       - If **a charge did succeed** at the gateway, record the settled `Succeeded` `PaymentIntent` row on the Draft order (or let the gateway webhook reconcile it) and click **Retry** — the operation detects the `Succeeded` intent and runs idempotent capture-only recovery without charging the customer again.
 - **`Orders.PauseStandingOrdersForSignal`:** Idempotent CRM signal hook (`SignalID` dedup) allowing external account-health or churn events to pause matching standing orders with `PauseSource = 'CRMSignal'`.
 
 ---
@@ -78,7 +83,7 @@ Enforced at both the database (`CK_StandingOrder_PaymentMode`) and server (`Vali
 
 - **`BizAppsStandingOrderFormComponent`** (`packages/Angular/src/lib/custom/StandingOrder/standing-order-form.component.ts`): Mutually exclusive 3-mode payment selector, line overrides table, and inline **Held Fulfillments** lane invoking `OrdersResolveStandingOrderHoldOperation` directly (zero data-access service layer).
 
-> **Conceptual UI Illustration** *(rendered design mockup illustrating the Standing Order form and inline holds lane)*:
+> **Conceptual UI Illustration** *(rendered design mockup illustrating the Standing Order form and inline holds lane; live Explorer captures are tracked as follow-up work once seeded Explorer demo data includes Shipping & Standing Order fixtures)*:
 
 ![Standing Order Form — Conceptual Illustration](images/omnibus/standing-order-form.png)
 

@@ -99,7 +99,7 @@ erDiagram
 - **`BizAppsShippingProviderAccountFormComponent`** (`packages/Angular/src/lib/custom/ShippingProviderAccount/`): Custom form referencing `MJ: Credentials` by pointer only.
 - **`orders-fulfillment-exceptions-widget`**: Extended to surface `Carrier Exceptions` and `Label Failed` counts in the same batched `RunViews` call.
 
-> **Conceptual UI Illustrations** *(rendered design mockups illustrating the widget and form workflows; live Explorer captures can be refreshed via `pnpm run screenshots:refresh` once a seeded Explorer server is running)*:
+> **Conceptual UI Illustrations** *(rendered design mockups illustrating the widget and form workflows; live Explorer captures are tracked as follow-up work once seeded Explorer demo data includes Shipping & Standing Order fixtures)*:
 
 ![Shipping Queue Widget — Conceptual Illustration](images/omnibus/shipping-queue-widget.png)
 ![Shipping Provider Account Form — Conceptual Illustration](images/omnibus/shipping-provider-account-form.png)

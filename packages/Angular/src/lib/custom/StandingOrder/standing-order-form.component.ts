@@ -254,7 +254,7 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                                         }
                                         @if (h.HoldReason === 'PaymentOutcomeUnknown') {
                                             <div class="mjo-so-sub" data-testid="standing-order-unknown-payment-warning">
-                                                <strong>Warning:</strong> Gateway payment outcome is unknown. Verify in the payment portal that no charge succeeded before skipping or cancelling (order will be voided, never deleted).
+                                                <strong>Warning:</strong> Gateway payment outcome is unknown. Check the payment portal first: if no charge exists, check the confirmation box below before clicking Retry, Skip, or Cancel (Skip/Cancel voids the order rather than deleting it). If a charge succeeded, ensure the settled PaymentIntent is recorded and click Retry for capture-only recovery.
                                                 <label class="mjo-so-inline-confirm">
                                                     <input
                                                         type="checkbox"
@@ -837,7 +837,8 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
     public async ResolveHold(fulfillmentID: string, action: 'Retry' | 'Skip' | 'Cancel'): Promise<void> {
         const hold = (this.HeldFulfillments ?? []).find((h) => h.ID === fulfillmentID);
         const isUnknownOutcome = hold?.HoldReason === 'PaymentOutcomeUnknown';
-        if ((action === 'Skip' || action === 'Cancel') && isUnknownOutcome && !this.ConfirmNoChargeByHoldID[fulfillmentID]) {
+        const confirmChecked = Boolean(this.ConfirmNoChargeByHoldID?.[fulfillmentID]);
+        if ((action === 'Skip' || action === 'Cancel') && isUnknownOutcome && !confirmChecked) {
             this.HoldStatusMessage =
                 'Verify the payment gateway and check "Confirmed no gateway charge exists" before skipping or cancelling a PaymentOutcomeUnknown hold.';
             this.cdr.markForCheck();
@@ -848,15 +849,16 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         this.cdr.markForCheck();
         try {
             const op = new OrdersResolveStandingOrderHoldOperation();
+            const confirmNote = (this.ConfirmNoChargeNoteByHoldID?.[fulfillmentID] ?? '').trim() || undefined;
             const res = await op.Execute({
                 StandingOrderFulfillmentIDs: [fulfillmentID],
                 Action: action,
                 NewCustomerPaymentMethodID:
                     action === 'Retry' && this.RetryPaymentMethodID.trim() ? this.RetryPaymentMethodID.trim() : undefined,
-                ...(isUnknownOutcome && (action === 'Skip' || action === 'Cancel')
+                ...(isUnknownOutcome && confirmChecked
                     ? {
-                          ConfirmNoExistingCharge: Boolean(this.ConfirmNoChargeByHoldID[fulfillmentID]),
-                          OperatorConfirmationNote: (this.ConfirmNoChargeNoteByHoldID[fulfillmentID] ?? '').trim() || undefined,
+                          ConfirmNoExistingCharge: true,
+                          OperatorConfirmationNote: confirmNote,
                       }
                     : {}),
             });
@@ -864,8 +866,8 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
                 throw new Error(res.ErrorMessage || res.Output?.Failures?.[0]?.Error || 'Hold resolution failed.');
             }
             this.RetryPaymentMethodID = '';
-            delete this.ConfirmNoChargeByHoldID[fulfillmentID];
-            delete this.ConfirmNoChargeNoteByHoldID[fulfillmentID];
+            if (this.ConfirmNoChargeByHoldID) delete this.ConfirmNoChargeByHoldID[fulfillmentID];
+            if (this.ConfirmNoChargeNoteByHoldID) delete this.ConfirmNoChargeNoteByHoldID[fulfillmentID];
             this.HoldStatusMessage = `Hold resolved (${action}).`;
             await this.loadLinesAndHolds();
         } catch (err) {

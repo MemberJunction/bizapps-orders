@@ -570,4 +570,101 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
             OperatorConfirmationNote: 'Checked Stripe: no charge',
         });
     });
+
+    it('F-4 & F-6 (Cycle 5): IsManualReviewRow hides active-lease CancelRequested rows; RetryableFailedRows excludes Manual/ManualReview/CancelRequested; SubmitManualTracking applies tracking', async () => {
+        const rows: ShippingQueueShipmentRow[] = [
+            {
+                ID: 'ship-auto-retry',
+                OrderHeaderID: 'o-1',
+                OrderHeader: 'ORD-1',
+                ShippingProviderAccountID: 'a-fedex',
+                CarrierCode: 'FedEx',
+                PackageSequence: 1,
+                Status: 'LabelFailed',
+                TrackingNumber: null,
+                ServiceLevel: 'FEDEX_GROUND',
+                LabelFormat: 'PDF',
+                LastErrorCode: 'AddressInvalid',
+                LastError: 'Bad zip',
+                LeaseUntil: null,
+            },
+            {
+                ID: 'ship-manual-failed',
+                OrderHeaderID: 'o-2',
+                OrderHeader: 'ORD-2',
+                ShippingProviderAccountID: 'a-man',
+                CarrierCode: 'Manual',
+                PackageSequence: 1,
+                Status: 'LabelFailed',
+                TrackingNumber: null,
+                ServiceLevel: null,
+                LabelFormat: 'PDF',
+                LastErrorCode: 'MissingTrackingNumber',
+                LastError: 'Tracking required',
+                LeaseUntil: null,
+            },
+            {
+                ID: 'ship-cancel-active-lease',
+                OrderHeaderID: 'o-3',
+                OrderHeader: 'ORD-3',
+                ShippingProviderAccountID: 'a-fedex',
+                CarrierCode: 'FedEx',
+                PackageSequence: 1,
+                Status: 'CancelRequested',
+                TrackingNumber: null,
+                ServiceLevel: 'FEDEX_GROUND',
+                LabelFormat: 'PDF',
+                LastErrorCode: null,
+                LastError: null,
+                LeaseUntil: new Date(Date.now() + 180_000),
+            },
+            {
+                ID: 'ship-cancel-expired-lease',
+                OrderHeaderID: 'o-4',
+                OrderHeader: 'ORD-4',
+                ShippingProviderAccountID: 'a-ups',
+                CarrierCode: 'UPS',
+                PackageSequence: 1,
+                Status: 'CancelRequested',
+                TrackingNumber: null,
+                ServiceLevel: '03',
+                LabelFormat: 'PNG',
+                LastErrorCode: 'ManualReviewRequired',
+                LastError: 'Verify portal',
+                LeaseUntil: new Date(Date.now() - 60_000),
+            },
+        ];
+
+        const widget = Object.create(OrdersShippingQueueWidgetComponent.prototype) as OrdersShippingQueueWidgetComponent;
+        Object.assign(widget, {
+            cdr: mockCdr,
+            Summary: BuildShippingQueueSummary(rows),
+            Working: false,
+            ErrorMessage: null,
+            StatusBanner: null,
+            ManualTrackingInputs: { 'ship-manual-failed': 'MAN-FAILED-999' },
+        });
+        vi.spyOn(widget, 'loadContent').mockResolvedValue(undefined);
+
+        // F-4: Active lease hides Verify & resolve; expired lease shows it
+        expect(widget.IsManualReviewRow(rows[2])).toBe(false);
+        expect(widget.IsManualReviewRow(rows[3])).toBe(true);
+
+        // F-6: RetryableFailedRows counts ONLY ship-auto-retry (excludes Manual, active-lease CancelRequested, ManualReviewRequired)
+        expect(widget.RetryableFailedRows.map((r) => r.ID)).toEqual(['ship-auto-retry']);
+
+        // F-6: SubmitManualTracking calls OrdersCreateShipmentLabelsOperation with typed tracking number
+        const createSpy = vi.spyOn(OrdersCreateShipmentLabelsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: { Success: true, Preview: false, Created: [{ OrderShipmentID: 'ship-manual-failed', Status: 'LabelCreated' }], Failed: [], Throttled: [] },
+        } as never);
+        createSpy.mockClear();
+        await widget.SubmitManualTracking('ship-manual-failed');
+        expect(createSpy).toHaveBeenCalledWith({
+            OrderShipmentIDs: ['ship-manual-failed'],
+            Preview: false,
+            ManualTrackingNumbers: { 'ship-manual-failed': 'MAN-FAILED-999' },
+        });
+        expect(widget.ManualTrackingInputs['ship-manual-failed']).toBeUndefined();
+    });
 });

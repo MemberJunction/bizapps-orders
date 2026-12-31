@@ -1048,7 +1048,7 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                         createdFulfillments,
                         shippableItems.map((s) => s.Item.StandingOrder),
                         'PaymentOutcomeUnknown',
-                        `CRITICAL: Gateway charge ${intentRes.PaymentIntentID} succeeded ${formatChargedCpmTag(g.CustomerPaymentMethodID)}, but order confirmation failed: ${confirmErr}`,
+                        `CRITICAL: Gateway charge ${intentRes.PaymentIntentID} succeeded ${formatChargedCpmTag(g.CustomerPaymentMethodID, intentRes.PaymentIntentID)}, but order confirmation failed: ${confirmErr}`,
                         provider,
                         user,
                     );
@@ -1083,7 +1083,7 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                         createdFulfillments,
                         shippableItems.map((s) => s.Item.StandingOrder),
                         'PaymentOutcomeUnknown',
-                        `CRITICAL: Money taken on PaymentIntent ${intentRes.PaymentIntentID} ${formatChargedCpmTag(g.CustomerPaymentMethodID)}, but CapturePayment failed: ${capErr}`,
+                        `CRITICAL: Money taken on PaymentIntent ${intentRes.PaymentIntentID} ${formatChargedCpmTag(g.CustomerPaymentMethodID, intentRes.PaymentIntentID)}, but CapturePayment failed: ${capErr}`,
                         provider,
                         user,
                     );
@@ -1103,32 +1103,39 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                 };
             }
 
-            // F-8: Processing (e.g., ACH settlement) is IN-FLIGHT — NEVER treat as PaymentDeclined or pause SO!
+            // F-8 & F-3 (Cycle 5): Processing (e.g., ACH settlement) is IN-FLIGHT — tag [PendingPaymentIntent:<id>]
+            // so Retry can distinguish a settled-Failed ACH from an unrecorded gateway timeout!
             if (intentRes.Success && intentRes.Status === 'Processing') {
+                const piTag = intentRes.PaymentIntentID ? `[PendingPaymentIntent:${intentRes.PaymentIntentID}]` : '';
                 const heldList = await this.holdDraftOrderOnly(
                     order,
                     createdFulfillments,
                     shippableItems.map((s) => s.Item.StandingOrder),
                     'PaymentOutcomeUnknown',
-                    `PaymentIntent ${intentRes.PaymentIntentID ?? ''} is Processing at gateway ${formatChargedCpmTag(g.CustomerPaymentMethodID)} (in-flight settlement; standing order remains Active).`,
+                    `PaymentIntent ${intentRes.PaymentIntentID ?? ''} is Processing at gateway ${piTag} ${formatChargedCpmTag(g.CustomerPaymentMethodID, intentRes.PaymentIntentID)} (in-flight settlement; standing order remains Active).`.trim(),
                     provider,
                     user,
                 );
                 return { Held: heldList };
             }
 
+            // F-5 (Cycle 5): Do NOT tag [ChargedCPM] on declines — only succeeded / in-flight charges get tagged!
             const holdReason: StandingOrderHoldReason =
                 intentRes.RequiresAuthentication
                     ? 'AuthenticationRequired'
                     : intentRes.Success === false && !intentRes.Reason
                     ? 'PaymentOutcomeUnknown'
                     : 'PaymentDeclined';
+            const declineNote =
+                holdReason === 'PaymentOutcomeUnknown'
+                    ? `${intentRes.Reason ?? 'Off-session charge returned unknown outcome.'} [UnrecordedGatewayAttempt:so:${order.ID}:${asOfDay}]`
+                    : (intentRes.Reason ?? `Off-session charge failed (${holdReason}).`);
             const heldList = await this.holdDraftOrderAndPauseSOs(
                 order,
                 createdFulfillments,
                 shippableItems.map((s) => s.Item.StandingOrder),
                 holdReason,
-                `${intentRes.Reason ?? `Off-session charge failed (${holdReason}).`} ${formatChargedCpmTag(g.CustomerPaymentMethodID)}`.trim(),
+                declineNote,
                 provider,
                 user,
             );
@@ -1139,7 +1146,7 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                 createdFulfillments,
                 shippableItems.map((s) => s.Item.StandingOrder),
                 'PaymentOutcomeUnknown',
-                `Gateway error (do not auto-retry) [IdempotencyKey:so:${order.ID}:${asOfDay}] ${formatChargedCpmTag(g.CustomerPaymentMethodID)}: ${err instanceof Error ? err.message : String(err)}`,
+                `Gateway error (do not auto-retry) [UnrecordedGatewayAttempt:so:${order.ID}:${asOfDay}]: ${err instanceof Error ? err.message : String(err)}`,
                 provider,
                 user,
             );
@@ -1317,21 +1324,62 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
     }
 }
 
-const CHARGED_CPM_RE = /\[ChargedCPM:([0-9a-fA-F-]{36})\]/;
+const CHARGED_CPM_WITH_PI_RE = /\[ChargedCPM:([0-9a-fA-F-]{36}):([^\]]+)\]/g;
+const CHARGED_CPM_ANY_RE = /\[ChargedCPM:([0-9a-fA-F-]{36})(?::[^\]]+)?\]/g;
+const PENDING_PI_RE = /\[PendingPaymentIntent:([^\]]+)\]/g;
+const UNRECORDED_ATTEMPT_RE = /\[UnrecordedGatewayAttempt:([^\]]+)\]/;
 
 function appendStandingOrderNote(existing: string | null | undefined, line: string): string {
     const clean = (existing ?? '').trim();
     return clean ? `${clean}\n${line}` : line;
 }
 
-function extractChargedCpmID(notes: string | null | undefined): string | null {
+/**
+ * F-5 (Cycle 5): Extract the CustomerPaymentMethodID that actually charged `paymentIntentID`.
+ * Prefers an exact `[ChargedCPM:<cpmID>:<paymentIntentID>]` match; falls back to the LAST
+ * `[ChargedCPM:<cpmID>]` tag (never the first, so earlier declined cards are never picked).
+ */
+function extractChargedCpmID(notes: string | null | undefined, paymentIntentID?: string | null): string | null {
     if (!notes) return null;
-    const m = notes.match(CHARGED_CPM_RE);
-    return m ? m[1] : null;
+    if (paymentIntentID) {
+        const target = paymentIntentID.trim().toLowerCase();
+        let matched: string | null = null;
+        for (const m of notes.matchAll(CHARGED_CPM_WITH_PI_RE)) {
+            if (m[2]?.trim().toLowerCase() === target) {
+                matched = m[1];
+            }
+        }
+        if (matched) return matched;
+    }
+    let last: string | null = null;
+    for (const m of notes.matchAll(CHARGED_CPM_ANY_RE)) {
+        last = m[1];
+    }
+    return last;
 }
 
-function formatChargedCpmTag(cpmID: string | null | undefined): string {
-    return cpmID ? `[ChargedCPM:${cpmID}]` : '';
+function formatChargedCpmTag(cpmID: string | null | undefined, paymentIntentID?: string | null): string {
+    if (!cpmID) return '';
+    return paymentIntentID ? `[ChargedCPM:${cpmID}:${paymentIntentID}]` : `[ChargedCPM:${cpmID}]`;
+}
+
+function extractPendingPaymentIntentIDs(notes: string | null | undefined): string[] {
+    if (!notes) return [];
+    const out: string[] = [];
+    for (const m of notes.matchAll(PENDING_PI_RE)) {
+        if (m[1]) out.push(m[1].trim());
+    }
+    return out;
+}
+
+function hasUnrecordedGatewayAttempt(notes: string | null | undefined): boolean {
+    return Boolean(notes && UNRECORDED_ATTEMPT_RE.test(notes));
+}
+
+function standingOrderModeSignature(so: mjBizAppsOrdersStandingOrderEntity): string {
+    if (so.IsFreeOrder) return 'Free';
+    if (so.PaymentTermsTypeID) return `InvoiceTerms:${so.PaymentTermsTypeID.toLowerCase()}`;
+    return `SavedCard:${(so.CustomerPaymentMethodID ?? '').toLowerCase()}`;
 }
 
 @RegisterClass(BaseRemotableOperation, 'Orders.ResolveStandingOrderHold')
@@ -1552,6 +1600,50 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     const so = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
                     await so.Load(sol.StandingOrderID);
 
+                    // F-1 (Cycle 5): Load the parent StandingOrder of EVERY held row on this combined Draft!
+                    // Refuse Retry if two standing orders on the same combined Draft now have conflicting payment modes
+                    // (e.g., SO-A switched to Free/InvoiceTerms while SO-B stayed on SavedCard) so one SO never overrides another!
+                    const parentStandingOrders = new Map<string, mjBizAppsOrdersStandingOrderEntity>();
+                    parentStandingOrders.set(so.ID.toLowerCase(), so);
+                    const uniqueSolIDs = [...new Set(orderHeldRows.map((r) => r.StandingOrderLineID).filter(Boolean))];
+                    for (const heldSolID of uniqueSolIDs) {
+                        if (heldSolID.toLowerCase() === sol.ID.toLowerCase()) continue;
+                        const otherSol = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(STANDING_ORDER_LINE_ENTITY, user);
+                        if (!(await otherSol.Load(heldSolID))) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: `Could not load sibling StandingOrderLine ${heldSolID} on combined order ${order.OrderNumber}.`,
+                            });
+                            parentStandingOrders.clear();
+                            break;
+                        }
+                        const otherSoKey = otherSol.StandingOrderID.toLowerCase();
+                        if (!parentStandingOrders.has(otherSoKey)) {
+                            const otherSo = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
+                            if (!(await otherSo.Load(otherSol.StandingOrderID))) {
+                                out.Failures.push({
+                                    StandingOrderFulfillmentID: id,
+                                    Error: `Could not load sibling StandingOrder ${otherSol.StandingOrderID} on combined order ${order.OrderNumber}.`,
+                                });
+                                parentStandingOrders.clear();
+                                break;
+                            }
+                            parentStandingOrders.set(otherSoKey, otherSo);
+                        }
+                    }
+                    if (parentStandingOrders.size === 0) continue;
+
+                    const distinctModeSignatures = new Set(
+                        [...parentStandingOrders.values()].map((parent) => standingOrderModeSignature(parent)),
+                    );
+                    if (distinctModeSignatures.size > 1) {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `Combined Draft order ${order.OrderNumber} spans standing orders with conflicting payment modes (${[...distinctModeSignatures].join(' vs ')}); align their payment modes or resolve each held line separately via Skip/Cancel.`,
+                        });
+                        continue;
+                    }
+
                     // F-5, F-6 & F-7: Reconcile existing PaymentIntents on this order BEFORE issuing any new charge!
                     const existingIntentsRes = await rv.RunView<{
                         ID: string;
@@ -1584,6 +1676,9 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                         continue;
                     }
                     const succeededIntent = existingIntents.find((pi) => pi.Status === 'Succeeded');
+                    const failedIntentIDs = new Set(
+                        existingIntents.filter((pi) => pi.Status === 'Failed').map((pi) => pi.ID.toLowerCase()),
+                    );
 
                     // F-6: Allow order.Status === 'Confirmed' ONLY when a Succeeded intent exists that needs
                     // idempotent CapturePayment completion (the charge-succeeded-but-capture-failed recovery path)!
@@ -1596,24 +1691,65 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                         continue;
                     }
 
-                    // F-1 (Cycle 4): Unconditionally refuse blind recharge while ANY held row is PaymentOutcomeUnknown
-                    // and no Succeeded PaymentIntent exists — even if older PaymentIntents are all Failed (a later Retry
-                    // timeout leaves no PaymentIntent row behind, so `allExistingIntentsFailed` would be true!).
-                    const isConfirmOnlyRecovery = !succeededIntent && orderHeldRows.every((r) => r.HoldReason === 'OrderConfirmFailed');
-                    if (
-                        !isConfirmOnlyRecovery &&
+                    // F-2 (Cycle 5): Only skip charging on OrderConfirmFailed when the standing order's CURRENT mode
+                    // does NOT require a card charge (i.e. Free or InvoiceTerms). Switching Free/Invoice -> SavedCard
+                    // must charge the card!
+                    const isConfirmOnlyRecovery =
                         !succeededIntent &&
-                        orderHeldRows.some((r) => r.HoldReason === 'PaymentOutcomeUnknown')
-                    ) {
-                        out.Failures.push({
-                            StandingOrderFulfillmentID: id,
-                            Error: 'PaymentOutcomeUnknown cannot be automatically re-charged; reconcile the original gateway attempt first.',
+                        orderHeldRows.every((r) => r.HoldReason === 'OrderConfirmFailed') &&
+                        (so.IsFreeOrder || Boolean(so.PaymentTermsTypeID));
+
+                    // F-1 (Cycle 4) & F-3 (Cycle 5): Distinguish two PaymentOutcomeUnknown cases cleanly:
+                    //   (a) Known in-flight PaymentIntent (`[PendingPaymentIntent:<id>]`) that settled `Failed` with NO
+                    //       `[UnrecordedGatewayAttempt:...]` -> known decline, safe to Retry automatically!
+                    //   (b) Gateway timeout / unrecorded attempt (or untagged PaymentOutcomeUnknown) -> refuse blind
+                    //       recharge UNLESS operator explicitly supplies `ConfirmNoExistingCharge: true`!
+                    const unknownRows = orderHeldRows.filter((r) => r.HoldReason === 'PaymentOutcomeUnknown');
+                    let retryUnknownConfirmedNote: string | null = null;
+                    if (!isConfirmOnlyRecovery && !succeededIntent && unknownRows.length > 0) {
+                        const allResolvedFailedPendingIntent = unknownRows.every((r) => {
+                            if (hasUnrecordedGatewayAttempt(r.Notes)) return false;
+                            const pendingIDs = extractPendingPaymentIntentIDs(r.Notes);
+                            return (
+                                pendingIDs.length > 0 &&
+                                pendingIDs.every((piId) => failedIntentIDs.has(piId.toLowerCase()))
+                            );
                         });
-                        continue;
+                        if (!allResolvedFailedPendingIntent) {
+                            if (!input.ConfirmNoExistingCharge) {
+                                out.Failures.push({
+                                    StandingOrderFulfillmentID: id,
+                                    Error: 'PaymentOutcomeUnknown cannot be automatically re-charged; verify the payment gateway and either pass ConfirmNoExistingCharge: true (if no charge exists) or record the settled PaymentIntent so Retry can run capture recovery.',
+                                });
+                                continue;
+                            }
+                            const noteSuffix = input.OperatorConfirmationNote?.trim()
+                                ? `: ${input.OperatorConfirmationNote.trim()}`
+                                : '';
+                            retryUnknownConfirmedNote = `[Operator confirmed no gateway charge exists before Retry${noteSuffix}]`;
+                        }
                     }
 
-                    // F-3 (Cycle 4): Synchronize Draft order with StandingOrder's CURRENT payment mode when no charge
-                    // has succeeded yet (handles card-decline -> switched to Free or switched to InvoiceTerms)!
+                    // Preserve the original card before optionally updating SO for a fresh charge (F-5)
+                    const originalCpmID = so.CustomerPaymentMethodID;
+                    const cpmID = newCpmID ?? originalCpmID;
+                    if (newCpmID && !succeededIntent) {
+                        for (const parentSo of parentStandingOrders.values()) {
+                            parentSo.CustomerPaymentMethodID = newCpmID;
+                            if (!(await parentSo.Save())) {
+                                out.Failures.push({
+                                    StandingOrderFulfillmentID: id,
+                                    Error: `Could not update StandingOrder payment method: ${parentSo.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                                });
+                                parentStandingOrders.clear();
+                                break;
+                            }
+                        }
+                        if (parentStandingOrders.size === 0) continue;
+                    }
+
+                    // F-3 (Cycle 4) & F-2 (Cycle 5): Synchronize Draft order with StandingOrder's CURRENT payment mode
+                    // across ALL three modes (Free, InvoiceTerms, AND SavedCard) when no charge has succeeded yet!
                     if (order.Status === 'Draft' && !succeededIntent) {
                         if (so.IsFreeOrder) {
                             order.IsFreeOrder = true;
@@ -1639,10 +1775,24 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                                 continue;
                             }
                         } else if (so.PaymentTermsTypeID) {
+                            const wasFree = Boolean(order.IsFreeOrder);
                             order.PaymentTermsTypeID = so.PaymentTermsTypeID;
-                            if (order.IsFreeOrder) {
+                            if (wasFree) {
                                 order.IsFreeOrder = false;
                                 order.FreeOrderReason = null;
+                                if (order.Lines) {
+                                    if (!order.Lines.IsLoaded) await order.Lines.Load();
+                                    let recomputedGross = 0;
+                                    for (const line of order.Lines.Items) {
+                                        const gross = Number(line.UnitPrice ?? 0) * Number(line.Quantity ?? 1);
+                                        line.DiscountPct = 0;
+                                        line.DiscountAmount = 0;
+                                        line.LineTotalNet = gross;
+                                        line.LineTotalGross = gross + Number(line.LineTax ?? 0);
+                                        recomputedGross += Number(line.LineTotalGross);
+                                    }
+                                    order.TotalGross = recomputedGross;
+                                }
                             }
                             if (!(await order.Save())) {
                                 out.Failures.push({
@@ -1651,20 +1801,32 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                                 });
                                 continue;
                             }
-                        }
-                    }
-
-                    // Preserve the original card before optionally updating SO for a fresh charge (F-5)
-                    const originalCpmID = so.CustomerPaymentMethodID;
-                    const cpmID = newCpmID ?? originalCpmID;
-                    if (newCpmID && !succeededIntent) {
-                        so.CustomerPaymentMethodID = newCpmID;
-                        if (!(await so.Save())) {
-                            out.Failures.push({
-                                StandingOrderFulfillmentID: id,
-                                Error: `Could not update StandingOrder payment method: ${so.LatestResult?.CompleteMessage ?? 'save failed'}`,
-                            });
-                            continue;
+                        } else if (cpmID && (order.IsFreeOrder || order.PaymentTermsTypeID != null)) {
+                            // F-2 (Cycle 5): Switched Free -> SavedCard or InvoiceTerms -> SavedCard!
+                            const wasFree = Boolean(order.IsFreeOrder);
+                            order.IsFreeOrder = false;
+                            order.FreeOrderReason = null;
+                            order.PaymentTermsTypeID = null;
+                            if (wasFree && order.Lines) {
+                                if (!order.Lines.IsLoaded) await order.Lines.Load();
+                                let recomputedGross = 0;
+                                for (const line of order.Lines.Items) {
+                                    const gross = Number(line.UnitPrice ?? 0) * Number(line.Quantity ?? 1);
+                                    line.DiscountPct = 0;
+                                    line.DiscountAmount = 0;
+                                    line.LineTotalNet = gross;
+                                    line.LineTotalGross = gross + Number(line.LineTax ?? 0);
+                                    recomputedGross += Number(line.LineTotalGross);
+                                }
+                                order.TotalGross = recomputedGross;
+                            }
+                            if (!(await order.Save())) {
+                                out.Failures.push({
+                                    StandingOrderFulfillmentID: id,
+                                    Error: `Could not convert Draft order ${order.OrderNumber} to SavedCard mode: ${order.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                                });
+                                continue;
+                            }
                         }
                     }
 
@@ -1677,15 +1839,17 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     } | null = null;
 
                     if (succeededIntent) {
-                        // F-5 & F-7 (Cycle 4): A Succeeded PaymentIntent ALREADY took money -> ALWAYS build captureDetail
-                        // from the exact card recorded at charge time (`[ChargedCPM:<id>]` on the held fulfillment notes).
-                        // If no charged CPM was recorded, leave instrument fields omitted rather than attributing the
-                        // capture to the standing order's *current* CustomerPaymentMethodID (which may have been edited!).
+                        // F-5 & F-7: A Succeeded PaymentIntent ALREADY took money -> ALWAYS build captureDetail from
+                        // the exact card recorded for THIS PaymentIntent (`[ChargedCPM:<id>:<piId>]`, or last tag).
+                        // If no charged CPM was recorded, leave instrument fields omitted rather than substituting
+                        // the standing order's *current* CustomerPaymentMethodID!
                         let providerID = succeededIntent.PaymentProviderID ?? null;
                         let instrumentRef: string | undefined;
                         let sourceCpmID: string | undefined;
                         const recordedChargedCpmID =
-                            orderHeldRows.map((r) => extractChargedCpmID(r.Notes)).find((v) => Boolean(v)) ?? null;
+                            orderHeldRows
+                                .map((r) => extractChargedCpmID(r.Notes, succeededIntent.ID))
+                                .find((v) => Boolean(v)) ?? null;
                         if (recordedChargedCpmID) {
                             const origCpmRes = await rv.RunView<{ ID: string; PaymentDetailID: string }>(
                                 {
@@ -1780,9 +1944,9 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             SourceCustomerPaymentMethodID: cpmID,
                         };
 
-                        // F-1 (Cycle 4) & F-7: Wrap Retry OpenPaymentIntent in its own try/catch so a gateway
-                        // timeout/exception transitions ALL held rows to PaymentOutcomeUnknown with the idempotency key
-                        // in Notes and raises the linked review Task — preventing any second charge on a later Retry!
+                        // F-1 (Cycle 4) & F-3 (Cycle 5): Wrap Retry OpenPaymentIntent in its own try/catch so a gateway
+                        // timeout/exception transitions ALL held rows to PaymentOutcomeUnknown with
+                        // [UnrecordedGatewayAttempt:<key>] in Notes and raises the linked review Task!
                         const attemptNumber = existingIntents.length + 1;
                         const retryIdempotencyKey = `so-retry:${order.ID}:${cpmID}:${attemptNumber}`;
                         let intentRes: Awaited<ReturnType<typeof OpenPaymentIntent>>;
@@ -1805,7 +1969,7 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             );
                         } catch (gwErr) {
                             const gwMsg = gwErr instanceof Error ? gwErr.message : String(gwErr);
-                            const unknownDetail = `Retry gateway error (do not auto-retry) [IdempotencyKey:${retryIdempotencyKey}] ${formatChargedCpmTag(cpmID)}: ${gwMsg}`;
+                            const unknownDetail = `Retry gateway error (do not auto-retry) [UnrecordedGatewayAttempt:${retryIdempotencyKey}]: ${gwMsg}`;
                             for (const hRow of orderHeldRows) {
                                 hRow.Status = 'Held';
                                 hRow.HoldReason = 'PaymentOutcomeUnknown';
@@ -1870,8 +2034,8 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             : await order.Save();
                         if (!confirmedOk) {
                             if (intentIdToCapture && captureDetail?.SourceCustomerPaymentMethodID) {
-                                // Persist ChargedCPM tag on held rows so a follow-up Retry recovers the exact card (F-7)
-                                const tagNote = `Gateway charge ${intentIdToCapture} succeeded ${formatChargedCpmTag(captureDetail.SourceCustomerPaymentMethodID)}, confirm failed.`;
+                                // Persist exact [ChargedCPM:<cpmID>:<piID>] tag so follow-up Retry recovers the exact card (F-5 Cycle 5)
+                                const tagNote = `Gateway charge ${intentIdToCapture} succeeded ${formatChargedCpmTag(captureDetail.SourceCustomerPaymentMethodID, intentIdToCapture)}, confirm failed.`;
                                 for (const hRow of orderHeldRows) {
                                     hRow.HoldReason = 'PaymentOutcomeUnknown';
                                     hRow.Notes = appendStandingOrderNote(hRow.Notes, tagNote);
@@ -1914,7 +2078,7 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                         );
                         if (!capRes.Success || !capRes.Output?.Success) {
                             if (captureDetail.SourceCustomerPaymentMethodID) {
-                                const tagNote = `Gateway charge ${intentIdToCapture} succeeded ${formatChargedCpmTag(captureDetail.SourceCustomerPaymentMethodID)}, capture failed.`;
+                                const tagNote = `Gateway charge ${intentIdToCapture} succeeded ${formatChargedCpmTag(captureDetail.SourceCustomerPaymentMethodID, intentIdToCapture)}, capture failed.`;
                                 for (const hRow of orderHeldRows) {
                                     hRow.HoldReason = 'PaymentOutcomeUnknown';
                                     hRow.Notes = appendStandingOrderNote(hRow.Notes, tagNote);
@@ -1936,7 +2100,8 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                         hRow.HoldReason = null;
                         hRow.ResolvedAt = new Date();
                         hRow.ResolvedByUserID = user.ID;
-                        if (input.Notes) hRow.Notes = input.Notes;
+                        const combinedRetryNotes = [input.Notes?.trim(), retryUnknownConfirmedNote].filter(Boolean).join(' ');
+                        if (combinedRetryNotes) hRow.Notes = appendStandingOrderNote(hRow.Notes, combinedRetryNotes);
                         if (!(await hRow.Save())) {
                             out.Failures.push({
                                 StandingOrderFulfillmentID: hRow.ID,

@@ -100,6 +100,7 @@ export interface ShippingQueueShipmentRow {
     LabelFormat: mjBizAppsOrdersOrderShipmentEntity['LabelFormat'];
     LastErrorCode: mjBizAppsOrdersOrderShipmentEntity['LastErrorCode'];
     LastError: mjBizAppsOrdersOrderShipmentEntity['LastError'];
+    LeaseUntil?: mjBizAppsOrdersOrderShipmentEntity['LeaseUntil'];
 }
 
 export interface ShippingQueueSummary {
@@ -215,6 +216,7 @@ export const SHIPPING_QUEUE_FIELDS: readonly (keyof ShippingQueueShipmentRow)[] 
     'LabelFormat',
     'LastErrorCode',
     'LastError',
+    'LeaseUntil',
 ];
 
 export interface SplitBoxLineDraft {
@@ -532,10 +534,10 @@ export function FormatBatchPrintLabel(
                                 <button
                                     type="button"
                                     class="osq-btn osq-btn--danger"
-                                    [disabled]="Working"
+                                    [disabled]="Working || RetryableFailedRows.length === 0"
                                     (click)="RetryFailedLabels()"
                                     data-testid="shipping-retry-failed-btn">
-                                    Retry failed ({{ Summary.FailedRows.length }})
+                                    Retry failed ({{ RetryableFailedRows.length }})
                                 </button>
                             </div>
                             @for (row of Summary.FailedRows; track row.ID) {
@@ -565,6 +567,14 @@ export function FormatBatchPrintLabel(
                                                 [(ngModel)]="ManualTrackingInputs[row.ID]"
                                                 (click)="$event.stopPropagation()"
                                                 data-testid="shipping-failed-manual-tracking-input" />
+                                            <button
+                                                type="button"
+                                                class="osq-btn osq-btn--sm osq-btn--primary"
+                                                [disabled]="Working || !(ManualTrackingInputs[row.ID] || '').trim()"
+                                                (click)="$event.stopPropagation(); SubmitManualTracking(row.ID)"
+                                                data-testid="shipping-failed-manual-submit-btn">
+                                                Apply tracking
+                                            </button>
                                         }
                                         @if (IsManualReviewRow(row)) {
                                             <button
@@ -1269,8 +1279,58 @@ export class OrdersShippingQueueWidgetComponent
         return IsManualShipmentRow(row);
     }
 
+    /** F-6 (Cycle 5): Rows eligible for automatic bulk retry (excludes ManualReviewRequired, CancelRequested, and Manual rows). */
+    public get RetryableFailedRows(): readonly ShippingQueueShipmentRow[] {
+        return this.Summary.FailedRows.filter(
+            (r) => r.Status === 'LabelFailed' && r.LastErrorCode !== 'ManualReviewRequired' && !this.IsManualRow(r),
+        );
+    }
+
+    /**
+     * F-4 (Cycle 5): Offer Verify & resolve ONLY for `ManualReviewRequired` rows or `CancelRequested` rows
+     * whose in-flight purchase lease (`LeaseUntil`) has already expired (never while a carrier label purchase is active!).
+     */
     public IsManualReviewRow(row: ShippingQueueShipmentRow): boolean {
+        const leaseActive = row.LeaseUntil != null && new Date(row.LeaseUntil).getTime() > Date.now();
+        if (leaseActive) return false;
         return row.Status === 'CancelRequested' || row.LastErrorCode === 'ManualReviewRequired';
+    }
+
+    /** F-6 (Cycle 5): Submit a typed Manual tracking number directly from the Label Failed lane. */
+    public async SubmitManualTracking(shipmentID: string): Promise<void> {
+        const tracking = (this.ManualTrackingInputs[shipmentID] ?? '').trim();
+        if (!tracking) {
+            this.ErrorMessage = 'Enter a manual tracking number before applying.';
+            this.cdr.markForCheck();
+            return;
+        }
+        this.Working = true;
+        this.ErrorMessage = null;
+        this.StatusBanner = null;
+        this.cdr.markForCheck();
+        try {
+            const createOp = new OrdersCreateShipmentLabelsOperation();
+            const res = await createOp.Execute({
+                OrderShipmentIDs: [shipmentID],
+                Preview: false,
+                ManualTrackingNumbers: { [shipmentID]: tracking },
+            });
+            if (!res.Success || !res.Output) {
+                throw new Error(res.ErrorMessage || 'Could not apply manual tracking number.');
+            }
+            if (res.Output.Failed.length > 0) {
+                this.ErrorMessage = res.Output.Failed.map((f) => f.Error || f.ErrorCode).join('; ');
+            } else {
+                this.StatusBanner = `Recorded manual tracking ${tracking} on shipment ${shipmentID}.`;
+                delete this.ManualTrackingInputs[shipmentID];
+            }
+            await this.loadContent();
+        } catch (err) {
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not apply manual tracking number.';
+        } finally {
+            this.Working = false;
+            this.cdr.markForCheck();
+        }
     }
 
     public OpenManualReviewConfirm(shipmentID: string): void {
@@ -1470,13 +1530,12 @@ export class OrdersShippingQueueWidgetComponent
     }
 
     public async RetryFailedLabels(): Promise<void> {
-        // F-1 & F-5: Exclude ManualReviewRequired and CancelRequested rows from bulk retry — they require
-        // explicit per-row carrier-portal verification!
-        const failedIDs = this.Summary.FailedRows
-            .filter((r) => r.Status === 'LabelFailed' && r.LastErrorCode !== 'ManualReviewRequired')
-            .map((r) => r.ID);
+        // F-1, F-5 & F-6: Retry ONLY automatic-retryable carrier failures (exclude ManualReviewRequired,
+        // CancelRequested, and Manual rows — Manual rows use Apply tracking / Print labels with tracking input).
+        const failedIDs = this.RetryableFailedRows.map((r) => r.ID);
         if (failedIDs.length === 0) {
-            this.ErrorMessage = 'All failed shipments require manual carrier verification (use Verify & resolve per row).';
+            this.ErrorMessage =
+                'No automatic-retryable failed shipments (use Verify & resolve for manual-review rows or Apply tracking / Print labels for Manual rows).';
             this.cdr.markForCheck();
             return;
         }

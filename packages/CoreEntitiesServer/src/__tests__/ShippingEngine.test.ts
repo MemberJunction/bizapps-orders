@@ -1976,5 +1976,69 @@ describe('ShipmentService orchestration (F-1, F-2, F-3, F-4, F-5, F-20, F-21, F-
         expect(confirmedClose.Success).toBe(true);
         expect(sCancelReq.Status).toBe('Cancelled');
         expect(String(sCancelReq.Notes)).toContain('Checked UPS portal 14:40');
+
+        // 3. F-4 (Cycle 5): CancelShipment with ConfirmNoExistingLabel MUST refuse while LeaseUntil is in the future!
+        const sActiveLease = makeShipmentEntity({
+            Status: 'CancelRequested',
+            TrackingNumber: null,
+            LeaseUntil: new Date(Date.now() + 180_000),
+        });
+        const provActiveLease = {
+            GetEntityObject: vi.fn().mockResolvedValue(sActiveLease),
+            RunView: vi.fn().mockResolvedValue({ Success: true, Results: [] }),
+        } as unknown as IMetadataProvider;
+        const refusedActiveLease = await CancelShipment(SHIP_ID, 'Close while in flight', provActiveLease, mockUser, {
+            ConfirmNoExistingLabel: true,
+            OperatorConfirmationNote: 'Too early',
+        });
+        expect(refusedActiveLease.Success).toBe(false);
+        expect(refusedActiveLease.Message).toMatch(/lease/i);
+        expect(sActiveLease.Status).toBe('CancelRequested');
+    });
+
+    it('F-4 (Cycle 5): CreateShipmentLabels voids returned carrier label if shipment became Cancelled while call was in flight', async () => {
+        const sRace = makeShipmentEntity({ Status: 'Pending', TrackingNumber: null });
+        let raceVoidCalled = false;
+        UseShippingHttpFetch(async (url) => {
+            if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            if (url.endsWith('/ship/v1/shipments')) {
+                return jsonResponse({
+                    output: {
+                        transactionShipments: [
+                            {
+                                masterTrackingNumber: '7946-RACE-VOID',
+                                pieceResponses: [
+                                    {
+                                        trackingNumber: '7946-RACE-VOID',
+                                        packageDocuments: [{ encodedLabel: btoa('%PDF-1.4 race') }],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                });
+            }
+            if (url.endsWith('/ship/v1/shipments/cancel')) {
+                raceVoidCalled = true;
+                return jsonResponse({ output: { cancelledShipment: true } });
+            }
+            return jsonResponse({}, 404);
+        });
+        const provRace = makeOrchestrationProvider(sRace);
+        const origRaceRV = (provRace as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView;
+        (provRace as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView = vi.fn().mockImplementation(
+            async (p: { EntityName: string; Fields?: string[]; ExtraFilter?: string }) => {
+                // Concurrent cancel check reads just ['Status'] -> simulate shipment already flipped to 'Cancelled'
+                if (p.EntityName === 'MJ_BizApps_Orders: Order Shipments' && p.Fields?.length === 1 && p.Fields[0] === 'Status') {
+                    return { Success: true, Results: [{ Status: 'Cancelled' }] };
+                }
+                return origRaceRV(p);
+            },
+        );
+        const raceOut = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provRace, mockUser);
+        expect(raceVoidCalled).toBe(true);
+        expect(sRace.Status).toBe('Cancelled');
+        expect(raceOut.Created).toHaveLength(0);
+        expect(raceOut.Failed[0]?.ErrorCode).toBe('OrderCancelled');
     });
 });
