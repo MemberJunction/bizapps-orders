@@ -20,7 +20,17 @@ import {
     type IntegrationCheckContext,
     type NamedCheck,
 } from '@memberjunction/testing-integration';
-import { RequireUUID } from '@mj-biz-apps/orders-entities';
+import {
+    RequireUUID,
+    type OrdersCancelShipmentInput,
+    type OrdersCancelShipmentOutput,
+    type OrdersCreateShipmentLabelsInput,
+    type OrdersCreateShipmentLabelsOutput,
+    type OrdersPlanShipmentsInput,
+    type OrdersPlanShipmentsOutput,
+    type OrdersRecordShipmentEventInput,
+    type OrdersRecordShipmentEventOutput,
+} from '@mj-biz-apps/orders-entities';
 import {
     ComputeHmacSha256Hex,
     HandleShippingWebhook,
@@ -54,15 +64,29 @@ import {
 import { ConfirmOrder } from '../order-builder.js';
 
 const BUNDLE = 'shipping';
+const CREDENTIAL_ENTITY = 'MJ: Credentials';
+const DEFAULT_SHIP_TO_SNAPSHOT = JSON.stringify({
+    AddressID: '',
+    Line1: '500 Customer Ln',
+    Line2: null,
+    Line3: null,
+    City: 'Chicago',
+    StateProvince: 'IL',
+    PostalCode: '60601',
+    Country: 'US',
+    RecipientName: 'Test Recipient',
+    Phone: '555-0199',
+});
 
-async function runOp<T>(ctx: IntegrationCheckContext, key: string, input: Record<string, unknown>): Promise<T> {
-    const op = MJGlobal.Instance.ClassFactory.CreateInstance<
-        BaseRemotableOperation<Record<string, unknown>, T>
-    >(BaseRemotableOperation, key);
+async function runOp<TIn extends object, TOut>(ctx: IntegrationCheckContext, key: string, input: TIn): Promise<TOut> {
+    const op = MJGlobal.Instance.ClassFactory.CreateInstance<BaseRemotableOperation<TIn, TOut>>(
+        BaseRemotableOperation,
+        key,
+    );
     Assert(op != null, `'${key}' is not registered`);
     const res = await op!.Execute(input, { provider: ctx.Provider, user: ctx.User });
     Assert(res.Success, `${key} failed: ${res.ErrorMessage ?? 'unknown'}`);
-    return res.Output as T;
+    return res.Output as TOut;
 }
 
 async function seedShippingProviderAndAccount(
@@ -71,9 +95,9 @@ async function seedShippingProviderAndAccount(
     opts: { isLive?: boolean; weeklyLimit?: number | null; credId?: string | null } = {},
 ): Promise<{ providerId: string; accountId: string }> {
     const f = Fx();
-    const existing = await TxQuery<{ ID: string }>(
+    const existing = await TxQuery<{ ID: string; CredentialTypeID: string | null }>(
         ctx,
-        `SELECT ID FROM ${ORDERS_SCHEMA}.ShippingProvider WHERE Code = '${EscapeSQLString(code)}'`,
+        `SELECT ID, CredentialTypeID FROM ${ORDERS_SCHEMA}.ShippingProvider WHERE Code = '${EscapeSQLString(code)}'`,
     );
     const providerId =
         existing[0]?.ID ??
@@ -86,11 +110,28 @@ async function seedShippingProviderAndAccount(
             SupportsWebhooks: code === 'FedEx' || code === 'EasyPost',
         }));
 
+    // F-7: When the synced ShippingProvider declares a CredentialTypeID (e.g., FedEx), create a real
+    // test MJ: Credentials row of that exact type so ShippingProviderAccountEntityServer accepts the save!
+    let credentialId = opts.credId ?? null;
+    const requiredCredTypeId = existing[0]?.CredentialTypeID ?? null;
+    if (!credentialId && requiredCredTypeId) {
+        credentialId = await createViaEntity(ctx, CREDENTIAL_ENTITY, {
+            Name: `${code} Integration Test Credential ${Date.now()}`,
+            CredentialTypeID: requiredCredTypeId,
+            IsActive: true,
+            Values: JSON.stringify({
+                clientId: 'test-client-id',
+                clientSecret: 'test-client-secret',
+                environment: opts.isLive ? 'production' : 'sandbox',
+            }),
+        });
+    }
+
     const accountId = await createViaEntity(ctx, SHIPPING_PROVIDER_ACCOUNT_ENTITY, {
         ShippingProviderID: providerId,
         CompanyID: f.CoA.ID,
         Name: `${code} Test Account`,
-        CredentialID: opts.credId ?? null,
+        CredentialID: credentialId,
         CarrierAccountNumber: '740561073',
         IsLiveMode: opts.isLive ?? false,
         Status: 'Active',
@@ -98,7 +139,7 @@ async function seedShippingProviderAndAccount(
         IsDefault: true,
         WeeklyLabelLimit: opts.weeklyLimit ?? null,
         DefaultServiceLevel: code === 'FedEx' ? 'FEDEX_GROUND' : null,
-        LabelFormat: 'PDF',
+        LabelFormat: code === 'UPS' ? 'PNG' : 'PDF',
         ConfigJSON: JSON.stringify({
             shipFrom: {
                 AddressID: '',
@@ -116,6 +157,40 @@ async function seedShippingProviderAndAccount(
     });
     await ReloadOrdersEngine(ctx);
     return { providerId, accountId };
+}
+
+/**
+ * Reuse the auto-planned PackageSequence 1 shipment created by `ShippingAutoPlanOnConfirm` when
+ * present, or create a fresh Pending shipment with a valid `ShipToAddressSnapshot` (F-7).
+ */
+async function ensureOrderShipment(
+    ctx: IntegrationCheckContext,
+    orderId: string,
+    accountId: string,
+    carrierCode: string,
+    patch: Record<string, unknown> = {},
+): Promise<string> {
+    const cleanOrderId = RequireUUID(orderId, 'orderId');
+    const existing = await TxQuery<{ ID: string }>(
+        ctx,
+        `SELECT ID FROM ${ORDERS_SCHEMA}.OrderShipment WHERE OrderHeaderID = '${cleanOrderId}' AND PackageSequence = 1`,
+    );
+    if (existing[0]?.ID) {
+        if (Object.keys(patch).length > 0) {
+            await upsertViaEntity(ctx, ORDER_SHIPMENT_ENTITY, existing[0].ID, patch);
+        }
+        return existing[0].ID;
+    }
+    return createViaEntity(ctx, ORDER_SHIPMENT_ENTITY, {
+        OrderHeaderID: cleanOrderId,
+        ShippingProviderAccountID: accountId,
+        CarrierCode: carrierCode,
+        PackageSequence: 1,
+        Status: 'Pending',
+        ShipToAddressSnapshot: DEFAULT_SHIP_TO_SNAPSHOT,
+        IdempotencyKey: `IT-${cleanOrderId}-1`,
+        ...patch,
+    });
 }
 
 const checks: NamedCheck[] = [
@@ -146,13 +221,22 @@ const checks: NamedCheck[] = [
                 );
                 const lineId = RequireUUID(line.ID, 'lineId');
 
-                const planned = await runOp<{ Success: boolean; Shipments: Array<{ OrderShipmentID: string }> }>(
+                // Reuse the auto-planned box 1 (if ShippingAutoPlanOnConfirm created it) and split into 3 boxes
+                const existingBox1 = await TxQuery<{ ID: string }>(
+                    ctx,
+                    `SELECT ID FROM ${ORDERS_SCHEMA}.OrderShipment WHERE OrderHeaderID = '${orderId}' AND PackageSequence = 1`,
+                );
+                const planned = await runOp<OrdersPlanShipmentsInput, OrdersPlanShipmentsOutput>(
                     ctx,
                     'Orders.PlanShipments',
                     {
                         OrderHeaderID: orderId,
                         Boxes: [
-                            { ShippingProviderAccountID: accountId, Lines: [{ OrderLineID: lineId, Quantity: 1 }] },
+                            {
+                                OrderShipmentID: existingBox1[0]?.ID ?? null,
+                                ShippingProviderAccountID: accountId,
+                                Lines: [{ OrderLineID: lineId, Quantity: 1 }],
+                            },
                             { ShippingProviderAccountID: accountId, Lines: [{ OrderLineID: lineId, Quantity: 1 }] },
                             { ShippingProviderAccountID: accountId, Lines: [{ OrderLineID: lineId, Quantity: 1 }] },
                         ],
@@ -161,11 +245,15 @@ const checks: NamedCheck[] = [
                 Assert(planned.Success && planned.Shipments.length === 3, '3 boxes planned');
 
                 for (let i = 0; i < 3; i++) {
-                    await runOp(ctx, 'Orders.RecordShipmentEvent', {
-                        OrderShipmentID: planned.Shipments[i].OrderShipmentID,
-                        EventCode: 'DroppedOff',
-                        Description: `Box ${i + 1} tendered`,
-                    });
+                    await runOp<OrdersRecordShipmentEventInput, OrdersRecordShipmentEventOutput>(
+                        ctx,
+                        'Orders.RecordShipmentEvent',
+                        {
+                            OrderShipmentID: planned.Shipments[i].OrderShipmentID,
+                            EventCode: 'DroppedOff',
+                            Description: `Box ${i + 1} tendered`,
+                        },
+                    );
                 }
 
                 const lineAfter = await TxOne<{ FulfillmentStatus: string }>(
@@ -204,11 +292,8 @@ const checks: NamedCheck[] = [
                         Lines: [{ ProductID: f.Products.WidgetA, Quantity: 1 }],
                     });
                     const shipId = RequireUUID(
-                        await createViaEntity(ctx, ORDER_SHIPMENT_ENTITY, {
-                            OrderHeaderID: order.Order.ID,
-                            ShippingProviderAccountID: accountId,
+                        await ensureOrderShipment(ctx, order.Order.ID, accountId, 'FedEx', {
                             CarrierCode: 'FedEx',
-                            PackageSequence: 1,
                             Status: 'LabelCreated',
                             TrackingNumber: '794644790999',
                             IdempotencyKey: `SH2-${order.Order.ID}`,
@@ -270,25 +355,39 @@ const checks: NamedCheck[] = [
                     `SELECT ID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderId}'`,
                 );
                 const lineId = RequireUUID(line.ID, 'lineId');
-                const shipId = await createViaEntity(ctx, ORDER_SHIPMENT_ENTITY, {
-                    OrderHeaderID: orderId,
-                    ShippingProviderAccountID: accountId,
-                    CarrierCode: 'Manual',
-                    PackageSequence: 1,
+                // F-7: Ensure shipment is Pending while attaching OrderShipmentLine, then transition to LabelCreated!
+                const shipId = RequireUUID(
+                    await ensureOrderShipment(ctx, orderId, accountId, 'Manual', {
+                        CarrierCode: 'Manual',
+                        Status: 'Pending',
+                        IdempotencyKey: `SH3-${orderId}`,
+                    }),
+                    'shipId',
+                );
+                const existingSl = await TxQuery<{ ID: string }>(
+                    ctx,
+                    `SELECT ID FROM ${ORDERS_SCHEMA}.OrderShipmentLine WHERE OrderShipmentID = '${shipId}'`,
+                );
+                if (existingSl.length === 0) {
+                    await createViaEntity(ctx, ORDER_SHIPMENT_LINE_ENTITY, {
+                        OrderShipmentID: shipId,
+                        OrderLineID: lineId,
+                        Quantity: 1,
+                    });
+                }
+                await upsertViaEntity(ctx, ORDER_SHIPMENT_ENTITY, shipId, {
                     Status: 'LabelCreated',
                     TrackingNumber: 'MAN-CANCEL-1',
-                    IdempotencyKey: `SH3-${orderId}`,
-                });
-                await createViaEntity(ctx, ORDER_SHIPMENT_LINE_ENTITY, {
-                    OrderShipmentID: shipId,
-                    OrderLineID: lineId,
-                    Quantity: 1,
                 });
 
-                const out = await runOp<{ Success: boolean; Outcome: string }>(ctx, 'Orders.CancelShipment', {
-                    OrderShipmentID: shipId,
-                    Reason: 'Customer changed address',
-                });
+                const out = await runOp<OrdersCancelShipmentInput, OrdersCancelShipmentOutput>(
+                    ctx,
+                    'Orders.CancelShipment',
+                    {
+                        OrderShipmentID: shipId,
+                        Reason: 'Customer changed address',
+                    },
+                );
                 Assert(out.Success && out.Outcome === 'Voided', 'shipment voided');
 
                 const lineAfter = await TxOne<{ FulfillmentStatus: string }>(
@@ -326,17 +425,14 @@ const checks: NamedCheck[] = [
                         CompanyID: f.CoA.ID,
                         Lines: [{ ProductID: f.Products.WidgetA, Quantity: 1 }],
                     });
-                    const shipId = await createViaEntity(ctx, ORDER_SHIPMENT_ENTITY, {
-                        OrderHeaderID: order.Order.ID,
-                        ShippingProviderAccountID: accountId,
+                    const shipId = await ensureOrderShipment(ctx, order.Order.ID, accountId, 'FedEx', {
                         CarrierCode: 'FedEx',
-                        PackageSequence: 1,
                         Status: 'LabelCreated',
                         TrackingNumber: '794644790888',
                         IdempotencyKey: `SH4-${order.Order.ID}`,
                     });
 
-                    const out = await runOp<{ Success: boolean; Outcome: string; ExceptionTaskID?: string | null }>(
+                    const out = await runOp<OrdersCancelShipmentInput, OrdersCancelShipmentOutput>(
                         ctx,
                         'Orders.CancelShipment',
                         { OrderShipmentID: shipId, Reason: 'Order cancelled' },
@@ -409,13 +505,9 @@ const checks: NamedCheck[] = [
                     CompanyID: f.CoA.ID,
                     Lines: [{ ProductID: f.Products.WidgetA, Quantity: 2 }],
                 });
-                const s1 = await createViaEntity(ctx, ORDER_SHIPMENT_ENTITY, {
-                    OrderHeaderID: order.Order.ID,
-                    ShippingProviderAccountID: accountId,
+                const s1 = await ensureOrderShipment(ctx, order.Order.ID, accountId, 'Manual', {
                     CarrierCode: 'Manual',
-                    PackageSequence: 1,
                     Status: 'Pending',
-                    TrackingNumber: 'MAN-T1',
                     IdempotencyKey: `SH7-1-${order.Order.ID}`,
                 });
                 const s2 = await createViaEntity(ctx, ORDER_SHIPMENT_ENTITY, {
@@ -424,11 +516,11 @@ const checks: NamedCheck[] = [
                     CarrierCode: 'Manual',
                     PackageSequence: 2,
                     Status: 'Pending',
-                    TrackingNumber: 'MAN-T2',
+                    ShipToAddressSnapshot: DEFAULT_SHIP_TO_SNAPSHOT,
                     IdempotencyKey: `SH7-2-${order.Order.ID}`,
                 });
 
-                const out = await runOp<{ Created: unknown[]; Throttled: unknown[] }>(
+                const out = await runOp<OrdersCreateShipmentLabelsInput, OrdersCreateShipmentLabelsOutput>(
                     ctx,
                     'Orders.CreateShipmentLabels',
                     {
@@ -455,11 +547,8 @@ const checks: NamedCheck[] = [
                     Lines: [{ ProductID: f.Products.WidgetA, Quantity: 1 }],
                 });
                 const shipId = RequireUUID(
-                    await createViaEntity(ctx, ORDER_SHIPMENT_ENTITY, {
-                        OrderHeaderID: order.Order.ID,
-                        ShippingProviderAccountID: accountId,
+                    await ensureOrderShipment(ctx, order.Order.ID, accountId, 'Manual', {
                         CarrierCode: 'Manual',
-                        PackageSequence: 1,
                         Status: 'LabelCreated',
                         TrackingNumber: 'MAN-EV-1',
                         IdempotencyKey: `SH8-${order.Order.ID}`,
@@ -467,11 +556,15 @@ const checks: NamedCheck[] = [
                     'shipId',
                 );
 
-                await runOp(ctx, 'Orders.RecordShipmentEvent', {
-                    OrderShipmentID: shipId,
-                    EventCode: 'Delivered',
-                    Description: 'Hand delivered',
-                });
+                await runOp<OrdersRecordShipmentEventInput, OrdersRecordShipmentEventOutput>(
+                    ctx,
+                    'Orders.RecordShipmentEvent',
+                    {
+                        OrderShipmentID: shipId,
+                        EventCode: 'Delivered',
+                        Description: 'Hand delivered',
+                    },
+                );
                 const row = await TxOne<{ Status: string }>(
                     ctx,
                     `SELECT Status FROM ${ORDERS_SCHEMA}.OrderShipment WHERE ID = '${shipId}'`,

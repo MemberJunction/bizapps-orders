@@ -25,7 +25,11 @@ import {
     mjBizAppsOrdersShippingProviderAccountEntity,
 } from '@mj-biz-apps/orders-entities';
 import { IntegrationSystemUser } from './BillComGateway.js';
-import { FindSecretKeyInConfigJSON } from './ShippingBehavior.js';
+import {
+    DefaultLabelFormatForCarrier,
+    FindSecretKeyInConfigJSON,
+    SupportedLabelFormatsForCarrier,
+} from './ShippingBehavior.js';
 import { RunViewsBatch } from './run-views-batch.js';
 import { RequireUUID } from './sql-guards.js';
 
@@ -90,6 +94,22 @@ export class ShippingProviderAccountEntityServer extends mjBizAppsOrdersShipping
                     ),
                 );
                 return result;
+            }
+
+            // F-11: Default & validate LabelFormat against the carrier's supported label formats
+            const supportedFormats = SupportedLabelFormatsForCarrier(carrier.Code);
+            if (!this.LabelFormat) {
+                this.LabelFormat = DefaultLabelFormatForCarrier(carrier.Code);
+            } else if (!supportedFormats.includes(this.LabelFormat as 'PDF' | 'PNG' | 'ZPL')) {
+                result.Success = false;
+                result.Errors.push(
+                    new ValidationErrorInfo(
+                        'LabelFormat',
+                        `ShippingProvider '${carrier.Name}' does not support LabelFormat '${this.LabelFormat}'. Supported formats: ${supportedFormats.join(', ')}.`,
+                        this.LabelFormat,
+                        ValidationErrorType.Failure,
+                    ),
+                );
             }
 
             if (carrier.CredentialTypeID) {

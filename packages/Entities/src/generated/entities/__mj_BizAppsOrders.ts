@@ -24667,10 +24667,10 @@ export class mjBizAppsOrdersStandingOrderFulfillmentEntity extends BaseEntity<mj
     /**
      * * Field Name: HoldReason
      */
-    get HoldReason(): 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | null {
+    get HoldReason(): 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | 'OrderConfirmFailed' | null {
         return this.Get('HoldReason');
     }
-    set HoldReason(value: 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | null) {
+    set HoldReason(value: 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | 'OrderConfirmFailed' | null) {
         this.Set('HoldReason', value);
     }
     /**

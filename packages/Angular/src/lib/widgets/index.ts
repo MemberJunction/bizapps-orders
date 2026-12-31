@@ -177,6 +177,7 @@ export {
     SHIPPING_QUEUE_FIELDS,
     BuildShippingQueueSummary,
     BuildSplitBoxPayload,
+    FindSplitBoxQuantityMismatch,
     FormatBatchPrintLabel,
     IsSafeExternalShippingUrl,
     OrdersShippingQueueWidgetComponent,

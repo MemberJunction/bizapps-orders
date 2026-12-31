@@ -65,6 +65,7 @@ export const MJO_ENTITIES = {
     StandingOrder: 'MJ_BizApps_Orders: Standing Orders',
     StandingOrderLine: 'MJ_BizApps_Orders: Standing Order Lines',
     StandingOrderFulfillment: 'MJ_BizApps_Orders: Standing Order Fulfillments',
+    CustomerPaymentMethod: 'MJ_BizApps_Orders: Customer Payment Methods',
 } as const;
 
 /**

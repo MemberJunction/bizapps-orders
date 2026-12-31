@@ -7780,7 +7780,7 @@ export const mjBizAppsOrdersStandingOrderFulfillmentSchema = z.object({
     FulfilledProductID: z.string(),
     EditionNumber: z.number().nullable(),
     Status: z.union([z.literal('Ordered'), z.literal('Held'), z.literal('Skipped'), z.literal('Cancelled')]),
-    HoldReason: z.union([z.literal('PriceCapExceeded'), z.literal('PaymentDeclined'), z.literal('AuthenticationRequired'), z.literal('PaymentOutcomeUnknown'), z.literal('NoShipToAddress'), z.literal('CardInactive')]).nullable(),
+    HoldReason: z.union([z.literal('PriceCapExceeded'), z.literal('PaymentDeclined'), z.literal('AuthenticationRequired'), z.literal('PaymentOutcomeUnknown'), z.literal('NoShipToAddress'), z.literal('CardInactive'), z.literal('OrderConfirmFailed')]).nullable(),
     SkipReason: z.union([z.literal('SupersededByNewerEdition'), z.literal('MaxEditionsReached'), z.literal('ManualSkip')]).nullable(),
     OrderHeaderID: z.string().nullable(),
     OrderLineID: z.string().nullable(),

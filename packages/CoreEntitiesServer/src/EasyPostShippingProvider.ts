@@ -309,27 +309,45 @@ export class EasyPostShippingProvider extends BaseShippingProvider {
     }
 
     public override async LookupByReference(idempotencyKey: string): Promise<ReferenceLookupResult> {
-        const resp = await ShippingFetch(`${EASYPOST_BASE}/shipments?page_size=20`, {
-            method: 'GET',
-            headers: { Authorization: this.authHeader() },
-        });
-        if (!resp.ok) return { Found: false };
-        const json = (await resp.json()) as {
-            shipments?: Array<{
-                id?: string;
-                reference?: string;
-                tracking_code?: string;
-                selected_rate?: { carrier?: string };
-            }>;
-        };
-        const match = (json.shipments ?? []).find((s) => s.reference === idempotencyKey && s.tracking_code);
-        if (!match) return { Found: false };
-        return {
-            Found: true,
-            TrackingNumber: match.tracking_code,
-            CarrierShipmentRef: match.id,
-            CarrierCode: match.selected_rate?.carrier,
-        };
+        let beforeId: string | null = null;
+        const maxPages = 5;
+        for (let page = 0; page < maxPages; page++) {
+            const url = beforeId
+                ? `${EASYPOST_BASE}/shipments?page_size=25&before_id=${encodeURIComponent(beforeId)}`
+                : `${EASYPOST_BASE}/shipments?page_size=25`;
+            const resp = await ShippingFetch(url, {
+                method: 'GET',
+                headers: { Authorization: this.authHeader() },
+            });
+            if (!resp.ok) {
+                const errText = await resp.text().catch(() => '');
+                throw new Error(`EasyPost LookupByReference failed (HTTP ${resp.status}): ${errText.slice(0, 300)}`);
+            }
+            const json = (await resp.json()) as {
+                has_more?: boolean;
+                shipments?: Array<{
+                    id?: string;
+                    reference?: string;
+                    tracking_code?: string;
+                    selected_rate?: { carrier?: string };
+                }>;
+            };
+            const list = json.shipments ?? [];
+            const match = list.find((s) => s.reference === idempotencyKey && s.tracking_code);
+            if (match) {
+                return {
+                    Found: true,
+                    TrackingNumber: match.tracking_code,
+                    CarrierShipmentRef: match.id,
+                    CarrierCode: match.selected_rate?.carrier,
+                };
+            }
+            if (!json.has_more || list.length === 0) break;
+            const lastId = list[list.length - 1]?.id;
+            if (!lastId || lastId === beforeId) break;
+            beforeId = lastId;
+        }
+        return { Found: false };
     }
 
     public async VerifyAndParseWebhook(

@@ -377,7 +377,10 @@ export class FedExShippingProvider extends BaseShippingProvider {
                 },
             }),
         });
-        if (!resp.ok) return { Found: false };
+        if (!resp.ok) {
+            const errText = await resp.text().catch(() => '');
+            throw new Error(`FedEx LookupByReference failed (HTTP ${resp.status}): ${errText.slice(0, 300)}`);
+        }
         const json = (await resp.json()) as {
             output?: {
                 cstrackResults?: Array<{

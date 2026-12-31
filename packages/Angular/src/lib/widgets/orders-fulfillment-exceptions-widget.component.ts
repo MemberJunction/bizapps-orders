@@ -1287,7 +1287,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
                           },
                       ]
                     : []),
-                ...(canReadShipments && !companyId
+                ...(canReadShipments
                     ? [
                           {
                               EntityName: MJO_ENTITIES.OrderShipment,
@@ -1313,7 +1313,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
             }
 
             const lineIdx = canReadLines ? 1 : -1;
-            const shipmentIdx = canReadShipments && !companyId ? (canReadLines ? 2 : 1) : -1;
+            const shipmentIdx = canReadShipments ? (canReadLines ? 2 : 1) : -1;
             const lineResult = lineIdx >= 0 ? results?.[lineIdx] : undefined;
             const shipmentResult = shipmentIdx >= 0 ? results?.[shipmentIdx] : undefined;
             this.loadedOrders =
@@ -1323,35 +1323,42 @@ export class OrdersFulfillmentExceptionsWidgetComponent
                     ? ((lineResult.Results as FulfillmentExceptionLineRow[] | undefined) ?? [])
                     : [];
 
-            // F-32: When company-scoped, restrict shipments to the loaded company's OrderHeader IDs (RLS-safe two-step read)
-            if (canReadShipments && companyId) {
-                const companyOrderIds = this.loadedOrders.map((o) => o.ID).filter((id) => IsValidUUID(id));
-                if (companyOrderIds.length > 0) {
-                    const scopedRes = await rv.RunViews(
-                        [
-                            {
-                                EntityName: MJO_ENTITIES.OrderShipment,
-                                Fields: [...FULFILLMENT_EXCEPTION_SHIPMENT_FIELDS],
-                                ExtraFilter: BuildFulfillmentExceptionsShipmentFilter(companyOrderIds),
-                                MaxRows: FULFILLMENT_EXCEPTIONS_QUERY_LIMIT,
-                                ResultType: 'simple',
-                            },
-                        ],
-                        provider.CurrentUser,
-                    );
-                    if (this.isDestroyed || seq !== this.loadSequence) return;
-                    const first = scopedRes?.[0];
-                    this.loadedShipments = first?.Success
-                        ? ((first.Results as FulfillmentExceptionShipmentRow[] | undefined) ?? [])
-                        : [];
-                } else {
-                    this.loadedShipments = [];
+            const rawShipments = shipmentResult?.Success
+                ? ((shipmentResult.Results as FulfillmentExceptionShipmentRow[] | undefined) ?? [])
+                : [];
+
+            // F-12: When company-scoped, filter exception shipments by querying their parent OrderHeaders
+            // for CompanyID (NOT only unfulfilled loadedOrders!) so post-pickup carrier exceptions on
+            // already-Fulfilled orders are ALWAYS counted! Chunk IDs in batches of 100.
+            if (canReadShipments && companyId && rawShipments.length > 0) {
+                const uniqueOrderIds = [...new Set(rawShipments.map((s) => s.OrderHeaderID).filter((id) => IsValidUUID(id)))];
+                const matchingOrderIds = new Set<string>();
+                const chunkSize = 100;
+                const chunkQueries: RunViewParams[] = [];
+                for (let i = 0; i < uniqueOrderIds.length; i += chunkSize) {
+                    const chunk = uniqueOrderIds.slice(i, i + chunkSize);
+                    chunkQueries.push({
+                        EntityName: MJO_ENTITIES.OrderHeader,
+                        Fields: ['ID'],
+                        ExtraFilter: `CompanyID = '${companyId}' AND ID IN (${chunk.map((id) => `'${id}'`).join(',')})`,
+                        MaxRows: chunkSize,
+                        ResultType: 'simple',
+                    });
                 }
+                if (chunkQueries.length > 0) {
+                    const matchResults = await rv.RunViews(chunkQueries, provider.CurrentUser);
+                    if (this.isDestroyed || seq !== this.loadSequence) return;
+                    for (const res of matchResults ?? []) {
+                        if (res?.Success) {
+                            for (const row of (res.Results ?? []) as Array<{ ID: string }>) {
+                                matchingOrderIds.add(row.ID.toLowerCase());
+                            }
+                        }
+                    }
+                }
+                this.loadedShipments = rawShipments.filter((s) => matchingOrderIds.has(s.OrderHeaderID.toLowerCase()));
             } else {
-                this.loadedShipments =
-                    shipmentResult?.Success
-                        ? ((shipmentResult.Results as FulfillmentExceptionShipmentRow[] | undefined) ?? [])
-                        : [];
+                this.loadedShipments = rawShipments;
             }
             this.rebuildSummary();
         } catch (err) {

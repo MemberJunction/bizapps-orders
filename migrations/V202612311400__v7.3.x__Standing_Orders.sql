@@ -969,6 +969,8 @@ INSERT INTO [${mjSchema}].[EntityFieldValue] ([ID],[EntityFieldID],[Sequence],[V
 GO
 INSERT INTO [${mjSchema}].[EntityFieldValue] ([ID],[EntityFieldID],[Sequence],[Value],[Code],[__mj_CreatedAt],[__mj_UpdatedAt]) VALUES ('6d34214d-cfb7-4e48-8225-18753794ed83','fbb23172-955a-4538-810e-ebb9bfb9ab00',6,'CardInactive','CardInactive',GETUTCDATE(),GETUTCDATE());
 GO
+INSERT INTO [${mjSchema}].[EntityFieldValue] ([ID],[EntityFieldID],[Sequence],[Value],[Code],[__mj_CreatedAt],[__mj_UpdatedAt]) VALUES ('a81c45b2-7d04-4e19-9c31-6f2a8b7d4e01','fbb23172-955a-4538-810e-ebb9bfb9ab00',7,'OrderConfirmFailed','OrderConfirmFailed',GETUTCDATE(),GETUTCDATE());
+GO
 IF NOT EXISTS (SELECT 1 FROM [${mjSchema}].[EntityField] WHERE ID = '53e8ea53-4038-46be-8539-57465003b8a0' OR (EntityID = '7d063663-b23f-451f-8665-8b6c73e7dd56' AND Name = 'SkipReason')) BEGIN
   INSERT INTO [${mjSchema}].[EntityField] ([ID],[EntityID],[Sequence],[Name],[DisplayName],[Description],[Type],[Length],[Precision],[Scale],[AllowsNull],[DefaultValue],[AutoIncrement],[AllowUpdateAPI],[IsVirtual],[IsComputed],[RelatedEntityID],[RelatedEntityFieldName],[IsNameField],[IncludeInUserSearchAPI],[IncludeRelatedEntityNameFieldInBaseView],[DefaultInView],[IsPrimaryKey],[IsUnique],[RelatedEntityDisplayType],[ValueListType],[__mj_CreatedAt],[__mj_UpdatedAt])
   VALUES ('53e8ea53-4038-46be-8539-57465003b8a0','7d063663-b23f-451f-8665-8b6c73e7dd56',(SELECT COALESCE(MAX([Sequence]),0)+1 FROM [${mjSchema}].[EntityField] WHERE [EntityID] = '7d063663-b23f-451f-8665-8b6c73e7dd56'),'SkipReason','Skip Reason','Reason the edition was permanently skipped.','nvarchar',60,0,0,1,NULL,0,1,0,0,NULL,NULL,0,0,0,0,0,0,'Search','List',GETUTCDATE(),GETUTCDATE());

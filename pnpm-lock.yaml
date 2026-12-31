@@ -357,7 +357,7 @@ importers:
     devDependencies:
       '@memberjunction/communication-engine':
         specifier: 6.3.0-edge.4
-        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@memberjunction/communication-types':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4
@@ -369,13 +369,13 @@ importers:
         version: 6.3.0-edge.4
       '@memberjunction/core-entities-server':
         specifier: 6.3.0-edge.4
-        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)
+        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)
       '@memberjunction/credentials':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4
       '@memberjunction/generic-database-provider':
         specifier: 6.3.0-edge.4
-        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@memberjunction/global':
         specifier: '>=6.3.0-edge.4 <6.4.0'
         version: 6.3.0-edge.4
@@ -387,7 +387,7 @@ importers:
         version: 6.3.0-edge.4
       '@memberjunction/notifications':
         specifier: 6.3.0-edge.4
-        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@memberjunction/query-processor':
         specifier: 6.3.0-edge.4
         version: 6.3.0-edge.4(chokidar@3.6.0)
@@ -396,10 +396,13 @@ importers:
         version: 6.3.0-edge.4
       '@memberjunction/sqlserver-dataprovider':
         specifier: 6.3.0-edge.4
-        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+        version: 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/storage':
+        specifier: 6.3.0-edge.4
+        version: 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
       '@mj-biz-apps/accounting-core-entities-server':
         specifier: 7.0.0
-        version: 7.0.0(316da2eaf20c89df47ad64d874640b80)
+        version: 7.0.0(43c0e930db529c4bf1e814ec83ee2b85)
       '@mj-biz-apps/accounting-engine-base':
         specifier: 7.0.0
         version: 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)(@mj-biz-apps/common-entities@7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4))
@@ -806,10 +809,6 @@ packages:
     resolution: {integrity: sha512-8CgEOo9m3nssIVB++u3Dj15WZUZ3KREGClGidgZdtBCtzWN56yEnpo/UEU0KjHF8iNNgpweCVhpV+YICXm4n2A==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/core@3.980.2':
-    resolution: {integrity: sha512-Q0hqjfLf1zvwB6aY6fi8pYrtgxHs8sqymhXH/iWBZM/wkokjT869Ws4F12nCD2KX3hiAvKku2cZplxM0cydX8A==}
-    engines: {node: '>=20.0.0'}
-
   '@aws-sdk/core@3.981.4':
     resolution: {integrity: sha512-lnG/BdYHz6/+tlkBsAAt7+TUiw5AtMc5MpUJovh6jIaoDmv1WYtvTM3WD5kUSAVatlYYw/q1Mj2Lp7l7noEZIQ==}
     engines: {node: '>=20.0.0'}
@@ -930,10 +929,6 @@ packages:
     resolution: {integrity: sha512-X0lX/rlyhlpQY97cwM2Rebuuj4HRMkp1wVYjJx1DHMTUI6Fehsh3/mZOd9U2HIbp1/nSciBmoD0dkpc3uXlUfA==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/signature-v4-multi-region@3.996.52':
-    resolution: {integrity: sha512-6W6SjGc8OXUhMzNxU1X922ghD+PP1XvzmCk5Scui0jaYsLezycMYR1RaLp5xTIOUrhTXyb4DnAbPr3fBgmdnzg==}
-    engines: {node: '>=20.0.0'}
-
   '@aws-sdk/signature-v4-multi-region@3.996.53':
     resolution: {integrity: sha512-Qsy2NibCVCoacZk3thQzWJ9OIsec64cCRhH+6vO/ugqty71Km/w+vnqX4dcJzj6ExaTmE4C1t6qei8Xg6I0W7w==}
     engines: {node: '>=20.0.0'}
@@ -950,16 +945,8 @@ packages:
     resolution: {integrity: sha512-7E9voWpeCvUhMQpXWaaiLcBBosZQ70RTfktefD0gWE1RvP7qtAMTz7oN23BMI73T7uy8n7CI61X97PNgGdlRtQ==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/types@3.975.1':
-    resolution: {integrity: sha512-7rGxUkCB2QPoQOeJmonmAICTN2zrH+fpmi1p4Iwu72lnxNaMhOgqcbpyddifnM1DBb19TWQ1u6z/XjkaFNEDWw==}
-    engines: {node: '>=20.0.0'}
-
   '@aws-sdk/types@3.975.2':
     resolution: {integrity: sha512-i5x3rnVFwM3ILVRDwCYDEFME/ij1peaqXyS0QiQprTMlUSkjIDp/YQ54KvUkKSjowovJstHVkqafog25RzfTTg==}
-    engines: {node: '>=20.0.0'}
-
-  '@aws-sdk/xml-builder@3.972.43':
-    resolution: {integrity: sha512-rG8QVx4DOrJWptsogu1Aq+CDsnPKaBrAlJpKLxrJrIDXAq1ElnW0yQjjBnlWSXll0cDakCG6UDvaqwz0A9d9Og==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/xml-builder@3.972.45':
@@ -4326,10 +4313,6 @@ packages:
   '@sinclair/typebox@0.29.8':
     resolution: {integrity: sha512-+SgVBeOzRkm+h+9YB7Z0jZK9crjph3rQHJWkwUYLBcUomkIcxDaABw9baQCLXy0G1wvunSO+z8ftmHNZkMGFPg==}
 
-  '@smithy/core@3.39.0':
-    resolution: {integrity: sha512-JJ/46AWQ4ipS1N2eZmUj7yzIhH8NhQIfAE+dce7NSB6dmFh+7hvD4pbofcoT4I0Xzfy/LNhZx3V2QhwYyAiqdg==}
-    engines: {node: '>=18.0.0'}
-
   '@smithy/core@3.42.1':
     resolution: {integrity: sha512-j+w0qglaXu1XIrNyhKS/rPr4nMghZ0/xmiVMJnNiWMvAV8JYSLaht8xGMUPMM6FMjfb952H8kuGBvfhwm/t4FQ==}
     engines: {node: '>=18.0.0'}
@@ -4358,16 +4341,8 @@ packages:
     resolution: {integrity: sha512-8XwMdtETS0/pEGPa9wbWu1XQmFIrgPUx6yjxcsR0oVyXYeY15JRpwz3RJHIhpr0uXgEJDPbQbdF5eLcfagI7pA==}
     engines: {node: '>=18.0.0'}
 
-  '@smithy/signature-v4@5.7.5':
-    resolution: {integrity: sha512-WPjdr5oWOk1LArpI4pavu+fSo+/evi0Re1olxGvqwuZopd4gYR1UGCi+Soyn/IjmafqbWs+ZC+3AKxJS3ZpwUg==}
-    engines: {node: '>=18.0.0'}
-
   '@smithy/signature-v4@5.7.6':
     resolution: {integrity: sha512-pUD4rYByPT0JzealoFbIO5XkyeJxYjrXCjMAdKL16pOKH4aVIY3PnD3RUfWrHv0/NLxQDV4r/uS6RVDdB3sANw==}
-    engines: {node: '>=18.0.0'}
-
-  '@smithy/types@4.20.0':
-    resolution: {integrity: sha512-lCA6QG22dPk9ecHbv91jDQZsmtPUjdS1aE2Il6NNPqe7DrYc0dZQi6DhcESk2KYXH2sp5xbAcGdYMZDFnuzA2A==}
     engines: {node: '>=18.0.0'}
 
   '@smithy/types@4.21.0':
@@ -9597,107 +9572,96 @@ snapshots:
   '@aws-crypto/sha256-js@5.2.0':
     dependencies:
       '@aws-crypto/util': 5.2.0
-      '@aws-sdk/types': 3.975.1
+      '@aws-sdk/types': 3.975.2
       tslib: 2.8.1
 
   '@aws-crypto/util@5.2.0':
     dependencies:
-      '@aws-sdk/types': 3.975.1
+      '@aws-sdk/types': 3.975.2
       '@smithy/util-utf8': 2.3.0
       tslib: 2.8.1
 
   '@aws-sdk/checksums@3.1000.27':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/client-bedrock-runtime@3.1108.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/credential-provider-node': 3.972.95
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-node': 3.972.102
       '@aws-sdk/eventstream-handler-node': 3.972.32
       '@aws-sdk/middleware-eventstream': 3.972.27
       '@aws-sdk/middleware-websocket': 3.972.50
       '@aws-sdk/token-providers': 3.1108.0
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/client-kms@3.1108.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
+      '@aws-sdk/core': 3.981.4
       '@aws-sdk/credential-provider-node': 3.972.95
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
     optional: true
 
   '@aws-sdk/client-s3@3.1108.0':
     dependencies:
       '@aws-sdk/checksums': 3.1000.27
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/credential-provider-node': 3.972.95
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-node': 3.972.102
       '@aws-sdk/middleware-sdk-s3': 3.972.73
-      '@aws-sdk/signature-v4-multi-region': 3.996.52
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/signature-v4-multi-region': 3.996.53
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/client-sagemaker@3.1108.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/credential-provider-node': 3.972.95
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-node': 3.972.102
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/client-sns@3.1165.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/credential-provider-node': 3.972.95
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-node': 3.972.102
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/client-sqs@3.1165.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/credential-provider-node': 3.972.95
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-node': 3.972.102
       '@aws-sdk/middleware-sdk-sqs': 3.972.49
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
-      tslib: 2.8.1
-
-  '@aws-sdk/core@3.980.2':
-    dependencies:
-      '@aws-sdk/types': 3.975.1
-      '@aws-sdk/xml-builder': 3.972.43
-      '@aws/lambda-invoke-store': 0.3.0
-      '@smithy/core': 3.39.0
-      '@smithy/signature-v4': 5.7.5
-      '@smithy/types': 4.20.0
-      bowser: 2.14.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/core@3.981.4':
@@ -9710,14 +9674,13 @@ snapshots:
       '@smithy/types': 4.21.0
       bowser: 2.14.1
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-cognito-identity@3.972.67':
     dependencies:
       '@aws-sdk/nested-clients': 3.998.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-cognito-identity@3.972.87':
@@ -9731,10 +9694,10 @@ snapshots:
 
   '@aws-sdk/credential-provider-env@3.972.83':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-env@3.972.88':
@@ -9744,16 +9707,15 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-http@3.972.85':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-http@3.972.91':
@@ -9765,22 +9727,21 @@ snapshots:
       '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-ini@3.973.28':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/credential-provider-env': 3.972.83
-      '@aws-sdk/credential-provider-http': 3.972.85
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-env': 3.972.88
+      '@aws-sdk/credential-provider-http': 3.972.91
       '@aws-sdk/credential-provider-login': 3.972.90
-      '@aws-sdk/credential-provider-process': 3.972.83
-      '@aws-sdk/credential-provider-sso': 3.973.27
-      '@aws-sdk/credential-provider-web-identity': 3.972.89
+      '@aws-sdk/credential-provider-process': 3.972.88
+      '@aws-sdk/credential-provider-sso': 3.973.32
+      '@aws-sdk/credential-provider-web-identity': 3.972.94
       '@aws-sdk/nested-clients': 3.998.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/credential-provider-imds': 4.5.2
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/credential-provider-imds': 4.6.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-ini@3.973.35':
@@ -9798,15 +9759,14 @@ snapshots:
       '@smithy/credential-provider-imds': 4.6.0
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-login@3.972.90':
     dependencies:
-      '@aws-sdk/core': 3.980.2
+      '@aws-sdk/core': 3.981.4
       '@aws-sdk/nested-clients': 3.998.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-login@3.972.96':
@@ -9817,7 +9777,6 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-node@3.972.102':
     dependencies:
@@ -9832,7 +9791,6 @@ snapshots:
       '@smithy/credential-provider-imds': 4.6.0
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-node@3.972.95':
     dependencies:
@@ -9842,18 +9800,19 @@ snapshots:
       '@aws-sdk/credential-provider-process': 3.972.83
       '@aws-sdk/credential-provider-sso': 3.973.27
       '@aws-sdk/credential-provider-web-identity': 3.972.89
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/credential-provider-imds': 4.5.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
+    optional: true
 
   '@aws-sdk/credential-provider-process@3.972.83':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-process@3.972.88':
@@ -9863,16 +9822,15 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-sso@3.973.27':
     dependencies:
-      '@aws-sdk/core': 3.980.2
+      '@aws-sdk/core': 3.981.4
       '@aws-sdk/nested-clients': 3.998.2
       '@aws-sdk/token-providers': 3.1165.0
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-sso@3.973.32':
@@ -9884,15 +9842,14 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-provider-web-identity@3.972.89':
     dependencies:
-      '@aws-sdk/core': 3.980.2
+      '@aws-sdk/core': 3.981.4
       '@aws-sdk/nested-clients': 3.998.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-provider-web-identity@3.972.94':
@@ -9903,25 +9860,24 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/credential-providers@3.1108.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
+      '@aws-sdk/core': 3.981.4
       '@aws-sdk/credential-provider-cognito-identity': 3.972.67
       '@aws-sdk/credential-provider-env': 3.972.83
       '@aws-sdk/credential-provider-http': 3.972.85
       '@aws-sdk/credential-provider-ini': 3.973.28
       '@aws-sdk/credential-provider-login': 3.972.90
-      '@aws-sdk/credential-provider-node': 3.972.95
+      '@aws-sdk/credential-provider-node': 3.972.102
       '@aws-sdk/credential-provider-process': 3.972.83
       '@aws-sdk/credential-provider-sso': 3.973.27
       '@aws-sdk/credential-provider-web-identity': 3.972.89
       '@aws-sdk/nested-clients': 3.998.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/credential-provider-imds': 4.5.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/credential-providers@3.1189.0':
@@ -9946,53 +9902,53 @@ snapshots:
 
   '@aws-sdk/eventstream-handler-node@3.972.32':
     dependencies:
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/middleware-eventstream@3.972.27':
     dependencies:
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/middleware-sdk-s3@3.972.73':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/signature-v4-multi-region': 3.996.52
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/signature-v4-multi-region': 3.996.53
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/middleware-sdk-sqs@3.972.49':
     dependencies:
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/middleware-websocket@3.972.50':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
-      '@smithy/signature-v4': 5.7.5
-      '@smithy/types': 4.20.0
+      '@smithy/signature-v4': 5.7.6
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/nested-clients@3.998.2':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/signature-v4-multi-region': 3.996.52
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/signature-v4-multi-region': 3.996.53
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
       '@smithy/fetch-http-handler': 5.8.1
       '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/nested-clients@3.998.7':
@@ -10005,7 +9961,6 @@ snapshots:
       '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/rds-signer@3.1189.0':
     dependencies:
@@ -10019,18 +9974,11 @@ snapshots:
 
   '@aws-sdk/s3-request-presigner@3.1108.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/signature-v4-multi-region': 3.996.52
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
-      tslib: 2.8.1
-
-  '@aws-sdk/signature-v4-multi-region@3.996.52':
-    dependencies:
-      '@aws-sdk/types': 3.975.1
-      '@smithy/signature-v4': 5.7.5
-      '@smithy/types': 4.20.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/signature-v4-multi-region': 3.996.53
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/signature-v4-multi-region@3.996.53':
@@ -10039,24 +9987,23 @@ snapshots:
       '@smithy/signature-v4': 5.7.6
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws-sdk/token-providers@3.1108.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
+      '@aws-sdk/core': 3.981.4
       '@aws-sdk/nested-clients': 3.998.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/token-providers@3.1165.0':
     dependencies:
-      '@aws-sdk/core': 3.980.2
-      '@aws-sdk/nested-clients': 3.998.2
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/nested-clients': 3.998.7
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@aws-sdk/token-providers@3.1188.0':
@@ -10067,29 +10014,16 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
-
-  '@aws-sdk/types@3.975.1':
-    dependencies:
-      '@smithy/types': 4.20.0
-      tslib: 2.8.1
 
   '@aws-sdk/types@3.975.2':
     dependencies:
       '@smithy/types': 4.21.0
-      tslib: 2.8.1
-    optional: true
-
-  '@aws-sdk/xml-builder@3.972.43':
-    dependencies:
-      '@smithy/types': 4.20.0
       tslib: 2.8.1
 
   '@aws-sdk/xml-builder@3.972.45':
     dependencies:
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@aws/lambda-invoke-store@0.3.0': {}
 
@@ -12949,6 +12883,57 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/ai-agents@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@evan/opus': 1.0.3
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-reranker': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vector-dupe': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vector-sync': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/context-crush': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/rubrics': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/search-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/storage': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      dotenv: 17.4.2
+      exceljs: 4.4.0
+      lodash: 4.18.1
+      mammoth: 1.12.1
+      pdfjs-dist: 4.10.38
+      rxjs: 7.8.2
+      safe-regex: 2.1.1
+      sql-formatter: 15.8.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/ai-anthropic@6.3.0-edge.4(zod@3.25.76)':
     dependencies:
       '@anthropic-ai/sdk': 0.73.0(zod@3.25.76)
@@ -13903,6 +13888,82 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/ai-prompts@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates-base-types': 6.3.0-edge.4
+      cosmiconfig: 9.0.0(typescript@5.9.3)
+      date-fns: 2.30.0
+      date-fns-tz: 2.0.1(date-fns@2.30.0)
+      dotenv: 17.4.2
+      json5: 2.2.3
+      rxjs: 7.8.2
+      uuid: 13.0.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/ai-prompts@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/templates-base-types': 6.3.0-edge.4
+      cosmiconfig: 9.0.0(typescript@5.9.3)
+      date-fns: 2.30.0
+      date-fns-tz: 2.0.1(date-fns@2.30.0)
+      dotenv: 17.4.2
+      json5: 2.2.3
+      rxjs: 7.8.2
+      uuid: 13.0.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/ai-provider-bundle@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
     dependencies:
       '@memberjunction/ai-anthropic': 6.3.0-edge.4(zod@3.25.76)
@@ -14163,6 +14224,110 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/ai-provider-bundle@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai-anthropic': 6.3.0-edge.4(zod@3.25.76)
+      '@memberjunction/ai-assemblyai': 6.3.0-edge.4(zod@3.25.76)
+      '@memberjunction/ai-azure': 6.3.0-edge.4
+      '@memberjunction/ai-bedrock': 6.3.0-edge.4
+      '@memberjunction/ai-betty-bot': 6.3.0-edge.4(axios@1.19.0)
+      '@memberjunction/ai-blackforestlabs': 6.3.0-edge.4
+      '@memberjunction/ai-cerebras': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-cloudflare': 6.3.0-edge.4
+      '@memberjunction/ai-cohere': 6.3.0-edge.4
+      '@memberjunction/ai-deepinfra': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-elevenlabs': 6.3.0-edge.4(encoding@0.1.13)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-fireworks': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-gemini': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))
+      '@memberjunction/ai-groq': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-heygen': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-inception': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-inworld': 6.3.0-edge.4
+      '@memberjunction/ai-llamacpp': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-lmstudio': 6.3.0-edge.4
+      '@memberjunction/ai-local-embeddings': 6.3.0-edge.4(@types/node@25.9.5)
+      '@memberjunction/ai-minimax': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-mistral': 6.3.0-edge.4(axios@1.19.0)
+      '@memberjunction/ai-ollama': 6.3.0-edge.4
+      '@memberjunction/ai-openai': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-openrouter': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-recommendations-rex': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-siliconflow': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-systemone': 6.3.0-edge.4
+      '@memberjunction/ai-vectors-pinecone': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vertex': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))
+      '@memberjunction/ai-xai': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-zhipu': 6.3.0-edge.4(ws@8.22.2)(zod@3.25.76)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/ai-provider-bundle@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/ai-anthropic': 6.3.0-edge.4(zod@4.6.7)
+      '@memberjunction/ai-assemblyai': 6.3.0-edge.4(zod@4.6.7)
+      '@memberjunction/ai-azure': 6.3.0-edge.4
+      '@memberjunction/ai-bedrock': 6.3.0-edge.4
+      '@memberjunction/ai-betty-bot': 6.3.0-edge.4(axios@1.19.0)
+      '@memberjunction/ai-blackforestlabs': 6.3.0-edge.4
+      '@memberjunction/ai-cerebras': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-cloudflare': 6.3.0-edge.4
+      '@memberjunction/ai-cohere': 6.3.0-edge.4
+      '@memberjunction/ai-deepinfra': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-elevenlabs': 6.3.0-edge.4(encoding@0.1.13)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-fireworks': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-gemini': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))
+      '@memberjunction/ai-groq': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-heygen': 6.3.0-edge.4(encoding@0.1.13)
+      '@memberjunction/ai-inception': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-inworld': 6.3.0-edge.4
+      '@memberjunction/ai-llamacpp': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-lmstudio': 6.3.0-edge.4
+      '@memberjunction/ai-local-embeddings': 6.3.0-edge.4(@types/node@25.9.5)
+      '@memberjunction/ai-minimax': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-mistral': 6.3.0-edge.4(axios@1.19.0)
+      '@memberjunction/ai-ollama': 6.3.0-edge.4
+      '@memberjunction/ai-openai': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-openrouter': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-recommendations-rex': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-siliconflow': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-systemone': 6.3.0-edge.4
+      '@memberjunction/ai-vectors-pinecone': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-vertex': 6.3.0-edge.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))
+      '@memberjunction/ai-xai': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-zhipu': 6.3.0-edge.4(ws@8.22.2)(zod@4.6.7)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/ai-recommendations-rex@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(ws@8.22.2)(zod@3.25.76)':
     dependencies:
       '@memberjunction/ai': 6.3.0-edge.4
@@ -14355,6 +14520,34 @@ snapshots:
       '@memberjunction/ai': 6.3.0-edge.4
       '@memberjunction/ai-core-plus': 6.3.0-edge.4
       '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/ai-reranker@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
       '@memberjunction/core': 6.3.0-edge.4
       '@memberjunction/core-entities': 6.3.0-edge.4
@@ -14785,6 +14978,76 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/ai-vector-dupe@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vector-sync': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/ai-vectors': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/entity-documents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/record-comparison': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      dotenv: 17.4.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/ai-vector-dupe@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-vector-sync': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/ai-vectors': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/entity-documents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/record-comparison': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      dotenv: 17.4.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/ai-vector-sync@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
     dependencies:
       '@memberjunction/ai': 6.3.0-edge.4
@@ -14985,6 +15248,80 @@ snapshots:
       '@memberjunction/entity-documents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/global': 6.3.0-edge.4
       '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates-base-types': 6.3.0-edge.4
+      dotenv: 17.4.2
+      mssql: 12.7.0
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/ai-vector-sync@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/ai-vectors': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectors-pinecone': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/entity-documents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates-base-types': 6.3.0-edge.4
+      dotenv: 17.4.2
+      mssql: 12.7.0
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/ai-vector-sync@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/ai-vectors': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-vectors-pinecone': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/entity-documents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@memberjunction/templates-base-types': 6.3.0-edge.4
       dotenv: 17.4.2
       mssql: 12.7.0
@@ -15552,6 +15889,35 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/clustering-engine@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectors-memory': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      umap-js: 1.4.0
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/code-execution@6.3.0-edge.4':
     dependencies:
       '@memberjunction/core': 6.3.0-edge.4
@@ -16047,6 +16413,66 @@ snapshots:
       '@memberjunction/lists': 6.3.0-edge.4
       '@memberjunction/lists-base': 6.3.0-edge.4
       '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/communication-engine@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/communication-types': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/lists': 6.3.0-edge.4
+      '@memberjunction/lists-base': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/communication-engine@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/communication-types': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/credentials': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/lists': 6.3.0-edge.4
+      '@memberjunction/lists-base': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       rxjs: 7.8.2
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -17585,6 +18011,61 @@ snapshots:
       - utf-8-validate
       - ws
 
+  '@memberjunction/core-entities-server@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)':
+    dependencies:
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vector-dupe': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/ai-vectors-memory': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/communication-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/communication-types': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/doc-utils': 6.3.0-edge.4
+      '@memberjunction/feature-pipelines': 6.3.0-edge.4
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/integration-engine': 6.3.0-edge.4
+      '@memberjunction/integration-pk-classifier': 6.3.0-edge.4
+      '@memberjunction/lists': 6.3.0-edge.4
+      '@memberjunction/predictive-studio-core': 6.3.0-edge.4
+      '@memberjunction/rubrics-base': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/scheduling-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/sql-converter': 6.3.0-edge.4
+      '@memberjunction/sql-dialect': 6.3.0-edge.4
+      '@memberjunction/sql-parser': 6.3.0-edge.4
+      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/tag-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      nunjucks: 3.2.4(chokidar@3.6.0)
+      rxjs: 7.8.2
+      zod: 3.25.76
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+
   '@memberjunction/core-entities@6.3.0-edge.4':
     dependencies:
       '@memberjunction/ai': 6.3.0-edge.4
@@ -17952,6 +18433,56 @@ snapshots:
       '@memberjunction/core-entities': 6.3.0-edge.4
       '@memberjunction/global': 6.3.0-edge.4
       '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/entity-documents@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/entity-documents@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
       - '@azure/msal-browser'
@@ -18655,6 +19186,82 @@ snapshots:
       '@memberjunction/global': 6.3.0-edge.4
       '@memberjunction/query-processor': 6.3.0-edge.4(chokidar@3.6.0)
       '@memberjunction/queue': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/sql-dialect': 6.3.0-edge.4
+      '@memberjunction/sql-parser': 6.3.0-edge.4
+      sql-formatter: 15.8.2
+      uuid: 13.0.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/generic-database-provider@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai-vectors-memory': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/geo-core': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/query-processor': 6.3.0-edge.4(chokidar@3.6.0)
+      '@memberjunction/queue': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/sql-dialect': 6.3.0-edge.4
+      '@memberjunction/sql-parser': 6.3.0-edge.4
+      sql-formatter: 15.8.2
+      uuid: 13.0.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/generic-database-provider@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai-vectors-memory': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/geo-core': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/query-processor': 6.3.0-edge.4(chokidar@3.6.0)
+      '@memberjunction/queue': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@memberjunction/sql-dialect': 6.3.0-edge.4
       '@memberjunction/sql-parser': 6.3.0-edge.4
       sql-formatter: 15.8.2
@@ -20167,6 +20774,68 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/notifications@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/communication-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/communication-types': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/notifications@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/communication-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/communication-types': 6.3.0-edge.4
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/open-app-engine@6.3.0-edge.4':
     dependencies:
       '@memberjunction/core': 6.3.0-edge.4
@@ -20775,6 +21444,62 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/queue@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@types/uuid': 11.0.0
+      uuid: 13.0.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/queue@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@types/uuid': 11.0.0
+      uuid: 13.0.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/react-linter@6.3.0-edge.4(ws@8.22.2)':
     dependencies:
       '@babel/parser': 7.29.8
@@ -21074,6 +21799,43 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/record-set-processor@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-agents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/field-rules-transforms': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/record-set-processor-base': 6.3.0-edge.4
+      '@memberjunction/tag-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/redis-provider@6.3.0-edge.4':
     dependencies:
       '@memberjunction/core': 6.3.0-edge.4
@@ -21305,6 +22067,39 @@ snapshots:
       '@memberjunction/ai-core-plus': 6.3.0-edge.4
       '@memberjunction/ai-engine-base': 6.3.0-edge.4
       '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/rubrics-base': 6.3.0-edge.4(typescript@5.9.3)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/rubrics@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
       '@memberjunction/core': 6.3.0-edge.4
       '@memberjunction/core-entities': 6.3.0-edge.4
       '@memberjunction/global': 6.3.0-edge.4
@@ -21774,6 +22569,51 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/scheduling-engine@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai-agents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/integration-engine': 6.3.0-edge.4
+      '@memberjunction/materialization': 6.3.0-edge.4
+      '@memberjunction/notifications': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/record-set-processor': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/record-set-processor-base': 6.3.0-edge.4
+      '@memberjunction/rubrics': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/scheduling-base-types': 6.3.0-edge.4
+      '@memberjunction/scheduling-engine-base': 6.3.0-edge.4
+      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/task-graph': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/templates': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      cron-parser: 4.9.0
+      rxjs: 7.8.2
+      uuid: 13.0.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/schema-engine@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
     dependencies:
       '@memberjunction/core': 6.3.0-edge.4
@@ -22011,6 +22851,40 @@ snapshots:
     optionalDependencies:
       '@elastic/elasticsearch': 8.19.2
       '@huggingface/transformers': 4.3.2(@types/node@24.10.11)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/search-engine@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/storage': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/tag-engine-base': 6.3.0-edge.4
+      nunjucks: 3.2.4(chokidar@3.6.0)
+    optionalDependencies:
+      '@elastic/elasticsearch': 8.19.2
+      '@huggingface/transformers': 4.3.2(@types/node@25.9.5)
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
       - '@azure/msal-browser'
@@ -23762,6 +24636,86 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/sqlserver-dataprovider@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vector-dupe': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/query-processor': 6.3.0-edge.4(chokidar@3.6.0)
+      '@memberjunction/queue': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/sql-dialect': 6.3.0-edge.4
+      mssql: 12.7.0
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/sqlserver-dataprovider@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/actions': 6.3.0-edge.4
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-vector-dupe': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/ai-vectordb': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/encryption': 6.3.0-edge.4(typescript@5.9.3)
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/query-processor': 6.3.0-edge.4(chokidar@3.6.0)
+      '@memberjunction/queue': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
+      '@memberjunction/sql-dialect': 6.3.0-edge.4
+      mssql: 12.7.0
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/standards@6.3.0-edge.4(typescript@5.9.3)':
     optionalDependencies:
       typescript: 5.9.3
@@ -23998,6 +24952,38 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/tag-engine@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-vectors-memory': 6.3.0-edge.4
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/clustering-engine': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/tag-engine-base': 6.3.0-edge.4
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/task-graph@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
     dependencies:
       '@memberjunction/actions-base': 6.3.0-edge.4
@@ -24208,6 +25194,41 @@ snapshots:
       - ws
       - zod
 
+  '@memberjunction/task-graph@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/actions-base': 6.3.0-edge.4
+      '@memberjunction/ai-agents': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-engine-base': 6.3.0-edge.4
+      '@memberjunction/ai-prompts': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/notifications': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/sql-dialect': 6.3.0-edge.4
+      rxjs: 7.8.2
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
   '@memberjunction/templates-base-types@6.3.0-edge.4':
     dependencies:
       '@memberjunction/core': 6.3.0-edge.4
@@ -24371,6 +25392,66 @@ snapshots:
       '@memberjunction/ai': 6.3.0-edge.4
       '@memberjunction/ai-core-plus': 6.3.0-edge.4
       '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@24.10.11)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates-base-types': 6.3.0-edge.4
+      nunjucks: 3.2.4(chokidar@3.6.0)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/templates@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
+      '@memberjunction/core': 6.3.0-edge.4
+      '@memberjunction/core-entities': 6.3.0-edge.4
+      '@memberjunction/global': 6.3.0-edge.4
+      '@memberjunction/templates-base-types': 6.3.0-edge.4
+      nunjucks: 3.2.4(chokidar@3.6.0)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - buffer
+      - bufferutil
+      - chokidar
+      - encoding
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@memberjunction/templates@6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)':
+    dependencies:
+      '@memberjunction/ai': 6.3.0-edge.4
+      '@memberjunction/ai-core-plus': 6.3.0-edge.4
+      '@memberjunction/ai-provider-bundle': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@memberjunction/aiengine': 6.3.0-edge.4(encoding@0.1.13)(typescript@5.9.3)
       '@memberjunction/core': 6.3.0-edge.4
       '@memberjunction/core-entities': 6.3.0-edge.4
@@ -25422,15 +26503,15 @@ snapshots:
       - '@mj-biz-apps/tasks-core'
       - '@mj-biz-apps/tasks-entities'
 
-  '@mj-biz-apps/accounting-core-entities-server@7.0.0(316da2eaf20c89df47ad64d874640b80)':
+  '@mj-biz-apps/accounting-core-entities-server@7.0.0(43c0e930db529c4bf1e814ec83ee2b85)':
     dependencies:
       '@memberjunction/actions': 6.3.0-edge.4
       '@memberjunction/core': 6.3.0-edge.4
       '@memberjunction/core-entities': 6.3.0-edge.4
-      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/generic-database-provider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@memberjunction/global': 6.3.0-edge.4
       '@memberjunction/integration-engine': 6.3.0-edge.4
-      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@3.25.76))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@3.25.76)
+      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.4(@aws-sdk/credential-provider-node@3.972.102)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.7))(@smithy/signature-v4@5.7.6)(@types/node@25.9.5)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.22.2)(zod@4.6.7)
       '@mj-biz-apps/accounting-engine-base': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)(@mj-biz-apps/common-entities@7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4))
       '@mj-biz-apps/accounting-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)(@mj-biz-apps/common-entities@7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4))
       '@mj-biz-apps/common-entities': 7.0.0(@memberjunction/core@6.3.0-edge.4)(@memberjunction/global@6.3.0-edge.4)
@@ -26402,21 +27483,15 @@ snapshots:
 
   '@sinclair/typebox@0.29.8': {}
 
-  '@smithy/core@3.39.0':
-    dependencies:
-      '@smithy/types': 4.20.0
-      tslib: 2.8.1
-
   '@smithy/core@3.42.1':
     dependencies:
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@smithy/credential-provider-imds@4.5.2':
     dependencies:
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@smithy/credential-provider-imds@4.6.0':
@@ -26424,12 +27499,11 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
 
   '@smithy/fetch-http-handler@5.8.1':
     dependencies:
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@smithy/is-array-buffer@2.2.0':
@@ -26438,19 +27512,13 @@ snapshots:
 
   '@smithy/node-http-handler@4.14.2':
     dependencies:
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
       tslib: 2.8.1
 
   '@smithy/protocol-http@5.6.0':
     dependencies:
-      '@smithy/core': 3.39.0
-      tslib: 2.8.1
-
-  '@smithy/signature-v4@5.7.5':
-    dependencies:
-      '@smithy/core': 3.39.0
-      '@smithy/types': 4.20.0
+      '@smithy/core': 3.42.1
       tslib: 2.8.1
 
   '@smithy/signature-v4@5.7.6':
@@ -26458,16 +27526,10 @@ snapshots:
       '@smithy/core': 3.42.1
       '@smithy/types': 4.21.0
       tslib: 2.8.1
-    optional: true
-
-  '@smithy/types@4.20.0':
-    dependencies:
-      tslib: 2.8.1
 
   '@smithy/types@4.21.0':
     dependencies:
       tslib: 2.8.1
-    optional: true
 
   '@smithy/util-buffer-from@2.2.0':
     dependencies:
@@ -27667,7 +28729,7 @@ snapshots:
       '@aws-sdk/client-sagemaker': 3.1108.0
       '@aws-sdk/credential-providers': 3.1108.0
       '@smithy/protocol-http': 5.6.0
-      '@smithy/signature-v4': 5.7.5
+      '@smithy/signature-v4': 5.7.6
       convict: 6.2.5
       form-data: 4.0.6
       form-data-encoder: 4.1.0

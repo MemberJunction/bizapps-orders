@@ -216,6 +216,8 @@ export const SHIPPING_QUEUE_FIELDS: readonly (keyof ShippingQueueShipmentRow)[] 
 
 export interface SplitBoxLineDraft {
     OrderLineID: string;
+    LineNumber?: number | null;
+    ProductName?: string | null;
     TotalQuantity: number;
     Box1Quantity: number;
     Box2Quantity: number;
@@ -223,11 +225,27 @@ export interface SplitBoxLineDraft {
 
 export interface PrintableShipmentDocument {
     OrderShipmentID: string;
+    Format: 'PDF' | 'PNG' | 'ZPL';
     LabelURL: string | null;
     LabelFileID: string | null;
+    LabelContentBase64: string | null;
+    LabelContentType: string | null;
     PackingSlipFileID: string | null;
     PackingSlipHTML: string | null;
     RawZPL: string | null;
+}
+
+/** Validate that every split-box line allocates its exact total quantity across Box 1 and Box 2 (F-15). */
+export function FindSplitBoxQuantityMismatch(lines: readonly SplitBoxLineDraft[]): SplitBoxLineDraft | null {
+    for (const line of lines) {
+        const b1 = Number(line.Box1Quantity ?? 0);
+        const b2 = Number(line.Box2Quantity ?? 0);
+        const total = Number(line.TotalQuantity ?? 0);
+        if (b1 < 0 || b2 < 0 || Math.abs(b1 + b2 - total) > 0.0001) {
+            return line;
+        }
+    }
+    return null;
 }
 
 /** Validate an external carrier URL to https:/http: only (Electron-safe L4 rule). */
@@ -408,8 +426,17 @@ export function FormatBatchPrintLabel(
                             </div>
                             @for (doc of LastDocuments; track doc.OrderShipmentID) {
                                 <div class="osq-doc-row">
-                                    <span class="osq-row-sub">Shipment {{ doc.OrderShipmentID }}</span>
+                                    <span class="osq-row-sub">Shipment {{ doc.OrderShipmentID }} ({{ doc.Format }})</span>
                                     <div class="osq-row-trailing">
+                                        @if (doc.LabelContentBase64) {
+                                            <button
+                                                type="button"
+                                                class="osq-btn osq-btn--sm osq-btn--primary"
+                                                (click)="DownloadBase64Document(doc.LabelContentBase64, 'label-' + doc.OrderShipmentID + '.' + doc.Format.toLowerCase(), doc.LabelContentType || 'application/pdf')"
+                                                data-testid="shipping-download-label-btn">
+                                                Download Label ({{ doc.Format }})
+                                            </button>
+                                        }
                                         @if (doc.LabelURL) {
                                             <button type="button" class="osq-btn osq-btn--sm osq-btn--primary" (click)="OpenLabelUrl(doc.LabelURL)">Open Label</button>
                                         }
@@ -560,6 +587,44 @@ export function FormatBatchPrintLabel(
                     }
                 </div>
 
+                @if (Summary.ActiveRows.length > 0) {
+                    <div class="osq-section" data-testid="shipping-active-lane">
+                        <div class="osq-lane-header">
+                            <span class="osq-lane-title">Labelled &amp; In Transit ({{ Summary.ActiveRows.length }})</span>
+                        </div>
+                        @for (row of Summary.ActiveRows; track row.ID) {
+                            <mj-row Density="sm" [Tone]="StatusTone(row.Status)" [Interactive]="true" (AfterSelect)="OpenShipment(row.ID)">
+                                <span mjRowLeading class="osq-row-leading">
+                                    <mj-icon Name="truck" Size="sm" [Tone]="StatusTone(row.Status)" [Decorative]="true" />
+                                </span>
+                                <div mjRowContent>
+                                    <div class="osq-row-main">
+                                        {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                    </div>
+                                    <div class="osq-row-sub">
+                                        {{ row.CarrierCode || 'Carrier' }} · {{ row.TrackingNumber || 'Pending tracking' }}
+                                    </div>
+                                </div>
+                                <div mjRowTrailing class="osq-row-trailing">
+                                    @if (row.Status === 'LabelCreated') {
+                                        <button
+                                            type="button"
+                                            class="osq-btn osq-btn--sm"
+                                            [disabled]="Working"
+                                            (click)="$event.stopPropagation(); ReprintShipment(row.ID)"
+                                            data-testid="shipping-reprint-btn">
+                                            Reprint
+                                        </button>
+                                    }
+                                    <mj-badge [Tone]="StatusTone(row.Status)" Variant="subtle" Size="xs" [Pill]="true">
+                                        {{ row.Status }}
+                                    </mj-badge>
+                                </div>
+                            </mj-row>
+                        }
+                    </div>
+                }
+
                 @if (SplitDrawerOrderID) {
                     <mj-card Level="elevated" Padding="sm" class="osq-drawer" data-testid="shipping-box-split-drawer">
                         <div mjCardBody>
@@ -579,7 +644,9 @@ export function FormatBatchPrintLabel(
                             </div>
                             @for (line of SplitLines; track line.OrderLineID) {
                                 <div class="osq-doc-row">
-                                    <span class="osq-row-sub">Line {{ line.OrderLineID }} (Total {{ line.TotalQuantity }})</span>
+                                    <span class="osq-row-sub">
+                                        {{ line.LineNumber != null ? '#' + line.LineNumber + ' · ' : '' }}{{ line.ProductName || line.OrderLineID }} (Total {{ line.TotalQuantity }})
+                                    </span>
                                     <div class="osq-row-trailing">
                                         <label class="osq-field">
                                             <span>Box 1 Qty</span>
@@ -592,10 +659,15 @@ export function FormatBatchPrintLabel(
                                     </div>
                                 </div>
                             }
+                            @if (HasSplitQuantityMismatch) {
+                                <div class="osq-error" data-testid="shipping-split-mismatch-error">
+                                    Box 1 + Box 2 must equal each line's total quantity before saving.
+                                </div>
+                            }
                             <button
                                 type="button"
                                 class="osq-btn osq-btn--primary"
-                                [disabled]="Working || SplitLines.length === 0"
+                                [disabled]="Working || SplitLines.length === 0 || HasSplitQuantityMismatch"
                                 (click)="SaveBoxSplit()"
                                 data-testid="shipping-save-split-btn">
                                 Save box plan
@@ -911,6 +983,10 @@ export class OrdersShippingQueueWidgetComponent
         this.cdr.markForCheck();
     }
 
+    public get HasSplitQuantityMismatch(): boolean {
+        return FindSplitBoxQuantityMismatch(this.SplitLines) !== null;
+    }
+
     public OpenSplitDrawer(row: ShippingQueueShipmentRow): void {
         this.SplitDrawerOrderID = row.OrderHeaderID;
         this.SplitDrawerOrderLabel = row.OrderHeader ?? row.OrderHeaderID;
@@ -918,28 +994,53 @@ export class OrdersShippingQueueWidgetComponent
         this.SplitServiceLevel = row.ServiceLevel ?? '';
         this.SplitLines = [];
         this.cdr.markForCheck();
-        void this.loadSplitLines(row.ID);
+        void this.loadSplitLines(row.ID, row.OrderHeaderID);
     }
 
-    private async loadSplitLines(shipmentID: string): Promise<void> {
+    private async loadSplitLines(shipmentID: string, orderHeaderID: string): Promise<void> {
         const provider = this.ProviderToUse;
         if (!provider || !CanReadOrdersEntity(provider, MJO_ENTITIES.OrderShipmentLine)) return;
         const rv = RunView.FromMetadataProvider(provider);
-        const res = await rv.RunView<{ OrderLineID: string; Quantity: number }>(
+        const canReadOrderLines = CanReadOrdersEntity(provider, MJO_ENTITIES.OrderLine);
+        const queries: RunViewParams[] = [
             {
                 EntityName: MJO_ENTITIES.OrderShipmentLine,
                 ExtraFilter: `OrderShipmentID = '${RequireUUID(shipmentID, 'OrderShipmentID')}'`,
                 Fields: ['OrderLineID', 'Quantity'],
                 ResultType: 'simple',
             },
-            provider.CurrentUser,
-        );
-        if (res.Success) {
-            this.SplitLines = (res.Results ?? []).map((r) => {
+            ...(canReadOrderLines
+                ? [
+                      {
+                          EntityName: MJO_ENTITIES.OrderLine,
+                          ExtraFilter: `OrderHeaderID = '${RequireUUID(orderHeaderID, 'OrderHeaderID')}'`,
+                          Fields: ['ID', 'LineNumber', 'Product', 'Description'],
+                          ResultType: 'simple' as const,
+                      },
+                  ]
+                : []),
+        ];
+        const results = await rv.RunViews(queries, provider.CurrentUser);
+        const res = results?.[0];
+        const olRes = canReadOrderLines ? results?.[1] : undefined;
+        const orderLinesByID = new Map<string, { LineNumber: number | null; Label: string | null }>();
+        if (olRes?.Success) {
+            for (const ol of (olRes.Results ?? []) as Array<{ ID: string; LineNumber?: number | null; Product?: string | null; Description?: string | null }>) {
+                orderLinesByID.set(ol.ID.toLowerCase(), {
+                    LineNumber: ol.LineNumber ?? null,
+                    Label: ol.Product || ol.Description || null,
+                });
+            }
+        }
+        if (res?.Success) {
+            this.SplitLines = ((res.Results ?? []) as Array<{ OrderLineID: string; Quantity: number }>).map((r) => {
                 const total = Number(r.Quantity ?? 0);
                 const box1 = total > 1 ? Math.ceil(total / 2) : total;
+                const meta = orderLinesByID.get(r.OrderLineID.toLowerCase());
                 return {
                     OrderLineID: r.OrderLineID,
+                    LineNumber: meta?.LineNumber ?? null,
+                    ProductName: meta?.Label ?? null,
                     TotalQuantity: total,
                     Box1Quantity: box1,
                     Box2Quantity: Math.max(0, total - box1),
@@ -978,6 +1079,61 @@ export class OrdersShippingQueueWidgetComponent
         a.rel = 'noopener noreferrer';
         a.click();
         URL.revokeObjectURL(objectUrl);
+    }
+
+    /** Decode Base64 PDF/PNG label bytes and trigger a safe browser/Electron file download (F-2). */
+    public DownloadBase64Document(base64: string, filename: string, mimeType: string): void {
+        if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') return;
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mimeType });
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = filename;
+        a.rel = 'noopener noreferrer';
+        a.click();
+        URL.revokeObjectURL(objectUrl);
+    }
+
+    /** Fetch & display printable documents for an already-labelled (`LabelCreated`) shipment (F-2). */
+    public async ReprintShipment(shipmentID: string): Promise<void> {
+        if (!shipmentID) return;
+        this.Working = true;
+        this.ErrorMessage = null;
+        this.StatusBanner = null;
+        this.cdr.markForCheck();
+        try {
+            const docOp = new OrdersGetShipmentDocumentsOperation();
+            const docRes = await docOp.Execute({ OrderShipmentIDs: [shipmentID], IncludePackingSlips: true });
+            if (!docRes.Success || !docRes.Output?.Success) {
+                throw new Error(
+                    docRes.ErrorMessage ||
+                        docRes.Output?.Message ||
+                        'Could not retrieve printable documents for reprint.',
+                );
+            }
+            const docOut: OrdersGetShipmentDocumentsOutput = docRes.Output;
+            this.LastMergedFileID = docOut.MergedFileID ?? null;
+            this.LastDocuments = docOut.Documents.map((d) => ({
+                OrderShipmentID: d.OrderShipmentID,
+                Format: d.Format,
+                LabelURL: d.LabelURL ?? null,
+                LabelFileID: d.LabelFileID ?? null,
+                LabelContentBase64: d.LabelContentBase64 ?? null,
+                LabelContentType: d.LabelContentType ?? null,
+                PackingSlipFileID: d.PackingSlipFileID ?? null,
+                PackingSlipHTML: d.PackingSlipHTML ?? null,
+                RawZPL: d.RawZPL ?? null,
+            }));
+            this.StatusBanner = `Reprint ready for shipment ${shipmentID}.`;
+        } catch (err) {
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not retrieve shipment documents.';
+        } finally {
+            this.Working = false;
+            this.cdr.markForCheck();
+        }
     }
 
     protected override initialize(): void {
@@ -1067,8 +1223,11 @@ export class OrdersShippingQueueWidgetComponent
                     this.LastMergedFileID = docOut.MergedFileID ?? null;
                     this.LastDocuments = docOut.Documents.map((d) => ({
                         OrderShipmentID: d.OrderShipmentID,
-                        LabelURL: urlByShipment.get(d.OrderShipmentID) ?? null,
+                        Format: d.Format,
+                        LabelURL: d.LabelURL ?? urlByShipment.get(d.OrderShipmentID) ?? null,
                         LabelFileID: d.LabelFileID ?? null,
+                        LabelContentBase64: d.LabelContentBase64 ?? null,
+                        LabelContentType: d.LabelContentType ?? null,
                         PackingSlipFileID: d.PackingSlipFileID ?? null,
                         PackingSlipHTML: d.PackingSlipHTML ?? null,
                         RawZPL: d.RawZPL ?? null,
@@ -1108,6 +1267,12 @@ export class OrdersShippingQueueWidgetComponent
 
     public async SaveBoxSplit(): Promise<void> {
         if (!this.SplitDrawerOrderID || !this.SplitDrawerShipmentID) return;
+        const mismatch = FindSplitBoxQuantityMismatch(this.SplitLines);
+        if (mismatch) {
+            this.ErrorMessage = `Box 1 + Box 2 must equal total quantity (${mismatch.TotalQuantity}) for ${mismatch.ProductName || mismatch.OrderLineID}.`;
+            this.cdr.markForCheck();
+            return;
+        }
         const payload = BuildSplitBoxPayload(
             this.SplitDrawerOrderID,
             this.SplitDrawerShipmentID,

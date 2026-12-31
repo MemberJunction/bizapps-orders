@@ -241,6 +241,17 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                                             Edition #{{ h.EditionNumber ?? '—' }} · Qty {{ h.Quantity }}
                                             @if (h.UnitPrice != null) { · Observed price {{ h.UnitPrice }} }
                                         </div>
+                                        @if (IsCardHold(h.HoldReason)) {
+                                            <label class="mjo-so-field">
+                                                <span>Retry with payment method</span>
+                                                <select [(ngModel)]="RetryPaymentMethodID" data-testid="standing-order-retry-cpm-select">
+                                                    <option value="">Keep current saved payment method</option>
+                                                    @for (pm of CustomerPaymentMethods; track pm.ID) {
+                                                        <option [value]="pm.ID">{{ pm.DisplayLabel || pm.ID }}</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                        }
                                     </div>
                                     <div class="mjo-so-hold-actions">
                                         <button type="button" class="mjo-so-btn mjo-so-btn--primary" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Retry')">Retry</button>
@@ -265,22 +276,86 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                                     <tr>
                                         <th>#</th>
                                         <th>Series Product</th>
-                                        <th>Qty</th>
+                                        <th>Qty (Min/Max)</th>
                                         <th>Max Unit Price</th>
                                         <th>Status Override</th>
-                                        <th>Max Editions Override</th>
+                                        <th>Window &amp; Editions</th>
+                                        <th>Include Current</th>
+                                        @if (EditMode) {
+                                            <th>Actions</th>
+                                        }
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @for (line of Lines; track line.ID) {
-                                        <tr>
-                                            <td>{{ line.LineNumber }}</td>
-                                            <td>{{ line.TrackedProduct || line.TrackedProductID }}</td>
-                                            <td>{{ line.Quantity }}</td>
-                                            <td>{{ line.MaxUnitPrice != null ? line.MaxUnitPrice : 'None' }}</td>
-                                            <td>{{ line.Status || 'Inherit (' + record.Status + ')' }}</td>
-                                            <td>{{ line.MaxEditions != null ? line.MaxEditions : 'Inherit (' + (record.MaxEditions ?? '∞') + ')' }}</td>
-                                        </tr>
+                                        @if (EditingLineID === line.ID) {
+                                            <tr data-testid="standing-order-edit-line-row">
+                                                <td>{{ line.LineNumber }}</td>
+                                                <td>{{ line.TrackedProduct || line.TrackedProductID }}</td>
+                                                <td>
+                                                    <div class="mjo-so-inline-fields">
+                                                        <input type="number" min="1" [(ngModel)]="line.Quantity" aria-label="Quantity" />
+                                                        <input type="number" min="1" [(ngModel)]="line.MinQuantity" placeholder="Min" aria-label="Min Quantity" />
+                                                        <input type="number" min="1" [(ngModel)]="line.MaxQuantity" placeholder="Max" aria-label="Max Quantity" />
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <input type="number" min="0" step="0.01" [(ngModel)]="line.MaxUnitPrice" placeholder="None" aria-label="Max Unit Price" />
+                                                </td>
+                                                <td>
+                                                    <div class="mjo-so-inline-fields">
+                                                        <select [(ngModel)]="line.Status" aria-label="Line Status Override">
+                                                            <option [ngValue]="null">Inherit ({{ record.Status }})</option>
+                                                            <option value="Active">Active</option>
+                                                            <option value="Paused">Paused</option>
+                                                            <option value="Ended">Ended</option>
+                                                        </select>
+                                                        @if (line.Status === 'Paused') {
+                                                            <input type="text" [(ngModel)]="line.PauseReason" placeholder="Pause reason (required)" aria-label="Line Pause Reason" />
+                                                        }
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <div class="mjo-so-inline-fields">
+                                                        <input type="date" [ngModel]="FormatDateInput(line.StartDate)" (ngModelChange)="SetLineDate(line, 'StartDate', $event)" aria-label="Line Start Date" />
+                                                        <input type="date" [ngModel]="FormatDateInput(line.EndDate)" (ngModelChange)="SetLineDate(line, 'EndDate', $event)" aria-label="Line End Date" />
+                                                        <input type="number" min="1" [(ngModel)]="line.MaxEditions" placeholder="Inherit" aria-label="Line Max Editions" />
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <input type="checkbox" [(ngModel)]="line.IncludeCurrentEdition" aria-label="Include Current Edition" />
+                                                </td>
+                                                <td>
+                                                    <div class="mjo-so-hold-actions">
+                                                        <button type="button" class="mjo-so-btn mjo-so-btn--primary" [disabled]="SavingLine" (click)="SaveLine(line)" data-testid="standing-order-save-line-btn">Save</button>
+                                                        <button type="button" class="mjo-so-btn" [disabled]="SavingLine" (click)="CancelEditLine()">Cancel</button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        } @else {
+                                            <tr>
+                                                <td>{{ line.LineNumber }}</td>
+                                                <td>{{ line.TrackedProduct || line.TrackedProductID }}</td>
+                                                <td>{{ line.Quantity }} ({{ line.MinQuantity ?? '—' }}/{{ line.MaxQuantity ?? '—' }})</td>
+                                                <td>{{ line.MaxUnitPrice != null ? line.MaxUnitPrice : 'None' }}</td>
+                                                <td>
+                                                    {{ line.Status || 'Inherit (' + record.Status + ')' }}
+                                                    @if (line.Status === 'Paused' && line.PauseReason) {
+                                                        <div class="mjo-so-sub">{{ line.PauseReason }}</div>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    {{ FormatDateInput(line.StartDate) || 'Inherit' }} → {{ FormatDateInput(line.EndDate) || 'Inherit' }} ·
+                                                    {{ line.MaxEditions != null ? line.MaxEditions : 'Inherit (' + (record.MaxEditions ?? '∞') + ')' }}
+                                                </td>
+                                                <td>{{ line.IncludeCurrentEdition ? 'Yes' : 'No' }}</td>
+                                                @if (EditMode) {
+                                                    <td>
+                                                        <button type="button" class="mjo-so-btn" (click)="StartEditLine(line)" data-testid="standing-order-edit-line-btn">Edit</button>
+                                                    </td>
+                                                }
+                                            </tr>
+                                        }
                                     }
                                 </tbody>
                             </table>
@@ -466,6 +541,11 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                 padding-top: var(--mj-space-2, 8px);
                 border-top: 1px solid var(--mj-border-subtle);
             }
+            .mjo-so-inline-fields {
+                display: flex;
+                flex-direction: column;
+                gap: var(--mj-space-1, 4px);
+            }
             .mjo-so-empty,
             .mjo-so-hold-banner {
                 font-size: var(--mj-text-xs, 12px);
@@ -489,6 +569,10 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
     public NewLineQuantity = 1;
     public NewLineMaxUnitPrice: number | null = null;
     public NewLineMaxEditions: number | null = null;
+    public EditingLineID: string | null = null;
+    public SavingLine = false;
+    public CustomerPaymentMethods: Array<{ ID: string; DisplayLabel: string | null }> = [];
+    public RetryPaymentMethodID = '';
 
     /** F-13: Track selected payment mode explicitly so choosing InvoiceTerms renders the terms picker even before a terms ID is chosen. */
     private selectedPaymentMode: StandingOrderFormPaymentMode | null = null;
@@ -606,7 +690,90 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         } else {
             this.HeldFulfillments = [];
         }
+
+        // Load active saved payment methods for the Bill-To party so Retry can choose a replacement card (F-13)
+        const ownerClauses: string[] = [];
+        if (this.record.BillToPersonID) {
+            ownerClauses.push(`OwnerPersonID = '${RequireUUID(this.record.BillToPersonID, 'BillToPersonID')}'`);
+        }
+        if (this.record.BillToOrganizationID) {
+            ownerClauses.push(`OwnerOrganizationID = '${RequireUUID(this.record.BillToOrganizationID, 'BillToOrganizationID')}'`);
+        }
+        if (ownerClauses.length > 0) {
+            const pmRes = await rv.RunView<{ ID: string; DisplayLabel: string | null }>(
+                {
+                    EntityName: MJO_ENTITIES.CustomerPaymentMethod,
+                    ExtraFilter: `IsActive = 1 AND (${ownerClauses.join(' OR ')})`,
+                    Fields: ['ID', 'DisplayLabel'],
+                    OrderBy: 'IsDefault DESC, DisplayLabel ASC',
+                    ResultType: 'simple',
+                },
+                provider.CurrentUser,
+            );
+            this.CustomerPaymentMethods = pmRes.Success ? pmRes.Results ?? [] : [];
+        } else {
+            this.CustomerPaymentMethods = [];
+        }
         this.cdr.markForCheck();
+    }
+
+    public IsCardHold(holdReason: string | null | undefined): boolean {
+        return (
+            holdReason === 'PaymentDeclined' ||
+            holdReason === 'CardInactive' ||
+            holdReason === 'AuthenticationRequired' ||
+            holdReason === 'PaymentOutcomeUnknown'
+        );
+    }
+
+    public FormatDateInput(val: Date | string | null | undefined): string {
+        if (!val) return '';
+        const d = val instanceof Date ? val : new Date(val);
+        return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+    }
+
+    public SetLineDate(
+        line: mjBizAppsOrdersStandingOrderLineEntity,
+        field: 'StartDate' | 'EndDate',
+        iso: string,
+    ): void {
+        const trimmed = (iso ?? '').trim();
+        line[field] = trimmed ? new Date(`${trimmed}T00:00:00.000Z`) : null;
+    }
+
+    public StartEditLine(line: mjBizAppsOrdersStandingOrderLineEntity): void {
+        this.EditingLineID = line.ID;
+        this.LineError = null;
+        this.cdr.markForCheck();
+    }
+
+    public CancelEditLine(): void {
+        this.EditingLineID = null;
+        this.LineError = null;
+        this.cdr.markForCheck();
+    }
+
+    public async SaveLine(line: mjBizAppsOrdersStandingOrderLineEntity): Promise<void> {
+        if (line.Status === 'Paused' && !(line.PauseReason ?? '').trim()) {
+            this.LineError = 'A PauseReason is required when pausing a standing order line.';
+            this.cdr.markForCheck();
+            return;
+        }
+        this.SavingLine = true;
+        this.LineError = null;
+        this.cdr.markForCheck();
+        try {
+            if (!(await line.Save())) {
+                throw new Error(line.LatestResult?.CompleteMessage || 'Could not save standing order line.');
+            }
+            this.EditingLineID = null;
+            await this.loadLinesAndHolds();
+        } catch (err) {
+            this.LineError = err instanceof Error ? err.message : 'Could not save standing order line.';
+        } finally {
+            this.SavingLine = false;
+            this.cdr.markForCheck();
+        }
     }
 
     public async ResolveHold(fulfillmentID: string, action: 'Retry' | 'Skip' | 'Cancel'): Promise<void> {
@@ -615,10 +782,16 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         this.cdr.markForCheck();
         try {
             const op = new OrdersResolveStandingOrderHoldOperation();
-            const res = await op.Execute({ StandingOrderFulfillmentIDs: [fulfillmentID], Action: action });
+            const res = await op.Execute({
+                StandingOrderFulfillmentIDs: [fulfillmentID],
+                Action: action,
+                NewCustomerPaymentMethodID:
+                    action === 'Retry' && this.RetryPaymentMethodID.trim() ? this.RetryPaymentMethodID.trim() : undefined,
+            });
             if (!res.Success || !res.Output?.Success) {
                 throw new Error(res.ErrorMessage || res.Output?.Failures?.[0]?.Error || 'Hold resolution failed.');
             }
+            this.RetryPaymentMethodID = '';
             this.HoldStatusMessage = `Hold resolved (${action}).`;
             await this.loadLinesAndHolds();
         } catch (err) {

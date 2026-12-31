@@ -47,8 +47,9 @@ export class StandingOrderEntityServer extends mjBizAppsOrdersStandingOrderEntit
     }
 
     /**
-     * F-13: Auto-generate `StandingOrderNumber` on new rows and stamp pause audit fields
-     * (`PausedAt`, `PausedByUserID`, `PauseSource`) when transitioning to `Paused`.
+     * F-13 & F-16: Auto-generate `StandingOrderNumber` on new rows, clear pause audit fields on
+     * resume to `Active`, and re-stamp `PausedAt`/`PausedByUserID`/`PauseSource` on every
+     * transition into `Paused` unless the caller explicitly set them in the same save.
      */
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         if (!this.IsSaved && !(this.StandingOrderNumber ?? '').trim()) {
@@ -59,10 +60,23 @@ export class StandingOrderEntityServer extends mjBizAppsOrdersStandingOrderEntit
                 .padStart(4, '0');
             this.StandingOrderNumber = `SO-${stamp}-${rand}`;
         }
-        if (this.Status === 'Paused') {
-            if (!this.PausedAt) this.PausedAt = new Date();
-            if (!this.PauseSource) this.PauseSource = 'Manual';
-            if (!this.PausedByUserID && this.ContextCurrentUser?.ID) {
+        const statusDirty = !this.IsSaved || Boolean(this.GetFieldByName('Status')?.Dirty);
+        if (this.Status === 'Active' && statusDirty) {
+            this.PausedAt = null;
+            this.PausedByUserID = null;
+            this.PauseSource = null;
+            this.PauseReason = null;
+        } else if (this.Status === 'Paused') {
+            if (!this.PausedAt || (statusDirty && !this.GetFieldByName('PausedAt')?.Dirty)) {
+                this.PausedAt = new Date();
+            }
+            if (!this.PauseSource || (statusDirty && !this.GetFieldByName('PauseSource')?.Dirty)) {
+                this.PauseSource = 'Manual';
+            }
+            if (
+                this.ContextCurrentUser?.ID &&
+                (!this.PausedByUserID || (statusDirty && !this.GetFieldByName('PausedByUserID')?.Dirty))
+            ) {
                 this.PausedByUserID = this.ContextCurrentUser.ID;
             }
         }
@@ -181,10 +195,23 @@ export class StandingOrderLineEntityServer extends mjBizAppsOrdersStandingOrderL
     }
 
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
-        if (this.Status === 'Paused') {
-            if (!this.PausedAt) this.PausedAt = new Date();
-            if (!this.PauseSource) this.PauseSource = 'Manual';
-            if (!this.PausedByUserID && this.ContextCurrentUser?.ID) {
+        const statusDirty = !this.IsSaved || Boolean(this.GetFieldByName('Status')?.Dirty);
+        if (this.Status === 'Active' && statusDirty) {
+            this.PausedAt = null;
+            this.PausedByUserID = null;
+            this.PauseSource = null;
+            this.PauseReason = null;
+        } else if (this.Status === 'Paused') {
+            if (!this.PausedAt || (statusDirty && !this.GetFieldByName('PausedAt')?.Dirty)) {
+                this.PausedAt = new Date();
+            }
+            if (!this.PauseSource || (statusDirty && !this.GetFieldByName('PauseSource')?.Dirty)) {
+                this.PauseSource = 'Manual';
+            }
+            if (
+                this.ContextCurrentUser?.ID &&
+                (!this.PausedByUserID || (statusDirty && !this.GetFieldByName('PausedByUserID')?.Dirty))
+            ) {
                 this.PausedByUserID = this.ContextCurrentUser.ID;
             }
         }

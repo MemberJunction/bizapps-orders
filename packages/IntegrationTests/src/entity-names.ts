@@ -58,6 +58,7 @@ export const ORDER_CONCESSION_ENTITY = 'MJ_BizApps_Orders: Order Concessions';
 
 export const CUSTOMER_TAX_EXEMPTION_ENTITY = 'MJ_BizApps_Orders: Customer Tax Exemptions';
 export const CUSTOMER_PAYMENT_TERMS_ENTITY = 'MJ_BizApps_Orders: Customer Payment Terms';
+export const PAYMENT_TERMS_TYPE_ENTITY = 'MJ_BizApps_Orders: Payment Terms Types';
 
 export const CUSTOMER_PAYMENT_METHOD_ENTITY = 'MJ_BizApps_Orders: Customer Payment Methods';
 export const PAYMENT_HEADER_ENTITY = 'MJ_BizApps_Orders: Payment Headers';
@@ -170,6 +171,7 @@ export const ALL_ENTITY_NAMES: readonly string[] = [
     ORDER_CONCESSION_ENTITY,
     CUSTOMER_TAX_EXEMPTION_ENTITY,
     CUSTOMER_PAYMENT_TERMS_ENTITY,
+    PAYMENT_TERMS_TYPE_ENTITY,
     CUSTOMER_PAYMENT_METHOD_ENTITY,
     PAYMENT_HEADER_ENTITY,
     PAYMENT_TYPE_ENTITY,

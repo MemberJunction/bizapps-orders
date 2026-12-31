@@ -22,7 +22,8 @@ export type StandingOrderHoldReason =
     | 'AuthenticationRequired'
     | 'PaymentOutcomeUnknown'
     | 'NoShipToAddress'
-    | 'CardInactive';
+    | 'CardInactive'
+    | 'OrderConfirmFailed';
 export type StandingOrderSkipReason = 'SupersededByNewerEdition' | 'MaxEditionsReached' | 'ManualSkip';
 
 export interface StandingOrderPaymentFacts {

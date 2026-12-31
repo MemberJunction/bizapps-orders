@@ -43,6 +43,7 @@ import {
 } from '../fixture.js';
 import {
     ADDRESS_ENTITY,
+    PAYMENT_TERMS_TYPE_ENTITY,
     PRODUCT_ENTITY,
     PRODUCT_TYPE_ENTITY,
     STANDING_ORDER_ENTITY,
@@ -242,27 +243,44 @@ const checks: NamedCheck[] = [
         Fn: (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                const [a1] = await createEditionSeries(ctx, [30, 200]);
-                const [b1] = await createEditionSeries(ctx, [30, 40]);
+                const [a1, a2] = await createEditionSeries(ctx, [30, 200]);
+                const [b1, b2] = await createEditionSeries(ctx, [30, 40]);
                 const addrId = await createShipToAddress(ctx);
+
+                // F-14: Use InvoiceTerms (paid) standing order so MaxUnitPrice is enforced!
+                const termsRows = await TxQuery<{ ID: string }>(
+                    ctx,
+                    `SELECT TOP 1 ID FROM ${ORDERS_SCHEMA}.PaymentTermsType WHERE IsActive = 1 ORDER BY NetDays ASC`,
+                );
+                const termsId =
+                    termsRows[0]?.ID ??
+                    (await createViaEntity(ctx, PAYMENT_TERMS_TYPE_ENTITY, {
+                        Code: `NET30_${Date.now()}`,
+                        Name: 'Net 30',
+                        NetDays: 30,
+                        IsActive: true,
+                    }));
 
                 const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
                     StandingOrderNumber: `SO-4-${Date.now()}`,
                     CompanyID: f.CoA.ID,
                     BillToOrganizationID: f.Customers.OrganizationID,
                     ShipToAddressID: addrId,
-                    IsFreeOrder: true,
-                    FreeOrderReason: 'Review copy',
+                    IsFreeOrder: false,
+                    PaymentTermsTypeID: termsId,
                     Status: 'Active',
                     StartDate: '2025-01-01',
                 });
-                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
-                    StandingOrderID: soId,
-                    LineNumber: 1,
-                    TrackedProductID: a1,
-                    Quantity: 1,
-                    MaxUnitPrice: 100,
-                });
+                const lineAId = RequireUUID(
+                    await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                        StandingOrderID: soId,
+                        LineNumber: 1,
+                        TrackedProductID: a1,
+                        Quantity: 1,
+                        MaxUnitPrice: 100,
+                    }),
+                    'lineAId',
+                );
                 await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
                     StandingOrderID: soId,
                     LineNumber: 2,
@@ -277,7 +295,25 @@ const checks: NamedCheck[] = [
                     { StandingOrderIDs: [soId], Preview: false },
                 );
                 AssertEqual(out.Placed.length, 1, 'under-cap line still produces an order');
-                Assert(out.ProposedOrders[0]?.Lines.length >= 1, 'proposed group has shippable line');
+                AssertEqual(out.Held.length, 1, 'over-cap line is held');
+                AssertEqual(out.Held[0]?.Reason, 'PriceCapExceeded', 'hold reason is PriceCapExceeded');
+
+                const heldRows = await TxQuery<{ Status: string; HoldReason: string | null; FulfilledProductID: string }>(
+                    ctx,
+                    `SELECT Status, HoldReason, FulfilledProductID FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE StandingOrderLineID = '${lineAId}'`,
+                );
+                AssertEqual(heldRows.length, 1, 'exactly 1 held fulfillment row for over-cap line');
+                AssertEqual(heldRows[0].Status, 'Held', 'over-cap line fulfillment status is Held');
+                AssertEqual(heldRows[0].HoldReason, 'PriceCapExceeded', 'over-cap line hold reason persisted');
+                AssertEqual(heldRows[0].FulfilledProductID.toLowerCase(), a2.toLowerCase(), 'held row targets edition 2');
+
+                const placedOrderId = RequireUUID(out.Placed[0].OrderHeaderID, 'placedOrderId');
+                const orderLines = await TxQuery<{ ProductID: string }>(
+                    ctx,
+                    `SELECT ProductID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${placedOrderId}'`,
+                );
+                AssertEqual(orderLines.length, 1, 'placed order contains ONLY the under-cap sibling line');
+                AssertEqual(orderLines[0].ProductID.toLowerCase(), b2.toLowerCase(), 'placed order ships b2 only');
             }),
     },
     {

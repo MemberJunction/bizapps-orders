@@ -423,3 +423,67 @@ export function FindSecretKeyInConfigJSON(config: unknown, prefix = ''): string 
     }
     return null;
 }
+
+/** Label formats natively supported by each shipping carrier driver (F-11). */
+export function SupportedLabelFormatsForCarrier(providerCode: string | null | undefined): readonly ('PDF' | 'PNG' | 'ZPL')[] {
+    switch ((providerCode ?? '').trim().toLowerCase()) {
+        case 'ups':
+            return ['PNG', 'ZPL'];
+        case 'usps':
+            return ['PDF', 'ZPL'];
+        default:
+            return ['PDF', 'PNG', 'ZPL'];
+    }
+}
+
+/** Carrier-appropriate default label format when an account does not explicitly set one (F-11). */
+export function DefaultLabelFormatForCarrier(providerCode: string | null | undefined): 'PDF' | 'PNG' | 'ZPL' {
+    return SupportedLabelFormatsForCarrier(providerCode)[0];
+}
+
+/**
+ * Builds the dialect-safe atomic conditional lease-claim SQL for `OrderShipment` (F-1):
+ * - SQL Server: uses `OUTPUT INSERTED.ID INTO @claimed` + `SELECT ID FROM @claimed` because
+ *   `OrderShipment` has an enabled `AFTER UPDATE` trigger (`trgUpdateOrderShipment`), where bare
+ *   `OUTPUT` without `INTO` fails with SQL Server error 334.
+ * - PostgreSQL: uses quoted identifiers, `COALESCE`, and `RETURNING "ID"`.
+ */
+export function BuildClaimLabelLeaseSQL(params: {
+    PlatformKey: 'sqlserver' | 'postgresql';
+    SchemaName: string;
+    TableName: string;
+}): { Sql: string; ParameterOrder: readonly ['leaseUntil', 'now', 'id'] } {
+    if (params.PlatformKey === 'postgresql') {
+        const table = `${params.SchemaName}."${params.TableName}"`;
+        return {
+            Sql:
+                `UPDATE ${table} ` +
+                `SET "Status" = 'LabelRequested', ` +
+                `"LeaseUntil" = $1, ` +
+                `"LastAttemptAt" = $2, ` +
+                `"Attempts" = COALESCE("Attempts", 0) + 1 ` +
+                `WHERE "ID" = $3 ` +
+                `AND "Status" IN ('Pending', 'LabelFailed') ` +
+                `AND ("LeaseUntil" IS NULL OR "LeaseUntil" < $2) ` +
+                `RETURNING "ID";`,
+            ParameterOrder: ['leaseUntil', 'now', 'id'],
+        };
+    }
+
+    const table = `[${params.SchemaName}].[${params.TableName}]`;
+    return {
+        Sql:
+            `DECLARE @claimed TABLE (ID UNIQUEIDENTIFIER); ` +
+            `UPDATE ${table} ` +
+            `SET [Status] = 'LabelRequested', ` +
+            `[LeaseUntil] = @p0, ` +
+            `[LastAttemptAt] = @p1, ` +
+            `[Attempts] = ISNULL([Attempts], 0) + 1 ` +
+            `OUTPUT INSERTED.ID INTO @claimed ` +
+            `WHERE [ID] = @p2 ` +
+            `AND [Status] IN ('Pending', 'LabelFailed') ` +
+            `AND ([LeaseUntil] IS NULL OR [LeaseUntil] < @p1); ` +
+            `SELECT ID FROM @claimed;`,
+        ParameterOrder: ['leaseUntil', 'now', 'id'],
+    };
+}

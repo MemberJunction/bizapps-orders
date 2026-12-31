@@ -6,11 +6,19 @@ import '@angular/compiler';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
+    OrdersCreateShipmentLabelsOperation,
+    OrdersGetShipmentDocumentsOperation,
+    OrdersPlanShipmentsOperation,
+    OrdersResolveStandingOrderHoldOperation,
+} from '@mj-biz-apps/orders-entities';
+import {
     BuildFulfillmentExceptionsSummary,
     BuildShippingQueueSummary,
     BuildSplitBoxPayload,
+    FindSplitBoxQuantityMismatch,
     FormatBatchPrintLabel,
     IsSafeExternalShippingUrl,
+    OrdersFulfillmentExceptionsWidgetComponent,
     OrdersShippingQueueWidgetComponent,
     type ShippingQueueShipmentRow,
 } from '../lib/widgets';
@@ -85,6 +93,80 @@ describe('OrdersShippingQueueWidget pure helpers & state', () => {
         expect(IsSafeExternalShippingUrl('javascript:alert(1)')).toBe(false);
         expect(IsSafeExternalShippingUrl('file:///etc/passwd')).toBe(false);
     });
+
+    it('F-2 & F-8: PrintSelectedLabels populates Base64-only PDF label for download and ReprintShipment fetches LabelCreated docs', async () => {
+        const injector = Injector.create({ providers: [] });
+        const comp = runInInjectionContext(injector, () => new OrdersShippingQueueWidgetComponent(mockCdr));
+        vi.spyOn(comp, 'loadContent').mockResolvedValue(undefined);
+        vi.spyOn(OrdersCreateShipmentLabelsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: {
+                Success: true,
+                Preview: false,
+                Created: [{ OrderShipmentID: 's1', Status: 'LabelCreated', TrackingNumber: '7946PDF', LabelFileID: 'f-1', LabelURL: null }],
+                Failed: [],
+                Throttled: [],
+                RemainingWeeklyQuota: 49,
+            },
+        } as never);
+        vi.spyOn(OrdersGetShipmentDocumentsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: {
+                Success: true,
+                MergedFileID: 'f-merged',
+                Documents: [
+                    {
+                        OrderShipmentID: 's1',
+                        Format: 'PDF',
+                        LabelFileID: 'f-1',
+                        LabelURL: null,
+                        LabelContentBase64: btoa('%PDF-1.4 label'),
+                        LabelContentType: 'application/pdf',
+                        PackingSlipHTML: '<html>slip</html>',
+                        RawZPL: null,
+                    },
+                ],
+            },
+        } as never);
+
+        comp.ToggleSelect('s1');
+        await comp.PrintSelectedLabels();
+        expect(comp.LastDocuments).toHaveLength(1);
+        expect(comp.LastDocuments[0].LabelContentBase64).toBe(btoa('%PDF-1.4 label'));
+        expect(comp.LastDocuments[0].LabelContentType).toBe('application/pdf');
+        expect(comp.ErrorMessage).toBeNull();
+
+        // ReprintShipment works directly for LabelCreated rows
+        comp.ClearDocuments();
+        await comp.ReprintShipment('s3');
+        expect(comp.LastDocuments).toHaveLength(1);
+        expect(comp.StatusBanner).toContain('Reprint ready');
+    });
+
+    it('F-15: SaveBoxSplit blocks mismatched box totals and succeeds when Box 1 + Box 2 equals TotalQuantity', async () => {
+        const injector = Injector.create({ providers: [] });
+        const comp = runInInjectionContext(injector, () => new OrdersShippingQueueWidgetComponent(mockCdr));
+        vi.spyOn(comp, 'loadContent').mockResolvedValue(undefined);
+        const planSpy = vi.spyOn(OrdersPlanShipmentsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: { Success: true, Shipments: [] },
+        } as never);
+
+        comp.SplitDrawerOrderID = 'order-1';
+        comp.SplitDrawerShipmentID = 'ship-1';
+        comp.SplitLines = [{ OrderLineID: 'line-1', LineNumber: 1, ProductName: 'Aged Gouda', TotalQuantity: 5, Box1Quantity: 2, Box2Quantity: 1 }];
+        expect(FindSplitBoxQuantityMismatch(comp.SplitLines)).not.toBeNull();
+        expect(comp.HasSplitQuantityMismatch).toBe(true);
+        await comp.SaveBoxSplit();
+        expect(planSpy).not.toHaveBeenCalled();
+        expect(comp.ErrorMessage).toContain('Aged Gouda');
+
+        // Fix sum -> saves cleanly
+        comp.SplitLines[0].Box2Quantity = 3;
+        expect(comp.HasSplitQuantityMismatch).toBe(false);
+        await comp.SaveBoxSplit();
+        expect(planSpy).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('OrdersFulfillmentExceptionsWidget carrier & label failure metrics', () => {
@@ -102,6 +184,55 @@ describe('OrdersFulfillmentExceptionsWidget carrier & label failure metrics', ()
         expect(summary.CarrierExceptionCount).toBe(1);
         expect(summary.LabelFailedCount).toBe(2);
         expect(summary.OverallTone).toBe('error');
+    });
+
+    it('F-12: company-scoped FulfillmentExceptionsWidget includes Exception shipment on an already-Fulfilled order', async () => {
+        const CO_ID = '11111111-1111-4111-8111-111111111111';
+        const FULFILLED_ORDER_ID = '22222222-2222-4222-8222-222222222222';
+        const OTHER_CO_ORDER_ID = '33333333-3333-4333-8333-333333333333';
+
+        const mockProvider = {
+            CurrentUser: { ID: 'u-1' },
+            Entities: [
+                { Name: 'MJ_BizApps_Orders: Order Headers', GetUserPermisions: () => ({ CanRead: true }) },
+                { Name: 'MJ_BizApps_Orders: Order Lines', GetUserPermisions: () => ({ CanRead: true }) },
+                { Name: 'MJ_BizApps_Orders: Order Shipments', GetUserPermisions: () => ({ CanRead: true }) },
+            ],
+            RunViews: vi.fn().mockImplementation(async (queries: Array<{ EntityName: string; ExtraFilter?: string }>) =>
+                queries.map((q) => {
+                    if (q.EntityName === 'MJ_BizApps_Orders: Order Headers' && q.ExtraFilter?.includes('ID IN')) {
+                        // Only FULFILLED_ORDER_ID belongs to CO_ID
+                        return { Success: true, Results: [{ ID: FULFILLED_ORDER_ID }] };
+                    }
+                    if (q.EntityName === 'MJ_BizApps_Orders: Order Headers') {
+                        // Unfulfilled orders list is EMPTY because FULFILLED_ORDER_ID is already Fulfilled!
+                        return { Success: true, Results: [] };
+                    }
+                    if (q.EntityName === 'MJ_BizApps_Orders: Order Lines') {
+                        return { Success: true, Results: [] };
+                    }
+                    if (q.EntityName === 'MJ_BizApps_Orders: Order Shipments') {
+                        return {
+                            Success: true,
+                            Results: [
+                                { ID: 'sh-co', OrderHeaderID: FULFILLED_ORDER_ID, Status: 'Exception', CarrierCode: 'FedEx', TrackingNumber: '7946', LastErrorCode: null },
+                                { ID: 'sh-other', OrderHeaderID: OTHER_CO_ORDER_ID, Status: 'Exception', CarrierCode: 'UPS', TrackingNumber: '1Z', LastErrorCode: null },
+                            ],
+                        };
+                    }
+                    return { Success: true, Results: [] };
+                }),
+            ),
+        };
+
+        const injector = Injector.create({ providers: [] });
+        const widget = runInInjectionContext(injector, () => new OrdersFulfillmentExceptionsWidgetComponent(mockCdr));
+        widget.CompanyId = CO_ID;
+        Object.defineProperty(widget, 'ProviderToUse', { get: () => mockProvider });
+
+        await widget.loadContent();
+        expect(widget.Summary.CarrierExceptionCount).toBe(1);
+        expect(widget.Summary.OverallTone).toBe('error');
     });
 });
 
@@ -151,5 +282,53 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
         expect(form.record.IsFreeOrder).toBe(false);
         expect(form.record.PaymentTermsTypeID).toBeNull();
         expect(form.ActivePaymentMode).toBe('SavedCard');
+    });
+
+    it('F-13: StandingOrderForm edits existing line overrides (validating pause reason) and retries card hold with NewCustomerPaymentMethodID', async () => {
+        const form = Object.create(BizAppsStandingOrderFormComponent.prototype) as BizAppsStandingOrderFormComponent;
+        Object.assign(form, {
+            cdr: mockCdr,
+            EditMode: true,
+            RetryPaymentMethodID: 'cpm-new-card',
+            record: { ID: '11111111-1111-4111-8111-111111111111', IsSaved: true },
+        });
+        vi.spyOn(form as unknown as { loadLinesAndHolds: () => Promise<void> }, 'loadLinesAndHolds').mockResolvedValue(undefined);
+
+        const fakeLine = {
+            ID: 'line-1',
+            Status: 'Paused',
+            PauseReason: '',
+            IncludeCurrentEdition: true,
+            StartDate: null as Date | null,
+            EndDate: null as Date | null,
+            Save: vi.fn().mockResolvedValue(true),
+            LatestResult: { CompleteMessage: '' },
+        };
+
+        form.StartEditLine(fakeLine as never);
+        expect(form.EditingLineID).toBe('line-1');
+        // Missing PauseReason refuses save
+        await form.SaveLine(fakeLine as never);
+        expect(fakeLine.Save).not.toHaveBeenCalled();
+        expect(form.LineError).toMatch(/PauseReason/i);
+
+        // Provide PauseReason + date override -> saves cleanly
+        fakeLine.PauseReason = 'Seasonal pause';
+        form.SetLineDate(fakeLine as never, 'StartDate', '2026-07-01');
+        await form.SaveLine(fakeLine as never);
+        expect(fakeLine.Save).toHaveBeenCalledTimes(1);
+        expect(form.EditingLineID).toBeNull();
+
+        // Retry hold passes NewCustomerPaymentMethodID
+        const resolveSpy = vi.spyOn(OrdersResolveStandingOrderHoldOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: { Success: true, Resolved: [{ StandingOrderFulfillmentID: 'sof-1', NewStatus: 'Ordered' }], Failures: [] },
+        } as never);
+        await form.ResolveHold('sof-1', 'Retry');
+        expect(resolveSpy).toHaveBeenCalledWith({
+            StandingOrderFulfillmentIDs: ['sof-1'],
+            Action: 'Retry',
+            NewCustomerPaymentMethodID: 'cpm-new-card',
+        });
     });
 });

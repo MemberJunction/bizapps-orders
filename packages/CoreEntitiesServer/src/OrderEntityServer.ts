@@ -2171,6 +2171,23 @@ export class OrderEntityServer extends OrderHeaderEntity {
         }
         await this.deleteRowsForDelete('MJ_BizApps_Orders: Order Checkout Answers', byOrder);
         await this.deleteRowsForDelete('MJ_BizApps_Orders: Order Header Payment Schedules', byOrder);
+
+        // F-5: Detach any StandingOrderFulfillment rows pointing at this draft order (FK_SOF_OrderHeader)
+        const sofs = await this.loadRowsForDelete<
+            BaseEntity & { Status: string; OrderHeaderID: string | null; OrderLineID: string | null }
+        >('MJ_BizApps_Orders: Standing Order Fulfillments', byOrder);
+        for (const sof of sofs) {
+            sof.OrderLineID = null;
+            sof.OrderHeaderID = null;
+            if (sof.Status === 'Ordered') {
+                sof.Status = 'Cancelled';
+            }
+            if (!(await sof.Save())) {
+                throw new Error(
+                    `Failed to detach Standing Order Fulfillment for order ${this.OrderNumber ?? ''}: ${ExtractEntityErrorMessage(sof)}`,
+                );
+            }
+        }
     }
 
     private async loadRowsForDelete<T extends BaseEntity>(entityName: string, filter: string): Promise<T[]> {

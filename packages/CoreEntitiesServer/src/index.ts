@@ -1278,10 +1278,12 @@ export type {
     USPSCredentialValues,
 } from './BaseShippingProvider.js';
 export {
+    BuildClaimLabelLeaseSQL,
     BuildTrackingUrl,
     ComputeHmacSha256Base64,
     ComputeHmacSha256Hex,
     ComputeWeeklyRemaining,
+    DefaultLabelFormatForCarrier,
     DeterministicEventKey,
     EnvironmentMismatchReason,
     FindSecretKeyInConfigJSON,
@@ -1292,6 +1294,7 @@ export {
     ShippingAccountSelector,
     StartOfISOWeekUTC,
     SummarizeLineShipmentQuantities,
+    SupportedLabelFormatsForCarrier,
     TERMINAL_SHIPMENT_STATUSES,
     TimingSafeStringEqual,
     VerifyHmacSha256,
