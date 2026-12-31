@@ -49,7 +49,10 @@ import {
     MJSurfaceHeaderDirective,
 } from '@memberjunction/ui-primitives-core/angular';
 import {
+    LoadOrdersEngine,
+    OrdersCancelShipmentOperation,
     OrdersCreateShipmentLabelsOperation,
+    OrdersEngine,
     OrdersGetShipmentDocumentsOperation,
     OrdersPlanShipmentsOperation,
     OrdersRetryShipmentLabelsOperation,
@@ -311,13 +314,31 @@ export function BuildSplitBoxPayload(
     return { OrderHeaderID: orderHeaderID, Boxes: boxes };
 }
 
+/**
+ * F-4 (Cycle 4): Determine whether a shipment row uses the Manual shipping provider,
+ * checking both `row.CarrierCode` and the underlying `ShippingProviderAccount` -> `ShippingProvider.Code`
+ * in `OrdersEngine` (covers planned shipments whose `CarrierCode` is still null).
+ */
+export function IsManualShipmentRow(
+    row: Pick<ShippingQueueShipmentRow, 'CarrierCode' | 'ShippingProviderAccountID'>,
+): boolean {
+    if ((row.CarrierCode ?? '').trim().toLowerCase() === 'manual') return true;
+    if (!row.ShippingProviderAccountID) return false;
+    const acct = OrdersEngine.Instance.ShippingProviderAccountByID(row.ShippingProviderAccountID);
+    if (!acct?.ShippingProviderID) return false;
+    const prov = OrdersEngine.Instance.ShippingProviderByID(acct.ShippingProviderID);
+    return (prov?.Code ?? '').trim().toLowerCase() === 'manual';
+}
+
 /** Pure summary builder for shipping queue counts and lanes. */
 export function BuildShippingQueueSummary(
     rows: readonly ShippingQueueShipmentRow[],
     maxItems = DEFAULT_MAX_SHIPPING_QUEUE_ITEMS,
 ): ShippingQueueSummary {
     const cap = ClampWidgetInteger(maxItems, DEFAULT_MAX_SHIPPING_QUEUE_ITEMS, 1, MAX_SHIPPING_QUEUE_ITEMS_CAP);
-    const failedRows = rows.filter((r) => r.Status === 'LabelFailed');
+    // F-5 (Cycle 4): Include CancelRequested rows in the Action Required lane so pending manual-review
+    // cancellations remain visible until an operator verifies the carrier portal and closes them.
+    const failedRows = rows.filter((r) => r.Status === 'LabelFailed' || r.Status === 'CancelRequested');
     const readyRows = rows.filter((r) => r.Status === 'Pending').slice(0, cap);
     const activeRows = rows
         .filter((r) =>
@@ -532,15 +553,75 @@ export function FormatBatchPrintLabel(
                                             {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
                                         </div>
                                         <div class="osq-row-sub osq-row-sub--error">
-                                            {{ row.LastErrorCode || 'Error' }}: {{ row.LastError || 'Label creation failed' }}
+                                            {{ row.LastErrorCode || row.Status }}: {{ row.LastError || 'Label creation or cancellation requires action' }}
                                         </div>
                                     </div>
-                                    <span mjRowTrailing>
+                                    <div mjRowTrailing class="osq-row-trailing">
+                                        @if (IsManualRow(row)) {
+                                            <input
+                                                type="text"
+                                                class="osq-field"
+                                                placeholder="Manual tracking #"
+                                                [(ngModel)]="ManualTrackingInputs[row.ID]"
+                                                (click)="$event.stopPropagation()"
+                                                data-testid="shipping-failed-manual-tracking-input" />
+                                        }
+                                        @if (IsManualReviewRow(row)) {
+                                            <button
+                                                type="button"
+                                                class="osq-btn osq-btn--sm osq-btn--danger"
+                                                [disabled]="Working"
+                                                (click)="$event.stopPropagation(); OpenManualReviewConfirm(row.ID)"
+                                                data-testid="shipping-manual-review-open-btn">
+                                                Verify &amp; resolve
+                                            </button>
+                                        }
                                         <mj-badge Tone="error" Variant="subtle" Size="xs" [Pill]="true">
-                                            LabelFailed
+                                            {{ row.Status }}
                                         </mj-badge>
-                                    </span>
+                                    </div>
                                 </mj-row>
+                                @if (ManualReviewTargetID === row.ID) {
+                                    <div class="osq-manual-review-panel" data-testid="shipping-manual-review-panel" (click)="$event.stopPropagation()">
+                                        <label class="osq-manual-review-check">
+                                            <input type="checkbox" [(ngModel)]="ManualReviewConfirmed" data-testid="shipping-manual-review-checkbox" />
+                                            <span>I verified the carrier portal and confirmed no active label exists for Box #{{ row.PackageSequence }}.</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            class="osq-field"
+                                            placeholder="Operator verification note (e.g., Checked UPS portal at 14:30, no label)"
+                                            [(ngModel)]="ManualReviewNote"
+                                            data-testid="shipping-manual-review-note" />
+                                        <div class="osq-row-trailing">
+                                            @if (row.Status === 'LabelFailed') {
+                                                <button
+                                                    type="button"
+                                                    class="osq-btn osq-btn--sm osq-btn--primary"
+                                                    [disabled]="Working || !ManualReviewConfirmed"
+                                                    (click)="ConfirmAndRetryManualReview(row.ID)"
+                                                    data-testid="shipping-manual-review-retry-btn">
+                                                    Confirm &amp; Retry Label
+                                                </button>
+                                            }
+                                            <button
+                                                type="button"
+                                                class="osq-btn osq-btn--sm osq-btn--danger"
+                                                [disabled]="Working || !ManualReviewConfirmed"
+                                                (click)="ConfirmAndCloseManualReview(row.ID)"
+                                                data-testid="shipping-manual-review-close-btn">
+                                                Confirm &amp; Close Cancel
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="osq-btn osq-btn--sm"
+                                                [disabled]="Working"
+                                                (click)="CancelManualReviewConfirm()">
+                                                Dismiss
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
                             }
                         </div>
                     </mj-card>
@@ -572,7 +653,7 @@ export function FormatBatchPrintLabel(
                                 </div>
                             </div>
                             <div mjRowTrailing class="osq-row-trailing">
-                                @if (row.CarrierCode === 'Manual') {
+                                @if (IsManualRow(row)) {
                                     <input
                                         type="text"
                                         class="osq-field"
@@ -786,6 +867,23 @@ export function FormatBatchPrintLabel(
                 align-items: center;
                 gap: var(--mj-space-2, 8px);
             }
+            .osq-manual-review-panel {
+                display: flex;
+                flex-direction: column;
+                gap: var(--mj-space-2, 8px);
+                padding: var(--mj-space-2, 8px) var(--mj-space-3, 12px);
+                margin: var(--mj-space-1, 4px) 0 var(--mj-space-2, 8px);
+                border-radius: var(--mj-radius-sm, 6px);
+                background: var(--mj-bg-surface);
+                border: 1px solid var(--mj-status-error-border, var(--mj-border-default));
+            }
+            .osq-manual-review-check {
+                display: inline-flex;
+                align-items: center;
+                gap: var(--mj-space-2, 8px);
+                font-size: var(--mj-text-xs, 12px);
+                color: var(--mj-text-primary);
+            }
             .osq-row-main {
                 font-weight: 500;
                 color: var(--mj-text-primary);
@@ -933,8 +1031,12 @@ export class OrdersShippingQueueWidgetComponent
     public SplitLines: SplitBoxLineDraft[] = [];
     public LastDocuments: PrintableShipmentDocument[] = [];
     public LastMergedFileID: string | null = null;
-    /** F-3: Manual tracking numbers keyed by OrderShipmentID for Manual provider rows. */
+    /** F-3 & F-4: Manual tracking numbers keyed by OrderShipmentID for Manual provider rows. */
     public ManualTrackingInputs: Record<string, string> = {};
+    /** F-5 (Cycle 4): Inline carrier-portal verification panel state for ManualReviewRequired / CancelRequested rows. */
+    public ManualReviewTargetID: string | null = null;
+    public ManualReviewConfirmed = false;
+    public ManualReviewNote = '';
 
     @Input()
     public set WidgetHostProps(value: OrdersWidgetHostProps | null) {
@@ -1163,6 +1265,95 @@ export class OrdersShippingQueueWidgetComponent
         this.loadSequence += 1;
     }
 
+    public IsManualRow(row: ShippingQueueShipmentRow): boolean {
+        return IsManualShipmentRow(row);
+    }
+
+    public IsManualReviewRow(row: ShippingQueueShipmentRow): boolean {
+        return row.Status === 'CancelRequested' || row.LastErrorCode === 'ManualReviewRequired';
+    }
+
+    public OpenManualReviewConfirm(shipmentID: string): void {
+        this.ManualReviewTargetID = shipmentID;
+        this.ManualReviewConfirmed = false;
+        this.ManualReviewNote = '';
+        this.ErrorMessage = null;
+        this.cdr.markForCheck();
+    }
+
+    public CancelManualReviewConfirm(): void {
+        this.ManualReviewTargetID = null;
+        this.ManualReviewConfirmed = false;
+        this.ManualReviewNote = '';
+        this.cdr.markForCheck();
+    }
+
+    /** F-5 (Cycle 4): Operator-confirmed retry of a ManualReviewRequired shipment via Orders.RetryShipmentLabels. */
+    public async ConfirmAndRetryManualReview(shipmentID: string): Promise<void> {
+        if (!this.ManualReviewConfirmed) {
+            this.ErrorMessage = 'Confirm that the carrier portal was checked and no active label exists before retrying.';
+            this.cdr.markForCheck();
+            return;
+        }
+        this.Working = true;
+        this.ErrorMessage = null;
+        this.StatusBanner = null;
+        this.cdr.markForCheck();
+        try {
+            const retryOp = new OrdersRetryShipmentLabelsOperation();
+            const res = await retryOp.Execute({
+                OrderShipmentIDs: [shipmentID],
+                Preview: false,
+                ConfirmNoExistingLabel: true,
+                OperatorConfirmationNote: this.ManualReviewNote.trim() || undefined,
+            });
+            if (!res.Success || !res.Output) {
+                throw new Error(res.ErrorMessage || 'Manual-review label retry failed.');
+            }
+            this.StatusBanner = `Manual-review retry completed: ${res.Output.Succeeded} succeeded, ${res.Output.Adopted} adopted, ${res.Output.Failed} failed.`;
+            this.CancelManualReviewConfirm();
+            await this.loadContent();
+        } catch (err) {
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not retry manual-review shipment.';
+        } finally {
+            this.Working = false;
+            this.cdr.markForCheck();
+        }
+    }
+
+    /** F-5 (Cycle 4): Operator-confirmed closure of a ManualReviewRequired or CancelRequested shipment via Orders.CancelShipment. */
+    public async ConfirmAndCloseManualReview(shipmentID: string): Promise<void> {
+        if (!this.ManualReviewConfirmed) {
+            this.ErrorMessage = 'Confirm that the carrier portal was checked and no active label exists before closing.';
+            this.cdr.markForCheck();
+            return;
+        }
+        this.Working = true;
+        this.ErrorMessage = null;
+        this.StatusBanner = null;
+        this.cdr.markForCheck();
+        try {
+            const cancelOp = new OrdersCancelShipmentOperation();
+            const res = await cancelOp.Execute({
+                OrderShipmentID: shipmentID,
+                Reason: this.ManualReviewNote.trim() || 'Closed after operator confirmed no active carrier label',
+                ConfirmNoExistingLabel: true,
+                OperatorConfirmationNote: this.ManualReviewNote.trim() || undefined,
+            });
+            if (!res.Success || !res.Output?.Success) {
+                throw new Error(res.ErrorMessage || res.Output?.Message || 'Could not close shipment cancellation.');
+            }
+            this.StatusBanner = `Shipment ${shipmentID} closed as Cancelled.`;
+            this.CancelManualReviewConfirm();
+            await this.loadContent();
+        } catch (err) {
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not close manual-review shipment.';
+        } finally {
+            this.Working = false;
+            this.cdr.markForCheck();
+        }
+    }
+
     public override async loadContent(): Promise<void> {
         const seq = ++this.loadSequence;
         this.ErrorMessage = null;
@@ -1178,10 +1369,15 @@ export class OrdersShippingQueueWidgetComponent
         this.cdr.markForCheck();
 
         try {
+            try {
+                await LoadOrdersEngine(provider, provider.CurrentUser);
+            } catch {
+                // Non-fatal in minimal test environments where OrdersEngine metadata is mocked directly.
+            }
             const rv = RunView.FromMetadataProvider(provider);
             const params: RunViewParams = {
                 EntityName: MJO_ENTITIES.OrderShipment,
-                ExtraFilter: `Status IN ('Pending', 'LabelFailed', 'LabelCreated', 'InTransit', 'OutForDelivery', 'Exception')`,
+                ExtraFilter: `Status IN ('Pending', 'LabelFailed', 'CancelRequested', 'LabelCreated', 'InTransit', 'OutForDelivery', 'Exception')`,
                 Fields: [...SHIPPING_QUEUE_FIELDS],
                 OrderBy: 'Status ASC, PackageSequence ASC',
                 MaxRows: SHIPPING_QUEUE_QUERY_LIMIT,
@@ -1274,12 +1470,13 @@ export class OrdersShippingQueueWidgetComponent
     }
 
     public async RetryFailedLabels(): Promise<void> {
-        // F-1: Exclude ManualReviewRequired rows from bulk retry — they require explicit carrier-portal confirmation!
+        // F-1 & F-5: Exclude ManualReviewRequired and CancelRequested rows from bulk retry — they require
+        // explicit per-row carrier-portal verification!
         const failedIDs = this.Summary.FailedRows
-            .filter((r) => r.LastErrorCode !== 'ManualReviewRequired')
+            .filter((r) => r.Status === 'LabelFailed' && r.LastErrorCode !== 'ManualReviewRequired')
             .map((r) => r.ID);
         if (failedIDs.length === 0) {
-            this.ErrorMessage = 'All failed shipments require manual carrier verification before retrying.';
+            this.ErrorMessage = 'All failed shipments require manual carrier verification (use Verify & resolve per row).';
             this.cdr.markForCheck();
             return;
         }

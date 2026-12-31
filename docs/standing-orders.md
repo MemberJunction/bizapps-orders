@@ -78,7 +78,9 @@ Enforced at both the database (`CK_StandingOrder_PaymentMode`) and server (`Vali
 
 - **`BizAppsStandingOrderFormComponent`** (`packages/Angular/src/lib/custom/StandingOrder/standing-order-form.component.ts`): Mutually exclusive 3-mode payment selector, line overrides table, and inline **Held Fulfillments** lane invoking `OrdersResolveStandingOrderHoldOperation` directly (zero data-access service layer).
 
-![Standing Order Form](images/omnibus/standing-order-form.png)
+> **Conceptual UI Illustration** *(rendered design mockup illustrating the Standing Order form and inline holds lane)*:
+
+![Standing Order Form — Conceptual Illustration](images/omnibus/standing-order-form.png)
 
 - **Unit tests:** `packages/CoreEntitiesServer/src/__tests__/StandingOrders.test.ts` & `packages/Angular/src/__tests__/shipping-and-standing-orders-ui.test.ts`.
-- **Integration checks:** `packages/IntegrationTests/src/checks/standing-orders.checks.ts` (`SO1`–`SO8`).
+- **Integration checks:** `packages/IntegrationTests/src/checks/standing-orders.checks.ts` (`SO1`–`SO9`).

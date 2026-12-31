@@ -87,7 +87,10 @@ export class CancelShipmentOperation extends OrdersCancelShipmentOperationBase {
         provider: IMetadataProvider,
         user: UserInfo,
     ): Promise<OrdersCancelShipmentOutput> {
-        return CancelShipment(input.OrderShipmentID, input.Reason, provider, user);
+        return CancelShipment(input.OrderShipmentID, input.Reason, provider, user, {
+            ConfirmNoExistingLabel: input.ConfirmNoExistingLabel,
+            OperatorConfirmationNote: input.OperatorConfirmationNote,
+        });
     }
 }
 

@@ -176,7 +176,9 @@ Authorized users (`Orders: Approve Free Orders` / `MJ.BizApps.Orders.Order.FreeO
 - **Reversals:** Reversing a free order preserves `DiscountPct = 1`, credits `$0` A/R, and cleanly unwinds `Dr Sales / Cr Sales Discounts` so a free return never credits cash/AR for catalog value.
 - **Inventory & COGS note (intentionally out of scope):** Inventory valuation and COGS relief for free/giveaway shipments will be added in a future release once BizApps Inventory exists.
 
-![Free Order 100% Giveaway Discount GL Booking](images/omnibus/free-order-giveaway-gl.png)
+> **Conceptual Architecture & GL Illustration** *(rendered diagram illustrating the 100% giveaway discount GL booking)*:
+
+![Free Order 100% Giveaway Discount GL Booking — Conceptual Illustration](images/omnibus/free-order-giveaway-gl.png)
 
 ### 4.5 Shipping Engine & Standing Orders
 

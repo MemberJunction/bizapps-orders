@@ -201,7 +201,7 @@ describe('CheckPersonEntitlement — evaluation through the loader', () => {
                     ProductEntitlementID: TEMPLATE,
                     Status: 'Active',
                     ValidFrom: new Date('2026-01-01T00:00:00Z'),
-                    ValidTo: new Date('2026-12-31T00:00:00Z'),
+                    ValidTo: new Date(Date.now() + 365 * 86_400_000),
                     Quantity: 1,
                     SubscriptionID: null,
                     SubscriptionTermID: null,

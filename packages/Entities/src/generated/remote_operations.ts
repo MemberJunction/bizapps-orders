@@ -4062,6 +4062,8 @@ export class OrdersGetShipmentDocumentsOperation extends BaseRemotableOperation<
 export interface OrdersCancelShipmentInput {
     OrderShipmentID: string;
     Reason?: string | null;
+    ConfirmNoExistingLabel?: boolean;
+    OperatorConfirmationNote?: string | null;
 }
 
 export interface OrdersCancelShipmentOutput {
@@ -4242,6 +4244,8 @@ export interface OrdersResolveStandingOrderHoldInput {
     Action: 'Retry' | 'Skip' | 'Cancel';
     NewCustomerPaymentMethodID?: string | null;
     Notes?: string | null;
+    ConfirmNoExistingCharge?: boolean;
+    OperatorConfirmationNote?: string | null;
 }
 
 export interface ResolvedStandingOrderHoldEntry {

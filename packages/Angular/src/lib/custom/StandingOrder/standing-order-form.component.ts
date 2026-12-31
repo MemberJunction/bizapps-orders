@@ -252,6 +252,23 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                                                 </select>
                                             </label>
                                         }
+                                        @if (h.HoldReason === 'PaymentOutcomeUnknown') {
+                                            <div class="mjo-so-sub" data-testid="standing-order-unknown-payment-warning">
+                                                <strong>Warning:</strong> Gateway payment outcome is unknown. Verify in the payment portal that no charge succeeded before skipping or cancelling (order will be voided, never deleted).
+                                                <label class="mjo-so-inline-confirm">
+                                                    <input
+                                                        type="checkbox"
+                                                        [(ngModel)]="ConfirmNoChargeByHoldID[h.ID]"
+                                                        data-testid="standing-order-confirm-no-charge-checkbox" />
+                                                    <span>Confirmed no gateway charge exists</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    [(ngModel)]="ConfirmNoChargeNoteByHoldID[h.ID]"
+                                                    placeholder="Verification note"
+                                                    aria-label="Gateway verification note" />
+                                            </div>
+                                        }
                                     </div>
                                     <div class="mjo-so-hold-actions">
                                         <button type="button" class="mjo-so-btn mjo-so-btn--primary" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Retry')">Retry</button>
@@ -503,6 +520,13 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                 display: flex;
                 gap: 6px;
             }
+            .mjo-so-inline-confirm {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                margin-right: 8px;
+                color: var(--mj-text-primary);
+            }
             .mjo-so-btn {
                 padding: 5px 10px;
                 border-radius: var(--mj-radius-sm, 6px);
@@ -573,6 +597,9 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
     public SavingLine = false;
     public CustomerPaymentMethods: Array<{ ID: string; DisplayLabel: string | null }> = [];
     public RetryPaymentMethodID = '';
+    /** F-2 (Cycle 4): Per-hold operator confirmation that no gateway charge exists before Skip/Cancel on PaymentOutcomeUnknown. */
+    public ConfirmNoChargeByHoldID: Record<string, boolean> = {};
+    public ConfirmNoChargeNoteByHoldID: Record<string, string> = {};
 
     /** F-13: Track selected payment mode explicitly so choosing InvoiceTerms renders the terms picker even before a terms ID is chosen. */
     private selectedPaymentMode: StandingOrderFormPaymentMode | null = null;
@@ -808,6 +835,14 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
     }
 
     public async ResolveHold(fulfillmentID: string, action: 'Retry' | 'Skip' | 'Cancel'): Promise<void> {
+        const hold = (this.HeldFulfillments ?? []).find((h) => h.ID === fulfillmentID);
+        const isUnknownOutcome = hold?.HoldReason === 'PaymentOutcomeUnknown';
+        if ((action === 'Skip' || action === 'Cancel') && isUnknownOutcome && !this.ConfirmNoChargeByHoldID[fulfillmentID]) {
+            this.HoldStatusMessage =
+                'Verify the payment gateway and check "Confirmed no gateway charge exists" before skipping or cancelling a PaymentOutcomeUnknown hold.';
+            this.cdr.markForCheck();
+            return;
+        }
         this.ResolvingHold = true;
         this.HoldStatusMessage = null;
         this.cdr.markForCheck();
@@ -818,11 +853,19 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
                 Action: action,
                 NewCustomerPaymentMethodID:
                     action === 'Retry' && this.RetryPaymentMethodID.trim() ? this.RetryPaymentMethodID.trim() : undefined,
+                ...(isUnknownOutcome && (action === 'Skip' || action === 'Cancel')
+                    ? {
+                          ConfirmNoExistingCharge: Boolean(this.ConfirmNoChargeByHoldID[fulfillmentID]),
+                          OperatorConfirmationNote: (this.ConfirmNoChargeNoteByHoldID[fulfillmentID] ?? '').trim() || undefined,
+                      }
+                    : {}),
             });
             if (!res.Success || !res.Output?.Success) {
                 throw new Error(res.ErrorMessage || res.Output?.Failures?.[0]?.Error || 'Hold resolution failed.');
             }
             this.RetryPaymentMethodID = '';
+            delete this.ConfirmNoChargeByHoldID[fulfillmentID];
+            delete this.ConfirmNoChargeNoteByHoldID[fulfillmentID];
             this.HoldStatusMessage = `Hold resolved (${action}).`;
             await this.loadLinesAndHolds();
         } catch (err) {

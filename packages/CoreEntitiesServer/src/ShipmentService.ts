@@ -445,6 +445,10 @@ export async function PlanShipmentsOnConfirm(
         shipment.NewRecord();
         shipment.OrderHeaderID = order.ID;
         shipment.ShippingProviderAccountID = account.ID;
+        const providerRec = OrdersEngine.Instance.ShippingProviderByID(account.ShippingProviderID);
+        if (providerRec?.Code === 'Manual') {
+            shipment.CarrierCode = 'Manual';
+        }
         shipment.PackageSequence = seq++;
         shipment.ServiceLevel = account.DefaultServiceLevel ?? null;
         shipment.Status = 'Pending';
@@ -718,7 +722,9 @@ export async function PlanShipments(
             }
 
             shipment.ShippingProviderAccountID = AccountID;
-            shipment.CarrierCode = box.CarrierCode ?? null;
+            const acctRec = OrdersEngine.Instance.ShippingProviderAccountByID(AccountID);
+            const provRec = acctRec ? OrdersEngine.Instance.ShippingProviderByID(acctRec.ShippingProviderID) : undefined;
+            shipment.CarrierCode = box.CarrierCode ?? (provRec?.Code === 'Manual' ? 'Manual' : null);
             shipment.ServiceLevel = box.ServiceLevel ?? AccountDefaultService ?? null;
             shipment.LabelFormat = AccountLabelFormat;
             shipment.WeightValue = box.WeightValue ?? null;
@@ -1897,6 +1903,10 @@ export async function CancelShipment(
     reason: string | null | undefined,
     provider: IMetadataProvider,
     user: UserInfo,
+    options?: {
+        ConfirmNoExistingLabel?: boolean;
+        OperatorConfirmationNote?: string | null;
+    },
 ): Promise<OrdersCancelShipmentOutput> {
     const id = RequireUUID(orderShipmentID, 'OrderShipmentID');
     const shipment = await provider.GetEntityObject<mjBizAppsOrdersOrderShipmentEntity>(ORDER_SHIPMENT_ENTITY, user);
@@ -1918,6 +1928,50 @@ export async function CancelShipment(
             Status: shipment.Status,
             Outcome: 'Refused',
         };
+    }
+
+    // F-5 (Cycle 4): Allow operator-confirmed closure of a CancelRequested or ManualReviewRequired shipment
+    // with no TrackingNumber once the carrier portal has been verified!
+    if (
+        !shipment.TrackingNumber &&
+        (shipment.Status === 'CancelRequested' ||
+            (shipment.Status === 'LabelFailed' && shipment.LastErrorCode === 'ManualReviewRequired'))
+    ) {
+        if (options?.ConfirmNoExistingLabel) {
+            const noteSuffix = options.OperatorConfirmationNote?.trim()
+                ? `: ${options.OperatorConfirmationNote.trim()}`
+                : '';
+            const auditLine = `[Operator confirmed no active carrier label exists${noteSuffix}]`;
+            shipment.Notes = shipment.Notes?.trim() ? `${shipment.Notes.trim()}\n${auditLine}` : auditLine;
+            shipment.Status = 'Cancelled';
+            shipment.CancelledAt = new Date();
+            shipment.CancelReason = reason ?? shipment.CancelReason ?? 'Cancelled after operator verified no active carrier label';
+            shipment.LeaseUntil = null;
+            shipment.NextAttemptAt = null;
+            shipment.LastErrorCode = null;
+            shipment.LastError = null;
+            if (!(await shipment.Save())) {
+                return {
+                    Success: false,
+                    Message: `Could not persist Cancelled status: ${shipment.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                    OrderShipmentID: id,
+                    Status: shipment.Status,
+                    Outcome: 'Refused',
+                };
+            }
+            await recordSystemShipmentEvent(shipment, 'Cancelled', 'System', shipment.CancelReason, provider, user);
+            return { Success: true, OrderShipmentID: id, Status: 'Cancelled', Outcome: 'Cancelled' };
+        }
+        if (shipment.Status === 'CancelRequested') {
+            return {
+                Success: false,
+                Message:
+                    'Shipment is CancelRequested without a carrier tracking number. Verify the carrier portal has no active label and re-submit with ConfirmNoExistingLabel: true to close.',
+                OrderShipmentID: id,
+                Status: shipment.Status,
+                Outcome: 'Refused',
+            };
+        }
     }
 
     if (shipment.Status === 'Pending' || shipment.Status === 'LabelFailed') {

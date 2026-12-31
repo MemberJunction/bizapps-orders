@@ -6,7 +6,9 @@ import '@angular/compiler';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
+    OrdersCancelShipmentOperation,
     OrdersCreateShipmentLabelsOperation,
+    OrdersEngine,
     OrdersGetShipmentDocumentsOperation,
     OrdersPlanShipmentsOperation,
     OrdersResolveStandingOrderHoldOperation,
@@ -18,6 +20,7 @@ import {
     BuildSplitBoxPayload,
     FindSplitBoxQuantityMismatch,
     FormatBatchPrintLabel,
+    IsManualShipmentRow,
     IsSafeExternalShippingUrl,
     OrdersFulfillmentExceptionsWidgetComponent,
     OrdersShippingQueueWidgetComponent,
@@ -413,5 +416,158 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
         expect(line.Quantity).toBe(2);
         expect(line.MaxUnitPrice).toBe(100);
         expect(form.EditingLineID).toBeNull();
+    });
+
+    it('F-4 (Cycle 4): planned Manual shipment with CarrierCode=null is recognized via OrdersEngine and offers Manual tracking input', () => {
+        const MANUAL_ACCT = '22222222-2222-4222-8222-222222222288';
+        const MANUAL_PROV = '11111111-1111-4111-8111-111111111188';
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderAccountByID').mockImplementation((id?: string | null) =>
+            id === MANUAL_ACCT ? ({ ID: MANUAL_ACCT, ShippingProviderID: MANUAL_PROV } as never) : undefined,
+        );
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderByID').mockImplementation((id?: string | null) =>
+            id === MANUAL_PROV ? ({ ID: MANUAL_PROV, Code: 'Manual' } as never) : undefined,
+        );
+
+        const plannedManualRow: ShippingQueueShipmentRow = {
+            ID: 'ship-man-null-carrier',
+            OrderHeaderID: 'o-man',
+            OrderHeader: 'ORD-MAN-1',
+            ShippingProviderAccountID: MANUAL_ACCT,
+            CarrierCode: null,
+            PackageSequence: 1,
+            Status: 'Pending',
+            TrackingNumber: null,
+            ServiceLevel: null,
+            LabelFormat: 'PDF',
+            LastErrorCode: null,
+            LastError: null,
+        };
+        expect(IsManualShipmentRow(plannedManualRow)).toBe(true);
+
+        const widget = Object.create(OrdersShippingQueueWidgetComponent.prototype) as OrdersShippingQueueWidgetComponent;
+        expect(widget.IsManualRow(plannedManualRow)).toBe(true);
+    });
+
+    it('F-5 (Cycle 4): CancelRequested rows stay visible in FailedRows and operator can Confirm & Retry or Confirm & Close ManualReviewRequired rows', async () => {
+        const rows: ShippingQueueShipmentRow[] = [
+            {
+                ID: 'ship-mrr-1',
+                OrderHeaderID: 'o-1',
+                OrderHeader: 'ORD-MRR',
+                ShippingProviderAccountID: 'a-ups',
+                CarrierCode: 'UPS',
+                PackageSequence: 1,
+                Status: 'LabelFailed',
+                TrackingNumber: null,
+                ServiceLevel: '03',
+                LabelFormat: 'PNG',
+                LastErrorCode: 'ManualReviewRequired',
+                LastError: 'UPS timeout; verify carrier portal.',
+            },
+            {
+                ID: 'ship-creq-1',
+                OrderHeaderID: 'o-2',
+                OrderHeader: 'ORD-CREQ',
+                ShippingProviderAccountID: 'a-ups',
+                CarrierCode: 'UPS',
+                PackageSequence: 1,
+                Status: 'CancelRequested',
+                TrackingNumber: null,
+                ServiceLevel: '03',
+                LabelFormat: 'PNG',
+                LastErrorCode: 'ManualReviewRequired',
+                LastError: 'Cancel requested with unknown outcome.',
+            },
+        ];
+
+        const sum = BuildShippingQueueSummary(rows);
+        expect(sum.FailedRows.map((r) => r.ID)).toEqual(['ship-mrr-1', 'ship-creq-1']);
+        expect(sum.LabelFailedCount).toBe(2);
+
+        const widget = Object.create(OrdersShippingQueueWidgetComponent.prototype) as OrdersShippingQueueWidgetComponent;
+        Object.assign(widget, {
+            cdr: mockCdr,
+            Summary: sum,
+            Working: false,
+            ErrorMessage: null,
+            StatusBanner: null,
+            ManualReviewTargetID: null,
+            ManualReviewConfirmed: false,
+            ManualReviewNote: '',
+        });
+        vi.spyOn(widget, 'loadContent').mockResolvedValue(undefined);
+
+        // Bulk retry excludes both ManualReviewRequired and CancelRequested
+        const retrySpy = vi.spyOn(OrdersRetryShipmentLabelsOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: { Attempted: 1, Succeeded: 1, Adopted: 0, Failed: 0, Details: [] },
+        } as never);
+        retrySpy.mockClear();
+        await widget.RetryFailedLabels();
+        expect(retrySpy).not.toHaveBeenCalled();
+
+        // Per-row Confirm & Retry Label sends ConfirmNoExistingLabel: true + note
+        widget.OpenManualReviewConfirm('ship-mrr-1');
+        widget.ManualReviewConfirmed = true;
+        widget.ManualReviewNote = 'Checked UPS portal, no label';
+        await widget.ConfirmAndRetryManualReview('ship-mrr-1');
+        expect(retrySpy).toHaveBeenCalledWith({
+            OrderShipmentIDs: ['ship-mrr-1'],
+            Preview: false,
+            ConfirmNoExistingLabel: true,
+            OperatorConfirmationNote: 'Checked UPS portal, no label',
+        });
+
+        // Per-row Confirm & Close Cancel on CancelRequested calls OrdersCancelShipmentOperation with ConfirmNoExistingLabel: true
+        const cancelSpy = vi.spyOn(OrdersCancelShipmentOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: { Success: true, OrderShipmentID: 'ship-creq-1', Status: 'Cancelled', Outcome: 'Cancelled' },
+        } as never);
+        widget.OpenManualReviewConfirm('ship-creq-1');
+        widget.ManualReviewConfirmed = true;
+        widget.ManualReviewNote = 'Confirmed voided in UPS portal';
+        await widget.ConfirmAndCloseManualReview('ship-creq-1');
+        expect(cancelSpy).toHaveBeenCalledWith({
+            OrderShipmentID: 'ship-creq-1',
+            Reason: 'Confirmed voided in UPS portal',
+            ConfirmNoExistingLabel: true,
+            OperatorConfirmationNote: 'Confirmed voided in UPS portal',
+        });
+    });
+
+    it('F-2 (Cycle 4): StandingOrderForm requires explicit confirmation before Skip/Cancel on PaymentOutcomeUnknown hold', async () => {
+        const form = Object.create(BizAppsStandingOrderFormComponent.prototype) as BizAppsStandingOrderFormComponent;
+        Object.assign(form, {
+            cdr: mockCdr,
+            ResolvingHold: false,
+            HoldStatusMessage: null,
+            RetryPaymentMethodID: '',
+            ConfirmNoChargeByHoldID: {},
+            ConfirmNoChargeNoteByHoldID: {},
+            HeldFulfillments: [{ ID: 'sof-unk-1', HoldReason: 'PaymentOutcomeUnknown' }],
+        });
+        vi.spyOn(form as unknown as { loadLinesAndHolds: () => Promise<void> }, 'loadLinesAndHolds').mockResolvedValue(undefined);
+        const resolveSpy = vi.spyOn(OrdersResolveStandingOrderHoldOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: { Success: true, Resolved: [{ StandingOrderFulfillmentID: 'sof-unk-1', NewStatus: 'Skipped' }], Failures: [] },
+        } as never);
+        resolveSpy.mockClear();
+
+        // Unchecked -> blocked client-side
+        await form.ResolveHold('sof-unk-1', 'Skip');
+        expect(resolveSpy).not.toHaveBeenCalled();
+        expect(form.HoldStatusMessage).toMatch(/Confirmed no gateway charge exists/);
+
+        // Checked -> sends ConfirmNoExistingCharge: true + OperatorConfirmationNote
+        form.ConfirmNoChargeByHoldID['sof-unk-1'] = true;
+        form.ConfirmNoChargeNoteByHoldID['sof-unk-1'] = 'Checked Stripe: no charge';
+        await form.ResolveHold('sof-unk-1', 'Skip');
+        expect(resolveSpy).toHaveBeenCalledWith({
+            StandingOrderFulfillmentIDs: ['sof-unk-1'],
+            Action: 'Skip',
+            NewCustomerPaymentMethodID: undefined,
+            ConfirmNoExistingCharge: true,
+            OperatorConfirmationNote: 'Checked Stripe: no charge',
+        });
     });
 });

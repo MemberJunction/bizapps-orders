@@ -1854,4 +1854,127 @@ describe('ShipmentService orchestration (F-1, F-2, F-3, F-4, F-5, F-20, F-21, F-
         expect(partOut.Failed[0]?.ErrorCode).toBe('BoxNeedsReplan');
         expect(sPartial.Status).toBe('Pending');
     });
+
+    it('F-4 & F-5 (Cycle 4): PlanShipments stamps CarrierCode=Manual for Manual accounts, and CancelShipment closes CancelRequested/ManualReviewRequired only with ConfirmNoExistingLabel', async () => {
+        // 1. F-4: PlanShipments for a Manual account stamps CarrierCode = 'Manual' automatically when box.CarrierCode is omitted
+        const MANUAL_ACCT = '22222222-2222-4222-8222-222222222299';
+        const MANUAL_PROV = '11111111-1111-4111-8111-111111111199';
+        const manualAcctObj = {
+            ID: MANUAL_ACCT,
+            Name: 'Local Manual',
+            CompanyID: 'c-1',
+            ShippingProviderID: MANUAL_PROV,
+            Status: 'Active',
+            IsDefault: true,
+            Priority: 10,
+            StartsAt: null,
+            EndsAt: null,
+            LabelFormat: 'PDF',
+            DefaultServiceLevel: 'Manual',
+        };
+        const manualProvObj = { ID: MANUAL_PROV, Code: 'Manual', Name: 'Manual', IsActive: true };
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderAccounts', 'get').mockReturnValue([manualAcctObj] as never);
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviders', 'get').mockReturnValue([manualProvObj] as never);
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderAccountByID').mockImplementation((id?: string | null) =>
+            id === MANUAL_ACCT ? (manualAcctObj as never) : undefined,
+        );
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderByID').mockImplementation((id?: string | null) =>
+            id === MANUAL_PROV ? (manualProvObj as never) : undefined,
+        );
+
+        const createdShipments: Array<Record<string, unknown>> = [];
+        const runViewManual = vi.fn().mockImplementation(async (p: { EntityName: string }) => {
+            if (p.EntityName === 'MJ_BizApps_Orders: Order Headers') {
+                return {
+                    Success: true,
+                    Results: [
+                        {
+                            ID: ORDER_ID,
+                            CompanyID: 'c-1',
+                            OrderNumber: 'ORD-MAN',
+                            Status: 'Confirmed',
+                            ShipToAddressID: null,
+                            ShipToAddressSnapshot: '{"City":"Madison"}',
+                            ShipToPersonID: null,
+                            ShipToOrganizationID: null,
+                        },
+                    ],
+                };
+            }
+            if (p.EntityName === 'MJ_BizApps_Orders: Order Lines') {
+                return {
+                    Success: true,
+                    Results: [{ ID: LINE_ID, OrderHeaderID: ORDER_ID, Quantity: 2, IsRollupParent: false, ReversesOrderLineID: null }],
+                };
+            }
+            return { Success: true, Results: [] };
+        });
+        const provManualPlan = {
+            BeginTransaction: vi.fn().mockResolvedValue(undefined),
+            CommitTransaction: vi.fn().mockResolvedValue(undefined),
+            RollbackTransaction: vi.fn().mockResolvedValue(undefined),
+            GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                if (name.includes('Order Headers')) {
+                    return {
+                        ID: ORDER_ID,
+                        CompanyID: 'c-1',
+                        OrderNumber: 'ORD-MAN',
+                        Status: 'Confirmed',
+                        ShipToAddressSnapshot: '{"City":"Madison"}',
+                        Load: vi.fn().mockResolvedValue(true),
+                    };
+                }
+                if (name.includes('Order Shipments')) {
+                    const sh: Record<string, unknown> = {
+                        ID: SHIP_ID,
+                        NewRecord: vi.fn(),
+                        Save: vi.fn().mockResolvedValue(true),
+                    };
+                    createdShipments.push(sh);
+                    return sh;
+                }
+                return { ID: 'osl-1', NewRecord: vi.fn(), Save: vi.fn().mockResolvedValue(true) };
+            }),
+            RunView: runViewManual,
+            RunViews: vi.fn().mockImplementation(async (arr: Array<{ EntityName: string }>) =>
+                Promise.all(arr.map((p) => runViewManual(p))),
+            ),
+        } as unknown as IMetadataProvider;
+
+        const planRes = await PlanShipments(
+            { OrderHeaderID: ORDER_ID, Boxes: [{ Lines: [{ OrderLineID: LINE_ID, Quantity: 2 }] }] },
+            provManualPlan,
+            mockUser,
+        );
+        expect(planRes.Success).toBe(true);
+        expect(createdShipments[0]?.CarrierCode).toBe('Manual');
+
+        // 2. F-5: CancelShipment on CancelRequested without tracking number refuses without ConfirmNoExistingLabel,
+        // and closes to Cancelled with audit note when ConfirmNoExistingLabel: true!
+        const sCancelReq = makeShipmentEntity({
+            Status: 'CancelRequested',
+            TrackingNumber: null,
+            LastErrorCode: 'ManualReviewRequired',
+            Notes: 'UPS timeout on cancel',
+        });
+        const provClose = {
+            GetEntityObject: vi.fn().mockImplementation(async (name: string) =>
+                name.includes('Order Shipments') ? sCancelReq : { ID: 'ev-close', NewRecord: vi.fn(), Save: vi.fn().mockResolvedValue(true) },
+            ),
+            RunView: vi.fn().mockResolvedValue({ Success: true, Results: [] }),
+        } as unknown as IMetadataProvider;
+
+        const refusedClose = await CancelShipment(SHIP_ID, 'Close cancel', provClose, mockUser);
+        expect(refusedClose.Success).toBe(false);
+        expect(refusedClose.Message).toMatch(/ConfirmNoExistingLabel/);
+        expect(sCancelReq.Status).toBe('CancelRequested');
+
+        const confirmedClose = await CancelShipment(SHIP_ID, 'Verified no UPS label', provClose, mockUser, {
+            ConfirmNoExistingLabel: true,
+            OperatorConfirmationNote: 'Checked UPS portal 14:40',
+        });
+        expect(confirmedClose.Success).toBe(true);
+        expect(sCancelReq.Status).toBe('Cancelled');
+        expect(String(sCancelReq.Notes)).toContain('Checked UPS portal 14:40');
+    });
 });

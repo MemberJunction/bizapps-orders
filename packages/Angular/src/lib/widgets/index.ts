@@ -179,6 +179,7 @@ export {
     BuildSplitBoxPayload,
     FindSplitBoxQuantityMismatch,
     FormatBatchPrintLabel,
+    IsManualShipmentRow,
     IsSafeExternalShippingUrl,
     OrdersShippingQueueWidgetComponent,
     LoadOrdersShippingQueueWidget,
