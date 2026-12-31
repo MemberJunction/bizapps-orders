@@ -77,4 +77,15 @@ describe('MJCheckoutWidgetComponent — rendered presentation inputs', () => {
         expect(themed.container.style.getPropertyValue('--mj-primary-color')).toBe('#112233');
         expect(themed.container.style.getPropertyValue('--mj-border-radius')).toBe('');
     });
+
+    it('explicitly styles .mj-qty-btn color, margin, and padding so host-page button rules cannot hide +/-', () => {
+        const css = readFileSync(
+            path.join(process.cwd(), 'packages/Angular/src/lib/checkout-widget/checkout-widget.component.css'),
+            'utf8',
+        );
+        const qtyBtnBlock = css.match(/\.mj-qty-btn\s*\{[^}]*\}/)?.[0] ?? '';
+        expect(qtyBtnBlock).toMatch(/\bcolor\s*:/);
+        expect(qtyBtnBlock).toMatch(/\bmargin\s*:\s*0\b/);
+        expect(qtyBtnBlock).toMatch(/\bpadding\s*:\s*0\b/);
+    });
 });
