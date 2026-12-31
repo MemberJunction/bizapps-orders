@@ -1325,7 +1325,7 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
 }
 
 const CHARGED_CPM_WITH_PI_RE = /\[ChargedCPM:([0-9a-fA-F-]{36}):([^\]]+)\]/g;
-const CHARGED_CPM_ANY_RE = /\[ChargedCPM:([0-9a-fA-F-]{36})(?::[^\]]+)?\]/g;
+const CHARGED_CPM_LEGACY_UNSCOPED_RE = /\[ChargedCPM:([0-9a-fA-F-]{36})\]/g;
 const PENDING_PI_RE = /\[PendingPaymentIntent:([^\]]+)\]/g;
 const UNRECORDED_ATTEMPT_RE = /\[UnrecordedGatewayAttempt:([^\]]+)\]/;
 
@@ -1335,9 +1335,9 @@ function appendStandingOrderNote(existing: string | null | undefined, line: stri
 }
 
 /**
- * F-5 (Cycle 5): Extract the CustomerPaymentMethodID that actually charged `paymentIntentID`.
- * Prefers an exact `[ChargedCPM:<cpmID>:<paymentIntentID>]` match; falls back to the LAST
- * `[ChargedCPM:<cpmID>]` tag (never the first, so earlier declined cards are never picked).
+ * F-5 (Cycle 5) & F-4 (Cycle 6): Extract the CustomerPaymentMethodID that actually charged `paymentIntentID`.
+ * Prefers an exact `[ChargedCPM:<cpmID>:<paymentIntentID>]` match; NEVER falls back to a tag scoped to a
+ * different PaymentIntent ID! Only falls back to the last unscoped legacy `[ChargedCPM:<cpmID>]` tag.
  */
 function extractChargedCpmID(notes: string | null | undefined, paymentIntentID?: string | null): string | null {
     if (!notes) return null;
@@ -1351,11 +1351,11 @@ function extractChargedCpmID(notes: string | null | undefined, paymentIntentID?:
         }
         if (matched) return matched;
     }
-    let last: string | null = null;
-    for (const m of notes.matchAll(CHARGED_CPM_ANY_RE)) {
-        last = m[1];
+    let lastLegacy: string | null = null;
+    for (const m of notes.matchAll(CHARGED_CPM_LEGACY_UNSCOPED_RE)) {
+        lastLegacy = m[1];
     }
-    return last;
+    return lastLegacy;
 }
 
 function formatChargedCpmTag(cpmID: string | null | undefined, paymentIntentID?: string | null): string {
@@ -1382,6 +1382,12 @@ function standingOrderModeSignature(so: mjBizAppsOrdersStandingOrderEntity): str
     return `SavedCard:${(so.CustomerPaymentMethodID ?? '').toLowerCase()}`;
 }
 
+function standingOrderModeLabel(so: mjBizAppsOrdersStandingOrderEntity): string {
+    if (so.IsFreeOrder) return 'Free';
+    if (so.PaymentTermsTypeID) return 'InvoiceTerms';
+    return 'SavedCard';
+}
+
 @RegisterClass(BaseRemotableOperation, 'Orders.ResolveStandingOrderHold')
 export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrderHoldOperationBase {
     protected async InternalExecute(
@@ -1398,6 +1404,7 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
             : null;
 
         const handledOrderRetries = new Set<string>();
+        const failedOrderRetryErrors = new Map<string, string>();
         const rv = new RunView(provider as unknown as IRunViewProvider);
 
         for (const id of ids) {
@@ -1574,7 +1581,12 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                 if (sof.OrderHeaderID) {
                     const orderKey = sof.OrderHeaderID.toLowerCase();
                     if (handledOrderRetries.has(orderKey)) {
-                        // Already resolved together with a sibling held row on this same combined Draft order
+                        // F-5 (Cycle 6): If an earlier fulfillment on this combined order already attempted and failed
+                        // within this same call, propagate the failure WITHOUT charging the gateway a second time!
+                        const priorErr = failedOrderRetryErrors.get(orderKey);
+                        if (priorErr) {
+                            out.Failures.push({ StandingOrderFulfillmentID: id, Error: priorErr });
+                        }
                         continue;
                     }
 
@@ -1600,51 +1612,9 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     const so = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
                     await so.Load(sol.StandingOrderID);
 
-                    // F-1 (Cycle 5): Load the parent StandingOrder of EVERY held row on this combined Draft!
-                    // Refuse Retry if two standing orders on the same combined Draft now have conflicting payment modes
-                    // (e.g., SO-A switched to Free/InvoiceTerms while SO-B stayed on SavedCard) so one SO never overrides another!
-                    const parentStandingOrders = new Map<string, mjBizAppsOrdersStandingOrderEntity>();
-                    parentStandingOrders.set(so.ID.toLowerCase(), so);
-                    const uniqueSolIDs = [...new Set(orderHeldRows.map((r) => r.StandingOrderLineID).filter(Boolean))];
-                    for (const heldSolID of uniqueSolIDs) {
-                        if (heldSolID.toLowerCase() === sol.ID.toLowerCase()) continue;
-                        const otherSol = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(STANDING_ORDER_LINE_ENTITY, user);
-                        if (!(await otherSol.Load(heldSolID))) {
-                            out.Failures.push({
-                                StandingOrderFulfillmentID: id,
-                                Error: `Could not load sibling StandingOrderLine ${heldSolID} on combined order ${order.OrderNumber}.`,
-                            });
-                            parentStandingOrders.clear();
-                            break;
-                        }
-                        const otherSoKey = otherSol.StandingOrderID.toLowerCase();
-                        if (!parentStandingOrders.has(otherSoKey)) {
-                            const otherSo = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
-                            if (!(await otherSo.Load(otherSol.StandingOrderID))) {
-                                out.Failures.push({
-                                    StandingOrderFulfillmentID: id,
-                                    Error: `Could not load sibling StandingOrder ${otherSol.StandingOrderID} on combined order ${order.OrderNumber}.`,
-                                });
-                                parentStandingOrders.clear();
-                                break;
-                            }
-                            parentStandingOrders.set(otherSoKey, otherSo);
-                        }
-                    }
-                    if (parentStandingOrders.size === 0) continue;
-
-                    const distinctModeSignatures = new Set(
-                        [...parentStandingOrders.values()].map((parent) => standingOrderModeSignature(parent)),
-                    );
-                    if (distinctModeSignatures.size > 1) {
-                        out.Failures.push({
-                            StandingOrderFulfillmentID: id,
-                            Error: `Combined Draft order ${order.OrderNumber} spans standing orders with conflicting payment modes (${[...distinctModeSignatures].join(' vs ')}); align their payment modes or resolve each held line separately via Skip/Cancel.`,
-                        });
-                        continue;
-                    }
-
-                    // F-5, F-6 & F-7: Reconcile existing PaymentIntents on this order BEFORE issuing any new charge!
+                    // F-5, F-6 & F-7: Reconcile existing PaymentIntents on this order FIRST (before any payment-mode
+                    // conflict check — F-1 Cycle 6: once a Succeeded PaymentIntent exists, the customer has ALREADY paid,
+                    // so later standing-order card/mode edits MUST NOT block confirm + capture recovery!).
                     const existingIntentsRes = await rv.RunView<{
                         ID: string;
                         Status: string;
@@ -1679,6 +1649,54 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     const failedIntentIDs = new Set(
                         existingIntents.filter((pi) => pi.Status === 'Failed').map((pi) => pi.ID.toLowerCase()),
                     );
+
+                    // F-1 (Cycle 5 & Cycle 6): Load all parent StandingOrders on a combined Draft and check for
+                    // payment-mode conflicts ONLY when no PaymentIntent has succeeded yet!
+                    const parentStandingOrders = new Map<string, mjBizAppsOrdersStandingOrderEntity>();
+                    parentStandingOrders.set(so.ID.toLowerCase(), so);
+                    if (!succeededIntent) {
+                        const uniqueSolIDs = [...new Set(orderHeldRows.map((r) => r.StandingOrderLineID).filter(Boolean))];
+                        for (const heldSolID of uniqueSolIDs) {
+                            if (heldSolID.toLowerCase() === sol.ID.toLowerCase()) continue;
+                            const otherSol = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(STANDING_ORDER_LINE_ENTITY, user);
+                            if (!(await otherSol.Load(heldSolID))) {
+                                out.Failures.push({
+                                    StandingOrderFulfillmentID: id,
+                                    Error: `Could not load sibling StandingOrderLine ${heldSolID} on combined order ${order.OrderNumber}.`,
+                                });
+                                parentStandingOrders.clear();
+                                break;
+                            }
+                            const otherSoKey = otherSol.StandingOrderID.toLowerCase();
+                            if (!parentStandingOrders.has(otherSoKey)) {
+                                const otherSo = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
+                                if (!(await otherSo.Load(otherSol.StandingOrderID))) {
+                                    out.Failures.push({
+                                        StandingOrderFulfillmentID: id,
+                                        Error: `Could not load sibling StandingOrder ${otherSol.StandingOrderID} on combined order ${order.OrderNumber}.`,
+                                    });
+                                    parentStandingOrders.clear();
+                                    break;
+                                }
+                                parentStandingOrders.set(otherSoKey, otherSo);
+                            }
+                        }
+                        if (parentStandingOrders.size === 0) continue;
+
+                        const distinctModeSignatures = new Set(
+                            [...parentStandingOrders.values()].map((parent) => standingOrderModeSignature(parent)),
+                        );
+                        if (distinctModeSignatures.size > 1) {
+                            const summary = [...parentStandingOrders.values()]
+                                .map((parent) => `${parent.StandingOrderNumber || parent.ID} (${standingOrderModeLabel(parent)})`)
+                                .join(' vs ');
+                            const errMsg = `Combined Draft order ${order.OrderNumber} spans standing orders with conflicting payment modes (${summary}); align their payment modes or resolve each held line separately via Skip/Cancel.`;
+                            handledOrderRetries.add(orderKey);
+                            failedOrderRetryErrors.set(orderKey, errMsg);
+                            out.Failures.push({ StandingOrderFulfillmentID: id, Error: errMsg });
+                            continue;
+                        }
+                    }
 
                     // F-6: Allow order.Status === 'Confirmed' ONLY when a Succeeded intent exists that needs
                     // idempotent CapturePayment completion (the charge-succeeded-but-capture-failed recovery path)!
@@ -1944,6 +1962,10 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             SourceCustomerPaymentMethodID: cpmID,
                         };
 
+                        // F-5 (Cycle 6): Mark this order handled BEFORE invoking the gateway so passing multiple
+                        // fulfillments from one combined Draft NEVER charges the customer's card twice in one call!
+                        handledOrderRetries.add(orderKey);
+
                         // F-1 (Cycle 4) & F-3 (Cycle 5): Wrap Retry OpenPaymentIntent in its own try/catch so a gateway
                         // timeout/exception transitions ALL held rows to PaymentOutcomeUnknown with
                         // [UnrecordedGatewayAttempt:<key>] in Notes and raises the linked review Task!
@@ -1991,18 +2013,31 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                                 provider,
                                 user,
                             );
-                            handledOrderRetries.add(orderKey);
-                            out.Failures.push({
-                                StandingOrderFulfillmentID: id,
-                                Error: `Retry payment outcome unknown (${retryIdempotencyKey}); held as PaymentOutcomeUnknown for reconciliation: ${gwMsg}`,
-                            });
+                            const errMsg = `Retry payment outcome unknown (${retryIdempotencyKey}); held as PaymentOutcomeUnknown for reconciliation: ${gwMsg}`;
+                            failedOrderRetryErrors.set(orderKey, errMsg);
+                            out.Failures.push({ StandingOrderFulfillmentID: id, Error: errMsg });
+                            continue;
+                        }
+                        // F-4 (Cycle 6): If Retry returns in-flight `Processing` (e.g., ACH), tag every held row with
+                        // `[PendingPaymentIntent:<id>]` + `[ChargedCPM:<cpmID>:<id>]` and hold as PaymentOutcomeUnknown
+                        // so subsequent settlement captures with THIS payment method (never an earlier failed one)!
+                        if (intentRes.Success && intentRes.Status === 'Processing' && intentRes.PaymentIntentID) {
+                            const procNote = `Retry PaymentIntent ${intentRes.PaymentIntentID} is Processing at gateway [PendingPaymentIntent:${intentRes.PaymentIntentID}] ${formatChargedCpmTag(cpmID, intentRes.PaymentIntentID)}`;
+                            for (const hRow of orderHeldRows) {
+                                hRow.Status = 'Held';
+                                hRow.HoldReason = 'PaymentOutcomeUnknown';
+                                hRow.Notes = appendStandingOrderNote(hRow.Notes, procNote);
+                                await hRow.Save();
+                            }
+                            const errMsg = `Retry PaymentIntent ${intentRes.PaymentIntentID} is Processing at the gateway; waiting for settlement.`;
+                            failedOrderRetryErrors.set(orderKey, errMsg);
+                            out.Failures.push({ StandingOrderFulfillmentID: id, Error: errMsg });
                             continue;
                         }
                         if (!intentRes.Success || intentRes.Status !== 'Succeeded' || !intentRes.PaymentIntentID) {
-                            out.Failures.push({
-                                StandingOrderFulfillmentID: id,
-                                Error: intentRes.Reason ?? `Retry card charge returned status '${intentRes.Status}'.`,
-                            });
+                            const errMsg = intentRes.Reason ?? `Retry card charge returned status '${intentRes.Status}'.`;
+                            failedOrderRetryErrors.set(orderKey, errMsg);
+                            out.Failures.push({ StandingOrderFulfillmentID: id, Error: errMsg });
                             continue;
                         }
                         intentIdToCapture = intentRes.PaymentIntentID;

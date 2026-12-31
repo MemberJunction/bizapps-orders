@@ -2041,4 +2041,66 @@ describe('ShipmentService orchestration (F-1, F-2, F-3, F-4, F-5, F-20, F-21, F-
         expect(raceOut.Created).toHaveLength(0);
         expect(raceOut.Failed[0]?.ErrorCode).toBe('OrderCancelled');
     });
+
+    it('F-2 (Cycle 6): CreateShipmentLabels voids label if CancelRequested arrives during storeBase64 upload', async () => {
+        const sUploadRace = makeShipmentEntity({ Status: 'Pending', TrackingNumber: null });
+        let cancelArrivedDuringUpload = false;
+        let voidCalledAfterUpload = false;
+
+        UseShippingHttpFetch(async (url) => {
+            if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            if (url.endsWith('/ship/v1/shipments')) {
+                return jsonResponse({
+                    output: {
+                        transactionShipments: [
+                            {
+                                masterTrackingNumber: '7946-UPLOAD-RACE',
+                                pieceResponses: [
+                                    {
+                                        trackingNumber: '7946-UPLOAD-RACE',
+                                        packageDocuments: [{ encodedLabel: btoa('%PDF-1.4 upload-race') }],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                });
+            }
+            if (url.endsWith('/ship/v1/shipments/cancel')) {
+                voidCalledAfterUpload = true;
+                return jsonResponse({ output: { cancelledShipment: true } });
+            }
+            return jsonResponse({}, 404);
+        });
+
+        UseShippingFileStorage({
+            storeBase64: async () => {
+                // CancelShipment runs WHILE storeBase64 is uploading!
+                cancelArrivedDuringUpload = true;
+                return { FileID: 'file-upload-race' };
+            },
+            readBase64: async () => null,
+        });
+
+        const provUploadRace = makeOrchestrationProvider(sUploadRace);
+        const origRV = (provUploadRace as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView;
+        (provUploadRace as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView = vi.fn().mockImplementation(
+            async (p: { EntityName: string; Fields?: string[]; ExtraFilter?: string }) => {
+                if (p.EntityName === 'MJ_BizApps_Orders: Order Shipments' && p.Fields?.length === 1 && p.Fields[0] === 'Status') {
+                    return {
+                        Success: true,
+                        Results: [{ Status: cancelArrivedDuringUpload ? 'CancelRequested' : 'LabelRequested' }],
+                    };
+                }
+                return origRV(p);
+            },
+        );
+
+        const out = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provUploadRace, mockUser);
+        expect(cancelArrivedDuringUpload).toBe(true);
+        expect(voidCalledAfterUpload).toBe(true);
+        expect(sUploadRace.Status).toBe('Cancelled');
+        expect(out.Created).toHaveLength(0);
+        expect(out.Failed[0]?.ErrorCode).toBe('OrderCancelled');
+    });
 });

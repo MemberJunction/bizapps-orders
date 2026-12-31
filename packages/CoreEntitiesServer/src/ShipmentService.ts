@@ -1460,6 +1460,39 @@ export async function CreateShipmentLabels(
                 }
             }
 
+            // F-2 (Cycle 6): Re-check for concurrent cancellation (`CancelRequested` or `Cancelled`) AFTER file upload
+            // and immediately BEFORE saving `LabelCreated` so a cancel issued during storage upload voids the label!
+            if (await checkCancelRequested()) {
+                const voidRes = await Driver.CancelLabel({
+                    TrackingNumber: res.TrackingNumber ?? '',
+                    CarrierShipmentRef: res.CarrierShipmentRef,
+                    IdempotencyKey: `void-upload-race:${shipment.ID}:${Date.now()}`,
+                });
+                shipment.TrackingNumber = res.TrackingNumber ?? null;
+                shipment.CarrierShipmentRef = res.CarrierShipmentRef ?? null;
+                shipment.Status = voidRes.Success ? 'Cancelled' : 'LabelCreated';
+                shipment.CancelledAt = voidRes.Success ? new Date() : null;
+                shipment.LeaseUntil = null;
+                await shipment.Save();
+                if (!voidRes.Success) {
+                    await RaiseShipmentExceptionTask(
+                        shipment,
+                        `Cancel arrived while uploading label ${res.TrackingNumber}, and automatic void failed: ${voidRes.Reason ?? 'unknown'}`,
+                        provider,
+                        user,
+                    );
+                }
+                out.Failed.push({
+                    OrderShipmentID: shipment.ID,
+                    Status: shipment.Status,
+                    ErrorCode: 'OrderCancelled',
+                    Error: voidRes.Success
+                        ? 'Shipment cancelled while storing label; carrier label voided.'
+                        : 'Shipment cancelled while storing label; manual carrier void required.',
+                });
+                continue;
+            }
+
             shipment.Status = 'LabelCreated';
             shipment.LeaseUntil = null;
             shipment.NextAttemptAt = null;
@@ -1533,7 +1566,7 @@ export async function CreateShipmentLabels(
                 continue;
             }
 
-            // F-9: Check whether CancelRequested arrived during the failed/timed-out carrier call
+            // F-9 & F-2 (Cycle 6): Check whether CancelRequested or Cancelled arrived during the failed/timed-out carrier call
             const cancelCheck = await rv.RunView<{ Status: string }>(
                 {
                     EntityName: ORDER_SHIPMENT_ENTITY,
@@ -1544,7 +1577,8 @@ export async function CreateShipmentLabels(
                 },
                 user,
             );
-            const wasCancelRequested = Boolean(cancelCheck.Success && cancelCheck.Results?.[0]?.Status === 'CancelRequested');
+            const currentCancelStatus = cancelCheck.Success ? cancelCheck.Results?.[0]?.Status : null;
+            const wasCancelRequested = currentCancelStatus === 'CancelRequested' || currentCancelStatus === 'Cancelled';
 
             // F-4: Mark unknown carrier outcomes distinctly (`CarrierOutcomeUnknown`)
             const errorCode =
