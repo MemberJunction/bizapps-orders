@@ -2398,10 +2398,8 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
             await OutsideTransaction(
                 () =>
                     withRenewalLinks(async () => {
-                        const r = await renewWithCard(ctx, 'pm_card_chargeDeclined');
-                        run.OrderIDs.push(r.SourceOrderID, r.OrderID);
-                        run.SubscriptionIDs.push(r.SubscriptionID);
-                        run.PaymentProviderID = r.ProviderID;
+                        const r = await renewWithCard(ctx, 'pm_card_chargeDeclined', { run });
+                        run.OrderIDs.push(r.OrderID);
                         await chargeRenewals(ctx, { SubscriptionID: r.SubscriptionID, AsOfDate: r.TermStart });
                         run.CheckoutWidgetID = await soldThroughCheckout(ctx, r.SourceOrderID, r.ProviderID);
 
@@ -4011,12 +4009,11 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                     const f = Fx();
                     const account = await gatewayBillingAccount(ctx);
                     run.PaymentProviderID = account;
-                    const sub = await subscriptionWithCard(ctx, account, f.Customers.SecondOrganizationID);
-                    run.OrderIDs.push(sub.OrderID);
-                    run.SubscriptionIDs.push(sub.SubscriptionID);
+                    const sub = await subscriptionWithCard(ctx, account, f.Customers.SecondOrganizationID, undefined, run);
                     await flagPrice(ctx, account, f.Products.SubRolling, 'price_it_rolling');
                     const linked = await ensureProviderSubscriptions(ctx, { SubscriptionIDs: [sub.SubscriptionID] });
-                    const held = fakeGateway.held.find((h) => h.ProviderSubscriptionID === linked.Outcomes[0].ProviderSubscriptionID)!;
+                    const held = fakeGateway.held.find((h) => h.ProviderSubscriptionID === linked.Outcomes[0]?.ProviderSubscriptionID);
+                    Assert(held != null, `precondition: gateway subscription created: ${JSON.stringify(linked.Outcomes)}`);
                     await BusinessTimeZoneEngine.Instance.Config(false, ctx.User, ctx.Provider);
                     const anchor = DayStartUtc(isoDate(sub.Term.EndDate), BusinessTimeZoneEngine.Instance.Zone);
                     held.Invoices = [renewalInvoice({ anchor, currency: await booksIn(ctx) }, 'race')];
@@ -4049,9 +4046,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                     AssertEqual(JSON.stringify(outcomes), JSON.stringify(['AlreadyBooked', 'Booked']), 'one books; the other finds it under the lock');
 
                     // 1b. The same race for a $0 renewal (a 100% coupon: no intent, so the guard is the invoice's event).
-                    const zeroSub = await subscriptionWithCard(ctx, account, f.Customers.OrganizationID);
-                    run.OrderIDs.push(zeroSub.OrderID);
-                    run.SubscriptionIDs.push(zeroSub.SubscriptionID);
+                    const zeroSub = await subscriptionWithCard(ctx, account, f.Customers.OrganizationID, undefined, run);
                     const zeroLinked = await ensureProviderSubscriptions(ctx, { SubscriptionIDs: [zeroSub.SubscriptionID] });
                     const zeroRow = await TxOne<Record<string, unknown>>(
                         ctx,
@@ -4093,6 +4088,17 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                     AssertEqual(`${counts.Terms}|${counts.Intents}|${counts.Payments}|${counts.Orders}`, '2|1|1|1', `booked once: ${JSON.stringify(counts)}`);
                 },
                 async () => {
+                    // Collect any renewal orders created for tracked subscriptions before purging (#1071).
+                    if (run.SubscriptionIDs.length > 0) {
+                        const subList = run.SubscriptionIDs.map((i) => `'${i}'`).join(',');
+                        const extraOrders = await TxQuery<{ ID: string }>(
+                            ctx,
+                            `SELECT DISTINCT OrderHeaderID AS ID FROM ${ORDERS_SCHEMA}.OrderLine WHERE RenewsSubscriptionID IN (${subList}) OR SubscriptionID IN (${subList})`,
+                        ).catch(() => []);
+                        for (const row of extraOrders) {
+                            if (!run.OrderIDs.includes(row.ID)) run.OrderIDs.push(row.ID);
+                        }
+                    }
                     await PurgeCheckoutRun(ctx, run);
                     if (!typeExisted) await TxQuery(ctx, `DELETE FROM ${ORDERS_SCHEMA}.PaymentProviderType WHERE Code = '${IT_GATEWAY_BILLING}'`);
                 },
@@ -4167,15 +4173,14 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                     };
                     // One gateway-billed subscription with its renewal booked (committed), Stripe having refunded $200 of it.
                     const renewed = async (organizationID: string | undefined, key: string, ended: boolean) => {
-                        const sub = await subscriptionWithCard(ctx, account, organizationID);
-                        run.OrderIDs.push(sub.OrderID);
-                        run.SubscriptionIDs.push(sub.SubscriptionID);
+                        const sub = await subscriptionWithCard(ctx, account, organizationID, undefined, run);
                         if (!priceFlagged) {
                             await flagPrice(ctx, account, f.Products.SubRolling, 'price_it_rolling');
                             priceFlagged = true;
                         }
                         const linked = await ensureProviderSubscriptions(ctx, { SubscriptionIDs: [sub.SubscriptionID] });
-                        const held = fakeGateway.held.find((h) => h.ProviderSubscriptionID === linked.Outcomes[0].ProviderSubscriptionID)!;
+                        const held = fakeGateway.held.find((h) => h.ProviderSubscriptionID === linked.Outcomes[0]?.ProviderSubscriptionID);
+                        Assert(held != null, `precondition: gateway subscription created: ${JSON.stringify(linked.Outcomes)}`);
                         const anchor = DayStartUtc(isoDate(sub.Term.EndDate), zone);
                         held.Invoices = [renewalInvoice({ anchor, currency }, key)];
                         const synced = await SyncProviderSubscription(sub.SubscriptionID, { Now: anchor }, ctx.Provider, user);
@@ -4758,14 +4763,22 @@ async function stubStripeProvider(ctx: IntegrationCheckContext, active = true): 
 async function renewWithCard(
     ctx: IntegrationCheckContext,
     instrumentRef: string,
-    opts: { inactiveProvider?: boolean; organizationID?: string; billToPersonID?: string; leadDaysOnBoundary?: number; placeDraft?: boolean } = {},
+    opts: { inactiveProvider?: boolean; organizationID?: string; billToPersonID?: string; leadDaysOnBoundary?: number; placeDraft?: boolean; run?: CheckoutRun } = {},
 ): Promise<{ SubscriptionID: string; OrderID: string; TermStart: string; SourceOrderID: string; ProviderID: string }> {
     const f = Fx();
     // A second subscription in one check needs a second holder: AnnualRolling is ExtendExisting, so the
     // same holder buying again extends the first subscription instead of starting another.
     const holder = opts.organizationID ?? f.Customers.OrganizationID;
     const { SubscriptionID, Term, OrderID: SourceOrderID } = await buySubscription(ctx, 'SubRolling', 1200, undefined, undefined, holder, opts.billToPersonID);
+    // Record committed IDs immediately so OutsideTransaction cleanup still purges them if a later step fails (#1071).
+    if (opts.run) {
+        opts.run.OrderIDs.push(SourceOrderID);
+        opts.run.SubscriptionIDs.push(SubscriptionID);
+    }
     const providerID = await stubStripeProvider(ctx, !opts.inactiveProvider);
+    if (opts.run) {
+        opts.run.PaymentProviderID = providerID;
+    }
     const tenderID = f.PaymentTypeIDs.get('CreditCard');
     Assert(tenderID != null, 'precondition: a CreditCard payment type');
     // The card is the wallet's embedded Payment Detail, written through the wallet as checkout writes it
@@ -5038,10 +5051,16 @@ async function subscriptionWithCard(
     providerID: string,
     organizationID?: string,
     action?: 'ExtendExisting' | 'CreateNew',
+    run?: CheckoutRun,
 ) {
     const f = Fx();
     const holder = organizationID ?? f.Customers.OrganizationID;
     const bought = await buySubscription(ctx, 'SubRolling', 1200, undefined, undefined, holder, undefined, action);
+    // Record committed IDs immediately so OutsideTransaction cleanup still purges them if a later step fails (#1071).
+    if (run) {
+        run.OrderIDs.push(bought.OrderID);
+        run.SubscriptionIDs.push(bought.SubscriptionID);
+    }
     // Paid, as a checkout's order is: the hand-over waits while the latest term's order owes money.
     await payInFull(ctx, bought.OrderID, holder);
     const tenderID = f.PaymentTypeIDs.get('CreditCard');

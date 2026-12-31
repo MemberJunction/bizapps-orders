@@ -134,7 +134,7 @@ import {
     TermLengthChangeDays,
     IsEditable,
     UserHoldsRole,
-    mjBizAppsOrdersOrderConcessionEntity,
+    OrderConcessionEntity,
     type ConcessionTierMeasure,
     type ConcessionTierRule,
     type ConcessionValuation,
@@ -258,7 +258,7 @@ interface TermRow {
 }
 
 @RegisterClass(BaseEntity, ORDER_CONCESSION_ENTITY)
-export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionEntity {
+export class OrderConcessionEntityServer extends OrderConcessionEntity {
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         const recording = !this.IsSaved;
         if (this.escalation) return this.saveEscalation(options);

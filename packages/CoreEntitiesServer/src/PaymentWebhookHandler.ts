@@ -63,6 +63,7 @@ import {
 } from './PaymentWebhookDeliveryLog.js';
 import { EscapeSQLString } from './sql-guards.js';
 import { WithIsolatedProvider } from './isolatedProvider.js';
+import { WithPaymentIntentRowLock } from './paymentIntentRowLock.js';
 import { SettlePaymentForEvent } from './PaymentSettlement.js';
 import { BookProviderRefunds } from './ProviderRefundBooking.js';
 import { BuildPaymentProvider, LoadPaymentProviderConfig } from './PaymentProviderResolver.js';
@@ -113,6 +114,17 @@ export interface WebhookResponse {
  * to decide whether to trust attacker-controlled JSON.
  */
 export async function HandlePaymentWebhook(
+    request: WebhookRequest,
+    provider: IMetadataProvider,
+    user: UserInfo,
+): Promise<WebhookResponse> {
+    // Run the entire webhook delivery — intent lookup, ProviderEventID stamp, settlement, refund
+    // booking, subscription sync, and delivery log — on an isolated provider so unrelated requests'
+    // transactions on the shared provider cannot roll back or swallow webhook writes (#944).
+    return withIsolatedOrSharedProvider((own) => handlePaymentWebhookCore(request, own, user), provider);
+}
+
+async function handlePaymentWebhookCore(
     request: WebhookRequest,
     provider: IMetadataProvider,
     user: UserInfo,
@@ -611,31 +623,42 @@ async function applyEvent(
     provider: IMetadataProvider,
     user: UserInfo,
 ): Promise<void> {
-    const intent = await provider.GetEntityObject<mjBizAppsOrdersPaymentIntentEntity>(
-        PAYMENT_INTENT_ENTITY,
-        CompositeKey.FromID(paymentIntentID),
-        user,
-    );
-
-    if (event.Status) {
-        intent.Status = event.Status;
-        // The GATEWAY'S time of the event that set this status, which is what the next event is
-        // compared against (#475). It used to be our receipt time, which is later than the event's
-        // own time and so cannot order two events. An event that sets no status leaves it alone: it
-        // did not set the status, so it must not move the line older events are judged by.
-        if (event.OccurredAt) intent.LastEventAt = event.OccurredAt;
-    }
-    intent.ProviderEventID = event.EventID;
-
-    if (!(await intent.Save())) {
-        throw new Error(
-            `Could not record event ${event.EventID} against payment intent ${paymentIntentID}: ` +
-                `${intent.LatestResult?.CompleteMessage ?? 'unknown error'}`,
+    let appliedStatus: string | null = null;
+    await WithPaymentIntentRowLock(paymentIntentID, provider, user, async () => {
+        const intent = await provider.GetEntityObject<mjBizAppsOrdersPaymentIntentEntity>(
+            PAYMENT_INTENT_ENTITY,
+            CompositeKey.FromID(paymentIntentID),
+            user,
         );
-    }
+
+        const outOfOrder = IsOutOfOrderIntentEvent({
+            EventStatus: event.Status,
+            EventOccurredAt: event.OccurredAt,
+            CurrentStatus: intent.Status,
+            LastEventAt: intent.LastEventAt,
+        });
+
+        if (event.Status && !outOfOrder) {
+            intent.Status = event.Status;
+            appliedStatus = event.Status;
+            // The GATEWAY'S time of the event that set this status, which is what the next event is
+            // compared against (#475). It used to be our receipt time, which is later than the event's
+            // own time and so cannot order two events. An event that sets no status leaves it alone: it
+            // did not set the status, so it must not move the line older events are judged by.
+            if (event.OccurredAt) intent.LastEventAt = event.OccurredAt;
+        }
+        intent.ProviderEventID = event.EventID;
+
+        if (!(await intent.Save())) {
+            throw new Error(
+                `Could not record event ${event.EventID} against payment intent ${paymentIntentID}: ` +
+                    `${intent.LatestResult?.CompleteMessage ?? 'unknown error'}`,
+            );
+        }
+    });
 
     LogStatus(
-        `Payment intent ${paymentIntentID} is now ${event.Status ?? 'unchanged'} from event ${event.EventID}` +
+        `Payment intent ${paymentIntentID} is now ${appliedStatus ?? 'unchanged'} from event ${event.EventID}` +
             `${event.FailureReason ? ` (${event.FailureReason})` : ''}`,
     );
 }

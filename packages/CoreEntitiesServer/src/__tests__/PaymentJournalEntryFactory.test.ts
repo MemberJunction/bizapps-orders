@@ -40,4 +40,48 @@ describe('PaymentJournalEntryFactory Processing Fee', () => {
         const err = new Error('connection reset');
         await expect(factoryFailingFeeWith(err).BuildCaptureDraft(ctx)).rejects.toBe(err);
     });
+
+    it('tags both Processing Fee and Cash lines when a single dimension split is supplied (#1184)', async () => {
+        const resolver = {
+            Resolve: async (role: string) => (role === GL_ROLE.ProcessingFee ? 'acct-fee' : 'acct-cash'),
+        } as unknown as GLAccountResolver;
+        const f = new PaymentJournalEntryFactory(resolver, 'ent-payment');
+        const dims = [
+            { DimensionID: 'dim-venture', DimensionValueID: 'val-v1' },
+            { DimensionID: 'dim-product', DimensionValueID: 'val-p1' },
+        ];
+        const { Draft } = await f.BuildCaptureDraft({
+            ...ctx,
+            DimensionSplits: [{ Weight: 100, Dimensions: dims }],
+        });
+        expect(Draft?.Lines).toHaveLength(2);
+        expect(Draft?.Lines[0]).toMatchObject({ GLAccountID: 'acct-fee', DebitAmount: 3, Dimensions: dims });
+        expect(Draft?.Lines[1]).toMatchObject({ GLAccountID: 'acct-cash', CreditAmount: 3, Dimensions: dims });
+    });
+
+    it('splits Processing Fee and Cash pro rata across multiple dimension buckets and preserves exact cent totals (#1184)', async () => {
+        const resolver = {
+            Resolve: async (role: string) => (role === GL_ROLE.ProcessingFee ? 'acct-fee' : 'acct-cash'),
+        } as unknown as GLAccountResolver;
+        const f = new PaymentJournalEntryFactory(resolver, 'ent-payment');
+        const dA = [{ DimensionID: 'dim-venture', DimensionValueID: 'val-a' }];
+        const dB = [{ DimensionID: 'dim-venture', DimensionValueID: 'val-b' }];
+        const { Draft } = await f.BuildCaptureDraft({
+            ...ctx,
+            ProcessingFeeAmount: 1.0,
+            DimensionSplits: [
+                { Weight: 1, Dimensions: dA },
+                { Weight: 2, Dimensions: dB },
+            ],
+        });
+        expect(Draft?.Lines).toHaveLength(4);
+        const feeLines = Draft!.Lines.filter((l) => l.GLAccountID === 'acct-fee');
+        const cashLines = Draft!.Lines.filter((l) => l.GLAccountID === 'acct-cash');
+        expect(feeLines.map((l) => l.DebitAmount)).toEqual([0.33, 0.67]);
+        expect(cashLines.map((l) => l.CreditAmount)).toEqual([0.33, 0.67]);
+        expect(feeLines[0].Dimensions).toEqual(dA);
+        expect(cashLines[0].Dimensions).toEqual(dA);
+        expect(feeLines[1].Dimensions).toEqual(dB);
+        expect(cashLines[1].Dimensions).toEqual(dB);
+    });
 });

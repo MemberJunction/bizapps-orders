@@ -53,6 +53,7 @@ import {
     type OrdersCreateOrderFromProviderPaymentOutput,
     type mjBizAppsOrdersPaymentIntentEntity,
 } from '@mj-biz-apps/orders-entities';
+import { FirstOpenDay, IsInClosedBooks } from '@mj-biz-apps/accounting-engine-base';
 import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
 import type { GatewayCharge, PaymentProviderConfig } from './BasePaymentProvider.js';
 import { CapturePaymentOperation } from './CapturePaymentOperation.js';
@@ -119,6 +120,24 @@ export class CreateOrderFromProviderPaymentOperation extends OrdersCreateOrderFr
 }
 
 /**
+ * Decide the booking day for an unmatched gateway charge (#881).
+ *
+ * If the charge fell on or before the company's `BooksClosedThroughDate`, move the order and
+ * capture date to the first open day after close and return the original charge day so the
+ * order's description preserves it.
+ */
+export function ResolveUnmatchedChargeBookingDay(
+    chargeDay: string,
+    closedThrough: string | null,
+): { BookingDay: string; ShiftedFromChargeDay: string | null } {
+    const day = chargeDay.slice(0, 10);
+    if (closedThrough && IsInClosedBooks(day, closedThrough)) {
+        return { BookingDay: FirstOpenDay(closedThrough), ShiftedFromChargeDay: day };
+    }
+    return { BookingDay: day, ShiftedFromChargeDay: null };
+}
+
+/**
  * Steps 2 and 3 for a charge already read from the gateway. Exported so a check can supply the charge:
  * a provider in test mode runs the stub driver, which has no charges to read.
  */
@@ -151,7 +170,13 @@ export async function CreateOrderFromGatewayCharge(
     // Warmed before the transaction opens, as the other writers do: a metadata read has no business
     // inside the order's write transaction. A no-op once loaded.
     await BusinessTimeZoneEngine.Instance.Config(false, user, provider);
-    const paymentDay = charge.CreatedAt ? AsDateValue(LocalDay(charge.CreatedAt)) ?? TodayAsDateValue() : TodayAsDateValue();
+    const rawChargeDay = charge.CreatedAt ? AsDateValue(LocalDay(charge.CreatedAt)) ?? TodayAsDateValue() : TodayAsDateValue();
+    const closedThrough = await loadBooksClosedThrough(config.CompanyID, provider, user);
+    const { BookingDay, ShiftedFromChargeDay } = ResolveUnmatchedChargeBookingDay(
+        rawChargeDay.toISOString().slice(0, 10),
+        closedThrough,
+    );
+    const paymentDay = AsDateValue(BookingDay) ?? rawChargeDay;
 
     const intentRow = await loadIntent(charge.ProviderIntentID!, provider, user);
     let orderID: string;
@@ -171,7 +196,7 @@ export async function CreateOrderFromGatewayCharge(
         orderID = prior.ID;
         intentID = intentRow.ID;
     } else {
-        const created = await createOrderAndIntent(args, amount, paymentDay, provider, user);
+        const created = await createOrderAndIntent(args, amount, paymentDay, ShiftedFromChargeDay, provider, user);
         if (!('OrderID' in created)) return created;
         orderID = created.OrderID;
         intentID = created.IntentID;
@@ -195,6 +220,7 @@ async function createOrderAndIntent(
     },
     amount: number,
     orderDay: Date,
+    shiftedFromChargeDay: string | null,
     provider: IMetadataProvider,
     user: UserInfo,
 ): Promise<{ OrderID: string; IntentID: string } | Output> {
@@ -223,7 +249,10 @@ async function createOrderAndIntent(
         SetSystemOrderOrigin(order, PROVIDER_PAYMENT_ORDER_ORIGIN);
         order.OrderType = 'Sale';
         order.OrderDate = orderDay;
-        order.Description = `Created from provider payment ${args.ProviderChargeID}`;
+        const bookingDayIso = orderDay.toISOString().slice(0, 10);
+        order.Description = shiftedFromChargeDay
+            ? `Created from provider payment ${args.ProviderChargeID} (charged ${shiftedFromChargeDay}, booked on first open day ${bookingDayIso})`
+            : `Created from provider payment ${args.ProviderChargeID}`;
 
         const line = (await order.Lines.Create()) as OrderLineEntity;
         const quantity = args.Quantity ?? 1;
@@ -420,6 +449,29 @@ export async function functionalCurrency(companyID: string, provider: IMetadataP
         user,
     );
     return (r?.Results?.[0]?.FunctionalCurrencyCode ?? 'USD').trim().toUpperCase();
+}
+
+async function loadBooksClosedThrough(
+    companyID: string,
+    provider: IMetadataProvider,
+    user: UserInfo,
+): Promise<string | null> {
+    const rv = new RunView(provider as unknown as IRunViewProvider);
+    const r = await rv.RunView<{ BooksClosedThroughDate: Date | string | null }>(
+        {
+            EntityName: ACCOUNTING_PROFILE_ENTITY,
+            ExtraFilter: `ID = '${RequireUUID(companyID, 'CompanyID')}'`,
+            Fields: ['BooksClosedThroughDate'],
+            ResultType: 'simple',
+            BypassCache: true,
+        },
+        user,
+    );
+    const raw = r?.Results?.[0]?.BooksClosedThroughDate;
+    if (!raw) return null;
+    if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.toISOString().slice(0, 10);
+    const s = String(raw).trim();
+    return s.length >= 10 ? s.slice(0, 10) : null;
 }
 
 /** Tree-shaking anchor — call from the server bootstrap so @RegisterClass is retained. */

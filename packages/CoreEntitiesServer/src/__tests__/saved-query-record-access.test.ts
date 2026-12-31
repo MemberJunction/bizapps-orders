@@ -24,7 +24,7 @@ import { ReadRecordAccessReadExemptions, ReadRegisteredEntities, ReadSavedQuerie
  * can use the party pickers and the overlap review, which is not this fix's decision. Remove a name
  * when its query is scoped; the last test fails when a name here no longer reads a filtered entity.
  */
-const KNOWN_UNSCOPED: ReadonlySet<string> = new Set(['Party Customer Roster', 'Overlapping Subscriptions']);
+const KNOWN_UNSCOPED: ReadonlySet<string> = new Set();
 
 describe('saved queries respect Record Access read filters', () => {
     const queries = ReadSavedQueries();
