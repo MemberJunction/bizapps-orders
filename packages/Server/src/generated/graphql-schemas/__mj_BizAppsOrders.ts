@@ -5878,6 +5878,13 @@ export class mjBizAppsOrdersOrderHeader_ {
     @MaxLength(500)
     ExpectedPaymentNote?: string;
         
+    @Field({description: "True when this order is a free / complimentary order (for example, a CEO welcome box or standing giveaway). Every line keeps its catalog unit price for giveaway value reporting while the billed total, tax, discount, and AR are 0 with no concession approval."}) 
+    IsFreeOrder: boolean;
+        
+    @Field({nullable: true, description: "Required explanation when IsFreeOrder is true (for example, CEO welcome box or partner giveaway). Recorded for audit and giveaway value reporting."}) 
+    @MaxLength(500)
+    FreeOrderReason?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(50)
     Company?: string;
@@ -6095,6 +6102,12 @@ export class CreatemjBizAppsOrdersOrderHeaderInput {
     @Field({ nullable: true })
     ExpectedPaymentNote: string | null;
 
+    @Field({ nullable: true })
+    IsFreeOrder?: boolean;
+
+    @Field({ nullable: true })
+    FreeOrderReason: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -6233,6 +6246,12 @@ export class UpdatemjBizAppsOrdersOrderHeaderInput {
 
     @Field({ nullable: true })
     ExpectedPaymentNote?: string | null;
+
+    @Field({ nullable: true })
+    IsFreeOrder?: boolean;
+
+    @Field({ nullable: true })
+    FreeOrderReason?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

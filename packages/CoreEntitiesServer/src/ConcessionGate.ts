@@ -77,6 +77,8 @@ import {
     CONCESSION_MONEY_TOLERANCE,
     ConcessionShare,
     EffectiveShareLimit,
+    FreeOrderReasonRefusal,
+    IsFreeOrderFlag,
     ResolveRequiresSaleApproval,
     Money,
     OrdersEngine,
@@ -347,6 +349,12 @@ function formatPct(fraction: number): string {
     return `${Math.round(fraction * 1e4) / 100}%`;
 }
 
+/** Order header fields the concession gate reads (payment timing plus free-order state). */
+export interface ConcessionGateOrderHeader extends PaymentTimingOrder {
+    IsFreeOrder?: boolean | number | null;
+    FreeOrderReason?: string | null;
+}
+
 /**
  * Every reason the order may not yet reach the customer, written for the person who has to clear
  * it. Empty when nothing is outstanding.
@@ -354,8 +362,8 @@ function formatPct(fraction: number): string {
  * @param orderHeaderID  null for an order not yet saved — it can have no concession rows yet.
  * @param inMemoryLines  lines the caller holds, which win over their persisted copies.
  * @param includeLinePrices  check stated prices too (orders not yet confirmed).
- * @param header  the order's terms fields as the caller holds them (./PaymentTiming.ts `PaymentTimingOrder`); omitted,
- *                the saved header is read. With no terms stated, check 5 judges the terms the confirm save would stamp.
+ * @param header  the order's terms and free-order fields as the caller holds them; omitted,
+ *                the saved header is read for payment timing.
  */
 export async function FindUnapprovedConcessions(
     orderHeaderID: string | null,
@@ -363,7 +371,7 @@ export async function FindUnapprovedConcessions(
     includeLinePrices: boolean,
     provider: IMetadataProvider,
     user: UserInfo,
-    header?: PaymentTimingOrder,
+    header?: ConcessionGateOrderHeader,
 ): Promise<string[]> {
     return (await AssessConcessionGate(orderHeaderID, inMemoryLines, includeLinePrices, provider, user, header)).Problems;
 }
@@ -383,7 +391,7 @@ export async function AssessConcessionGate(
     includeLinePrices: boolean,
     provider: IMetadataProvider,
     user: UserInfo,
-    header?: PaymentTimingOrder,
+    header?: ConcessionGateOrderHeader,
 ): Promise<ConcessionGateReport> {
     const problems: string[] = [];
     const notes: string[] = [];
@@ -397,6 +405,14 @@ export async function AssessConcessionGate(
     }
 
     if (!includeLinePrices) return { Problems: problems, Notes: notes };
+
+    // A free order (IsFreeOrder = true with a non-empty FreeOrderReason) confirms at $0 with no
+    // discount and no concession approval, while each line keeps its catalog UnitPrice.
+    if (header && IsFreeOrderFlag(header.IsFreeOrder)) {
+        const reasonRefusal = FreeOrderReasonRefusal(header);
+        if (reasonRefusal) problems.push(reasonRefusal);
+        return { Problems: problems, Notes: notes };
+    }
 
     if (orderHeaderID) {
         const shareProblem = await shareNoLongerCovered(orderHeaderID, rows, inMemoryLines, provider, user);

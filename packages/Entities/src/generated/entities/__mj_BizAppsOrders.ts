@@ -9291,6 +9291,33 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     }
 
     /**
+    * * Field Name: IsFreeOrder
+    * * Display Name: Free Order
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when this order is a free / complimentary order (for example, a CEO welcome box or standing giveaway). Every line keeps its catalog unit price for giveaway value reporting while the billed total, tax, discount, and AR are 0 with no concession approval.
+    */
+    get IsFreeOrder(): boolean {
+        return this.Get('IsFreeOrder');
+    }
+    set IsFreeOrder(value: boolean) {
+        this.Set('IsFreeOrder', value);
+    }
+
+    /**
+    * * Field Name: FreeOrderReason
+    * * Display Name: Free Order Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Required explanation when IsFreeOrder is true (for example, CEO welcome box or partner giveaway). Recorded for audit and giveaway value reporting.
+    */
+    get FreeOrderReason(): string | null {
+        return this.Get('FreeOrderReason');
+    }
+    set FreeOrderReason(value: string | null) {
+        this.Set('FreeOrderReason', value);
+    }
+
+    /**
     * * Field Name: Company
     * * Display Name: Company Name
     * * SQL Data Type: nvarchar(50)

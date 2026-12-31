@@ -71,6 +71,7 @@
 import { IMetadataProvider, IRunViewProvider, RunView, UserInfo } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import {
+    IsFreeOrderFlag,
     LineGross,
     LoadOrdersEngine,
     OrdersEngine,
@@ -465,6 +466,13 @@ export class OrderJournalEntryFactory {
                     `DrainRecognized() and DrainBilled() inside the booking transaction and advance the ` +
                     `totals with them, or those lines' balances are wrong.`,
             );
+        }
+
+        // A free order (IsFreeOrder = true) has $0 billed total, no discount, no AR, and no
+        // revenue recognition — it intentionally produces zero journal entries while each line
+        // preserves its catalog UnitPrice for giveaway value reporting.
+        if (IsFreeOrderFlag(order.IsFreeOrder)) {
+            return [];
         }
 
         const products = await this.loadProducts(lines.map((l) => l.ProductID));
@@ -1169,6 +1177,9 @@ export class OrderJournalEntryFactory {
         measurementDate: string,
         note: string,
     ): Promise<JEDraft> {
+        if (IsFreeOrderFlag(order.IsFreeOrder)) {
+            throw new Error(`Order ${order.OrderNumber} is a free order ($0 billed) and produces no progress recognition entries.`);
+        }
         if (money(delta) === 0) {
             throw new Error(`Order line ${line.ID}: a zero delta has no entry to build.`);
         }

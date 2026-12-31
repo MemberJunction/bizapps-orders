@@ -2993,6 +2993,17 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
         * * Display Name: Expected Payment Note
         * * SQL Data Type: nvarchar(500)
         * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.`),
+    IsFreeOrder: z.boolean().describe(`
+        * * Field Name: IsFreeOrder
+        * * Display Name: Free Order
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when this order is a free / complimentary order (for example, a CEO welcome box or standing giveaway). Every line keeps its catalog unit price for giveaway value reporting while the billed total, tax, discount, and AR are 0 with no concession approval.`),
+    FreeOrderReason: z.string().nullable().describe(`
+        * * Field Name: FreeOrderReason
+        * * Display Name: Free Order Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Required explanation when IsFreeOrder is true (for example, CEO welcome box or partner giveaway). Recorded for audit and giveaway value reporting.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name

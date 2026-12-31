@@ -28,7 +28,7 @@
  */
 import { BaseEntity, BaseEntityResult, EntitySaveOptions, IRunViewProvider, RunView } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
-import { mjBizAppsOrdersOrderHeaderPaymentScheduleEntity } from '@mj-biz-apps/orders-entities';
+import { IsFreeOrderFlag, mjBizAppsOrdersOrderHeaderPaymentScheduleEntity } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { IsInstalmentIssueInProgress } from './instalmentIssueGuard.js';
 import { RequireUUID } from './sql-guards.js';
@@ -102,13 +102,17 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
         if (this.IsSaved) return null;
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
         const orderID = RequireUUID(this.OrderHeaderID, 'OrderHeaderID');
-        const header = await rv.RunView<{ CompanyID: string }>(
-            { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${orderID}'`, Fields: ['CompanyID'], ResultType: 'simple' },
+        const header = await rv.RunView<{ CompanyID: string; IsFreeOrder?: boolean | number | null }>(
+            { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${orderID}'`, Fields: ['CompanyID', 'IsFreeOrder'], ResultType: 'simple' },
             this.ContextCurrentUser,
         );
         if (!header.Success) return `Could not read the order to place the installment: ${header.ErrorMessage ?? 'unknown error'}`;
-        const companyID = header.Results?.[0]?.CompanyID;
+        const row = header.Results?.[0];
+        const companyID = row?.CompanyID;
         if (!companyID) return `Order ${orderID} was not found, so the installment has no company to bill from.`;
+        if (IsFreeOrderFlag(row?.IsFreeOrder)) {
+            return 'A free order is billed at $0 and cannot carry a payment schedule.';
+        }
         this.CompanyID = companyID;
         return null;
     }

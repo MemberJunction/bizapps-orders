@@ -38,7 +38,7 @@ import {
 } from './InvoiceBehavior.js';
 import { INSTALMENT_LINE_ALLOCATION_ENTITY, ORDER_CONCESSION_ENTITY, ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { RequireUUID } from './sql-guards.js';
-import { LoadOrdersEngine, OrdersEngine, ParseAddressSnapshot, ToISODate, type OrderAddressSnapshot } from '@mj-biz-apps/orders-entities';
+import { IsFreeOrderFlag, LoadOrdersEngine, OrdersEngine, ParseAddressSnapshot, ToISODate, type OrderAddressSnapshot } from '@mj-biz-apps/orders-entities';
 import { CalendarDayOrToday } from './calendar-day.js';
 import { RunViewsBatch } from './run-views-batch.js';
 
@@ -369,6 +369,8 @@ export async function BuildInvoiceDocuments(
         Description: str(order.Description),
         PaymentTermsName: str(order.PaymentTermsType),
         PaymentTermsNetDays: terms?.NetDays != null ? Number(terms.NetDays) : null,
+        IsFreeOrder: IsFreeOrderFlag(order.IsFreeOrder as boolean | number | null),
+        FreeOrderReason: str(order.FreeOrderReason),
     };
 
     const lines: InvoiceLineFacts[] = lineRows.map((l) => {

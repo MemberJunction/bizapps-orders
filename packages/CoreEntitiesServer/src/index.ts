@@ -932,7 +932,13 @@ export type {
 } from './BaseDeliveryChannel.js';
 export { EmailDeliveryChannel, LoadEmailDeliveryChannel } from './EmailDeliveryChannel.js';
 export { ResolveDeliveryChannel, DeliveryChannelNotConfiguredError } from './DeliveryResolver.js';
-export { LoadOrderDeliveryContacts, LoadOrderStatus, LoadExternallyInvoiced } from './DeliveryRecipientResolver.js';
+export {
+    LoadOrderDeliveryContacts,
+    LoadOrderDeliveryHeader,
+    LoadOrderStatus,
+    LoadExternallyInvoiced,
+    type OrderDeliveryHeader,
+} from './DeliveryRecipientResolver.js';
 
 export { HandlePaymentWebhook, MountPaymentWebhook } from './PaymentWebhookHandler.js';
 export { DeliveryOutcomeFor, FindPriorDelivery, RecordWebhookDelivery } from './PaymentWebhookDeliveryLog.js';
@@ -1198,6 +1204,7 @@ export {
 export { CheckoutStepLog, STALE_RUNNING_MINUTES } from './CheckoutStepLog.js';
 export type { CheckoutStepAttempt, CheckoutStepName, CheckoutStepSource, CheckoutStepStatus } from './CheckoutStepLog.js';
 export { ReplayCheckoutStepOperation, LoadReplayCheckoutStepOperation, CHECKOUT_REPLAY_AUTH } from './ReplayCheckoutStepOperation.js';
+export { FreeOrderGate, IsSystemFreeOrderWrite, MarkSystemFreeOrder, WithSystemFreeOrder } from './FreeOrderAuthority.js';
 export type {
     AttendeeInput,
     CheckoutAttendeeInput,

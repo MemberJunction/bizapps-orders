@@ -12,6 +12,7 @@ export interface PriorLineTextFacts {
     OrderHeaderID: string;
     InvoiceText: string | null;
     Description: string | null;
+    PriorOrderIsFreeOrder?: boolean | number | null;
 }
 
 export interface PriorScheduleRow {

@@ -73,6 +73,9 @@ export interface InvoiceOrderFacts {
     /** Net days from the terms record, used only when the header carries no due date. */
     PaymentTermsName: string | null;
     PaymentTermsNetDays: number | null;
+    /** True when the order was booked as a free / complimentary order ($0 billed, catalog unit prices preserved). */
+    IsFreeOrder?: boolean;
+    FreeOrderReason?: string | null;
 }
 
 /** One order line. Amounts are the engine's, already discounted and already taxed. */
@@ -898,9 +901,12 @@ export function BuildDocuments(input: {
 
     companyIDs.forEach((companyID, index) => {
         const myLines = lines.filter((l) => l.CompanyID === companyID);
-        const listSubtotal = ListSubtotalOf(myLines);
-        const discountTotal = DiscountTotalOf(myLines);
-        const netTotal = Money(myLines.reduce((s, l) => s + Number(l.LineTotalNet ?? 0), 0));
+        // On a free order, every line keeps its catalog UnitPrice for giveaway reporting while
+        // charging $0 with NO discount — do not fabricate a residual Discount row from UnitPrice - 0.
+        const isFreeOrder = !!order.IsFreeOrder;
+        const listSubtotal = isFreeOrder ? 0 : ListSubtotalOf(myLines);
+        const discountTotal = isFreeOrder ? 0 : DiscountTotalOf(myLines);
+        const netTotal = isFreeOrder ? 0 : Money(myLines.reduce((s, l) => s + Number(l.LineTotalNet ?? 0), 0));
 
         // A zero FEE is noise and drops out. A zero TAX row is kept ONLY when this document has no
         // tax to show otherwise: "Sales tax 0.00" tells a customer their exemption was applied, or
@@ -1113,7 +1119,7 @@ export function BuildDocuments(input: {
             DueDate: instalment.DueDate,
             DaysUntilDue: instalment.DueDate && amountDue > 0 ? DaysBetween(input.AsOf, instalment.DueDate) : null,
             Status: order.Status,
-            PaymentStatusLabel: PaymentStatusLabel(instalment.Amount, Money(instalment.AmountPaid + credited)),
+            PaymentStatusLabel: isFreeOrder ? 'Free' : PaymentStatusLabel(instalment.Amount, Money(instalment.AmountPaid + credited)),
 
             CompanyID: companyID,
             CompanyName: companyName(companyID),

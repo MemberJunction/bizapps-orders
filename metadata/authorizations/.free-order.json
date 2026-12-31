@@ -1,0 +1,14 @@
+[
+  {
+    "fields": {
+      "Name": "MJ.BizApps.Orders.Order.FreeOrder",
+      "ParentID": null,
+      "IsActive": true,
+      "UseAuditLog": true,
+      "Description": "Mark an order as a free / complimentary order (OrderHeader.IsFreeOrder = true) with a required FreeOrderReason. Free orders preserve catalog unit prices on each line for giveaway value reporting while charging $0 with no discount, no concession approval, and no accounting journal entries. Approved server-side system workflows (e.g., CEO welcome box or free standing orders) may set it via the server system bypass."
+    },
+    "primaryKey": {
+      "ID": "069687E6-EDB1-4829-A503-5E97CB0E0BCD"
+    }
+  }
+]

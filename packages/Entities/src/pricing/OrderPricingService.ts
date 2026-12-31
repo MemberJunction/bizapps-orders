@@ -169,6 +169,13 @@ export interface OrderPricingContext {
      * other lines on the order still price; save/confirm leaves it off and still refuses.
      */
     RecordSellabilityAsLineError?: boolean;
+    /**
+     * True when the parent order is a free / complimentary order (`OrderHeader.IsFreeOrder = true`).
+     * Each line STILL resolves and preserves its normal catalog `UnitPrice` (and `ExtendedAmount` /
+     * `ProductPriceID`) for giveaway value reporting, while discounts, promotions, charges, and tax
+     * are skipped so every line is charged at $0 with no discount.
+     */
+    IsFreeOrder?: boolean;
 }
 
 /**
@@ -269,6 +276,18 @@ export class OrderPricingService {
             if (Number(line.Quantity ?? 0) >= 0) {
                 await this.applyResolvedPrice(line);
             }
+        }
+
+        if (ctx.IsFreeOrder) {
+            for (const line of ctx.Lines) {
+                line.DiscountPct = 0;
+                line.DiscountAmount = 0;
+                line.LineTax = 0;
+                line.ChargeAmount = 0;
+            }
+            this.out.Promotions = null;
+            this.out.Charges = null;
+            return this.out;
         }
 
         this.out.Promotions = await this.decidePromotions();
@@ -656,20 +675,27 @@ export class OrderPricingService {
             }
         }
 
-        // A stated price ends it. `UnitPrice` is NOT NULL with no sentinel, so "not stated" has to
-        // be read from the field's dirty state rather than from its value — 0 is a legitimate price
-        // for a free line and must not be mistaken for silence. Changing a saved line's product
-        // without typing a new price clears the old product's stored price so the new product is priced.
+        // A stated price ends it on normal orders. `UnitPrice` is NOT NULL with no sentinel, so "not
+        // stated" has to be read from the field's dirty state rather than from its value — 0 is a
+        // legitimate price for a free line and must not be mistaken for silence. Changing a saved
+        // line's product without typing a new price clears the old product's stored price so the new
+        // product is priced.
+        //
+        // On a FREE ORDER (`ctx.IsFreeOrder = true`), always resolve the catalog price rather than
+        // keeping a hand-typed price so giveaway value reporting reflects the true catalog price and
+        // cannot be zeroed out or inflated by manual entry.
+        const isFreeOrder = Boolean(this.ctx?.IsFreeOrder);
         const field = line.GetFieldByName('UnitPrice');
         const productReplaced = IsProductReplacedWithoutPriceEdit(line);
         const stated =
+            !isFreeOrder &&
             !productReplaced &&
             (field?.Dirty === true || (line.UnitPrice ?? 0) > 0 || IsMarkedPriceStated(line));
         if (stated) {
-            if (this.ctx.IncludeDefaultsForStatedLines) await this.recordDefaultForStatedLine(line);
+            if (this.ctx?.IncludeDefaultsForStatedLines) await this.recordDefaultForStatedLine(line);
             return;
         }
-        if (productReplaced) {
+        if (productReplaced || isFreeOrder) {
             line.ProductPriceID = null;
             line.ExtendedAmount = null;
         }
@@ -678,7 +704,13 @@ export class OrderPricingService {
         try {
             resolved = await this.resolveRetryingStaleCatalog(await this.resolutionContextFor(line, product));
         } catch (err) {
-            if (!(err instanceof RevenueBandRequiredError) || !this.ctx.LeaveUndecidedBandsUnpriced) throw err;
+            if (err instanceof RevenueBandRequiredError && isFreeOrder) {
+                // Free order with an undecided revenue band: record $0 catalog value rather than
+                // blocking a complimentary giveaway on missing customer revenue metadata.
+                line.UnitPrice = 0;
+                return;
+            }
+            if (!(err instanceof RevenueBandRequiredError) || !this.ctx?.LeaveUndecidedBandsUnpriced) throw err;
             // The rep has a band to pick on this line. The rest of the order still prices.
             this.out.LineErrors.set(line, err.message);
             this.out.EngineDefaults.set(line, null);
@@ -686,6 +718,12 @@ export class OrderPricingService {
         }
 
         if (!resolved) {
+            if (isFreeOrder) {
+                // Free order with no catalog price rule (e.g., negotiated-price item): store $0
+                // without refusing the order.
+                line.UnitPrice = 0;
+                return;
+            }
             if (await this.refusesUnpricedLines()) {
                 throw new Error(
                     `Order line ${line.LineNumber} (${product?.Name ?? line.ProductID}) cannot be priced: no price ` +
