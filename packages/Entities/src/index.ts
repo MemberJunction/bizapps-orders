@@ -118,6 +118,7 @@ export * from './accessOverride';
 export * from './coverage-overlap';
 // Reversing booked money (bc-aidp-next-golive#454) — cancel, refund, credit transfer and amount change are finance's.
 export * from './order-reversal';
+export * from './order-delete';
 // Refund requests (bc-aidp-next-golive#355) — no one approves their own refund.
 export * from './refundRequest';
 export * from './permission-messages';
