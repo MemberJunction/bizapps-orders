@@ -8,7 +8,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     BuildFulfillmentExceptionsSummary,
     BuildShippingQueueSummary,
+    BuildSplitBoxPayload,
     FormatBatchPrintLabel,
+    IsSafeExternalShippingUrl,
     OrdersShippingQueueWidgetComponent,
     type ShippingQueueShipmentRow,
 } from '../lib/widgets';
@@ -64,6 +66,25 @@ describe('OrdersShippingQueueWidget pure helpers & state', () => {
         comp.CloseSplitDrawer();
         expect(comp.SplitDrawerOrderID).toBeNull();
     });
+
+    it('F-14 & F-15: BuildSplitBoxPayload builds valid two-box Lines payload and IsSafeExternalShippingUrl blocks unsafe schemes', () => {
+        const payload = BuildSplitBoxPayload('order-1', 'ship-1', 'FEDEX_GROUND', 3.5, [
+            { OrderLineID: 'line-1', TotalQuantity: 5, Box1Quantity: 3, Box2Quantity: 2 },
+        ]);
+        expect(payload.Boxes).toHaveLength(2);
+        expect(payload.Boxes[0]).toMatchObject({
+            OrderShipmentID: 'ship-1',
+            Lines: [{ OrderLineID: 'line-1', Quantity: 3 }],
+        });
+        expect(payload.Boxes[1]).toMatchObject({
+            OrderShipmentID: null,
+            Lines: [{ OrderLineID: 'line-1', Quantity: 2 }],
+        });
+
+        expect(IsSafeExternalShippingUrl('https://carrier.example/label.pdf')).toBe(true);
+        expect(IsSafeExternalShippingUrl('javascript:alert(1)')).toBe(false);
+        expect(IsSafeExternalShippingUrl('file:///etc/passwd')).toBe(false);
+    });
 });
 
 describe('OrdersFulfillmentExceptionsWidget carrier & label failure metrics', () => {
@@ -118,6 +139,8 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
         expect(form.record.PaymentTermsTypeID).toBeNull();
 
         form.SetPaymentMode('InvoiceTerms');
+        // F-13: ActivePaymentMode stays 'InvoiceTerms' even BEFORE PaymentTermsTypeID is chosen!
+        expect(form.ActivePaymentMode).toBe('InvoiceTerms');
         expect(form.record.IsFreeOrder).toBe(false);
         expect(form.record.FreeOrderReason).toBeNull();
         expect(form.record.CustomerPaymentMethodID).toBeNull();

@@ -330,8 +330,15 @@ export const FULFILLMENT_EXCEPTION_SHIPMENT_FIELDS: ReadonlyArray<keyof Fulfillm
 ];
 
 /** Builds the companion `ExtraFilter` selecting shipments in carrier `Exception` or `LabelFailed` state. */
-export function BuildFulfillmentExceptionsShipmentFilter(): string {
-    return `Status IN ('Exception', 'LabelFailed')`;
+export function BuildFulfillmentExceptionsShipmentFilter(orderHeaderIds?: readonly string[]): string {
+    const clauses = [`Status IN ('Exception', 'LabelFailed')`];
+    if (orderHeaderIds && orderHeaderIds.length > 0) {
+        const valid = orderHeaderIds.filter((id) => IsValidUUID(id));
+        if (valid.length > 0) {
+            clauses.push(`OrderHeaderID IN (${valid.map((id) => `'${id}'`).join(',')})`);
+        }
+    }
+    return clauses.join(' AND ');
 }
 
 /** Default sort: oldest unfulfilled orders first. */
@@ -1280,7 +1287,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
                           },
                       ]
                     : []),
-                ...(canReadShipments
+                ...(canReadShipments && !companyId
                     ? [
                           {
                               EntityName: MJO_ENTITIES.OrderShipment,
@@ -1306,7 +1313,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
             }
 
             const lineIdx = canReadLines ? 1 : -1;
-            const shipmentIdx = canReadShipments ? (canReadLines ? 2 : 1) : -1;
+            const shipmentIdx = canReadShipments && !companyId ? (canReadLines ? 2 : 1) : -1;
             const lineResult = lineIdx >= 0 ? results?.[lineIdx] : undefined;
             const shipmentResult = shipmentIdx >= 0 ? results?.[shipmentIdx] : undefined;
             this.loadedOrders =
@@ -1315,10 +1322,37 @@ export class OrdersFulfillmentExceptionsWidgetComponent
                 lineResult?.Success
                     ? ((lineResult.Results as FulfillmentExceptionLineRow[] | undefined) ?? [])
                     : [];
-            this.loadedShipments =
-                shipmentResult?.Success
-                    ? ((shipmentResult.Results as FulfillmentExceptionShipmentRow[] | undefined) ?? [])
-                    : [];
+
+            // F-32: When company-scoped, restrict shipments to the loaded company's OrderHeader IDs (RLS-safe two-step read)
+            if (canReadShipments && companyId) {
+                const companyOrderIds = this.loadedOrders.map((o) => o.ID).filter((id) => IsValidUUID(id));
+                if (companyOrderIds.length > 0) {
+                    const scopedRes = await rv.RunViews(
+                        [
+                            {
+                                EntityName: MJO_ENTITIES.OrderShipment,
+                                Fields: [...FULFILLMENT_EXCEPTION_SHIPMENT_FIELDS],
+                                ExtraFilter: BuildFulfillmentExceptionsShipmentFilter(companyOrderIds),
+                                MaxRows: FULFILLMENT_EXCEPTIONS_QUERY_LIMIT,
+                                ResultType: 'simple',
+                            },
+                        ],
+                        provider.CurrentUser,
+                    );
+                    if (this.isDestroyed || seq !== this.loadSequence) return;
+                    const first = scopedRes?.[0];
+                    this.loadedShipments = first?.Success
+                        ? ((first.Results as FulfillmentExceptionShipmentRow[] | undefined) ?? [])
+                        : [];
+                } else {
+                    this.loadedShipments = [];
+                }
+            } else {
+                this.loadedShipments =
+                    shipmentResult?.Success
+                        ? ((shipmentResult.Results as FulfillmentExceptionShipmentRow[] | undefined) ?? [])
+                        : [];
+            }
             this.rebuildSummary();
         } catch (err) {
             if (this.isDestroyed || seq !== this.loadSequence) {

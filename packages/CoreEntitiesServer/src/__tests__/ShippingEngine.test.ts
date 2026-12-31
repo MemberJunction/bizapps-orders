@@ -43,6 +43,14 @@ import { USPSShippingProvider } from '../USPSShippingProvider.js';
 import { DHLExpressShippingProvider } from '../DHLExpressShippingProvider.js';
 import { EasyPostShippingProvider } from '../EasyPostShippingProvider.js';
 import { ManualShippingProvider } from '../ManualShippingProvider.js';
+import {
+    CreateShipmentLabels,
+    GetShipmentDocuments,
+    IngestCarrierEvents,
+    RenderPackingSlipTemplate,
+    RetryShipmentLabels,
+    UseShippingFileStorage,
+} from '../ShipmentService.js';
 import { HandleShippingWebhook } from '../ShippingWebhookHandler.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -113,6 +121,7 @@ function makeAccountConfig(overrides: Partial<ShippingProviderAccountConfig> = {
 afterEach(() => {
     UseShippingHttpFetch(null);
     UseShippingCredentialLoader(null);
+    UseShippingFileStorage(null);
     ClearCarrierTokenCache();
     vi.restoreAllMocks();
 });
@@ -559,8 +568,11 @@ describe('All 6 BaseShippingProvider drivers against recorded HTTP fixtures', ()
             return jsonResponse({}, 404);
         });
 
-        const label = await driver.CreateLabel(makeLabelReq({ ServiceLevel: '03' }));
+        const label = await driver.CreateLabel(makeLabelReq({ ServiceLevel: '03', LabelFormat: 'PNG' }));
         expect(label).toMatchObject({ Success: true, TrackingNumber: '1Z999AA10123456784', CarrierCode: 'UPS', CarrierChargeAmount: 16.5 });
+        // F-30: UPS refuses unsupported PDF label format honestly
+        const badPdf = await driver.CreateLabel(makeLabelReq({ ServiceLevel: '03', LabelFormat: 'PDF' }));
+        expect(badPdf).toMatchObject({ Success: false, ErrorCode: 'UnsupportedLabelFormat' });
 
         const cancel = await driver.CancelLabel({ TrackingNumber: '1Z999AA10123456784', IdempotencyKey: 'u1' });
         expect(cancel).toMatchObject({ Success: false, Outcome: 'AlreadyTendered' });
@@ -629,6 +641,9 @@ describe('All 6 BaseShippingProvider drivers against recorded HTTP fixtures', ()
         const label = await driver.CreateLabel(makeLabelReq());
         expect(sawPayAuthHeader).toBe(true);
         expect(label).toMatchObject({ Success: true, TrackingNumber: '9400111899223197428490', CarrierCode: 'USPS', CarrierChargeAmount: 7.45 });
+        // F-30: USPS Labels v3 refuses unsupported PNG label format honestly
+        const badPng = await driver.CreateLabel(makeLabelReq({ LabelFormat: 'PNG' }));
+        expect(badPng).toMatchObject({ Success: false, ErrorCode: 'UnsupportedLabelFormat' });
 
         const cancel = await driver.CancelLabel({ TrackingNumber: '9400111899223197428490', IdempotencyKey: 'c1' });
         expect(cancel).toMatchObject({ Success: true, Outcome: 'Voided' });
@@ -766,6 +781,9 @@ describe('All 6 BaseShippingProvider drivers against recorded HTTP fixtures', ()
             CarrierCode: 'CanadaPost',
             CarrierChargeAmount: 12.5,
         });
+        // F-6: EasyPost refuses RateNotFound when requested service does not match any returned rate
+        const unmatched = await driver.CreateLabel(makeLabelReq({ ServiceLevel: 'OvernightPriority' }));
+        expect(unmatched).toMatchObject({ Success: false, ErrorCode: 'RateNotFound' });
 
         const cancel = await driver.CancelLabel({ TrackingNumber: 'EP123456789CA', CarrierShipmentRef: 'shp_123', IdempotencyKey: 'e1' });
         expect(cancel).toMatchObject({ Success: true, Outcome: 'Voided' });
@@ -869,5 +887,361 @@ describe('HandleShippingWebhook HTTP contract & 401 guard', () => {
         );
         expect(res.StatusCode).toBe(401);
         expect(res.Body.received).toBe(false);
+    });
+});
+
+describe('ShipmentService orchestration (F-1, F-2, F-3, F-4, F-5, F-20, F-21, F-34)', () => {
+    const SHIP_ID = '33333333-3333-4333-8333-333333333333';
+    const ORDER_ID = '11111111-1111-4111-8111-111111111111';
+    const ACCT_ID = '44444444-4444-4444-8444-444444444444';
+    const PROV_ID = '55555555-5555-4555-8555-555555555555';
+    const CRED_ID = '77777777-7777-4777-8777-777777777777';
+    const LINE_ID = '88888888-8888-4888-8888-888888888888';
+    const PROD_ID = '99999999-9999-4999-8999-999999999999';
+    const mockUser = { ID: 'u-ops', Email: 'ops@example.com' } as unknown as UserInfo;
+
+    function makeShipmentEntity(overrides: Record<string, unknown> = {}) {
+        const state: Record<string, unknown> = {
+            ID: SHIP_ID,
+            OrderHeaderID: ORDER_ID,
+            ShippingProviderAccountID: ACCT_ID,
+            PackageSequence: 1,
+            Status: 'Pending',
+            IdempotencyKey: `shp:${SHIP_ID}:0`,
+            LabelAttempt: 0,
+            Attempts: 0,
+            LeaseUntil: null,
+            NextAttemptAt: null,
+            LastErrorCode: null,
+            LastError: null,
+            TrackingNumber: null,
+            MasterTrackingNumber: null,
+            CarrierShipmentRef: null,
+            CarrierCode: null,
+            LabelFormat: 'PDF',
+            LabelFileID: null,
+            PackingSlipFileID: null,
+            LabelURL: null,
+            CarrierChargeAmount: null,
+            EstimatedDeliveryAt: null,
+            LabelCreatedAt: null,
+            CarrierAcceptedAt: null,
+            ShippedAt: null,
+            DeliveredAt: null,
+            SignedBy: null,
+            LastTrackedAt: null,
+            ShipToAddressSnapshot: JSON.stringify(SHIP_TO),
+            WeightValue: 2,
+            WeightUnit: 'LB',
+            DimensionsJSON: null,
+            LatestResult: { CompleteMessage: '' },
+            Save: vi.fn().mockResolvedValue(true),
+            Load: vi.fn().mockResolvedValue(true),
+            NewRecord: vi.fn(),
+            ...overrides,
+        };
+        return state;
+    }
+
+    function makeOrchestrationProvider(shipment: Record<string, unknown>, opts: { claimSucceeds?: boolean; orderStatus?: string } = {}) {
+        const claimSucceeds = opts.claimSucceeds !== false;
+        const orderStatus = opts.orderStatus ?? 'Confirmed';
+        const runView = vi.fn().mockImplementation(async (params: { EntityName: string; ResultType?: string }) => {
+            if (params.EntityName === 'MJ_BizApps_Orders: Order Shipments') {
+                if (params.ResultType === 'count_only') return { Success: true, TotalRowCount: 0, Results: [] };
+                return { Success: true, Results: [shipment] };
+            }
+            if (params.EntityName === 'MJ_BizApps_Orders: Order Headers') {
+                if (params.ExtraFilter?.includes("OrderType = 'Cancellation'")) return { Success: true, Results: [] };
+                return { Success: true, Results: [{ ID: ORDER_ID, OrderNumber: 'ORD-2026-0042', Status: orderStatus }] };
+            }
+            if (params.EntityName === 'MJ_BizApps_Orders: Order Shipment Lines') {
+                return { Success: true, Results: [{ OrderShipmentID: SHIP_ID, OrderLineID: LINE_ID, Quantity: 2 }] };
+            }
+            if (params.EntityName === 'MJ_BizApps_Orders: Order Lines') {
+                return { Success: true, Results: [{ ID: LINE_ID, OrderHeaderID: ORDER_ID, LineNumber: 1, ProductID: PROD_ID, Quantity: 2, FulfillmentStatus: 'Pending' }] };
+            }
+            return { Success: true, Results: [] };
+        });
+
+        const provider = {
+            CurrentUser: mockUser,
+            EntityByName: vi.fn().mockReturnValue(undefined),
+            RunView: runView,
+            RunViews: vi.fn().mockImplementation(async (arr: Array<{ EntityName: string; ResultType?: string; ExtraFilter?: string }>) =>
+                Promise.all(arr.map((p) => runView(p))),
+            ),
+            ExecuteSQL: vi.fn().mockImplementation(async () => {
+                if (!claimSucceeds) return [];
+                shipment.Status = 'LabelRequested';
+                shipment.Attempts = Number(shipment.Attempts ?? 0) + 1;
+                return [{ ID: SHIP_ID }];
+            }),
+            GetEntityObject: vi.fn().mockImplementation(async () => ({
+                ID: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                NewRecord: vi.fn(),
+                Save: vi.fn().mockResolvedValue(true),
+                LatestResult: { CompleteMessage: '' },
+            })),
+        };
+        return provider as unknown as IMetadataProvider;
+    }
+
+    beforeEach(() => {
+        vi.spyOn(OrdersEngine.Instance, 'Config').mockResolvedValue(true);
+        vi.spyOn(OrdersEngine.Instance, 'IsConfiguredForUser').mockReturnValue(true);
+        vi.spyOn(OrdersEngine.Instance, 'ShipmentEventTypeByCode').mockImplementation((code) => ({
+            ID: `et-${code}`,
+            Code: code,
+            Sequence: code === 'Delivered' ? 50 : code === 'InTransit' ? 30 : 10,
+            ResultingStatus: code === 'DroppedOff' ? 'InTransit' : code,
+            IsTerminal: code === 'Delivered' || code === 'Cancelled' || code === 'Returned',
+            IsException: code === 'Exception',
+            IsCarrierPossession: code === 'DroppedOff' || code === 'InTransit' || code === 'Delivered',
+            RaisesOutboundEvent: true,
+        }) as never);
+        vi.spyOn(OrdersEngine.Instance, 'ProductByID').mockReturnValue({
+            ID: PROD_ID,
+            SKU: 'CHEESE-BOOK-4E',
+            Name: 'Artisan Cheese Handbook <4e>',
+        } as never);
+    });
+
+    it('F-1: persists Base64-only FedEx label to MJ: Files and sets OrderShipment.LabelFileID in same save', async () => {
+        const storedFiles = new Map<string, { b64: string; contentType: string }>();
+        UseShippingFileStorage({
+            storeBase64: async ({ Base64Content, ContentType }) => {
+                const fileID = 'f1111111-1111-4111-8111-111111111111';
+                storedFiles.set(fileID, { b64: Base64Content, contentType: ContentType });
+                return { FileID: fileID, ContentType, ProviderKey: `orders/shipping/${fileID}` };
+            },
+            readBase64: async (id) => storedFiles.get(id)?.b64 ?? null,
+        });
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderAccountByID').mockReturnValue({
+            ID: ACCT_ID,
+            ShippingProviderID: PROV_ID,
+            CompanyID: 'comp-1',
+            Name: 'FedEx Sandbox',
+            CredentialID: CRED_ID,
+            CarrierAccountNumber: '740561073',
+            Status: 'Active',
+            IsLiveMode: false,
+            LabelFormat: 'PDF',
+            ConfigJSON: JSON.stringify({ shipFrom: SHIP_FROM }),
+        } as never);
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderByID').mockReturnValue({
+            ID: PROV_ID,
+            Code: 'FedEx',
+            Name: 'FedEx',
+            CredentialTypeID: 'ct-fedex',
+            IsActive: true,
+        } as never);
+        UseShippingCredentialLoader({
+            load: async () => ({ values: { clientId: 'fx', clientSecret: 'fx', environment: 'sandbox' }, isExpired: false }),
+        });
+        UseShippingHttpFetch(async (url) => {
+            if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            return jsonResponse({
+                output: {
+                    transactionShipments: [
+                        {
+                            masterTrackingNumber: '794644790138',
+                            pieceResponses: [{ trackingNumber: '794644790138', packageDocuments: [{ encodedLabel: 'JVBERi0xLjQ=' }] }],
+                        },
+                    ],
+                },
+            });
+        });
+
+        const shipment = makeShipmentEntity();
+        const provider = makeOrchestrationProvider(shipment);
+        const out = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provider, mockUser);
+
+        expect(out.Created).toHaveLength(1);
+        expect(out.Created[0].LabelFileID).toBe('f1111111-1111-4111-8111-111111111111');
+        expect(shipment.LabelFileID).toBe('f1111111-1111-4111-8111-111111111111');
+        expect(storedFiles.get('f1111111-1111-4111-8111-111111111111')).toEqual({
+            b64: 'JVBERi0xLjQ=',
+            contentType: 'application/pdf',
+        });
+    });
+
+    it('F-3: refuses ShipFromMissing before any carrier call when account has no ShipFrom address', async () => {
+        const fetchSpy = vi.fn();
+        UseShippingHttpFetch(fetchSpy);
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderAccountByID').mockReturnValue({
+            ID: ACCT_ID,
+            ShippingProviderID: PROV_ID,
+            CompanyID: 'comp-1',
+            Name: 'No ShipFrom Account',
+            CredentialID: CRED_ID,
+            Status: 'Active',
+            IsLiveMode: false,
+            LabelFormat: 'PDF',
+            ShipFromAddressID: null,
+            ConfigJSON: null,
+        } as never);
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderByID').mockReturnValue({
+            ID: PROV_ID,
+            Code: 'FedEx',
+            Name: 'FedEx',
+            CredentialTypeID: 'ct-fedex',
+            IsActive: true,
+        } as never);
+        UseShippingCredentialLoader({
+            load: async () => ({ values: { clientId: 'fx', clientSecret: 'fx', environment: 'sandbox' }, isExpired: false }),
+        });
+
+        const shipment = makeShipmentEntity();
+        const provider = makeOrchestrationProvider(shipment);
+        const out = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provider, mockUser);
+
+        expect(out.Failed[0]).toMatchObject({ ErrorCode: 'ShipFromMissing' });
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('F-5: concurrent lease contention skips shipment without calling carrier', async () => {
+        const fetchSpy = vi.fn();
+        UseShippingHttpFetch(fetchSpy);
+        const shipment = makeShipmentEntity();
+        const provider = makeOrchestrationProvider(shipment, { claimSucceeds: false });
+        const out = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provider, mockUser);
+
+        expect(out.Created).toHaveLength(0);
+        expect(out.Failed[0]).toMatchObject({ ErrorCode: 'LeaseNotAcquired' });
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('F-4: timeout sets CarrierOutcomeUnknown; Retry adopts orphan via LookupByReference on FedEx, holds ManualReviewRequired on UPS', async () => {
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderAccountByID').mockReturnValue({
+            ID: ACCT_ID,
+            ShippingProviderID: PROV_ID,
+            CompanyID: 'comp-1',
+            Name: 'FedEx Sandbox',
+            CredentialID: CRED_ID,
+            CarrierAccountNumber: '740561073',
+            Status: 'Active',
+            IsLiveMode: false,
+            LabelFormat: 'PDF',
+            ConfigJSON: JSON.stringify({ shipFrom: SHIP_FROM }),
+        } as never);
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderByID').mockReturnValue({
+            ID: PROV_ID,
+            Code: 'FedEx',
+            Name: 'FedEx',
+            CredentialTypeID: 'ct-fedex',
+            IsActive: true,
+        } as never);
+        UseShippingCredentialLoader({
+            load: async () => ({ values: { clientId: 'fx', clientSecret: 'fx', environment: 'sandbox' }, isExpired: false }),
+        });
+
+        // 1. Simulate HTTP 503 during FedEx CreateLabel -> CarrierOutcomeUnknown
+        UseShippingHttpFetch(async (url) => {
+            if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            return jsonResponse({}, 503);
+        });
+        const shipment = makeShipmentEntity();
+        const provider = makeOrchestrationProvider(shipment);
+        const failed = await CreateShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provider, mockUser);
+        expect(failed.Failed[0]).toMatchObject({ ErrorCode: 'CarrierOutcomeUnknown' });
+
+        // 2. RetryShipmentLabels on FedEx runs LookupByReference and ADOPTS the orphaned label (no 2nd purchase!)
+        let shipCalledOnRetry = false;
+        UseShippingHttpFetch(async (url) => {
+            if (url.endsWith('/oauth/token')) return jsonResponse({ access_token: 'tok', expires_in: 3600 });
+            if (url.endsWith('/track/v1/referencenumbers')) {
+                return jsonResponse({ output: { cstrackResults: [{ trackingNumberInfo: { trackingNumber: '7946-ORPHAN' } }] } });
+            }
+            if (url.endsWith('/ship/v1/shipments')) shipCalledOnRetry = true;
+            return jsonResponse({}, 404);
+        });
+        const retried = await RetryShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, provider, mockUser);
+        expect(retried.Adopted).toBe(1);
+        expect(retried.Succeeded).toBe(0);
+        expect(shipCalledOnRetry).toBe(false);
+        expect(shipment.TrackingNumber).toBe('7946-ORPHAN');
+
+        // 3. On UPS (no LookupByReference API), unknown outcome holds for ManualReviewRequired without repurchasing!
+        vi.spyOn(OrdersEngine.Instance, 'ShippingProviderByID').mockReturnValue({
+            ID: PROV_ID,
+            Code: 'UPS',
+            Name: 'UPS',
+            CredentialTypeID: 'ct-ups',
+            IsActive: true,
+        } as never);
+        const upsShipment = makeShipmentEntity({ Status: 'LabelFailed', LastErrorCode: 'CarrierOutcomeUnknown', NextAttemptAt: null });
+        const upsProvider = makeOrchestrationProvider(upsShipment);
+        const upsRetry = await RetryShipmentLabels({ OrderShipmentIDs: [SHIP_ID], Preview: false }, upsProvider, mockUser);
+        expect(upsRetry.Failed).toBe(1);
+        expect(upsShipment.LastErrorCode).toBe('ManualReviewRequired');
+    });
+
+    it('F-2: GetShipmentDocuments returns real stored ZPL and HTML-escaped packing slip with actual line items', async () => {
+        const realZpl = '^XA^FO20,20^A0N,30,30^FDREAL-CARRIER-ZPL^FS^XZ';
+        const store = new Map<string, string>([
+            ['f2222222-2222-4222-8222-222222222222', btoa(realZpl)],
+        ]);
+        UseShippingFileStorage({
+            storeBase64: async ({ Base64Content, ContentType }) => {
+                const id = `f3333333-3333-4333-8333-${String(store.size).padStart(12, '0')}`;
+                store.set(id, Base64Content);
+                return { FileID: id, ContentType, ProviderKey: `orders/shipping/${id}` };
+            },
+            readBase64: async (id) => store.get(id) ?? null,
+        });
+
+        const shipment = makeShipmentEntity({
+            Status: 'LabelCreated',
+            LabelFormat: 'ZPL',
+            LabelFileID: 'f2222222-2222-4222-8222-222222222222',
+            TrackingNumber: '794644790138',
+            CarrierCode: 'FedEx',
+            ShipToAddressSnapshot: JSON.stringify({ ...SHIP_TO, RecipientName: '<script>alert(1)</script>' }),
+        });
+        const provider = makeOrchestrationProvider(shipment);
+        const docs = await GetShipmentDocuments({ OrderShipmentIDs: [SHIP_ID], IncludePackingSlips: true }, provider, mockUser);
+
+        expect(docs.Success).toBe(true);
+        expect(docs.Documents[0].RawZPL).toBe(realZpl);
+        expect(docs.Documents[0].PackingSlipHTML).toContain('CHEESE-BOOK-4E');
+        expect(docs.Documents[0].PackingSlipHTML).toContain('Artisan Cheese Handbook &lt;4e&gt;');
+        expect(docs.Documents[0].PackingSlipHTML).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+        expect(docs.Documents[0].PackingSlipHTML).not.toContain('<script>alert(1)</script>');
+        expect(docs.MergedFileID).not.toBe(docs.Documents[0].LabelFileID);
+        expect(docs.MergedFileID).toBeTruthy();
+
+        // Also test RenderPackingSlipTemplate directly
+        const rendered = RenderPackingSlipTemplate('{{ ShipToName }}', {
+            OrderNumber: 'ORD-1',
+            PackageSequence: 1,
+            PackageCount: 1,
+            CarrierName: 'FedEx',
+            TrackingNumber: '123',
+            ShipToName: 'A & B <Co>',
+            ShipToAddressText: '1 Main',
+            Lines: [],
+        });
+        expect(rendered).toBe('A &amp; B &lt;Co&gt;');
+    });
+
+    it('F-21: IngestCarrierEvents fails closed on unconfirmed UPS terminal webhook when poll fails', async () => {
+        const shipment = makeShipmentEntity({ Status: 'InTransit', TrackingNumber: '1Z999' });
+        const provider = makeOrchestrationProvider(shipment);
+        const fakeDriver = {
+            MapCarrierEventToStandardType: () => 'Delivered' as const,
+            GetTracking: vi.fn().mockRejectedValue(new Error('UPS 503')),
+        };
+        const res = await IngestCarrierEvents(
+            shipment as never,
+            [{ CarrierEventKey: 'k-del', CarrierEventCode: 'D', EventAt: new Date('2026-06-20T12:00:00Z') }],
+            'Webhook',
+            fakeDriver as never,
+            provider,
+            mockUser,
+            { RequiresPollConfirmation: true },
+        );
+        expect(res.EventsRecorded).toBe(0);
+        expect(shipment.Status).toBe('InTransit'); // NOT prematurely marked Delivered!
     });
 });

@@ -76,6 +76,7 @@ const PERSON_ENTITY = 'MJ_BizApps_Common: People';
 const ORGANIZATION_ENTITY = 'MJ_BizApps_Common: Organizations';
 const CUSTOMER_PAYMENT_METHOD_ENTITY = 'MJ_BizApps_Orders: Customer Payment Methods';
 const PAYMENT_DETAIL_ENTITY = 'MJ_BizApps_Orders: Payment Details';
+const PAYMENT_INTENT_ENTITY = 'MJ_BizApps_Orders: Payment Intents';
 const TASK_ENTITY = 'MJ_BizApps_Tasks: Tasks';
 const TASK_TYPE_ENTITY = 'MJ_BizApps_Tasks: Task Types';
 const TASK_LINK_ENTITY = 'MJ_BizApps_Tasks: Task Links';
@@ -219,16 +220,21 @@ async function assignReviewTask(
     }
     if (userIDsToAssign.length === 0) return;
 
+    // F-12: People links to MJ User via LinkedUserID (not UserID), and we verify query Success!
     const quoted = [...new Set(userIDsToAssign)].map((id) => `'${RequireUUID(id, 'UserID')}'`).join(',');
     const people = await rv.RunView<{ ID: string }>(
         {
             EntityName: PERSON_ENTITY,
-            ExtraFilter: `UserID IN (${quoted})`,
+            ExtraFilter: `LinkedUserID IN (${quoted})`,
             Fields: ['ID'],
             ResultType: 'simple',
         },
         user,
     );
+    if (!people.Success) {
+        LogError(`[StandingOrders] Failed to query People by LinkedUserID for task ${taskID}: ${people.ErrorMessage}`);
+        return;
+    }
     for (const p of people.Results ?? []) {
         try {
             await CreateTaskAssignment(taskID, personEntity.ID, p.ID, ctx);
@@ -316,8 +322,8 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
             };
         }
 
-        const activeOrders = soRes.Results ?? [];
-        if (activeOrders.length === 0) {
+        const allActiveOrders = soRes.Results ?? [];
+        if (allActiveOrders.length === 0) {
             return {
                 Success: true,
                 Message: 'No active standing orders found.',
@@ -328,24 +334,23 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
             };
         }
 
-        // Biweekly/interval gate (skipped on targeted StandingOrderIDs runs)
-        if (!input?.StandingOrderIDs?.length) {
-            const intervalDays = OrdersSettings.StandingOrderRunIntervalDays;
-            const latestRun = activeOrders
-                .map((o) => (o.LastRunAt ? new Date(o.LastRunAt) : null))
-                .filter((d): d is Date => d !== null && !Number.isNaN(d.getTime()))
-                .sort((a, b) => b.getTime() - a.getTime())[0];
-            if (!StandingOrderBehavior.IsIntervalElapsed(latestRun, asOfDay, intervalDays)) {
-                return {
-                    Success: true,
-                    Message: `Skipped: StandingOrderRunIntervalDays (${intervalDays}) has not elapsed since ${latestRun?.toISOString()}.`,
-                    IntervalSkipped: true,
-                    ProposedOrders: [],
-                    Placed: [],
-                    Held: [],
-                    Failures: [],
-                };
-            }
+        // F-28: Evaluate StandingOrderRunIntervalDays PER standing order (skipped on targeted StandingOrderIDs runs)
+        // so that a MaxCount-truncated pass or an individual order run never blocks unrelated orders for a full interval!
+        const intervalDays = OrdersSettings.StandingOrderRunIntervalDays;
+        const activeOrders = input?.StandingOrderIDs?.length
+            ? allActiveOrders
+            : allActiveOrders.filter((o) => StandingOrderBehavior.IsIntervalElapsed(o.LastRunAt, asOfDay, intervalDays));
+
+        if (activeOrders.length === 0) {
+            return {
+                Success: true,
+                Message: `Skipped: StandingOrderRunIntervalDays (${intervalDays}) has not elapsed for any active standing order.`,
+                IntervalSkipped: true,
+                ProposedOrders: [],
+                Placed: [],
+                Held: [],
+                Failures: [],
+            };
         }
 
         // 2. Batch-load all StandingOrderLines and StandingOrderFulfillments (Rule 3)
@@ -468,7 +473,12 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                         so.Status = 'Ended';
                         so.EndedAt = new Date();
                         so.EndReason = autoEnd.Reason ?? 'Ended automatically';
-                        await so.Save();
+                        if (!(await so.Save())) {
+                            failures.push({
+                                StandingOrderID: so.ID,
+                                Error: `Failed to auto-end standing order: ${so.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                            });
+                        }
                     }
                     continue;
                 }
@@ -524,10 +534,13 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
 
                     if (!qual.Chosen) continue;
 
-                    // Missing ship-to address -> Held / NoShipToAddress
+                    // Missing ship-to address -> Held / NoShipToAddress (+ F-11 persist superseded skips!)
                     if (!resolvedAddrID) {
                         let taskID: string | null = null;
                         if (!preview) {
+                            for (const sup of qual.Superseded) {
+                                await this.recordSkipFulfillment(line, sup, 'SupersededByNewerEdition', asOfDay, provider, user);
+                            }
                             const fID = await this.recordHoldFulfillment(
                                 line,
                                 qual.Chosen,
@@ -672,8 +685,12 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
 
                     if (capExceeded) {
                         // C-3(a): drop ONLY the over-cap line and ship the rest of the combined order!
+                        // F-11: also permanently skip older superseded editions so next run never ships an older edition!
                         let taskID: string | null = null;
                         if (!preview) {
+                            for (const sup of item.Superseded) {
+                                await this.recordSkipFulfillment(item.Line, sup, 'SupersededByNewerEdition', asOfDay, provider, user);
+                            }
                             const fID = await this.recordHoldFulfillment(
                                 item.Line,
                                 item.Product,
@@ -735,12 +752,17 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                 if (orderResult.Held) {
                     held.push(...orderResult.Held);
                 }
+                if (orderResult.Failures) {
+                    failures.push(...orderResult.Failures);
+                }
 
                 // Update LastRunAt on participating standing orders (non-preview only)
                 const touchedSOs = new Map(shippableItems.map((si) => [si.Item.StandingOrder.ID.toLowerCase(), si.Item.StandingOrder]));
                 for (const so of touchedSOs.values()) {
                     so.LastRunAt = new Date();
-                    await so.Save();
+                    if (!(await so.Save())) {
+                        LogError(`[StandingOrders] Failed to stamp LastRunAt on ${so.ID}: ${so.LatestResult?.CompleteMessage}`);
+                    }
                 }
             } catch (err) {
                 const firstSO = g.Items[0]?.StandingOrder.ID ?? 'unknown';
@@ -791,6 +813,7 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
     ): Promise<{
         Placed?: OrdersRunStandingOrdersOutput['Placed'][number];
         Held?: OrdersRunStandingOrdersOutput['Held'];
+        Failures?: OrdersRunStandingOrdersOutput['Failures'];
     }> {
         const dbProvider = provider as unknown as DatabaseProviderBase;
         const hasTx = typeof dbProvider.BeginTransaction === 'function';
@@ -879,10 +902,21 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
         }
 
         // Mode 1 (Free) and Mode 3 (InvoiceTerms): confirm immediately!
+        // F-9: If confirm fails, move fulfillments to Held + raise review Task (never lose the edition silently!)
         if (g.PaymentMode === 'Free' || g.PaymentMode === 'InvoiceTerms') {
             order.Status = 'Confirmed';
             if (!(await order.Save())) {
-                throw new Error(`Could not confirm standing order ${order.OrderNumber}: ${order.LatestResult?.CompleteMessage}`);
+                const msg = order.LatestResult?.CompleteMessage ?? 'Order confirmation failed';
+                const heldList = await this.holdDraftOrderOnly(
+                    order,
+                    createdFulfillments,
+                    shippableItems.map((s) => s.Item.StandingOrder),
+                    'PaymentOutcomeUnknown',
+                    `Order confirmation failed (${g.PaymentMode}): ${msg}`,
+                    provider,
+                    user,
+                );
+                return { Held: heldList, Failures: [{ StandingOrderID: shippableItems[0].Item.StandingOrder.ID, Error: msg }] };
             }
             return {
                 Placed: {
@@ -899,7 +933,19 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
         const chargeTotal = Number(order.TotalGross ?? 0);
         if (chargeTotal <= 0) {
             order.Status = 'Confirmed';
-            await order.Save();
+            if (!(await order.Save())) {
+                const msg = order.LatestResult?.CompleteMessage ?? 'Zero-total SavedCard order confirmation failed';
+                const heldList = await this.holdDraftOrderOnly(
+                    order,
+                    createdFulfillments,
+                    shippableItems.map((s) => s.Item.StandingOrder),
+                    'PaymentOutcomeUnknown',
+                    msg,
+                    provider,
+                    user,
+                );
+                return { Held: heldList, Failures: [{ StandingOrderID: shippableItems[0].Item.StandingOrder.ID, Error: msg }] };
+            }
             return {
                 Placed: {
                     OrderHeaderID: order.ID,
@@ -987,10 +1033,20 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
             if (intentRes.Success && intentRes.Status === 'Succeeded' && intentRes.PaymentIntentID) {
                 order.Status = 'Confirmed';
                 if (!(await order.Save())) {
-                    throw new Error(`Charge succeeded, but order confirmation failed: ${order.LatestResult?.CompleteMessage}`);
+                    const confirmErr = order.LatestResult?.CompleteMessage ?? 'Order confirm failed after charge succeeded';
+                    const heldList = await this.holdDraftOrderOnly(
+                        order,
+                        createdFulfillments,
+                        shippableItems.map((s) => s.Item.StandingOrder),
+                        'PaymentOutcomeUnknown',
+                        `CRITICAL: Gateway charge ${intentRes.PaymentIntentID} succeeded, but order confirmation failed: ${confirmErr}`,
+                        provider,
+                        user,
+                    );
+                    return { Held: heldList, Failures: [{ StandingOrderID: shippableItems[0].Item.StandingOrder.ID, Error: confirmErr }] };
                 }
                 const cap = new CapturePaymentOperation();
-                await cap.ExecuteServer(
+                const capRes = await cap.ExecuteServer(
                     {
                         Amount: chargeTotal,
                         ReceivingCompanyID: g.CompanyID,
@@ -1010,6 +1066,23 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                     },
                     { provider, user, emitProgress: () => undefined },
                 );
+                // F-8: Check CapturePaymentOperation result! Never report Charged=true if capture failed!
+                if (!capRes.Success || !capRes.Output?.Success) {
+                    const capErr = capRes.ErrorMessage ?? capRes.Output?.Message ?? 'CapturePayment failed after gateway charge succeeded';
+                    const heldList = await this.holdDraftOrderOnly(
+                        order,
+                        createdFulfillments,
+                        shippableItems.map((s) => s.Item.StandingOrder),
+                        'PaymentOutcomeUnknown',
+                        `CRITICAL: Money taken on PaymentIntent ${intentRes.PaymentIntentID}, but CapturePayment failed: ${capErr}`,
+                        provider,
+                        user,
+                    );
+                    return {
+                        Held: heldList,
+                        Failures: [{ StandingOrderID: shippableItems[0].Item.StandingOrder.ID, Error: capErr }],
+                    };
+                }
                 return {
                     Placed: {
                         OrderHeaderID: order.ID,
@@ -1021,9 +1094,25 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                 };
             }
 
+            // F-8: Processing (e.g., ACH settlement) is IN-FLIGHT — NEVER treat as PaymentDeclined or pause SO!
+            if (intentRes.Success && intentRes.Status === 'Processing') {
+                const heldList = await this.holdDraftOrderOnly(
+                    order,
+                    createdFulfillments,
+                    shippableItems.map((s) => s.Item.StandingOrder),
+                    'PaymentOutcomeUnknown',
+                    `PaymentIntent ${intentRes.PaymentIntentID ?? ''} is Processing at gateway (in-flight settlement; standing order remains Active).`,
+                    provider,
+                    user,
+                );
+                return { Held: heldList };
+            }
+
             const holdReason: StandingOrderHoldReason =
                 intentRes.RequiresAuthentication
                     ? 'AuthenticationRequired'
+                    : intentRes.Success === false && !intentRes.Reason
+                    ? 'PaymentOutcomeUnknown'
                     : 'PaymentDeclined';
             const heldList = await this.holdDraftOrderAndPauseSOs(
                 order,
@@ -1050,12 +1139,56 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
     }
 
     /**
-     * C-3(b)/(c) hold rule for declined / SCA / unknown-outcome cards:
+     * Hold fulfillments and raise a linked review Task WITHOUT pausing the StandingOrder
+     * (used for in-flight ACH Processing, capture-failed-after-charge, or confirm failures).
+     */
+    private async holdDraftOrderOnly(
+        draftOrder: OrderHeaderEntity,
+        fulfillments: readonly mjBizAppsOrdersStandingOrderFulfillmentEntity[],
+        standingOrders: readonly mjBizAppsOrdersStandingOrderEntity[],
+        holdReason: StandingOrderHoldReason,
+        detail: string,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<OrdersRunStandingOrdersOutput['Held']> {
+        for (const f of fulfillments) {
+            f.Status = 'Held';
+            f.HoldReason = holdReason;
+            f.Notes = detail;
+            if (!(await f.Save())) {
+                LogError(`[StandingOrders] Failed to save Held fulfillment ${f.ID}: ${f.LatestResult?.CompleteMessage}`);
+            }
+        }
+        const held: OrdersRunStandingOrdersOutput['Held'] = [];
+        const uniqueSOs = new Map(standingOrders.map((s) => [s.ID.toLowerCase(), s]));
+        for (const so of uniqueSOs.values()) {
+            const taskID = await RaiseStandingOrderReviewTask(
+                {
+                    StandingOrder: so,
+                    Title: `Standing Order ${so.StandingOrderNumber}: ${holdReason} (${draftOrder.OrderNumber})`,
+                    Description: detail,
+                    OrderHeaderID: draftOrder.ID,
+                    FulfillmentIDs: fulfillments.map((f) => f.ID),
+                },
+                provider,
+                user,
+            );
+            held.push({
+                StandingOrderID: so.ID,
+                OrderHeaderID: draftOrder.ID,
+                Reason: holdReason,
+                TaskID: taskID,
+            });
+        }
+        return held;
+    }
+
+    /**
+     * C-3(b)/(c) hold rule for declined / SCA / unknown-outcome / inactive cards:
      *   - Keep OrderHeader in `Draft` (cannot enter `GetFulfillmentQueue`).
      *   - Move StandingOrderFulfillments to `Held` with `HoldReason`.
-     *   - Pause the StandingOrder(s) with `PauseSource = 'PaymentFailure'`.
-     *   - Create/dedupe `ORDERS_STANDING_ORDER_REVIEW` Task linked via `Task Links` to
-     *     StandingOrder, Draft OrderHeader, and held StandingOrderFulfillment(s).
+     *   - Pause the StandingOrder(s) with `PauseSource = 'PaymentFailure'` (checking Save!).
+     *   - Create/dedupe `ORDERS_STANDING_ORDER_REVIEW` Task linked via `Task Links`.
      */
     private async holdDraftOrderAndPauseSOs(
         draftOrder: OrderHeaderEntity,
@@ -1070,7 +1203,9 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
             f.Status = 'Held';
             f.HoldReason = holdReason;
             f.Notes = detail;
-            await f.Save();
+            if (!(await f.Save())) {
+                LogError(`[StandingOrders] Failed to save Held fulfillment ${f.ID}: ${f.LatestResult?.CompleteMessage}`);
+            }
         }
 
         const held: OrdersRunStandingOrdersOutput['Held'] = [];
@@ -1081,7 +1216,9 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
             so.PauseReason = `${holdReason}: ${detail}`.slice(0, 500);
             so.PausedAt = new Date();
             so.PausedByUserID = user.ID;
-            await so.Save();
+            if (!(await so.Save())) {
+                LogError(`[StandingOrders] Failed to pause StandingOrder ${so.ID} on ${holdReason}: ${so.LatestResult?.CompleteMessage}`);
+            }
 
             const taskID = await RaiseStandingOrderReviewTask(
                 {
@@ -1175,6 +1312,9 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
             ? RequireUUID(input.NewCustomerPaymentMethodID, 'NewCustomerPaymentMethodID')
             : null;
 
+        const handledOrderRetries = new Set<string>();
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+
         for (const id of ids) {
             try {
                 const sof = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
@@ -1193,62 +1333,157 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                     continue;
                 }
 
-                if (input.Action === 'Skip') {
-                    sof.Status = 'Skipped';
-                    sof.SkipReason = 'ManualSkip';
+                if (input.Action === 'Skip' || input.Action === 'Cancel') {
+                    // F-26: If this held fulfillment belongs to a Draft combined order, remove its OrderLine and re-price!
+                    if (sof.OrderHeaderID && sof.OrderLineID) {
+                        const order = await provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, user);
+                        if ((await order.Load(sof.OrderHeaderID)) && order.Status === 'Draft') {
+                            if (!order.Lines.IsLoaded) await order.Lines.Load();
+                            const targetLine = order.Lines.Items.find(
+                                (l) => l.ID.toLowerCase() === sof.OrderLineID!.toLowerCase(),
+                            );
+                            if (targetLine) {
+                                order.Lines.Remove(targetLine);
+                                if (!(await order.Save())) {
+                                    out.Failures.push({
+                                        StandingOrderFulfillmentID: id,
+                                        Error: `Could not remove skipped/cancelled line from Draft order ${order.OrderNumber}: ${order.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                                    });
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+
+                    const newStatus = input.Action === 'Skip' ? 'Skipped' : 'Cancelled';
+                    sof.Status = newStatus;
+                    sof.SkipReason = input.Action === 'Skip' ? 'ManualSkip' : null;
                     sof.HoldReason = null;
                     sof.ResolvedAt = new Date();
                     sof.ResolvedByUserID = user.ID;
                     if (input.Notes) sof.Notes = input.Notes;
-                    await sof.Save();
-                    out.Resolved.push({ StandingOrderFulfillmentID: id, NewStatus: 'Skipped', OrderHeaderID: sof.OrderHeaderID });
+                    if (!(await sof.Save())) {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `Could not save ${newStatus} fulfillment: ${sof.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                        });
+                        continue;
+                    }
+                    out.Resolved.push({ StandingOrderFulfillmentID: id, NewStatus: newStatus, OrderHeaderID: sof.OrderHeaderID });
                     continue;
                 }
 
-                if (input.Action === 'Cancel') {
-                    sof.Status = 'Cancelled';
-                    sof.HoldReason = null;
-                    sof.ResolvedAt = new Date();
-                    sof.ResolvedByUserID = user.ID;
-                    if (input.Notes) sof.Notes = input.Notes;
-                    await sof.Save();
-                    out.Resolved.push({ StandingOrderFulfillmentID: id, NewStatus: 'Cancelled', OrderHeaderID: sof.OrderHeaderID });
-                    continue;
-                }
-
-                // Action === 'Retry'
+                // Action === 'Retry' (F-7 & F-26)
                 if (sof.OrderHeaderID) {
+                    const orderKey = sof.OrderHeaderID.toLowerCase();
+                    if (handledOrderRetries.has(orderKey)) {
+                        // Already resolved together with a sibling held row on this same combined Draft order
+                        continue;
+                    }
+
                     const order = await provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, user);
                     if (!(await order.Load(sof.OrderHeaderID))) {
                         out.Failures.push({ StandingOrderFulfillmentID: id, Error: `Draft order ${sof.OrderHeaderID} not found.` });
                         continue;
                     }
-                    // If a new payment method was provided, update the parent StandingOrder and charge it
+                    // F-7: Require order to still be Draft!
+                    if (order.Status !== 'Draft') {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `Order ${order.OrderNumber} is in status '${order.Status}', not 'Draft'; cannot retry charge.`,
+                        });
+                        continue;
+                    }
+
+                    // Load ALL Held fulfillments pointing at this combined Draft order so they resolve atomically together
+                    const siblingHeldRes = await rv.RunView<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
+                        {
+                            EntityName: STANDING_ORDER_FULFILLMENT_ENTITY,
+                            ExtraFilter: `OrderHeaderID = '${RequireUUID(order.ID, 'OrderHeaderID')}' AND Status = 'Held'`,
+                            ResultType: 'entity_object',
+                        },
+                        user,
+                    );
+                    const orderHeldRows = siblingHeldRes.Success && siblingHeldRes.Results?.length ? siblingHeldRes.Results : [sof];
+
                     const sol = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(STANDING_ORDER_LINE_ENTITY, user);
                     await sol.Load(sof.StandingOrderLineID);
                     const so = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
                     await so.Load(sol.StandingOrderID);
 
+                    // F-7: Reconcile existing PaymentIntents on this Draft order BEFORE issuing any new charge!
+                    const existingIntentsRes = await rv.RunView<{ ID: string; Status: string }>(
+                        {
+                            EntityName: PAYMENT_INTENT_ENTITY,
+                            ExtraFilter: `OrderHeaderID = '${RequireUUID(order.ID, 'OrderHeaderID')}'`,
+                            Fields: ['ID', 'Status'],
+                            ResultType: 'simple',
+                        },
+                        user,
+                    );
+                    if (!existingIntentsRes.Success) {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `Could not reconcile existing payment intents for order ${order.OrderNumber}: ${existingIntentsRes.ErrorMessage}`,
+                        });
+                        continue;
+                    }
+                    const existingIntents = existingIntentsRes.Results ?? [];
+                    const processingIntent = existingIntents.find((pi) => pi.Status === 'Processing');
+                    if (processingIntent) {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `PaymentIntent ${processingIntent.ID} is still Processing at the gateway; cannot retry charge.`,
+                        });
+                        continue;
+                    }
+                    const succeededIntent = existingIntents.find((pi) => pi.Status === 'Succeeded');
+
+                    // Refuse blind recharge on PaymentOutcomeUnknown when no Succeeded intent exists to reconcile!
+                    if (!succeededIntent && orderHeldRows.some((r) => r.HoldReason === 'PaymentOutcomeUnknown')) {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: 'PaymentOutcomeUnknown cannot be automatically re-charged; reconcile the original gateway attempt first.',
+                        });
+                        continue;
+                    }
+
                     const cpmID = newCpmID ?? so.CustomerPaymentMethodID;
                     if (newCpmID) {
                         so.CustomerPaymentMethodID = newCpmID;
-                        await so.Save();
+                        if (!(await so.Save())) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: `Could not update StandingOrder payment method: ${so.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                            });
+                            continue;
+                        }
                     }
 
+                    const today = (await CalendarDayOrToday(null, provider, user)).toISOString().slice(0, 10);
+                    let intentIdToCapture: string | null = succeededIntent?.ID ?? null;
+                    let captureDetail: { PaymentProviderID: string; ProviderInstrumentRef: string; SourceCustomerPaymentMethodID: string } | null = null;
+
                     if (!so.IsFreeOrder && cpmID && Number(order.TotalGross ?? 0) > 0) {
-                        const today = (await CalendarDayOrToday(null, provider, user)).toISOString().slice(0, 10);
-                        const rv = new RunView(provider as unknown as IRunViewProvider);
-                        const cpmRes = await rv.RunView<{ ID: string; PaymentDetailID: string }>(
+                        const cpmRes = await rv.RunView<{ ID: string; IsActive: boolean; PaymentDetailID: string }>(
                             {
                                 EntityName: CUSTOMER_PAYMENT_METHOD_ENTITY,
                                 ExtraFilter: `ID = '${RequireUUID(cpmID, 'CustomerPaymentMethodID')}'`,
-                                Fields: ['ID', 'PaymentDetailID'],
+                                Fields: ['ID', 'IsActive', 'PaymentDetailID'],
                                 MaxRows: 1,
                                 ResultType: 'simple',
                             },
                             user,
                         );
-                        const pdID = cpmRes.Results?.[0]?.PaymentDetailID;
+                        const cpmRow = cpmRes.Results?.[0];
+                        if (!intentIdToCapture && (!cpmRow || !cpmRow.IsActive)) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: 'CustomerPaymentMethod is inactive; provide an active NewCustomerPaymentMethodID.',
+                            });
+                            continue;
+                        }
+                        const pdID = cpmRow?.PaymentDetailID;
                         const pdRes = pdID
                             ? await rv.RunView<{
                                   PaymentProviderID: string | null;
@@ -1273,75 +1508,130 @@ export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrde
                             });
                             continue;
                         }
-                        const intentRes = await OpenPaymentIntent(
-                            {
-                                PaymentProviderID: pd.PaymentProviderID,
-                                Amount: Number(order.TotalGross),
-                                CurrencyCode: SUPPORTED_PAYMENT_CURRENCY,
-                                OrderHeaderID: order.ID,
-                                BillToPersonID: order.BillToPersonID,
-                                BillToOrganizationID: order.BillToPersonID ? null : order.BillToOrganizationID,
-                                ProviderCustomerRef: pd.ProviderCustomerRef,
-                                ProviderInstrumentRef: pd.ProviderInstrumentRef,
-                                IdempotencyKey: `so-retry:${order.ID}:${today}`,
-                                Description: `Retry standing order ${order.OrderNumber}`,
-                            },
-                            provider,
-                            user,
-                        );
-                        if (!intentRes.Success || intentRes.Status !== 'Succeeded' || !intentRes.PaymentIntentID) {
-                            out.Failures.push({
-                                StandingOrderFulfillmentID: id,
-                                Error: intentRes.Reason ?? 'Retry card charge failed.',
-                            });
-                            continue;
+                        captureDetail = {
+                            PaymentProviderID: pd.PaymentProviderID,
+                            ProviderInstrumentRef: pd.ProviderInstrumentRef,
+                            SourceCustomerPaymentMethodID: cpmID,
+                        };
+
+                        if (!intentIdToCapture) {
+                            // F-7: Include payment method AND attempt count in idempotency key so same-day new-card retry works cleanly
+                            const attemptNumber = existingIntents.length + 1;
+                            const intentRes = await OpenPaymentIntent(
+                                {
+                                    PaymentProviderID: pd.PaymentProviderID,
+                                    Amount: Number(order.TotalGross),
+                                    CurrencyCode: SUPPORTED_PAYMENT_CURRENCY,
+                                    OrderHeaderID: order.ID,
+                                    BillToPersonID: order.BillToPersonID,
+                                    BillToOrganizationID: order.BillToPersonID ? null : order.BillToOrganizationID,
+                                    ProviderCustomerRef: pd.ProviderCustomerRef,
+                                    ProviderInstrumentRef: pd.ProviderInstrumentRef,
+                                    IdempotencyKey: `so-retry:${order.ID}:${cpmID}:${attemptNumber}`,
+                                    Description: `Retry standing order ${order.OrderNumber}`,
+                                },
+                                provider,
+                                user,
+                            );
+                            if (!intentRes.Success || intentRes.Status !== 'Succeeded' || !intentRes.PaymentIntentID) {
+                                out.Failures.push({
+                                    StandingOrderFulfillmentID: id,
+                                    Error: intentRes.Reason ?? `Retry card charge returned status '${intentRes.Status}'.`,
+                                });
+                                continue;
+                            }
+                            intentIdToCapture = intentRes.PaymentIntentID;
                         }
-                        order.Status = 'Confirmed';
-                        await order.Save();
+                    }
+
+                    // Confirm order and CHECK Save() result!
+                    order.Status = 'Confirmed';
+                    if (!(await order.Save())) {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `Order confirmation failed: ${order.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                        });
+                        continue;
+                    }
+
+                    // Capture payment if charged/reconciled and CHECK capture result BEFORE marking fulfillments Ordered!
+                    if (intentIdToCapture && captureDetail) {
                         const cap = new CapturePaymentOperation();
-                        await cap.ExecuteServer(
+                        const capRes = await cap.ExecuteServer(
                             {
                                 Amount: Number(order.TotalGross),
                                 ReceivingCompanyID: order.CompanyID,
                                 BillToOrganizationID: order.BillToOrganizationID ?? undefined,
                                 BillToPersonID: order.BillToPersonID ?? undefined,
-                                PaymentIntentID: intentRes.PaymentIntentID,
+                                PaymentIntentID: intentIdToCapture,
                                 TenderCode: 'CreditCard',
                                 PaymentDate: today,
                                 Reference: `Retry standing order ${order.OrderNumber}`,
                                 Allocations: [{ OrderHeaderID: order.ID, Amount: Number(order.TotalGross) }],
-                                PaymentDetail: {
-                                    PaymentProviderID: pd.PaymentProviderID,
-                                    ProviderInstrumentRef: pd.ProviderInstrumentRef,
-                                    SourceCustomerPaymentMethodID: cpmID,
-                                },
-                                IdempotencyKey: `so-retry-capture:${intentRes.PaymentIntentID}`,
+                                PaymentDetail: captureDetail,
+                                IdempotencyKey: `so-retry-capture:${intentIdToCapture}`,
                             },
                             { provider, user, emitProgress: () => undefined },
                         );
-                    } else {
-                        order.Status = 'Confirmed';
-                        await order.Save();
+                        if (!capRes.Success || !capRes.Output?.Success) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: `Order confirmed, but CapturePayment failed: ${capRes.ErrorMessage ?? capRes.Output?.Message ?? 'capture failed'}`,
+                            });
+                            continue;
+                        }
                     }
 
-                    sof.Status = 'Ordered';
-                    sof.HoldReason = null;
-                    sof.ResolvedAt = new Date();
-                    sof.ResolvedByUserID = user.ID;
-                    if (input.Notes) sof.Notes = input.Notes;
-                    await sof.Save();
-
-                    out.Resolved.push({
-                        StandingOrderFulfillmentID: id,
-                        NewStatus: 'Ordered',
-                        OrderHeaderID: order.ID,
-                        Message: `Order ${order.OrderNumber} confirmed.`,
-                    });
+                    // Mark ALL held rows for this combined order as Ordered together
+                    handledOrderRetries.add(orderKey);
+                    for (const hRow of orderHeldRows) {
+                        hRow.Status = 'Ordered';
+                        hRow.HoldReason = null;
+                        hRow.ResolvedAt = new Date();
+                        hRow.ResolvedByUserID = user.ID;
+                        if (input.Notes) hRow.Notes = input.Notes;
+                        if (!(await hRow.Save())) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: hRow.ID,
+                                Error: `Order ${order.OrderNumber} confirmed, but saving Ordered status failed: ${hRow.LatestResult?.CompleteMessage ?? 'save failed'}`,
+                            });
+                            continue;
+                        }
+                        out.Resolved.push({
+                            StandingOrderFulfillmentID: hRow.ID,
+                            NewStatus: 'Ordered',
+                            OrderHeaderID: order.ID,
+                            Message: `Order ${order.OrderNumber} confirmed.`,
+                        });
+                    }
                 } else {
-                    // Held without a draft order (e.g., PriceCapExceeded or NoShipToAddress): delete held slot and re-run targeted SO
+                    // F-26: Held without a draft order (e.g. PriceCapExceeded or NoShipToAddress)
+                    // Check StandingOrder is Active BEFORE deleting the held row so a paused SO never loses its hold!
                     const sol = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(STANDING_ORDER_LINE_ENTITY, user);
-                    await sol.Load(sof.StandingOrderLineID);
-                    await sof.Delete();
+                    if (!(await sol.Load(sof.StandingOrderLineID))) {
+                        out.Failures.push({ StandingOrderFulfillmentID: id, Error: 'Parent StandingOrderLine not found.' });
+                        continue;
+                    }
+                    const so = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
+                    if (!(await so.Load(sol.StandingOrderID))) {
+                        out.Failures.push({ StandingOrderFulfillmentID: id, Error: 'Parent StandingOrder not found.' });
+                        continue;
+                    }
+                    if (so.Status !== 'Active') {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `StandingOrder ${so.StandingOrderNumber} is '${so.Status}'; resume it to Active before retrying this hold.`,
+                        });
+                        continue;
+                    }
+
+                    if (!(await sof.Delete())) {
+                        out.Failures.push({
+                            StandingOrderFulfillmentID: id,
+                            Error: `Could not clear held slot prior to retry: ${sof.LatestResult?.CompleteMessage ?? 'delete failed'}`,
+                        });
+                        continue;
+                    }
                     const runOp = new RunStandingOrdersOperation();
                     const rerun = await runOp.ExecuteServer(
                         { StandingOrderIDs: [sol.StandingOrderID], Preview: false },
@@ -1425,15 +1715,17 @@ export class PauseStandingOrdersForSignalOperation extends OrdersPauseStandingOr
         }
 
         const signalTag = `[Signal:${signalID}]`;
+        const handledTag = `[HandledSignal:${signalID}]`;
         const pauseReason = `${signalTag} ${input.SignalType}: ${input.Reason}${input.EvidenceURL ? ` (${input.EvidenceURL})` : ''}`.slice(0, 500);
 
         const pausedIDs: string[] = [];
         const alreadyPausedIDs: string[] = [];
         const taskIDs: string[] = [];
+        const saveErrors: string[] = [];
 
         for (const so of res.Results ?? []) {
-            // Idempotent on SignalID: if already paused for this signal, do nothing!
-            if (so.Status === 'Paused' && (so.PauseReason ?? '').includes(signalTag)) {
+            // F-27: Persistent idempotency on SignalID across pause -> manual resume -> replay!
+            if ((so.Notes ?? '').includes(handledTag) || (so.PauseReason ?? '').includes(signalTag)) {
                 alreadyPausedIDs.push(so.ID);
                 continue;
             }
@@ -1444,7 +1736,12 @@ export class PauseStandingOrdersForSignalOperation extends OrdersPauseStandingOr
             so.PauseReason = pauseReason;
             so.PausedAt = new Date();
             so.PausedByUserID = user.ID;
-            await so.Save();
+            so.Notes = so.Notes ? `${so.Notes}\n${handledTag}` : handledTag;
+            // F-10: Check Save() result explicitly and report failures!
+            if (!(await so.Save())) {
+                saveErrors.push(`Could not pause StandingOrder ${so.StandingOrderNumber}: ${so.LatestResult?.CompleteMessage ?? 'save failed'}`);
+                continue;
+            }
             pausedIDs.push(so.ID);
 
             const taskID = await RaiseStandingOrderReviewTask(
@@ -1462,8 +1759,11 @@ export class PauseStandingOrdersForSignalOperation extends OrdersPauseStandingOr
         }
 
         return {
-            Success: true,
-            Message: `Paused ${pausedIDs.length} standing order(s); ${alreadyPausedIDs.length} already paused for signal ${signalID}.`,
+            Success: saveErrors.length === 0,
+            Message:
+                saveErrors.length > 0
+                    ? `Paused ${pausedIDs.length}; errors: ${saveErrors.join('; ')}`
+                    : `Paused ${pausedIDs.length} standing order(s); ${alreadyPausedIDs.length} already handled for signal ${signalID}.`,
             PausedStandingOrderIDs: pausedIDs,
             AlreadyPausedStandingOrderIDs: alreadyPausedIDs,
             TaskIDs: taskIDs,

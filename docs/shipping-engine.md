@@ -71,8 +71,8 @@ erDiagram
 
 - **Account selection (`ShippingAccountSelector`):** Filters company accounts to `Status = 'Active'` and `StartsAt <= asOf < EndsAt`, optionally restricts by `CarrierCode`, and sorts by `IsDefault DESC, Priority ASC, Name ASC`.
 - **Multi-box partial fulfillment (`LinesNowFulfilled`):** A shipment's carrier pickup (`DroppedOff` / `InTransit` / `OutForDelivery` / `Delivered`) stamps `CarrierAcceptedAt`. An `OrderLine` automatically invokes `Orders.FulfillOrderLines` only once the sum of `OrderShipmentLine.Quantity` across non-cancelled shipments with `CarrierAcceptedAt != null` meets `OrderLine.Quantity`.
-- **Orphan-label mitigation (C-2):** Before calling a carrier, `OrderShipment` stamps `Status = 'LabelRequested'` and a deterministic `IdempotencyKey`. On transient failure or retry (`Orders.RetryShipmentLabels`), drivers implementing `LookupByReference` check whether the carrier already created the label and adopt it rather than double-purchasing.
-- **Weekly batch throttle:** `Orders.CreateShipmentLabels` enforces `ShippingProviderAccount.WeeklyLabelLimit` (or fallback `ShippingWeeklyLabelLimit` application setting) over the current ISO week (Monday 00:00 UTC) and returns excess shipments in `Throttled[]` without calling the carrier.
+- **Orphan-label mitigation (C-2):** Before calling a carrier, `OrderShipment` atomically claims a lease (`Status = 'LabelRequested'`) and stamps a deterministic `IdempotencyKey`. When a carrier call times out or returns 5xx (`LastErrorCode = 'CarrierOutcomeUnknown'`), `Orders.RetryShipmentLabels` runs `LookupByReference` first for drivers that support reference lookup (`FedEx`, `EasyPost`) to adopt any orphaned label rather than double-purchasing. For carriers without a reference-lookup API (`UPS`, `USPS`, `DHL Express`), unknown-outcome retries are held (`ManualReviewRequired`) with a linked `ORDERS_SHIPMENT_EXCEPTION` Task so an operator verifies before re-buying.
+- **Weekly batch throttle:** `Orders.CreateShipmentLabels` enforces `ShippingProviderAccount.WeeklyLabelLimit` (or fallback `ShippingWeeklyLabelLimit` application setting) over the current UTC ISO week (Monday 00:00 UTC), fails closed if the usage count cannot be read, and returns excess shipments in `Throttled[]` without calling the carrier.
 - **Pre-ship cancel & `AlreadyTendered`:** `Orders.CancelShipment` voids untendered labels and marks `OrderShipment.Status = 'Cancelled'` (leaving `OrderLine` Pending). If the carrier returns `AlreadyTendered`, the shipment is NOT voided and an **`ORDERS_SHIPMENT_EXCEPTION`** Task is raised and linked to both `OrderShipment` and `OrderHeader` via **`Task Links`**.
 
 ---
@@ -88,7 +88,7 @@ erDiagram
   - `Orders.RetryShipmentLabels` — adopt orphaned labels or retry `LabelFailed` rows
   - `Orders.RecordShipmentEvent` — manual tracking milestone entry
   - `Orders.PollShipmentTracking` — scheduled poll for active shipments (`Status: Disabled`, `Preview: true` OOTB)
-  - `Orders.GetFulfillmentQueue` — extended with `Shipments[]`, `PlannedQuantity`, and `ShippedQuantity` per line
+  - `Orders.GetFulfillmentQueue` — extended with `OpenShipments` per order and `ShipmentSummary` (`PlannedQuantity`, `ShippedQuantity`) per line
 
 ---
 

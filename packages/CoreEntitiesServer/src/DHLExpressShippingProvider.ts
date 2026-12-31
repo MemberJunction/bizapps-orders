@@ -241,19 +241,19 @@ export class DHLExpressShippingProvider extends BaseShippingProvider {
         if (!shipment) return { Success: true, NotFound: true, Events: [] };
 
         const events: CarrierTrackingEvent[] = (shipment.events ?? []).map((ev) => {
-            const eventAt = ParseCarrierEventTimestamp(ev.timestamp);
+            const parsedAt = ParseCarrierEventTimestamp(ev.timestamp);
             const code = (ev.statusCode ?? '').toUpperCase();
             const loc = ev.location?.address;
             return {
                 CarrierEventKey: DeterministicEventKey([
                     trackingNumber,
                     code,
-                    eventAt.toISOString(),
+                    parsedAt ? parsedAt.toISOString() : '',
                     loc?.postalCode ?? loc?.addressLocality ?? '',
                 ]),
                 CarrierEventCode: code,
                 Description: ev.description,
-                EventAt: eventAt,
+                EventAt: parsedAt ?? new Date(Date.now()),
                 City: loc?.addressLocality,
                 PostalCode: loc?.postalCode,
                 Country: loc?.countryCode,

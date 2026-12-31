@@ -8,8 +8,14 @@
  *     IsSellableNew ignored, IncludeCurrentEdition true/false, MaxEditions cap)
  *   - `StandingOrderBehavior.ShouldAutoEndHeader`, `GroupKey`, `IsIntervalElapsed`
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
 import { ValidateProductEditionChain } from '@mj-biz-apps/orders-entities';
+import { StandingOrderEntityServer } from '../StandingOrderEntityServers.js';
+import {
+    PauseStandingOrdersForSignalOperation,
+    ResolveStandingOrderHoldOperation,
+} from '../StandingOrderOperations.js';
 import {
     StandingOrderBehavior,
     ValidateLineDateNarrowing,
@@ -291,5 +297,179 @@ describe('StandingOrderBehavior grouping, auto-end & biweekly interval', () => {
         expect(StandingOrderBehavior.IsIntervalElapsed(null, '2026-06-15', 14)).toBe(true);
         expect(StandingOrderBehavior.IsIntervalElapsed('2026-06-08T06:00:00Z', '2026-06-15', 14)).toBe(false);
         expect(StandingOrderBehavior.IsIntervalElapsed('2026-06-01T06:00:00Z', '2026-06-15', 14)).toBe(true);
+    });
+
+    it('F-11: when newest edition (ed4) is Held, a subsequent run NEVER ships older edition (ed3)', () => {
+        const chain = new Map<string, EditionProductFacts>([
+            ['ed1', { ID: 'ed1', Name: 'Ed 1', Status: 'Active', EditionNumber: 1, SuccessorProductID: 'ed2', AvailableFrom: '2025-01-01', AvailableTo: null }],
+            ['ed3', { ID: 'ed3', Name: 'Ed 3', Status: 'Active', EditionNumber: 3, SuccessorProductID: 'ed4', AvailableFrom: '2026-01-01', AvailableTo: null }],
+            ['ed4', { ID: 'ed4', Name: 'Ed 4', Status: 'Active', EditionNumber: 4, SuccessorProductID: null, AvailableFrom: '2026-06-01', AvailableTo: null }],
+        ]);
+        // ed4 was Held (e.g. PriceCapExceeded) and ed3 was NOT yet in fulfillments -> ed3 MUST NOT be chosen!
+        const res = StandingOrderBehavior.QualifyingEditions(
+            { TrackedProductID: 'ed1', IncludeCurrentEdition: false, EffectiveMaxEditions: null },
+            chain,
+            [{ FulfilledProductID: 'ed4', Status: 'Held' }],
+            '2026-06-20',
+        );
+        expect(res.Chosen).toBeNull();
+    });
+});
+
+describe('StandingOrder orchestration & server guards (F-7, F-10, F-26, F-27)', () => {
+    const SO_ID = '11111111-1111-4111-8111-111111111111';
+    const SOL_ID = '22222222-2222-4222-8222-222222222222';
+    const SOF_ID = '33333333-3333-4333-8333-333333333333';
+    const ORDER_ID = '44444444-4444-4444-8444-444444444444';
+    const ORG_ID = '55555555-5555-4555-8555-555555555555';
+    const CPM_ID = '66666666-6666-4666-8666-666666666666';
+    const mockUser = { ID: 'u-1', Email: 'ops@example.com' } as unknown as UserInfo;
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('F-10: allows pausing an existing SavedCard standing order even when its CustomerPaymentMethod is inactive', async () => {
+        const provider = {
+            RunView: vi.fn().mockResolvedValue({
+                Success: true,
+                Results: [{ ID: CPM_ID, IsActive: false, OwnerPersonID: null, OwnerOrganizationID: ORG_ID }],
+            }),
+        } as unknown as IMetadataProvider;
+
+        const entity = Object.create(StandingOrderEntityServer.prototype) as StandingOrderEntityServer;
+        Object.defineProperties(entity, {
+            ProviderToUse: { value: provider, configurable: true },
+            ContextCurrentUser: { value: mockUser, configurable: true },
+            IsSaved: { value: true, configurable: true },
+            IsFreeOrder: { value: false, configurable: true },
+            FreeOrderReason: { value: null, configurable: true },
+            CustomerPaymentMethodID: { value: CPM_ID, configurable: true },
+            PaymentTermsTypeID: { value: null, configurable: true },
+            BillToOrganizationID: { value: ORG_ID, configurable: true },
+            BillToPersonID: { value: null, configurable: true },
+            Status: { value: 'Paused', configurable: true },
+            PauseReason: { value: 'CardInactive: expired', configurable: true },
+            PausedAt: { value: new Date(), configurable: true },
+        });
+        vi.spyOn(entity, 'GetFieldByName').mockReturnValue({ Dirty: false } as never);
+        vi.spyOn(Object.getPrototypeOf(StandingOrderEntityServer.prototype), 'ValidateAsync').mockResolvedValue({
+            Success: true,
+            Errors: [],
+        });
+
+        const res = await entity.ValidateAsync();
+        expect(res.Success).toBe(true);
+    });
+
+    it('F-27: PauseStandingOrdersForSignal is idempotent across pause -> manual resume -> replay', async () => {
+        const soRow: Record<string, unknown> = {
+            ID: SO_ID,
+            StandingOrderNumber: 'SO-2026-0001',
+            Status: 'Active',
+            PauseReason: null,
+            PauseSource: null,
+            PausedAt: null,
+            PausedByUserID: null,
+            OwnerUserID: null,
+            Notes: null,
+            LatestResult: { CompleteMessage: '' },
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const provider = {
+            EntityByName: vi.fn().mockReturnValue(undefined),
+            RunView: vi.fn().mockResolvedValue({ Success: true, Results: [soRow] }),
+        } as unknown as IMetadataProvider;
+
+        const op = new PauseStandingOrdersForSignalOperation();
+        // 1. First signal pauses the standing order
+        const r1 = await op.ExecuteServer(
+            { OrganizationID: ORG_ID, SignalType: 'ChurnRisk', Reason: 'Support escalation', SignalID: 'SIG-42' },
+            { provider, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(r1.Output?.PausedStandingOrderIDs).toEqual([SO_ID]);
+        expect(soRow.Status).toBe('Paused');
+
+        // 2. Human manually resumes the standing order (clears PauseReason, sets Active)
+        soRow.Status = 'Active';
+        soRow.PauseReason = null;
+
+        // 3. Replaying SIG-42 MUST NOT re-pause the resumed standing order!
+        const r2 = await op.ExecuteServer(
+            { OrganizationID: ORG_ID, SignalType: 'ChurnRisk', Reason: 'Support escalation', SignalID: 'SIG-42' },
+            { provider, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(r2.Output?.PausedStandingOrderIDs).toEqual([]);
+        expect(r2.Output?.AlreadyPausedStandingOrderIDs).toEqual([SO_ID]);
+        expect(soRow.Status).toBe('Active');
+    });
+
+    it('F-7 & F-26: ResolveStandingOrderHold refuses Retry on PaymentOutcomeUnknown and refuses Retry on Paused SO without order', async () => {
+        // Case 1: PaymentOutcomeUnknown with Draft order -> MUST refuse automatic re-charge
+        const sofUnknown: Record<string, unknown> = {
+            ID: SOF_ID,
+            Status: 'Held',
+            HoldReason: 'PaymentOutcomeUnknown',
+            OrderHeaderID: ORDER_ID,
+            StandingOrderLineID: SOL_ID,
+            Load: vi.fn().mockResolvedValue(true),
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const draftOrder: Record<string, unknown> = {
+            ID: ORDER_ID,
+            OrderNumber: 'ORD-DRAFT-1',
+            Status: 'Draft',
+            Load: vi.fn().mockResolvedValue(true),
+        };
+        const sol: Record<string, unknown> = { ID: SOL_ID, StandingOrderID: SO_ID, Load: vi.fn().mockResolvedValue(true) };
+        const so: Record<string, unknown> = { ID: SO_ID, StandingOrderNumber: 'SO-1', Status: 'Paused', Load: vi.fn().mockResolvedValue(true) };
+
+        const provider1 = {
+            GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                if (name.includes('Fulfillments')) return sofUnknown;
+                if (name.includes('Order Headers')) return draftOrder;
+                if (name.includes('Order Lines')) return sol;
+                return so;
+            }),
+            RunView: vi.fn().mockImplementation(async (p: { EntityName: string }) => {
+                if (p.EntityName.includes('Payment Intents')) return { Success: true, Results: [] };
+                return { Success: true, Results: [sofUnknown] };
+            }),
+        } as unknown as IMetadataProvider;
+
+        const op = new ResolveStandingOrderHoldOperation();
+        const r1 = await op.ExecuteServer(
+            { StandingOrderFulfillmentIDs: [SOF_ID], Action: 'Retry' },
+            { provider: provider1, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(r1.Output?.Success).toBe(false);
+        expect(r1.Output?.Failures[0].Error).toMatch(/PaymentOutcomeUnknown/i);
+
+        // Case 2: No draft order (PriceCapExceeded) while SO is Paused -> refuses WITHOUT deleting the hold row!
+        const deleteSpy = vi.fn();
+        const sofNoOrder: Record<string, unknown> = {
+            ID: SOF_ID,
+            Status: 'Held',
+            HoldReason: 'PriceCapExceeded',
+            OrderHeaderID: null,
+            StandingOrderLineID: SOL_ID,
+            Load: vi.fn().mockResolvedValue(true),
+            Delete: deleteSpy,
+        };
+        const provider2 = {
+            GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                if (name.includes('Fulfillments')) return sofNoOrder;
+                if (name.includes('Standing Order Lines')) return sol;
+                return so;
+            }),
+        } as unknown as IMetadataProvider;
+
+        const r2 = await op.ExecuteServer(
+            { StandingOrderFulfillmentIDs: [SOF_ID], Action: 'Retry' },
+            { provider: provider2, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(r2.Output?.Success).toBe(false);
+        expect(r2.Output?.Failures[0].Error).toMatch(/resume it to Active/i);
+        expect(deleteSpy).not.toHaveBeenCalled();
     });
 });

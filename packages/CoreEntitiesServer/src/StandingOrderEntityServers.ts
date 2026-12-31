@@ -14,6 +14,7 @@ import {
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
+    type EntitySaveOptions,
     type IMetadataProvider,
     type IRunViewProvider,
     type UserInfo,
@@ -45,6 +46,29 @@ export class StandingOrderEntityServer extends mjBizAppsOrdersStandingOrderEntit
         return false;
     }
 
+    /**
+     * F-13: Auto-generate `StandingOrderNumber` on new rows and stamp pause audit fields
+     * (`PausedAt`, `PausedByUserID`, `PauseSource`) when transitioning to `Paused`.
+     */
+    public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        if (!this.IsSaved && !(this.StandingOrderNumber ?? '').trim()) {
+            const stamp = Date.now().toString(36).toUpperCase();
+            const rand = Math.floor(Math.random() * 0xffff)
+                .toString(16)
+                .toUpperCase()
+                .padStart(4, '0');
+            this.StandingOrderNumber = `SO-${stamp}-${rand}`;
+        }
+        if (this.Status === 'Paused') {
+            if (!this.PausedAt) this.PausedAt = new Date();
+            if (!this.PauseSource) this.PauseSource = 'Manual';
+            if (!this.PausedByUserID && this.ContextCurrentUser?.ID) {
+                this.PausedByUserID = this.ContextCurrentUser.ID;
+            }
+        }
+        return super.Save(options);
+    }
+
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
@@ -65,7 +89,11 @@ export class StandingOrderEntityServer extends mjBizAppsOrdersStandingOrderEntit
             return result;
         }
 
-        // 2. Saved card mode: CustomerPaymentMethod must be IsActive = true and owned by bill-to party
+        // 2. Saved card mode (F-10): require an active CustomerPaymentMethod ONLY when creating a new
+        // standing order, changing CustomerPaymentMethodID, or saving Status === 'Active'. Pausing or
+        // ending an existing standing order whose card went inactive MUST succeed!
+        const cpmDirty = Boolean(this.GetFieldByName('CustomerPaymentMethodID')?.Dirty);
+        const requireActiveCard = !this.IsSaved || cpmDirty || this.Status === 'Active';
         if (paymentCheck.Mode === 'SavedCard' && this.CustomerPaymentMethodID && provider) {
             const cpmID = RequireUUID(this.CustomerPaymentMethodID, 'CustomerPaymentMethodID');
             const rv = new RunView(provider as unknown as IRunViewProvider);
@@ -96,7 +124,7 @@ export class StandingOrderEntityServer extends mjBizAppsOrdersStandingOrderEntit
                     ),
                 );
             } else {
-                if (!cpm.IsActive) {
+                if (requireActiveCard && !cpm.IsActive) {
                     result.Success = false;
                     result.Errors.push(
                         new ValidationErrorInfo(
@@ -129,13 +157,13 @@ export class StandingOrderEntityServer extends mjBizAppsOrdersStandingOrderEntit
             }
         }
 
-        // 3. Pause consistency
-        if (this.Status === 'Paused' && (!(this.PauseReason ?? '').trim() || !this.PausedAt)) {
+        // 3. Pause consistency (after Save stamps PausedAt/PauseSource if missing)
+        if (this.Status === 'Paused' && !(this.PauseReason ?? '').trim()) {
             result.Success = false;
             result.Errors.push(
                 new ValidationErrorInfo(
                     'PauseReason',
-                    'Paused standing orders require both PauseReason and PausedAt.',
+                    'Paused standing orders require a non-empty PauseReason.',
                     this.PauseReason,
                     ValidationErrorType.Failure,
                 ),
@@ -150,6 +178,17 @@ export class StandingOrderEntityServer extends mjBizAppsOrdersStandingOrderEntit
 export class StandingOrderLineEntityServer extends mjBizAppsOrdersStandingOrderLineEntity {
     public override get DefaultSkipAsyncValidation(): boolean {
         return false;
+    }
+
+    public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        if (this.Status === 'Paused') {
+            if (!this.PausedAt) this.PausedAt = new Date();
+            if (!this.PauseSource) this.PauseSource = 'Manual';
+            if (!this.PausedByUserID && this.ContextCurrentUser?.ID) {
+                this.PausedByUserID = this.ContextCurrentUser.ID;
+            }
+        }
+        return super.Save(options);
     }
 
     public override async ValidateAsync(): Promise<ValidationResult> {

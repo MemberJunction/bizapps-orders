@@ -96,9 +96,17 @@ export class UPSShippingProvider extends BaseShippingProvider {
     }
 
     public async CreateLabel(req: CreateLabelRequest): Promise<CreateLabelResult> {
+        const format = req.LabelFormat ?? this.Account.LabelFormat ?? 'PNG';
+        // F-30: UPS Shipping API returns PNG or ZPL (not native PDF); refuse unsupported formats honestly.
+        if (format !== 'PNG' && format !== 'ZPL') {
+            return {
+                Success: false,
+                ErrorCode: 'UnsupportedLabelFormat',
+                Reason: `UPS Shipping API supports PNG and ZPL label formats (requested '${format}'). Configure LabelFormat as PNG or ZPL.`,
+            };
+        }
         const token = await this.getAccessToken();
-        const format = req.LabelFormat ?? this.Account.LabelFormat ?? 'PDF';
-        const labelImageCode = format === 'ZPL' ? 'ZPL' : format === 'PNG' ? 'PNG' : 'GIF';
+        const labelImageCode = format === 'ZPL' ? 'ZPL' : 'PNG';
 
         const payload = {
             ShipmentRequest: {
@@ -276,7 +284,7 @@ export class UPSShippingProvider extends BaseShippingProvider {
         if (!pkg) return { Success: true, NotFound: true, Events: [] };
 
         const events: CarrierTrackingEvent[] = (pkg.activity ?? []).map((act) => {
-            const eventAt = parseUpsDateTime(act.date, act.time);
+            const parsedAt = parseUpsDateTime(act.date, act.time);
             const code = (act.status?.type ?? act.status?.code ?? '').toUpperCase();
             const addr = act.location?.address;
             return {
@@ -284,12 +292,12 @@ export class UPSShippingProvider extends BaseShippingProvider {
                     trackingNumber,
                     code,
                     act.status?.code ?? '',
-                    eventAt.toISOString(),
+                    parsedAt ? parsedAt.toISOString() : '',
                     addr?.postalCode ?? addr?.city ?? '',
                 ]),
                 CarrierEventCode: code,
                 Description: act.status?.description,
-                EventAt: eventAt,
+                EventAt: parsedAt ?? new Date(Date.now()),
                 City: addr?.city,
                 StateProvince: addr?.stateProvince,
                 PostalCode: addr?.postalCode,
@@ -300,11 +308,12 @@ export class UPSShippingProvider extends BaseShippingProvider {
         });
 
         const estDate = pkg.deliveryDate?.[0]?.date;
+        const parsedEst = estDate ? parseUpsDateTime(estDate, '170000') : null;
         return {
             Success: true,
             CarrierCode: 'UPS',
             Events: events,
-            EstimatedDeliveryAt: estDate ? parseUpsDateTime(estDate, '170000') : undefined,
+            EstimatedDeliveryAt: parsedEst ?? undefined,
         };
     }
 
@@ -345,7 +354,7 @@ export class UPSShippingProvider extends BaseShippingProvider {
         const trackingNumber = body.trackingNumber?.trim();
         if (!trackingNumber) return null;
 
-        const eventAt = parseUpsDateTime(body.gmtDate, body.gmtTime);
+        const parsedAt = parseUpsDateTime(body.gmtDate, body.gmtTime);
         const code = (body.activityStatus?.type ?? body.activityStatus?.code ?? '').toUpperCase();
         const loc = body.activityLocation;
 
@@ -359,10 +368,10 @@ export class UPSShippingProvider extends BaseShippingProvider {
                 {
                     CarrierEventKey:
                         body.alertId ??
-                        DeterministicEventKey([trackingNumber, code, eventAt.toISOString(), loc?.postalCode ?? '']),
+                        DeterministicEventKey([trackingNumber, code, parsedAt ? parsedAt.toISOString() : '', loc?.postalCode ?? '']),
                     CarrierEventCode: code,
                     Description: body.activityStatus?.description,
-                    EventAt: eventAt,
+                    EventAt: parsedAt ?? new Date(Date.now()),
                     City: loc?.city,
                     StateProvince: loc?.stateProvince,
                     PostalCode: loc?.postalCode,
@@ -455,8 +464,8 @@ export class UPSShippingProvider extends BaseShippingProvider {
     }
 }
 
-function parseUpsDateTime(dateStr?: string, timeStr?: string): Date {
-    if (!dateStr || dateStr.length < 8) return new Date();
+function parseUpsDateTime(dateStr?: string, timeStr?: string): Date | null {
+    if (!dateStr || dateStr.length < 8) return null;
     const y = dateStr.slice(0, 4);
     const m = dateStr.slice(4, 6);
     const d = dateStr.slice(6, 8);
@@ -464,7 +473,7 @@ function parseUpsDateTime(dateStr?: string, timeStr?: string): Date {
     const mm = timeStr && timeStr.length >= 4 ? timeStr.slice(2, 4) : '00';
     const ss = timeStr && timeStr.length >= 6 ? timeStr.slice(4, 6) : '00';
     const parsed = new Date(`${y}-${m}-${d}T${hh}:${mm}:${ss}Z`);
-    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 export function LoadUPSShippingProvider(): void {

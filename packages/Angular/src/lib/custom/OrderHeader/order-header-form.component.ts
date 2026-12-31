@@ -284,9 +284,19 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
 
     public OnFreeOrderToggle(checked: boolean): void {
         if (!this.record || !this.CanEditFreeOrder) return;
+        const wasFree = Boolean(this.record.IsFreeOrder);
         this.record.IsFreeOrder = !!checked;
         if (!checked) {
             this.record.FreeOrderReason = null;
+            // F-19: Clear the 100% giveaway discount stamped onto lines when unmarking Free Order
+            if (wasFree && !this.record.IsBookedOrder) {
+                for (const line of this.record.Lines?.Items ?? []) {
+                    if (Number(line.DiscountPct ?? 0) >= 1 && !line.JournalEntryID) {
+                        line.DiscountPct = 0;
+                        line.DiscountAmount = 0;
+                    }
+                }
+            }
         }
         this.StatusError = null;
         this.cdr?.detectChanges();

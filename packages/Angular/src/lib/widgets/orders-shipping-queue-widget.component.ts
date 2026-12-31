@@ -53,6 +53,8 @@ import {
     OrdersGetShipmentDocumentsOperation,
     OrdersPlanShipmentsOperation,
     OrdersRetryShipmentLabelsOperation,
+    RequireUUID,
+    type OrdersGetShipmentDocumentsOutput,
     type mjBizAppsOrdersOrderShipmentEntity,
 } from '@mj-biz-apps/orders-entities';
 import { MJO_ENTITIES } from '../data/entity-names';
@@ -212,6 +214,85 @@ export const SHIPPING_QUEUE_FIELDS: readonly (keyof ShippingQueueShipmentRow)[] 
     'LastError',
 ];
 
+export interface SplitBoxLineDraft {
+    OrderLineID: string;
+    TotalQuantity: number;
+    Box1Quantity: number;
+    Box2Quantity: number;
+}
+
+export interface PrintableShipmentDocument {
+    OrderShipmentID: string;
+    LabelURL: string | null;
+    LabelFileID: string | null;
+    PackingSlipFileID: string | null;
+    PackingSlipHTML: string | null;
+    RawZPL: string | null;
+}
+
+/** Validate an external carrier URL to https:/http: only (Electron-safe L4 rule). */
+export function IsSafeExternalShippingUrl(url: string | null | undefined): boolean {
+    if (!url) return false;
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+        return false;
+    }
+}
+
+/** Build the validated two-box payload for `Orders.PlanShipments` (F-14). */
+export function BuildSplitBoxPayload(
+    orderHeaderID: string,
+    existingShipmentID: string,
+    serviceLevel: string | null,
+    weightValue: number,
+    lines: readonly SplitBoxLineDraft[],
+): {
+    OrderHeaderID: string;
+    Boxes: Array<{
+        OrderShipmentID?: string | null;
+        ServiceLevel?: string | null;
+        WeightValue?: number | null;
+        WeightUnit?: 'LB' | 'KG' | null;
+        Lines: Array<{ OrderLineID: string; Quantity: number }>;
+    }>;
+} {
+    const box1Lines = lines
+        .filter((l) => l.Box1Quantity > 0)
+        .map((l) => ({ OrderLineID: l.OrderLineID, Quantity: l.Box1Quantity }));
+    const box2Lines = lines
+        .filter((l) => l.Box2Quantity > 0)
+        .map((l) => ({ OrderLineID: l.OrderLineID, Quantity: l.Box2Quantity }));
+
+    const boxes: Array<{
+        OrderShipmentID?: string | null;
+        ServiceLevel?: string | null;
+        WeightValue?: number | null;
+        WeightUnit?: 'LB' | 'KG' | null;
+        Lines: Array<{ OrderLineID: string; Quantity: number }>;
+    }> = [];
+    if (box1Lines.length > 0) {
+        boxes.push({
+            OrderShipmentID: existingShipmentID,
+            ServiceLevel: serviceLevel || null,
+            WeightValue: weightValue,
+            WeightUnit: 'LB',
+            Lines: box1Lines,
+        });
+    }
+    if (box2Lines.length > 0) {
+        boxes.push({
+            OrderShipmentID: null,
+            ServiceLevel: serviceLevel || null,
+            WeightValue: weightValue,
+            WeightUnit: 'LB',
+            Lines: box2Lines,
+        });
+    }
+    return { OrderHeaderID: orderHeaderID, Boxes: boxes };
+}
+
 /** Pure summary builder for shipping queue counts and lanes. */
 export function BuildShippingQueueSummary(
     rows: readonly ShippingQueueShipmentRow[],
@@ -317,6 +398,32 @@ export function FormatBatchPrintLabel(
             <div mjSurfaceBody class="osq-body">
                 @if (StatusBanner) {
                     <div class="osq-banner" data-testid="shipping-status-banner">{{ StatusBanner }}</div>
+                }
+                @if (LastDocuments.length > 0) {
+                    <mj-card Level="sunken" Padding="sm" class="osq-docs-card" data-testid="shipping-documents-ready">
+                        <div mjCardBody>
+                            <div class="osq-lane-header">
+                                <span class="osq-lane-title">Ready to Print ({{ LastDocuments.length }} document(s))</span>
+                                <button type="button" class="osq-btn osq-btn--sm" (click)="ClearDocuments()">Dismiss</button>
+                            </div>
+                            @for (doc of LastDocuments; track doc.OrderShipmentID) {
+                                <div class="osq-doc-row">
+                                    <span class="osq-row-sub">Shipment {{ doc.OrderShipmentID }}</span>
+                                    <div class="osq-row-trailing">
+                                        @if (doc.LabelURL) {
+                                            <button type="button" class="osq-btn osq-btn--sm osq-btn--primary" (click)="OpenLabelUrl(doc.LabelURL)">Open Label</button>
+                                        }
+                                        @if (doc.PackingSlipHTML) {
+                                            <button type="button" class="osq-btn osq-btn--sm" (click)="DownloadDocument(doc.PackingSlipHTML, 'packing-slip-' + doc.OrderShipmentID + '.html', 'text/html')">Download Slip</button>
+                                        }
+                                        @if (doc.RawZPL) {
+                                            <button type="button" class="osq-btn osq-btn--sm" (click)="DownloadDocument(doc.RawZPL, 'label-' + doc.OrderShipmentID + '.zpl', 'text/plain')">Download ZPL</button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </mj-card>
                 }
                 @if (ErrorMessage) {
                     <div class="osq-error" data-testid="shipping-error-banner">{{ ErrorMessage }}</div>
@@ -469,15 +576,30 @@ export function FormatBatchPrintLabel(
                                     <span>Service Level</span>
                                     <input type="text" [(ngModel)]="SplitServiceLevel" placeholder="e.g. FEDEX_GROUND" />
                                 </label>
-                                <button
-                                    type="button"
-                                    class="osq-btn osq-btn--primary"
-                                    [disabled]="Working"
-                                    (click)="SaveBoxSplit()"
-                                    data-testid="shipping-save-split-btn">
-                                    Save box plan
-                                </button>
                             </div>
+                            @for (line of SplitLines; track line.OrderLineID) {
+                                <div class="osq-doc-row">
+                                    <span class="osq-row-sub">Line {{ line.OrderLineID }} (Total {{ line.TotalQuantity }})</span>
+                                    <div class="osq-row-trailing">
+                                        <label class="osq-field">
+                                            <span>Box 1 Qty</span>
+                                            <input type="number" min="0" [max]="line.TotalQuantity" [(ngModel)]="line.Box1Quantity" />
+                                        </label>
+                                        <label class="osq-field">
+                                            <span>Box 2 Qty</span>
+                                            <input type="number" min="0" [max]="line.TotalQuantity" [(ngModel)]="line.Box2Quantity" />
+                                        </label>
+                                    </div>
+                                </div>
+                            }
+                            <button
+                                type="button"
+                                class="osq-btn osq-btn--primary"
+                                [disabled]="Working || SplitLines.length === 0"
+                                (click)="SaveBoxSplit()"
+                                data-testid="shipping-save-split-btn">
+                                Save box plan
+                            </button>
                         </div>
                     </mj-card>
                 }
@@ -643,6 +765,16 @@ export function FormatBatchPrintLabel(
             .osq-drawer {
                 border: 1px solid var(--mj-border-strong);
             }
+            .osq-docs-card {
+                border: 1px solid var(--mj-brand-primary);
+            }
+            .osq-doc-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: var(--mj-space-2, 8px);
+                padding: var(--mj-space-1, 4px) 0;
+            }
             .osq-drawer-fields {
                 display: flex;
                 flex-wrap: wrap;
@@ -717,6 +849,9 @@ export class OrdersShippingQueueWidgetComponent
     public SplitDrawerShipmentID: string | null = null;
     public SplitWeightValue = 1;
     public SplitServiceLevel = '';
+    public SplitLines: SplitBoxLineDraft[] = [];
+    public LastDocuments: PrintableShipmentDocument[] = [];
+    public LastMergedFileID: string | null = null;
 
     @Input()
     public set WidgetHostProps(value: OrdersWidgetHostProps | null) {
@@ -781,13 +916,68 @@ export class OrdersShippingQueueWidgetComponent
         this.SplitDrawerOrderLabel = row.OrderHeader ?? row.OrderHeaderID;
         this.SplitDrawerShipmentID = row.ID;
         this.SplitServiceLevel = row.ServiceLevel ?? '';
+        this.SplitLines = [];
         this.cdr.markForCheck();
+        void this.loadSplitLines(row.ID);
+    }
+
+    private async loadSplitLines(shipmentID: string): Promise<void> {
+        const provider = this.ProviderToUse;
+        if (!provider || !CanReadOrdersEntity(provider, MJO_ENTITIES.OrderShipmentLine)) return;
+        const rv = RunView.FromMetadataProvider(provider);
+        const res = await rv.RunView<{ OrderLineID: string; Quantity: number }>(
+            {
+                EntityName: MJO_ENTITIES.OrderShipmentLine,
+                ExtraFilter: `OrderShipmentID = '${RequireUUID(shipmentID, 'OrderShipmentID')}'`,
+                Fields: ['OrderLineID', 'Quantity'],
+                ResultType: 'simple',
+            },
+            provider.CurrentUser,
+        );
+        if (res.Success) {
+            this.SplitLines = (res.Results ?? []).map((r) => {
+                const total = Number(r.Quantity ?? 0);
+                const box1 = total > 1 ? Math.ceil(total / 2) : total;
+                return {
+                    OrderLineID: r.OrderLineID,
+                    TotalQuantity: total,
+                    Box1Quantity: box1,
+                    Box2Quantity: Math.max(0, total - box1),
+                };
+            });
+            this.cdr.markForCheck();
+        }
     }
 
     public CloseSplitDrawer(): void {
         this.SplitDrawerOrderID = null;
         this.SplitDrawerShipmentID = null;
+        this.SplitLines = [];
         this.cdr.markForCheck();
+    }
+
+    public ClearDocuments(): void {
+        this.LastDocuments = [];
+        this.LastMergedFileID = null;
+        this.cdr.markForCheck();
+    }
+
+    public OpenLabelUrl(url: string | null): void {
+        if (IsSafeExternalShippingUrl(url)) {
+            window.open(url!, '_blank', 'noopener,noreferrer');
+        }
+    }
+
+    public DownloadDocument(content: string, filename: string, mimeType: string): void {
+        if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') return;
+        const blob = new Blob([content], { type: mimeType });
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = filename;
+        a.rel = 'noopener noreferrer';
+        a.click();
+        URL.revokeObjectURL(objectUrl);
     }
 
     protected override initialize(): void {
@@ -863,9 +1053,27 @@ export class OrdersShippingQueueWidgetComponent
             const out = res.Output;
             this.RemainingWeeklyQuota = out.RemainingWeeklyQuota ?? this.RemainingWeeklyQuota;
             const createdIDs = out.Created.map((c) => c.OrderShipmentID);
+            const urlByShipment = new Map(out.Created.map((c) => [c.OrderShipmentID, c.LabelURL ?? null]));
             if (createdIDs.length > 0) {
                 const docOp = new OrdersGetShipmentDocumentsOperation();
-                await docOp.Execute({ OrderShipmentIDs: createdIDs, IncludePackingSlips: true });
+                const docRes = await docOp.Execute({ OrderShipmentIDs: createdIDs, IncludePackingSlips: true });
+                if (!docRes.Success || !docRes.Output?.Success) {
+                    this.ErrorMessage =
+                        docRes.ErrorMessage ||
+                        docRes.Output?.Message ||
+                        'Labels were purchased, but retrieving printable documents failed.';
+                } else {
+                    const docOut: OrdersGetShipmentDocumentsOutput = docRes.Output;
+                    this.LastMergedFileID = docOut.MergedFileID ?? null;
+                    this.LastDocuments = docOut.Documents.map((d) => ({
+                        OrderShipmentID: d.OrderShipmentID,
+                        LabelURL: urlByShipment.get(d.OrderShipmentID) ?? null,
+                        LabelFileID: d.LabelFileID ?? null,
+                        PackingSlipFileID: d.PackingSlipFileID ?? null,
+                        PackingSlipHTML: d.PackingSlipHTML ?? null,
+                        RawZPL: d.RawZPL ?? null,
+                    }));
+                }
             }
             this.StatusBanner = `Created ${out.Created.length} label(s), ${out.Failed.length} failed, ${out.Throttled.length} throttled.`;
             this.SelectedIDs.clear();
@@ -899,28 +1107,29 @@ export class OrdersShippingQueueWidgetComponent
     }
 
     public async SaveBoxSplit(): Promise<void> {
-        if (!this.SplitDrawerOrderID) return;
+        if (!this.SplitDrawerOrderID || !this.SplitDrawerShipmentID) return;
+        const payload = BuildSplitBoxPayload(
+            this.SplitDrawerOrderID,
+            this.SplitDrawerShipmentID,
+            this.SplitServiceLevel || null,
+            this.SplitWeightValue,
+            this.SplitLines,
+        );
+        if (payload.Boxes.length === 0) {
+            this.ErrorMessage = 'Assign at least one line quantity to a box before saving.';
+            this.cdr.markForCheck();
+            return;
+        }
         this.Working = true;
         this.ErrorMessage = null;
         this.cdr.markForCheck();
         try {
             const planOp = new OrdersPlanShipmentsOperation();
-            const res = await planOp.Execute({
-                OrderHeaderID: this.SplitDrawerOrderID,
-                Boxes: [
-                    {
-                        OrderShipmentID: this.SplitDrawerShipmentID,
-                        ServiceLevel: this.SplitServiceLevel || null,
-                        WeightValue: this.SplitWeightValue,
-                        WeightUnit: 'LB',
-                        Lines: [],
-                    },
-                ],
-            });
+            const res = await planOp.Execute(payload);
             if (!res.Success || !res.Output?.Success) {
                 throw new Error(res.ErrorMessage || res.Output?.Message || 'Could not update box plan.');
             }
-            this.StatusBanner = 'Box plan updated.';
+            this.StatusBanner = `Box plan saved (${payload.Boxes.length} box(es)).`;
             this.CloseSplitDrawer();
             await this.loadContent();
         } catch (err) {

@@ -779,6 +779,18 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // a saved draft also needs the lines so every line's billed total updates in step with the flag.
         const freeOrderToggled = this.IsSaved && this.safeFieldDirty('IsFreeOrder');
         if ((booking || freeOrderToggled) && this.IsSaved && !this.Lines.IsLoaded) await this.Lines.Load();
+        // F-19: When IsFreeOrder is unchecked (true -> false) on an editable order, clear the 100%
+        // giveaway discount that free-order mode stamped onto lines so they re-price cleanly instead
+        // of remaining stuck at 100% off / unapproved concession!
+        const freeOrderUnmarked = freeOrderToggled && !IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder);
+        if (freeOrderUnmarked && !this.IsBookedOrder) {
+            for (const line of this.Lines.Items) {
+                if (Number(line.DiscountPct ?? 0) >= 1 && !line.JournalEntryID) {
+                    line.DiscountPct = 0;
+                    line.DiscountAmount = 0;
+                }
+            }
+        }
         // A renewal draft the pass left: its price marks live in the event it wrote, not in this object.
         if (booking && this.IsSaved) await this.loadPersistedRenewalMarks();
 
@@ -1162,28 +1174,22 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // back can be retried with the same removals.
             this.Lines.AcceptChanges();
 
-            // POST-COMMIT SHIPPING CANCELLATION (v1 A-3.3): Voided orders or confirmed Cancellation
-            // orders cancel Pending shipments and void untendered LabelCreated labels after commit.
-            if (this.ContextCurrentUser) {
+            // POST-COMMIT SHIPPING CANCELLATION (v1 A-3.3): Confirmed Cancellation orders cancel
+            // Pending shipments and void untendered LabelCreated labels on the origin order after commit.
+            if (this.ContextCurrentUser && booking && this.OrderType === 'Cancellation' && this.ReversesOrderHeaderID) {
                 const shipProvider = this.ProviderToUse as unknown as IMetadataProvider;
-                if (this.Status === 'Voided') {
-                    CancelOrderShipments(this.ID, null, 'Order voided', shipProvider, this.ContextCurrentUser).catch(
-                        (e: unknown) => LogError(`[Shipping] Post-void shipment cancellation failed for order ${this.ID}: ${e}`),
-                    );
-                } else if (booking && this.OrderType === 'Cancellation' && this.ReversesOrderHeaderID) {
-                    const reversedLineIDs = (this.Lines?.Items ?? [])
-                        .map((l) => l.ReversesOrderLineID)
-                        .filter((id): id is string => Boolean(id));
-                    CancelOrderShipments(
-                        this.ReversesOrderHeaderID,
-                        reversedLineIDs.length ? reversedLineIDs : null,
-                        `Cancelled by order ${this.OrderNumber}`,
-                        shipProvider,
-                        this.ContextCurrentUser,
-                    ).catch((e: unknown) =>
-                        LogError(`[Shipping] Post-cancellation shipment void failed for origin order ${this.ReversesOrderHeaderID}: ${e}`),
-                    );
-                }
+                const reversedLineIDs = (this.Lines?.Items ?? [])
+                    .map((l) => l.ReversesOrderLineID)
+                    .filter((id): id is string => Boolean(id));
+                CancelOrderShipments(
+                    this.ReversesOrderHeaderID,
+                    reversedLineIDs.length ? reversedLineIDs : null,
+                    `Cancelled by order ${this.OrderNumber}`,
+                    shipProvider,
+                    this.ContextCurrentUser,
+                ).catch((e: unknown) =>
+                    LogError(`[Shipping] Post-cancellation shipment void failed for origin order ${this.ReversesOrderHeaderID}: ${e}`),
+                );
             }
 
             return true;

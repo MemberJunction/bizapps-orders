@@ -14,10 +14,17 @@
  *
  * @module @mj-biz-apps/orders-core-entities-server
  */
-import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
+import { RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { CredentialEngine, CredentialExpiredError } from '@memberjunction/credentials';
 import { MJGlobal } from '@memberjunction/global';
-import { LoadOrdersEngine, OrdersEngine, type OrderAddressSnapshot } from '@mj-biz-apps/orders-entities';
+import {
+    BuildAddressSnapshot,
+    LoadOrdersEngine,
+    OrdersEngine,
+    ParseAddressSnapshot,
+    type OrderAddressSnapshot,
+} from '@mj-biz-apps/orders-entities';
+import { RequireUUID } from './sql-guards.js';
 import { IntegrationSystemUser } from './BillComGateway.js';
 import {
     BaseShippingProvider,
@@ -171,6 +178,38 @@ export async function ResolveShippingDriver(
         (configObj.shipFrom as (OrderAddressSnapshot & { RecipientName?: string | null; Phone?: string | null }) | undefined) ??
         null;
 
+    // F-3: Load ShipFromAddressID from MJ_BizApps_Common: Addresses before falling back to ConfigJSON.shipFrom
+    let accountShipFrom = shipFromOverride ?? null;
+    if (!accountShipFrom && account.ShipFromAddressID) {
+        const addrID = RequireUUID(account.ShipFromAddressID, 'ShipFromAddressID');
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+        const addrRes = await rv.RunView<Record<string, unknown>>(
+            {
+                EntityName: 'MJ_BizApps_Common: Addresses',
+                ExtraFilter: `ID = '${addrID}'`,
+                MaxRows: 1,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        const addrRow = addrRes.Success ? addrRes.Results?.[0] : undefined;
+        if (addrRow) {
+            const parsed = ParseAddressSnapshot(
+                BuildAddressSnapshot(addrRow as unknown as Parameters<typeof BuildAddressSnapshot>[0]),
+            );
+            if (parsed) {
+                accountShipFrom = {
+                    ...parsed,
+                    RecipientName: configShipFrom?.RecipientName ?? account.Name,
+                    Phone: configShipFrom?.Phone ?? null,
+                };
+            }
+        }
+    }
+    if (!accountShipFrom) {
+        accountShipFrom = configShipFrom;
+    }
+
     const accountConfig: ShippingProviderAccountConfig = {
         AccountID: account.ID,
         ShippingProviderID: account.ShippingProviderID,
@@ -183,7 +222,7 @@ export async function ResolveShippingDriver(
         DefaultServiceLevel: account.DefaultServiceLevel ?? null,
         LabelFormat: (account.LabelFormat as ShippingLabelFormat) || 'PDF',
         TrackingUrlTemplate: carrier.TrackingUrlTemplate ?? null,
-        ShipFrom: shipFromOverride ?? configShipFrom,
+        ShipFrom: accountShipFrom,
         Config: configObj,
     };
 

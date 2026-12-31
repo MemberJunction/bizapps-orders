@@ -1,13 +1,16 @@
 /**
- * @fileoverview Custom form for `MJ_BizApps_Orders: Standing Orders` with:
- *   - 3 mutually exclusive payment modes (`Free Order` | `Saved Card / ACH` | `Invoice Terms`)
- *   - Line overrides table (`Status`, `StartDate`, `EndDate`, `MaxEditions`, `MaxUnitPrice`, `Quantity`)
- *   - Holds lane displaying `Held` `StandingOrderFulfillment` rows with Retry / Skip / Cancel calling
- *     `OrdersResolveStandingOrderHoldOperation` directly (zero data-access service layer).
+ * @fileoverview Custom form for `MJ_BizApps_Orders: Standing Orders` (F-13 & F-29):
+ *   - Wrapped in `<mj-record-form-container>` for standard MJ Explorer toolbar & persistence
+ *   - Full header inputs: StandingOrderNumber, CompanyID, BillTo, ShipToAddressID, StartDate, EndDate
+ *   - Explicitly tracked 3 mutually exclusive payment modes (`Free` | `SavedCard` | `InvoiceTerms`)
+ *   - Add & edit StandingOrderLine rows with per-line override fields
+ *   - Holds lane displaying `Held` `StandingOrderFulfillment` rows invoking
+ *     `OrdersResolveStandingOrderHoldOperation` directly (zero data-access service layer)
+ *   - Uses `record.ProviderToUse` (multi-provider safe)
  */
 import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { BaseFormComponent } from '@memberjunction/ng-base-forms';
-import { Metadata, RunView } from '@memberjunction/core';
+import { Metadata, RunView, type IMetadataProvider } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
     LoadOrdersEngine,
@@ -15,6 +18,7 @@ import {
     OrdersResolveStandingOrderHoldOperation,
     RequireUUID,
     type mjBizAppsOrdersPaymentTermsTypeEntity,
+    type mjBizAppsOrdersProductEntity,
     type mjBizAppsOrdersStandingOrderEntity,
     type mjBizAppsOrdersStandingOrderFulfillmentEntity,
     type mjBizAppsOrdersStandingOrderLineEntity,
@@ -30,172 +34,293 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (record) {
-            <div class="mjo-so-form" data-testid="standing-order-form">
-                <header class="mjo-so-header">
-                    <div>
-                        <h2 class="mjo-so-title">{{ record.StandingOrderNumber || 'New Standing Order' }}</h2>
-                        <span class="mjo-so-sub">Automatic edition fulfillment · Payment mode: {{ ActivePaymentMode }}</span>
-                    </div>
-                    <span class="mjo-so-status" [attr.data-status]="record.Status">{{ record.Status }}</span>
-                </header>
+            <mj-record-form-container
+                [Record]="record"
+                [FormComponent]="this"
+                (Navigate)="OnFormNavigate($event)"
+                (DeleteRequested)="OnDeleteRequested()"
+                (FavoriteToggled)="OnFavoriteToggled()"
+                (HistoryRequested)="OnHistoryRequested()"
+                (ListManagementRequested)="OnListManagementRequested()">
+                <div class="mjo-so-form" data-testid="standing-order-form">
+                    <header class="mjo-so-header">
+                        <div>
+                            <h2 class="mjo-so-title">{{ record.StandingOrderNumber || 'New Standing Order' }}</h2>
+                            <span class="mjo-so-sub">Automatic edition fulfillment · Payment mode: {{ ActivePaymentMode }}</span>
+                        </div>
+                        <span class="mjo-so-status" [attr.data-status]="record.Status">{{ record.Status }}</span>
+                    </header>
 
-                <section class="mjo-so-section">
-                    <h3 class="mjo-so-section-title">Payment Mode (mutually exclusive)</h3>
-                    <div class="mjo-so-modes" data-testid="standing-order-payment-modes">
-                        <label class="mjo-so-mode-option">
-                            <input
-                                type="radio"
-                                name="soPaymentMode"
-                                [checked]="ActivePaymentMode === 'Free'"
-                                (change)="SetPaymentMode('Free')"
-                                [disabled]="!EditMode"
-                                data-testid="so-mode-free" />
-                            <span>Free Order (100% giveaway discount)</span>
-                        </label>
-                        <label class="mjo-so-mode-option">
-                            <input
-                                type="radio"
-                                name="soPaymentMode"
-                                [checked]="ActivePaymentMode === 'SavedCard'"
-                                (change)="SetPaymentMode('SavedCard')"
-                                [disabled]="!EditMode"
-                                data-testid="so-mode-card" />
-                            <span>Saved Card / ACH</span>
-                        </label>
-                        <label class="mjo-so-mode-option">
-                            <input
-                                type="radio"
-                                name="soPaymentMode"
-                                [checked]="ActivePaymentMode === 'InvoiceTerms'"
-                                (change)="SetPaymentMode('InvoiceTerms')"
-                                [disabled]="!EditMode"
-                                data-testid="so-mode-terms" />
-                            <span>Invoice Terms (Net 30)</span>
-                        </label>
-                    </div>
+                    <section class="mjo-so-section">
+                        <h3 class="mjo-so-section-title">Header &amp; Parties</h3>
+                        <div class="mjo-so-grid">
+                            <label class="mjo-so-field">
+                                <span>Standing Order Number (auto-generated if blank)</span>
+                                <input type="text" [(ngModel)]="record.StandingOrderNumber" [disabled]="!EditMode" data-testid="so-number-input" />
+                            </label>
+                            <div class="mjo-so-field">
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="true"
+                                    FieldName="CompanyID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="true"
+                                    FieldName="BillToOrganizationID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="true"
+                                    FieldName="BillToPersonID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="true"
+                                    FieldName="ShipToAddressID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="true"
+                                    FieldName="StartDate"
+                                    Type="datepicker"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="true"
+                                    FieldName="EndDate"
+                                    Type="datepicker"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext">
+                                </mj-form-field>
+                            </div>
+                        </div>
+                    </section>
 
-                    @switch (ActivePaymentMode) {
-                        @case ('Free') {
-                            <label class="mjo-so-field">
-                                <span>Free Order Reason (required)</span>
+                    <section class="mjo-so-section">
+                        <h3 class="mjo-so-section-title">Payment Mode (mutually exclusive)</h3>
+                        <div class="mjo-so-modes" data-testid="standing-order-payment-modes">
+                            <label class="mjo-so-mode-option">
                                 <input
-                                    type="text"
-                                    [(ngModel)]="record.FreeOrderReason"
+                                    type="radio"
+                                    name="soPaymentMode"
+                                    [checked]="ActivePaymentMode === 'Free'"
+                                    (change)="SetPaymentMode('Free')"
                                     [disabled]="!EditMode"
-                                    placeholder="e.g., Complimentary board member edition"
-                                    data-testid="so-free-reason-input" />
+                                    data-testid="so-mode-free" />
+                                <span>Free Order (100% giveaway discount)</span>
                             </label>
-                        }
-                        @case ('SavedCard') {
-                            <label class="mjo-so-field">
-                                <span>Customer Payment Method ID</span>
+                            <label class="mjo-so-mode-option">
                                 <input
-                                    type="text"
-                                    [(ngModel)]="record.CustomerPaymentMethodID"
+                                    type="radio"
+                                    name="soPaymentMode"
+                                    [checked]="ActivePaymentMode === 'SavedCard'"
+                                    (change)="SetPaymentMode('SavedCard')"
                                     [disabled]="!EditMode"
-                                    placeholder="Saved CustomerPaymentMethod UUID"
-                                    data-testid="so-cpm-input" />
+                                    data-testid="so-mode-card" />
+                                <span>Saved Card / ACH</span>
                             </label>
+                            <label class="mjo-so-mode-option">
+                                <input
+                                    type="radio"
+                                    name="soPaymentMode"
+                                    [checked]="ActivePaymentMode === 'InvoiceTerms'"
+                                    (change)="SetPaymentMode('InvoiceTerms')"
+                                    [disabled]="!EditMode"
+                                    data-testid="so-mode-terms" />
+                                <span>Invoice Terms (Net 30)</span>
+                            </label>
+                        </div>
+
+                        @switch (ActivePaymentMode) {
+                            @case ('Free') {
+                                <label class="mjo-so-field">
+                                    <span>Free Order Reason (required)</span>
+                                    <input
+                                        type="text"
+                                        [(ngModel)]="record.FreeOrderReason"
+                                        [disabled]="!EditMode"
+                                        placeholder="e.g., Complimentary board member edition"
+                                        data-testid="so-free-reason-input" />
+                                </label>
+                            }
+                            @case ('SavedCard') {
+                                <div class="mjo-so-field">
+                                    <mj-form-field
+                                        [Record]="record"
+                                        [ShowLabel]="true"
+                                        FieldName="CustomerPaymentMethodID"
+                                        Type="textbox"
+                                        [EditMode]="EditMode"
+                                        [FormContext]="formContext"
+                                        LinkType="Record">
+                                    </mj-form-field>
+                                </div>
+                            }
+                            @case ('InvoiceTerms') {
+                                <label class="mjo-so-field">
+                                    <span>Payment Terms</span>
+                                    <select [(ngModel)]="record.PaymentTermsTypeID" [disabled]="!EditMode" data-testid="so-terms-select">
+                                        <option value="">Select terms...</option>
+                                        @for (t of PaymentTermsTypes; track t.ID) {
+                                            <option [value]="t.ID">{{ t.Name }}</option>
+                                        }
+                                    </select>
+                                </label>
+                            }
                         }
-                        @case ('InvoiceTerms') {
+                    </section>
+
+                    <section class="mjo-so-section">
+                        <h3 class="mjo-so-section-title">Schedule &amp; Lifecycle</h3>
+                        <div class="mjo-so-grid">
                             <label class="mjo-so-field">
-                                <span>Payment Terms</span>
-                                <select [(ngModel)]="record.PaymentTermsTypeID" [disabled]="!EditMode" data-testid="so-terms-select">
-                                    <option value="">Select terms...</option>
-                                    @for (t of PaymentTermsTypes; track t.ID) {
-                                        <option [value]="t.ID">{{ t.Name }}</option>
-                                    }
+                                <span>Status</span>
+                                <select [(ngModel)]="record.Status" [disabled]="!EditMode" (ngModelChange)="OnStatusChange($event)" data-testid="so-status-select">
+                                    <option value="Active">Active</option>
+                                    <option value="Paused">Paused</option>
+                                    <option value="Ended">Ended</option>
                                 </select>
                             </label>
-                        }
-                    }
-                </section>
-
-                <section class="mjo-so-section">
-                    <h3 class="mjo-so-section-title">Schedule &amp; Lifecycle</h3>
-                    <div class="mjo-so-grid">
-                        <label class="mjo-so-field">
-                            <span>Status</span>
-                            <select [(ngModel)]="record.Status" [disabled]="!EditMode" data-testid="so-status-select">
-                                <option value="Active">Active</option>
-                                <option value="Paused">Paused</option>
-                                <option value="Ended">Ended</option>
-                            </select>
-                        </label>
-                        <label class="mjo-so-field">
-                            <span>Max Editions (default per line)</span>
-                            <input type="number" min="1" [(ngModel)]="record.MaxEditions" [disabled]="!EditMode" />
-                        </label>
-                        @if (record.Status === 'Paused') {
                             <label class="mjo-so-field">
-                                <span>Pause Source</span>
-                                <input type="text" [value]="record.PauseSource || 'Manual'" disabled />
+                                <span>Max Editions (default per line)</span>
+                                <input type="number" min="1" [(ngModel)]="record.MaxEditions" [disabled]="!EditMode" />
                             </label>
-                            <label class="mjo-so-field">
-                                <span>Pause Reason</span>
-                                <input type="text" [(ngModel)]="record.PauseReason" [disabled]="!EditMode" />
-                            </label>
-                        }
-                    </div>
-                </section>
+                            @if (record.Status === 'Paused') {
+                                <label class="mjo-so-field">
+                                    <span>Pause Source</span>
+                                    <input type="text" [value]="record.PauseSource || 'Manual'" disabled />
+                                </label>
+                                <label class="mjo-so-field">
+                                    <span>Pause Reason (required)</span>
+                                    <input type="text" [(ngModel)]="record.PauseReason" [disabled]="!EditMode" data-testid="so-pause-reason-input" />
+                                </label>
+                            }
+                        </div>
+                    </section>
 
-                @if (HeldFulfillments.length > 0) {
-                    <section class="mjo-so-holds" data-testid="standing-order-holds-lane">
-                        <h3 class="mjo-so-holds-title">Held Fulfillments ({{ HeldFulfillments.length }})</h3>
-                        @if (HoldStatusMessage) {
-                            <div class="mjo-so-hold-banner">{{ HoldStatusMessage }}</div>
-                        }
-                        @for (h of HeldFulfillments; track h.ID) {
-                            <div class="mjo-so-hold-row">
-                                <div>
-                                    <strong>{{ h.HoldReason }}</strong>
-                                    <div class="mjo-so-sub">
-                                        Edition #{{ h.EditionNumber ?? '—' }} · Qty {{ h.Quantity }}
-                                        @if (h.UnitPrice != null) { · Observed price {{ h.UnitPrice }} }
+                    @if (HeldFulfillments.length > 0) {
+                        <section class="mjo-so-holds" data-testid="standing-order-holds-lane">
+                            <h3 class="mjo-so-holds-title">Held Fulfillments ({{ HeldFulfillments.length }})</h3>
+                            @if (HoldStatusMessage) {
+                                <div class="mjo-so-hold-banner">{{ HoldStatusMessage }}</div>
+                            }
+                            @for (h of HeldFulfillments; track h.ID) {
+                                <div class="mjo-so-hold-row">
+                                    <div>
+                                        <strong>{{ h.HoldReason }}</strong>
+                                        <div class="mjo-so-sub">
+                                            Edition #{{ h.EditionNumber ?? '—' }} · Qty {{ h.Quantity }}
+                                            @if (h.UnitPrice != null) { · Observed price {{ h.UnitPrice }} }
+                                        </div>
+                                    </div>
+                                    <div class="mjo-so-hold-actions">
+                                        <button type="button" class="mjo-so-btn mjo-so-btn--primary" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Retry')">Retry</button>
+                                        <button type="button" class="mjo-so-btn" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Skip')">Skip</button>
+                                        <button type="button" class="mjo-so-btn mjo-so-btn--danger" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Cancel')">Cancel</button>
                                     </div>
                                 </div>
-                                <div class="mjo-so-hold-actions">
-                                    <button type="button" class="mjo-so-btn mjo-so-btn--primary" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Retry')">Retry</button>
-                                    <button type="button" class="mjo-so-btn" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Skip')">Skip</button>
-                                    <button type="button" class="mjo-so-btn mjo-so-btn--danger" [disabled]="ResolvingHold" (click)="ResolveHold(h.ID, 'Cancel')">Cancel</button>
-                                </div>
+                            }
+                        </section>
+                    }
+
+                    <section class="mjo-so-section" data-testid="standing-order-lines-section">
+                        <h3 class="mjo-so-section-title">Tracked Series &amp; Line Overrides ({{ Lines.length }})</h3>
+                        @if (LineError) {
+                            <div class="mjo-so-hold-banner">{{ LineError }}</div>
+                        }
+                        @if (Lines.length === 0) {
+                            <div class="mjo-so-empty">No tracked product series lines yet.</div>
+                        } @else {
+                            <table class="mjo-so-table">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Series Product</th>
+                                        <th>Qty</th>
+                                        <th>Max Unit Price</th>
+                                        <th>Status Override</th>
+                                        <th>Max Editions Override</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (line of Lines; track line.ID) {
+                                        <tr>
+                                            <td>{{ line.LineNumber }}</td>
+                                            <td>{{ line.TrackedProduct || line.TrackedProductID }}</td>
+                                            <td>{{ line.Quantity }}</td>
+                                            <td>{{ line.MaxUnitPrice != null ? line.MaxUnitPrice : 'None' }}</td>
+                                            <td>{{ line.Status || 'Inherit (' + record.Status + ')' }}</td>
+                                            <td>{{ line.MaxEditions != null ? line.MaxEditions : 'Inherit (' + (record.MaxEditions ?? '∞') + ')' }}</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+
+                        @if (EditMode && record.IsSaved) {
+                            <div class="mjo-so-add-line" data-testid="standing-order-add-line">
+                                <label class="mjo-so-field">
+                                    <span>Add Series Product</span>
+                                    <select [(ngModel)]="NewLineProductID">
+                                        <option value="">Select product...</option>
+                                        @for (prod of Products; track prod.ID) {
+                                            <option [value]="prod.ID">{{ prod.Name }}{{ prod.EditionNumber ? ' (Ed. ' + prod.EditionNumber + ')' : '' }}</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="mjo-so-field">
+                                    <span>Qty</span>
+                                    <input type="number" min="1" [(ngModel)]="NewLineQuantity" />
+                                </label>
+                                <label class="mjo-so-field">
+                                    <span>Max Unit Price</span>
+                                    <input type="number" min="0" step="0.01" [(ngModel)]="NewLineMaxUnitPrice" placeholder="Optional" />
+                                </label>
+                                <label class="mjo-so-field">
+                                    <span>Max Editions</span>
+                                    <input type="number" min="1" [(ngModel)]="NewLineMaxEditions" placeholder="Inherit" />
+                                </label>
+                                <button
+                                    type="button"
+                                    class="mjo-so-btn mjo-so-btn--primary"
+                                    [disabled]="!NewLineProductID || AddingLine"
+                                    (click)="AddLine()">
+                                    Add line
+                                </button>
                             </div>
                         }
                     </section>
-                }
-
-                <section class="mjo-so-section" data-testid="standing-order-lines-section">
-                    <h3 class="mjo-so-section-title">Tracked Series &amp; Line Overrides ({{ Lines.length }})</h3>
-                    @if (Lines.length === 0) {
-                        <div class="mjo-so-empty">No tracked product series lines yet.</div>
-                    } @else {
-                        <table class="mjo-so-table">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Series Product</th>
-                                    <th>Qty</th>
-                                    <th>Max Unit Price</th>
-                                    <th>Status Override</th>
-                                    <th>Max Editions Override</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @for (line of Lines; track line.ID) {
-                                    <tr>
-                                        <td>{{ line.LineNumber }}</td>
-                                        <td>{{ line.TrackedProduct || line.TrackedProductID }}</td>
-                                        <td>{{ line.Quantity }}</td>
-                                        <td>{{ line.MaxUnitPrice != null ? line.MaxUnitPrice : 'None' }}</td>
-                                        <td>{{ line.Status || 'Inherit (' + record.Status + ')' }}</td>
-                                        <td>{{ line.MaxEditions != null ? line.MaxEditions : 'Inherit (' + (record.MaxEditions ?? '∞') + ')' }}</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    }
-                </section>
-            </div>
+                </div>
+            </mj-record-form-container>
         }
     `,
     styles: [
@@ -333,6 +458,14 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
                 padding: 8px;
                 border-bottom: 1px solid var(--mj-border-subtle);
             }
+            .mjo-so-add-line {
+                display: flex;
+                flex-wrap: wrap;
+                gap: var(--mj-space-2, 8px);
+                align-items: flex-end;
+                padding-top: var(--mj-space-2, 8px);
+                border-top: 1px solid var(--mj-border-subtle);
+            }
             .mjo-so-empty,
             .mjo-so-hold-banner {
                 font-size: var(--mj-text-xs, 12px);
@@ -344,12 +477,28 @@ export type StandingOrderFormPaymentMode = 'Free' | 'SavedCard' | 'InvoiceTerms'
 export class BizAppsStandingOrderFormComponent extends BaseFormComponent implements OnInit {
     public declare record: mjBizAppsOrdersStandingOrderEntity;
     public PaymentTermsTypes: mjBizAppsOrdersPaymentTermsTypeEntity[] = [];
+    public Products: mjBizAppsOrdersProductEntity[] = [];
     public Lines: mjBizAppsOrdersStandingOrderLineEntity[] = [];
     public HeldFulfillments: mjBizAppsOrdersStandingOrderFulfillmentEntity[] = [];
     public ResolvingHold = false;
     public HoldStatusMessage: string | null = null;
+    public AddingLine = false;
+    public LineError: string | null = null;
+
+    public NewLineProductID = '';
+    public NewLineQuantity = 1;
+    public NewLineMaxUnitPrice: number | null = null;
+    public NewLineMaxEditions: number | null = null;
+
+    /** F-13: Track selected payment mode explicitly so choosing InvoiceTerms renders the terms picker even before a terms ID is chosen. */
+    private selectedPaymentMode: StandingOrderFormPaymentMode | null = null;
+
+    private get activeProvider(): IMetadataProvider {
+        return this.ProviderToUse ?? Metadata.Provider;
+    }
 
     public get ActivePaymentMode(): StandingOrderFormPaymentMode {
+        if (this.selectedPaymentMode) return this.selectedPaymentMode;
         if (this.record?.IsFreeOrder) return 'Free';
         if (this.record?.PaymentTermsTypeID) return 'InvoiceTerms';
         return 'SavedCard';
@@ -357,6 +506,7 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
 
     public SetPaymentMode(mode: StandingOrderFormPaymentMode): void {
         if (!this.record || !this.EditMode) return;
+        this.selectedPaymentMode = mode;
         if (mode === 'Free') {
             this.record.IsFreeOrder = true;
             this.record.CustomerPaymentMethodID = null;
@@ -373,17 +523,63 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         this.cdr.markForCheck();
     }
 
+    public OnStatusChange(status: mjBizAppsOrdersStandingOrderEntity['Status']): void {
+        if (!this.record) return;
+        if (status === 'Paused') {
+            if (!this.record.PausedAt) this.record.PausedAt = new Date();
+            if (!this.record.PauseSource) this.record.PauseSource = 'Manual';
+        }
+        this.cdr.markForCheck();
+    }
+
     public override async ngOnInit(): Promise<void> {
         await super.ngOnInit();
-        await LoadOrdersEngine(Metadata.Provider, Metadata.Provider.CurrentUser);
+        const provider = this.activeProvider;
+        await LoadOrdersEngine(provider, provider.CurrentUser);
         this.PaymentTermsTypes = [...OrdersEngine.Instance.PaymentTermsTypes];
+        this.Products = [...OrdersEngine.Instance.Products].filter((p) => p.Status === 'Active');
         await this.loadLinesAndHolds();
+    }
+
+    public async AddLine(): Promise<void> {
+        if (!this.record?.IsSaved || !this.record?.ID || !this.NewLineProductID) return;
+        this.AddingLine = true;
+        this.LineError = null;
+        this.cdr.markForCheck();
+        try {
+            const provider = this.activeProvider;
+            const line = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(
+                MJO_ENTITIES.StandingOrderLine,
+                provider.CurrentUser,
+            );
+            line.NewRecord();
+            line.StandingOrderID = this.record.ID;
+            line.LineNumber = this.Lines.reduce((m, l) => Math.max(m, Number(l.LineNumber ?? 0)), 0) + 1;
+            line.TrackedProductID = this.NewLineProductID;
+            line.Quantity = Math.max(1, Number(this.NewLineQuantity ?? 1));
+            line.MaxUnitPrice = this.NewLineMaxUnitPrice != null ? Number(this.NewLineMaxUnitPrice) : null;
+            line.MaxEditions = this.NewLineMaxEditions != null ? Number(this.NewLineMaxEditions) : null;
+            if (!(await line.Save())) {
+                throw new Error(line.LatestResult?.CompleteMessage || 'Could not add standing order line.');
+            }
+            this.NewLineProductID = '';
+            this.NewLineQuantity = 1;
+            this.NewLineMaxUnitPrice = null;
+            this.NewLineMaxEditions = null;
+            await this.loadLinesAndHolds();
+        } catch (err) {
+            this.LineError = err instanceof Error ? err.message : 'Could not add standing order line.';
+        } finally {
+            this.AddingLine = false;
+            this.cdr.markForCheck();
+        }
     }
 
     private async loadLinesAndHolds(): Promise<void> {
         if (!this.record?.IsSaved || !this.record?.ID) return;
+        const provider = this.activeProvider;
         const soID = RequireUUID(this.record.ID, 'StandingOrderID');
-        const rv = RunView.FromMetadataProvider(Metadata.Provider);
+        const rv = RunView.FromMetadataProvider(provider);
         const linesRes = await rv.RunView<mjBizAppsOrdersStandingOrderLineEntity>(
             {
                 EntityName: MJO_ENTITIES.StandingOrderLine,
@@ -391,7 +587,7 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
                 OrderBy: 'LineNumber ASC',
                 ResultType: 'entity_object',
             },
-            Metadata.Provider.CurrentUser,
+            provider.CurrentUser,
         );
         this.Lines = linesRes.Success ? linesRes.Results ?? [] : [];
 
@@ -404,7 +600,7 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
                     OrderBy: 'ProcessedAt DESC',
                     ResultType: 'entity_object',
                 },
-                Metadata.Provider.CurrentUser,
+                provider.CurrentUser,
             );
             this.HeldFulfillments = holdsRes.Success ? holdsRes.Results ?? [] : [];
         } else {
@@ -435,5 +631,5 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
 }
 
 export function LoadStandingOrderFormComponent(): void {
-    // tree-shaking anchor
+    void BizAppsStandingOrderFormComponent;
 }

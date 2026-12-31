@@ -298,14 +298,14 @@ export function BuildTrackingUrl(template: string | null | undefined, trackingNu
     return template.replace(/\{TrackingNumber\}/gi, encodeURIComponent(trackingNumber.trim()));
 }
 
-/** Parse a carrier scan timestamp (ISO string or Date) with a safe fallback to current epoch ms. */
-export function ParseCarrierEventTimestamp(raw: string | Date | null | undefined): Date {
-    if (raw instanceof Date && !Number.isNaN(raw.getTime())) return raw;
+/** Parse a carrier scan timestamp (ISO string or Date). Returns `null` when missing or unparseable. */
+export function ParseCarrierEventTimestamp(raw: string | Date | null | undefined): Date | null {
+    if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
     if (typeof raw === 'string' && raw.trim()) {
         const parsed = new Date(raw);
-        if (!Number.isNaN(parsed.getTime())) return parsed;
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
     }
-    return new Date(Date.now());
+    return null;
 }
 
 const textEncoder = new TextEncoder();

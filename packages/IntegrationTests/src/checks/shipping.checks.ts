@@ -99,6 +99,20 @@ async function seedShippingProviderAndAccount(
         WeeklyLabelLimit: opts.weeklyLimit ?? null,
         DefaultServiceLevel: code === 'FedEx' ? 'FEDEX_GROUND' : null,
         LabelFormat: 'PDF',
+        ConfigJSON: JSON.stringify({
+            shipFrom: {
+                AddressID: '',
+                Line1: '100 Warehouse Way',
+                Line2: null,
+                Line3: null,
+                City: 'Madison',
+                StateProvince: 'WI',
+                PostalCode: '53703',
+                Country: 'US',
+                RecipientName: `${code} Test Warehouse`,
+                Phone: '555-0100',
+            },
+        }),
     });
     await ReloadOrdersEngine(ctx);
     return { providerId, accountId };
@@ -414,10 +428,14 @@ const checks: NamedCheck[] = [
                     IdempotencyKey: `SH7-2-${order.Order.ID}`,
                 });
 
-                const out = await runOp<{ Created: unknown[]; Throttled: string[] }>(
+                const out = await runOp<{ Created: unknown[]; Throttled: unknown[] }>(
                     ctx,
                     'Orders.CreateShipmentLabels',
-                    { OrderShipmentIDs: [s1, s2], Preview: false },
+                    {
+                        OrderShipmentIDs: [s1, s2],
+                        Preview: false,
+                        ManualTrackingNumbers: { [s1]: 'MAN-T1', [s2]: 'MAN-T2' },
+                    },
                 );
                 AssertEqual(out.Created.length, 1, 'only 1 label created within weekly limit');
                 AssertEqual(out.Throttled.length, 1, '2nd label throttled');

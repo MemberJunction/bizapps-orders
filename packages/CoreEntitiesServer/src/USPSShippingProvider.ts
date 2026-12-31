@@ -144,14 +144,22 @@ export class USPSShippingProvider extends BaseShippingProvider {
     }
 
     public async CreateLabel(req: CreateLabelRequest): Promise<CreateLabelResult> {
+        const format = req.LabelFormat ?? this.Account.LabelFormat ?? 'PDF';
+        // F-30: USPS Labels v3 supports PDF and ZPL (not PNG); refuse unsupported formats honestly.
+        if (format !== 'PDF' && format !== 'ZPL') {
+            return {
+                Success: false,
+                ErrorCode: 'UnsupportedLabelFormat',
+                Reason: `USPS Labels v3 supports PDF and ZPL label formats (requested '${format}'). Configure LabelFormat as PDF or ZPL.`,
+            };
+        }
         const oauthToken = await this.getOAuthToken();
         const paymentToken = await this.getPaymentAuthorizationToken(oauthToken);
-        const format = req.LabelFormat ?? this.Account.LabelFormat ?? 'PDF';
         const weightLb = req.Package.WeightUnit === 'KG' ? req.Package.WeightValue * 2.20462 : req.Package.WeightValue;
 
         const payload = {
             imageInfo: {
-                imageType: format === 'ZPL' ? 'ZPL203DPI' : format === 'PNG' ? 'TIFF' : 'PDF',
+                imageType: format === 'ZPL' ? 'ZPL203DPI' : 'PDF',
                 labelType: '4X6LABEL',
             },
             toAddress: {
@@ -288,18 +296,18 @@ export class USPSShippingProvider extends BaseShippingProvider {
             }>;
         };
         const events: CarrierTrackingEvent[] = (json.trackingEvents ?? []).map((ev) => {
-            const eventAt = ParseCarrierEventTimestamp(ev.eventTimestamp);
+            const parsedAt = ParseCarrierEventTimestamp(ev.eventTimestamp);
             const code = (ev.eventCode ?? '').toUpperCase();
             return {
                 CarrierEventKey: DeterministicEventKey([
                     trackingNumber,
                     code,
-                    eventAt.toISOString(),
+                    parsedAt ? parsedAt.toISOString() : '',
                     ev.eventZIP ?? ev.eventCity ?? '',
                 ]),
                 CarrierEventCode: code,
                 Description: ev.eventType,
-                EventAt: eventAt,
+                EventAt: parsedAt ?? new Date(Date.now()),
                 City: ev.eventCity,
                 StateProvince: ev.eventState,
                 PostalCode: ev.eventZIP,

@@ -39,6 +39,7 @@ export type ShippingErrorCode =
     | 'CredentialExpired'
     | 'EnvironmentMismatch'
     | 'RateNotFound'
+    | 'UnsupportedLabelFormat'
     | 'CarrierRefused'
     | 'CarrierUnavailable'
     | 'FulfillRefused';
@@ -229,6 +230,8 @@ export interface ShippingDriverCapabilities {
     ReceivesWebhooks: boolean;
     ValidatesAddresses: boolean;
     IsAggregator?: boolean;
+    /** True when the carrier supports querying an already-purchased label by IdempotencyKey (C-2). */
+    SupportsReferenceLookup?: boolean;
 }
 
 /** Injectable HTTP transport seam so all 6 carrier drivers can be tested offline against recorded fixtures. */

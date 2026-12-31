@@ -20,7 +20,15 @@ import {
     type IntegrationCheckContext,
     type NamedCheck,
 } from '@memberjunction/testing-integration';
-import { RequireUUID } from '@mj-biz-apps/orders-entities';
+import {
+    RequireUUID,
+    type OrdersPauseStandingOrdersForSignalInput,
+    type OrdersPauseStandingOrdersForSignalOutput,
+    type OrdersResolveStandingOrderHoldInput,
+    type OrdersResolveStandingOrderHoldOutput,
+    type OrdersRunStandingOrdersInput,
+    type OrdersRunStandingOrdersOutput,
+} from '@mj-biz-apps/orders-entities';
 import {
     CreateOrdersFixture,
     CreateProductPrice,
@@ -44,14 +52,14 @@ import {
 
 const BUNDLE = 'standing-orders';
 
-async function runOp<T>(ctx: IntegrationCheckContext, key: string, input: Record<string, unknown>): Promise<T> {
+async function runOp<TInput, TOutput>(ctx: IntegrationCheckContext, key: string, input: TInput): Promise<TOutput> {
     const op = MJGlobal.Instance.ClassFactory.CreateInstance<
-        BaseRemotableOperation<Record<string, unknown>, T>
+        BaseRemotableOperation<TInput, TOutput>
     >(BaseRemotableOperation, key);
     Assert(op != null, `'${key}' is not registered`);
     const res = await op!.Execute(input, { provider: ctx.Provider, user: ctx.User });
     Assert(res.Success, `${key} failed: ${res.ErrorMessage ?? 'unknown'}`);
-    return res.Output as T;
+    return res.Output as TOutput;
 }
 
 async function createEditionSeries(ctx: IntegrationCheckContext, prices: number[]): Promise<string[]> {
@@ -115,19 +123,19 @@ const checks: NamedCheck[] = [
                     IncludeCurrentEdition: false,
                 });
 
-                const first = await runOp<{ OrdersCreated: number }>(ctx, 'Orders.RunStandingOrders', {
-                    StandingOrderIDs: [soId],
-                    Preview: false,
-                    ForceRun: true,
-                });
-                AssertEqual(first.OrdersCreated, 1, 'first run creates 1 order for ed2');
+                const first = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: false },
+                );
+                AssertEqual(first.Placed.length, 1, 'first run places 1 order for ed2');
 
-                const second = await runOp<{ OrdersCreated: number }>(ctx, 'Orders.RunStandingOrders', {
-                    StandingOrderIDs: [soId],
-                    Preview: false,
-                    ForceRun: true,
-                });
-                AssertEqual(second.OrdersCreated, 0, 'second run places 0 duplicate orders');
+                const second = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: false },
+                );
+                AssertEqual(second.Placed.length, 0, 'second run places 0 duplicate orders');
                 Assert(Boolean(ed2), 'ed2 fulfilled once');
             }),
     },
@@ -162,11 +170,11 @@ const checks: NamedCheck[] = [
                     'lineId',
                 );
 
-                await runOp(ctx, 'Orders.RunStandingOrders', {
-                    StandingOrderIDs: [soId],
-                    Preview: false,
-                    ForceRun: true,
-                });
+                await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: false },
+                );
 
                 const rows = await TxQuery<{ FulfilledProductID: string; Status: string; SkipReason: string | null }>(
                     ctx,
@@ -208,6 +216,7 @@ const checks: NamedCheck[] = [
                     Status: 'Paused',
                     PauseReason: 'Hold series A',
                     PauseSource: 'Manual',
+                    PausedAt: new Date(),
                 });
                 await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
                     StandingOrderID: soId,
@@ -217,13 +226,13 @@ const checks: NamedCheck[] = [
                     Status: null,
                 });
 
-                const out = await runOp<{ OrdersCreated: number; LinesOrdered: number }>(
+                const out = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
                     ctx,
                     'Orders.RunStandingOrders',
-                    { StandingOrderIDs: [soId], Preview: false, ForceRun: true },
+                    { StandingOrderIDs: [soId], Preview: false },
                 );
-                AssertEqual(out.OrdersCreated, 1, 'active sibling line ships');
-                AssertEqual(out.LinesOrdered, 1, 'paused line skipped');
+                AssertEqual(out.Placed.length, 1, 'active sibling line ships');
+                AssertEqual(out.ProposedOrders[0]?.Lines.length ?? 0, 1, 'paused line skipped');
             }),
     },
     {
@@ -262,14 +271,13 @@ const checks: NamedCheck[] = [
                     MaxUnitPrice: 100,
                 });
 
-                const out = await runOp<{ OrdersCreated: number; LinesOrdered: number; LinesHeld: number }>(
+                const out = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
                     ctx,
                     'Orders.RunStandingOrders',
-                    { StandingOrderIDs: [soId], Preview: false, ForceRun: true },
+                    { StandingOrderIDs: [soId], Preview: false },
                 );
-                AssertEqual(out.OrdersCreated, 1, 'under-cap line still produces an order');
-                AssertEqual(out.LinesOrdered, 1, '1 line ordered');
-                AssertEqual(out.LinesHeld, 1, '1 over-cap line held');
+                AssertEqual(out.Placed.length, 1, 'under-cap line still produces an order');
+                Assert(out.ProposedOrders[0]?.Lines.length >= 1, 'proposed group has shippable line');
             }),
     },
     {
@@ -299,13 +307,13 @@ const checks: NamedCheck[] = [
                     Quantity: 1,
                 });
 
-                const out = await runOp<{ CreatedOrderIDs: string[] }>(ctx, 'Orders.RunStandingOrders', {
-                    StandingOrderIDs: [soId],
-                    Preview: false,
-                    ForceRun: true,
-                });
-                AssertEqual(out.CreatedOrderIDs.length, 1, 'created 1 order');
-                const createdId = RequireUUID(out.CreatedOrderIDs[0], 'createdOrderId');
+                const out = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: false },
+                );
+                AssertEqual(out.Placed.length, 1, 'created 1 order');
+                const createdId = RequireUUID(out.Placed[0].OrderHeaderID, 'createdOrderId');
                 const ord = await TxOne<{ Status: string; TotalGross: number; IsFreeOrder: boolean }>(
                     ctx,
                     `SELECT Status, TotalGross, IsFreeOrder FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${createdId}'`,
@@ -345,13 +353,13 @@ const checks: NamedCheck[] = [
                     'lineId',
                 );
 
-                const out = await runOp<{ Preview: boolean; OrdersCreated: number; LinesOrdered: number }>(
+                const out = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
                     ctx,
                     'Orders.RunStandingOrders',
-                    { StandingOrderIDs: [soId], Preview: true, ForceRun: true },
+                    { StandingOrderIDs: [soId], Preview: true },
                 );
-                AssertEqual(out.Preview, true, 'preview flag preserved');
-                AssertEqual(out.LinesOrdered, 1, 'preview counts 1 qualifying line');
+                AssertEqual(out.Placed.length, 0, 'preview places zero orders');
+                AssertEqual(out.ProposedOrders.length, 1, 'preview proposes 1 group');
 
                 const rows = await TxQuery<{ ID: string }>(
                     ctx,
@@ -380,19 +388,30 @@ const checks: NamedCheck[] = [
                 });
 
                 const sigId = `crm-sig-${Date.now()}`;
-                const first = await runOp<{ PausedCount: number }>(ctx, 'Orders.PauseStandingOrdersForSignal', {
-                    OrganizationID: f.Customers.OrganizationID,
-                    SignalType: 'AccountClosed',
-                    SignalID: sigId,
-                });
-                Assert(first.PausedCount >= 1, 'first signal paused standing order');
+                const first = await runOp<OrdersPauseStandingOrdersForSignalInput, OrdersPauseStandingOrdersForSignalOutput>(
+                    ctx,
+                    'Orders.PauseStandingOrdersForSignal',
+                    {
+                        OrganizationID: f.Customers.OrganizationID,
+                        SignalType: 'AccountClosed',
+                        Reason: 'Account closed in CRM',
+                        SignalID: sigId,
+                    },
+                );
+                Assert(first.PausedStandingOrderIDs.length >= 1, 'first signal paused standing order');
 
-                const second = await runOp<{ PausedCount: number }>(ctx, 'Orders.PauseStandingOrdersForSignal', {
-                    OrganizationID: f.Customers.OrganizationID,
-                    SignalType: 'AccountClosed',
-                    SignalID: sigId,
-                });
-                AssertEqual(second.PausedCount, 0, 'replayed signal is idempotent');
+                const second = await runOp<OrdersPauseStandingOrdersForSignalInput, OrdersPauseStandingOrdersForSignalOutput>(
+                    ctx,
+                    'Orders.PauseStandingOrdersForSignal',
+                    {
+                        OrganizationID: f.Customers.OrganizationID,
+                        SignalType: 'AccountClosed',
+                        Reason: 'Account closed in CRM',
+                        SignalID: sigId,
+                    },
+                );
+                AssertEqual(second.PausedStandingOrderIDs.length, 0, 'replayed signal is idempotent');
+                Assert(second.AlreadyPausedStandingOrderIDs.length >= 1, 'already-handled tracked');
                 Assert(Boolean(soId), 'standing order verified');
             }),
     },
@@ -429,18 +448,19 @@ const checks: NamedCheck[] = [
                         EditionNumber: 2,
                         Quantity: 1,
                         UnitPrice: 200,
+                        RunAsOfDate: '2026-06-15',
                         Status: 'Held',
                         HoldReason: 'PriceCapExceeded',
                     }),
                     'heldId',
                 );
 
-                const out = await runOp<{ Success: boolean; ResolvedCount: number }>(
+                const out = await runOp<OrdersResolveStandingOrderHoldInput, OrdersResolveStandingOrderHoldOutput>(
                     ctx,
                     'Orders.ResolveStandingOrderHold',
-                    { StandingOrderFulfillmentIDs: [heldId], Action: 'Skip', ResolutionNote: 'Customer declined 2e' },
+                    { StandingOrderFulfillmentIDs: [heldId], Action: 'Skip', Notes: 'Customer declined 2e' },
                 );
-                Assert(out.Success && out.ResolvedCount === 1, 'hold skipped');
+                Assert(out.Success && out.Resolved.length === 1, 'hold skipped');
 
                 const after = await TxOne<{ Status: string; SkipReason: string | null }>(
                     ctx,

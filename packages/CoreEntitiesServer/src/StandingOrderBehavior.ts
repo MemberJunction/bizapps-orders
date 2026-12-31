@@ -341,11 +341,33 @@ export class StandingOrderBehavior {
         const orderedCount = existingFulfillments.filter((f) => f.Status === 'Ordered').length;
 
         const { Chain } = StandingOrderBehavior.WalkEditionChain(params.TrackedProductID, productsByID);
+
+        // F-11: Newest-only rule — compute the furthest decided chain position (Ordered or Held)
+        // so that if a newer edition is Held (e.g. PriceCapExceeded), the next run NEVER falls back
+        // to ship an older edition!
+        const chainIndexById = new Map(Chain.map((p, idx) => [p.ID.toLowerCase(), idx]));
+        let maxDecidedIndex = -1;
+        let maxDecidedEdition: number | null = null;
+        for (const ef of existingFulfillments) {
+            if (ef.Status !== 'Ordered' && ef.Status !== 'Held') continue;
+            const key = ef.FulfilledProductID.toLowerCase();
+            const idx = chainIndexById.get(key);
+            if (idx !== undefined && idx > maxDecidedIndex) maxDecidedIndex = idx;
+            const prod = productsByID.get(key);
+            if (prod?.EditionNumber != null && (maxDecidedEdition == null || prod.EditionNumber > maxDecidedEdition)) {
+                maxDecidedEdition = prod.EditionNumber;
+            }
+        }
+
         const candidatesWithIndex = Chain
             .map((product, index) => ({ product, index }))
             .filter(({ product, index }) => {
                 if (index === 0 && !params.IncludeCurrentEdition) return false;
                 if (decidedProductIDs.has(product.ID.toLowerCase())) return false;
+                if (maxDecidedIndex >= 0 && index < maxDecidedIndex) return false;
+                if (maxDecidedEdition != null && product.EditionNumber != null && product.EditionNumber < maxDecidedEdition) {
+                    return false;
+                }
                 if (product.Status !== 'Active') return false;
                 const availFrom = toIsoDay(product.AvailableFrom);
                 const availTo = toIsoDay(product.AvailableTo);

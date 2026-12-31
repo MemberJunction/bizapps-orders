@@ -70,6 +70,7 @@ export class FedExShippingProvider extends BaseShippingProvider {
             Tracks: true,
             ReceivesWebhooks: true,
             ValidatesAddresses: true,
+            SupportsReferenceLookup: true,
         };
     }
 
@@ -328,19 +329,19 @@ export class FedExShippingProvider extends BaseShippingProvider {
         }
 
         const events: CarrierTrackingEvent[] = (tr.scanEvents ?? []).map((s) => {
-            const eventAt = ParseCarrierEventTimestamp(s.date);
+            const parsedAt = ParseCarrierEventTimestamp(s.date);
             const code = (s.eventType ?? s.derivedStatusCode ?? '').toUpperCase();
             const loc = s.scanLocation;
             return {
                 CarrierEventKey: DeterministicEventKey([
                     trackingNumber,
                     code,
-                    eventAt.toISOString(),
+                    parsedAt ? parsedAt.toISOString() : '',
                     loc?.locationId ?? loc?.postalCode ?? loc?.city ?? '',
                 ]),
                 CarrierEventCode: code,
                 Description: s.eventDescription,
-                EventAt: eventAt,
+                EventAt: parsedAt ?? new Date(Date.now()),
                 City: loc?.city,
                 StateProvince: loc?.stateOrProvinceCode,
                 PostalCode: loc?.postalCode,
@@ -416,7 +417,7 @@ export class FedExShippingProvider extends BaseShippingProvider {
         const trackingNumber = body.trackingNumber?.trim();
         if (!trackingNumber) return null;
 
-        const eventAt = ParseCarrierEventTimestamp(body.eventTimestamp);
+        const parsedAt = ParseCarrierEventTimestamp(body.eventTimestamp);
         const code = (body.eventType ?? '').toUpperCase();
         const loc = body.location;
 
@@ -431,12 +432,12 @@ export class FedExShippingProvider extends BaseShippingProvider {
                         DeterministicEventKey([
                             trackingNumber,
                             code,
-                            eventAt.toISOString(),
+                            parsedAt ? parsedAt.toISOString() : '',
                             loc?.locationId ?? loc?.postalCode ?? '',
                         ]),
                     CarrierEventCode: code,
                     Description: body.eventDescription,
-                    EventAt: eventAt,
+                    EventAt: parsedAt ?? new Date(Date.now()),
                     City: loc?.city,
                     StateProvince: loc?.stateOrProvinceCode,
                     PostalCode: loc?.postalCode,

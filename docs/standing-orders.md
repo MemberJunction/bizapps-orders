@@ -68,7 +68,7 @@ Enforced at both the database (`CK_StandingOrder_PaymentMode`) and server (`Vali
 
 ## 5. Operations, Schedule & CRM Signal Hook
 
-- **`Orders.RunStandingOrders`:** Evaluates eligible standing orders, honors `StandingOrderRunIntervalDays` (default `14` for biweekly cadence via weekly cron), supports `Preview: true` (writes nothing) and `ForceRun: true`. Scheduled job ships **`Status: Disabled`** and **`Preview: true`**.
+- **`Orders.RunStandingOrders`:** Evaluates eligible standing orders, honors `StandingOrderRunIntervalDays` (default `7` days; set to `14` for biweekly cadence via weekly cron, evaluated per standing order), and supports `Preview: true` (writes nothing). Supplying explicit `StandingOrderIDs` bypasses the interval gate for targeted manual runs. The scheduled job ships **`Status: Disabled`** and **`Preview: true`**.
 - **`Orders.ResolveStandingOrderHold`:** Resolves held fulfillments (`Action: 'Retry' | 'Skip' | 'Cancel'`). `Skip` records `ManualSkip` so the edition never re-fires; `Retry` re-attempts placement or card capture.
 - **`Orders.PauseStandingOrdersForSignal`:** Idempotent CRM signal hook (`SignalID` dedup) allowing external account-health or churn events to pause matching standing orders with `PauseSource = 'CRMSignal'`.
 

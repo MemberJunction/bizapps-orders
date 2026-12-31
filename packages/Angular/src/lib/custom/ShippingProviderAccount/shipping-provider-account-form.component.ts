@@ -1,13 +1,14 @@
 /**
  * @fileoverview Custom form for `MJ_BizApps_Orders: Shipping Provider Accounts`.
  *
- * Binds directly to `mjBizAppsOrdersShippingProviderAccountEntity` and reads the cached carrier
- * catalog from `OrdersEngine.Instance.ShippingProviders` (Rule 1). Zero data-access service layer;
- * all styling uses `--mj-*` tokens.
+ * - Wrapped in `<mj-record-form-container>` for full MJ Explorer toolbar/save/delete integration (F-29).
+ * - Includes Company, ShipFromAddressID, CredentialID (MJ: Credentials pointer), StartsAt, and EndsAt.
+ * - Uses `record.ProviderToUse` (multi-provider safe) and reads the cached carrier catalog from
+ *   `OrdersEngine.Instance.ShippingProviders` (Rule 1). Zero data-access service layer; `--mj-*` tokens only.
  */
 import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { BaseFormComponent } from '@memberjunction/ng-base-forms';
-import { Metadata } from '@memberjunction/core';
+import { Metadata, type IMetadataProvider } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
     LoadOrdersEngine,
@@ -23,103 +24,160 @@ import {
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (record) {
-            <div class="mjo-spa-form" data-testid="shipping-provider-account-form">
-                <header class="mjo-spa-header">
-                    <div>
-                        <h2 class="mjo-spa-title">{{ record.Name || 'New Shipping Provider Account' }}</h2>
-                        <p class="mjo-spa-sub">
-                            Carrier secrets are stored encrypted in <strong>MJ: Credentials</strong> and referenced via
-                            Credential ID — never stored in Config JSON.
-                        </p>
+            <mj-record-form-container
+                [Record]="record"
+                [FormComponent]="this"
+                (Navigate)="OnFormNavigate($event)"
+                (DeleteRequested)="OnDeleteRequested()"
+                (FavoriteToggled)="OnFavoriteToggled()"
+                (HistoryRequested)="OnHistoryRequested()"
+                (ListManagementRequested)="OnListManagementRequested()">
+                <div class="mjo-spa-form" data-testid="shipping-provider-account-form">
+                    <header class="mjo-spa-header">
+                        <div>
+                            <h2 class="mjo-spa-title">{{ record.Name || 'New Shipping Provider Account' }}</h2>
+                            <p class="mjo-spa-sub">
+                                Carrier secrets are stored encrypted in <strong>MJ: Credentials</strong> and referenced via
+                                Credential ID — never stored in Config JSON.
+                            </p>
+                        </div>
+                        <span class="mjo-spa-badge" [attr.data-status]="record.Status">{{ record.Status }}</span>
+                    </header>
+
+                    <div class="mjo-spa-grid">
+                        <label class="mjo-spa-field">
+                            <span>Account Name</span>
+                            <input type="text" [(ngModel)]="record.Name" [disabled]="!EditMode" data-testid="spa-name-input" />
+                        </label>
+
+                        <div class="mjo-spa-field">
+                            <mj-form-field
+                                [Record]="record"
+                                [ShowLabel]="true"
+                                FieldName="CompanyID"
+                                Type="textbox"
+                                [EditMode]="EditMode"
+                                [FormContext]="formContext"
+                                LinkType="Record">
+                            </mj-form-field>
+                        </div>
+
+                        <label class="mjo-spa-field">
+                            <span>Carrier (Shipping Provider)</span>
+                            <select [(ngModel)]="record.ShippingProviderID" [disabled]="!EditMode" data-testid="spa-provider-select">
+                                <option value="">Select carrier...</option>
+                                @for (p of Providers; track p.ID) {
+                                    <option [value]="p.ID">{{ p.Name }} ({{ p.Code }})</option>
+                                }
+                            </select>
+                        </label>
+
+                        <div class="mjo-spa-field">
+                            <mj-form-field
+                                [Record]="record"
+                                [ShowLabel]="true"
+                                FieldName="CredentialID"
+                                Type="textbox"
+                                [EditMode]="EditMode && !SelectedProviderRequiresNoCredential"
+                                [FormContext]="formContext"
+                                LinkType="Record">
+                            </mj-form-field>
+                        </div>
+
+                        <div class="mjo-spa-field">
+                            <mj-form-field
+                                [Record]="record"
+                                [ShowLabel]="true"
+                                FieldName="ShipFromAddressID"
+                                Type="textbox"
+                                [EditMode]="EditMode"
+                                [FormContext]="formContext"
+                                LinkType="Record">
+                            </mj-form-field>
+                        </div>
+
+                        <label class="mjo-spa-field">
+                            <span>Carrier Account Number</span>
+                            <input type="text" [(ngModel)]="record.CarrierAccountNumber" [disabled]="!EditMode" />
+                        </label>
+
+                        <label class="mjo-spa-field">
+                            <span>Status</span>
+                            <select [(ngModel)]="record.Status" [disabled]="!EditMode" data-testid="spa-status-select">
+                                <option value="Pending">Pending</option>
+                                <option value="Active">Active</option>
+                                <option value="Inactive">Inactive</option>
+                            </select>
+                        </label>
+
+                        <label class="mjo-spa-field">
+                            <span>Priority (lower wins)</span>
+                            <input type="number" [(ngModel)]="record.Priority" [disabled]="!EditMode" />
+                        </label>
+
+                        <div class="mjo-spa-field">
+                            <mj-form-field
+                                [Record]="record"
+                                [ShowLabel]="true"
+                                FieldName="StartsAt"
+                                Type="datepicker"
+                                [EditMode]="EditMode"
+                                [FormContext]="formContext">
+                            </mj-form-field>
+                        </div>
+
+                        <div class="mjo-spa-field">
+                            <mj-form-field
+                                [Record]="record"
+                                [ShowLabel]="true"
+                                FieldName="EndsAt"
+                                Type="datepicker"
+                                [EditMode]="EditMode"
+                                [FormContext]="formContext">
+                            </mj-form-field>
+                        </div>
+
+                        <label class="mjo-spa-field">
+                            <span>Label Format</span>
+                            <select [(ngModel)]="record.LabelFormat" [disabled]="!EditMode">
+                                <option value="PDF">PDF</option>
+                                <option value="PNG">PNG</option>
+                                <option value="ZPL">ZPL (Thermal)</option>
+                            </select>
+                        </label>
+
+                        <label class="mjo-spa-field">
+                            <span>Weekly Label Limit</span>
+                            <input type="number" min="0" [(ngModel)]="record.WeeklyLabelLimit" [disabled]="!EditMode" placeholder="Unlimited" />
+                        </label>
+
+                        <label class="mjo-spa-field">
+                            <span>Default Service Level</span>
+                            <input type="text" [(ngModel)]="record.DefaultServiceLevel" [disabled]="!EditMode" placeholder="e.g. FEDEX_GROUND" />
+                        </label>
+
+                        <label class="mjo-spa-check">
+                            <input type="checkbox" [(ngModel)]="record.IsLiveMode" [disabled]="!EditMode" data-testid="spa-live-checkbox" />
+                            <span>Live Mode (must match Credential environment)</span>
+                        </label>
+
+                        <label class="mjo-spa-check">
+                            <input type="checkbox" [(ngModel)]="record.IsDefault" [disabled]="!EditMode" data-testid="spa-default-checkbox" />
+                            <span>Default company shipping account</span>
+                        </label>
                     </div>
-                    <span class="mjo-spa-badge" [attr.data-status]="record.Status">{{ record.Status }}</span>
-                </header>
 
-                <div class="mjo-spa-grid">
-                    <label class="mjo-spa-field">
-                        <span>Account Name</span>
-                        <input type="text" [(ngModel)]="record.Name" [disabled]="!EditMode" data-testid="spa-name-input" />
+                    <label class="mjo-spa-field mjo-spa-field--full">
+                        <span>Non-Secret Config JSON</span>
+                        <textarea rows="4" [(ngModel)]="record.ConfigJSON" [disabled]="!EditMode" data-testid="spa-config-json"></textarea>
                     </label>
 
-                    <label class="mjo-spa-field">
-                        <span>Carrier (Shipping Provider)</span>
-                        <select [(ngModel)]="record.ShippingProviderID" [disabled]="!EditMode" data-testid="spa-provider-select">
-                            <option value="">Select carrier...</option>
-                            @for (p of Providers; track p.ID) {
-                                <option [value]="p.ID">{{ p.Name }} ({{ p.Code }})</option>
-                            }
-                        </select>
-                    </label>
-
-                    <label class="mjo-spa-field">
-                        <span>MJ Credential ID (pointer only)</span>
-                        <input
-                            type="text"
-                            [(ngModel)]="record.CredentialID"
-                            [disabled]="!EditMode || SelectedProviderRequiresNoCredential"
-                            placeholder="UUID from MJ: Credentials"
-                            data-testid="spa-credential-input" />
-                    </label>
-
-                    <label class="mjo-spa-field">
-                        <span>Carrier Account Number</span>
-                        <input type="text" [(ngModel)]="record.CarrierAccountNumber" [disabled]="!EditMode" />
-                    </label>
-
-                    <label class="mjo-spa-field">
-                        <span>Status</span>
-                        <select [(ngModel)]="record.Status" [disabled]="!EditMode" data-testid="spa-status-select">
-                            <option value="Pending">Pending</option>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </label>
-
-                    <label class="mjo-spa-field">
-                        <span>Priority (lower wins)</span>
-                        <input type="number" [(ngModel)]="record.Priority" [disabled]="!EditMode" />
-                    </label>
-
-                    <label class="mjo-spa-field">
-                        <span>Label Format</span>
-                        <select [(ngModel)]="record.LabelFormat" [disabled]="!EditMode">
-                            <option value="PDF">PDF</option>
-                            <option value="PNG">PNG</option>
-                            <option value="ZPL">ZPL (Thermal)</option>
-                        </select>
-                    </label>
-
-                    <label class="mjo-spa-field">
-                        <span>Weekly Label Limit</span>
-                        <input type="number" min="0" [(ngModel)]="record.WeeklyLabelLimit" [disabled]="!EditMode" placeholder="Unlimited" />
-                    </label>
-
-                    <label class="mjo-spa-field">
-                        <span>Default Service Level</span>
-                        <input type="text" [(ngModel)]="record.DefaultServiceLevel" [disabled]="!EditMode" placeholder="e.g. FEDEX_GROUND" />
-                    </label>
-
-                    <label class="mjo-spa-check">
-                        <input type="checkbox" [(ngModel)]="record.IsLiveMode" [disabled]="!EditMode" data-testid="spa-live-checkbox" />
-                        <span>Live Mode (must match Credential environment)</span>
-                    </label>
-
-                    <label class="mjo-spa-check">
-                        <input type="checkbox" [(ngModel)]="record.IsDefault" [disabled]="!EditMode" data-testid="spa-default-checkbox" />
-                        <span>Default company shipping account</span>
+                    <label class="mjo-spa-field mjo-spa-field--full">
+                        <span>Comments</span>
+                        <textarea rows="2" [(ngModel)]="record.Comments" [disabled]="!EditMode"></textarea>
                     </label>
                 </div>
-
-                <label class="mjo-spa-field mjo-spa-field--full">
-                    <span>Non-Secret Config JSON</span>
-                    <textarea rows="4" [(ngModel)]="record.ConfigJSON" [disabled]="!EditMode" data-testid="spa-config-json"></textarea>
-                </label>
-
-                <label class="mjo-spa-field mjo-spa-field--full">
-                    <span>Comments</span>
-                    <textarea rows="2" [(ngModel)]="record.Comments" [disabled]="!EditMode"></textarea>
-                </label>
-            </div>
+            </mj-record-form-container>
         }
     `,
     styles: [
@@ -204,14 +262,19 @@ export class BizAppsShippingProviderAccountFormComponent extends BaseFormCompone
         return Boolean(provider && !provider.CredentialTypeID);
     }
 
+    private get activeProvider(): IMetadataProvider {
+        return this.ProviderToUse ?? Metadata.Provider;
+    }
+
     public override async ngOnInit(): Promise<void> {
         await super.ngOnInit();
-        await LoadOrdersEngine(Metadata.Provider, Metadata.Provider.CurrentUser);
+        const provider = this.activeProvider;
+        await LoadOrdersEngine(provider, provider.CurrentUser);
         this.Providers = [...OrdersEngine.Instance.ShippingProviders].sort((a, b) => a.Sequence - b.Sequence);
         this.cdr.markForCheck();
     }
 }
 
 export function LoadShippingProviderAccountFormComponent(): void {
-    // tree-shaking anchor
+    void BizAppsShippingProviderAccountFormComponent;
 }

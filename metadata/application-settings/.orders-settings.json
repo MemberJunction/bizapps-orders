@@ -306,7 +306,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "ShippingWeeklyLabelLimit",
       "Value": "",
-      "Comments": "Default maximum number of shipping labels created per shipping provider account per ISO week (in business time zone). Empty means unlimited; overridden by ShippingProviderAccount.WeeklyLabelLimit."
+      "Comments": "Default maximum number of shipping labels created per shipping provider account per UTC ISO week (Monday 00:00 UTC). Empty means unlimited; overridden by ShippingProviderAccount.WeeklyLabelLimit."
     },
     "primaryKey": {
       "ID": "A5660822-3A0E-4D8F-87EF-3A63C47065F2"

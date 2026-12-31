@@ -62,6 +62,7 @@ export class EasyPostShippingProvider extends BaseShippingProvider {
             ReceivesWebhooks: true,
             ValidatesAddresses: true,
             IsAggregator: true,
+            SupportsReferenceLookup: true,
         };
     }
 
@@ -139,16 +140,27 @@ export class EasyPostShippingProvider extends BaseShippingProvider {
         }
 
         const rates = created.rates ?? [];
-        const desiredService = (req.ServiceLevel || this.Account.DefaultServiceLevel || '').toLowerCase();
-        const desiredCarrier = (req.CarrierCode ?? '').toLowerCase();
+        const desiredService = (req.ServiceLevel || this.Account.DefaultServiceLevel || '').trim().toLowerCase();
+        const desiredCarrier = (req.CarrierCode ?? '').trim().toLowerCase();
 
         const matching = rates.filter((r) => {
             if (desiredCarrier && r.carrier.toLowerCase() !== desiredCarrier) return false;
             if (desiredService && r.service.toLowerCase() !== desiredService) return false;
             return true;
         });
-        const chosen =
-            (matching.length ? matching : rates).sort((a, b) => Number(a.rate) - Number(b.rate))[0] ?? null;
+
+        // F-6: Never silently fall back to an arbitrary carrier/service when one was explicitly requested!
+        if ((desiredCarrier || desiredService) && matching.length === 0) {
+            const available = rates.map((r) => `${r.carrier}:${r.service} ($${r.rate})`).join(', ') || 'none';
+            return {
+                Success: false,
+                ErrorCode: 'RateNotFound',
+                Reason: `EasyPost returned no rate matching carrier='${desiredCarrier || '*'}' service='${desiredService || '*'}'. Available rates: ${available}.`,
+            };
+        }
+
+        const pool = desiredCarrier || desiredService ? matching : rates;
+        const chosen = [...pool].sort((a, b) => Number(a.rate) - Number(b.rate))[0] ?? null;
 
         if (!chosen) {
             return {
@@ -264,20 +276,20 @@ export class EasyPostShippingProvider extends BaseShippingProvider {
         if (!tracker) return { Success: true, NotFound: true, Events: [] };
 
         const events: CarrierTrackingEvent[] = (tracker.tracking_details ?? []).map((d) => {
-            const eventAt = ParseCarrierEventTimestamp(d.datetime);
+            const parsedAt = ParseCarrierEventTimestamp(d.datetime);
             const code = (d.status ?? '').toUpperCase();
             const loc = d.tracking_location;
             return {
                 CarrierEventKey: DeterministicEventKey([
                     trackingNumber,
                     code,
-                    eventAt.toISOString(),
+                    parsedAt ? parsedAt.toISOString() : '',
                     loc?.zip ?? loc?.city ?? '',
                     d.message ?? '',
                 ]),
                 CarrierEventCode: code,
                 Description: d.message,
-                EventAt: eventAt,
+                EventAt: parsedAt ?? new Date(Date.now()),
                 City: loc?.city,
                 StateProvince: loc?.state,
                 PostalCode: loc?.zip,
@@ -354,20 +366,20 @@ export class EasyPostShippingProvider extends BaseShippingProvider {
 
         const details = body.result?.tracking_details ?? [];
         const events: CarrierTrackingEvent[] = details.map((d) => {
-            const eventAt = ParseCarrierEventTimestamp(d.datetime);
+            const parsedAt = ParseCarrierEventTimestamp(d.datetime);
             const code = (d.status ?? '').toUpperCase();
             const loc = d.tracking_location;
             return {
                 CarrierEventKey: DeterministicEventKey([
                     trackingNumber,
                     code,
-                    eventAt.toISOString(),
+                    parsedAt ? parsedAt.toISOString() : '',
                     loc?.zip ?? loc?.city ?? '',
                     d.message ?? '',
                 ]),
                 CarrierEventCode: code,
                 Description: d.message,
-                EventAt: eventAt,
+                EventAt: parsedAt ?? new Date(Date.now()),
                 City: loc?.city,
                 StateProvince: loc?.state,
                 PostalCode: loc?.zip,

@@ -78,13 +78,13 @@ const checks: NamedCheck[] = [
                 AssertEqual(Number(hdr.TotalGross), 0, 'TotalGross is 0');
                 AssertEqual(Boolean(hdr.IsFreeOrder), true, 'IsFreeOrder preserved');
 
-                const line = await TxOne<{ ID: string; UnitPrice: number; DiscountPct: number; NetAmount: number; JournalEntryID: string | null }>(
+                const line = await TxOne<{ ID: string; UnitPrice: number; DiscountPct: number; LineTotalNet: number; JournalEntryID: string | null }>(
                     ctx,
-                    `SELECT ID, UnitPrice, DiscountPct, NetAmount, JournalEntryID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderId}'`,
+                    `SELECT ID, UnitPrice, DiscountPct, LineTotalNet, JournalEntryID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderId}'`,
                 );
                 AssertEqual(Number(line.UnitPrice), 120, 'UnitPrice retains engine price');
                 AssertEqual(Number(line.DiscountPct), 1, 'DiscountPct is 100%');
-                AssertEqual(Number(line.NetAmount), 0, 'NetAmount is 0');
+                AssertEqual(Number(line.LineTotalNet), 0, 'LineTotalNet is 0');
                 Assert(Boolean(line.JournalEntryID), '100% giveaway discount JE booked');
 
                 const payments = await TxQuery<{ ID: string }>(
@@ -214,13 +214,15 @@ const checks: NamedCheck[] = [
                     UnitPrice: 50,
                     DiscountPct: 1,
                 });
-                const line = await TxOne<{ GrossAmount: number; DiscountAmount: number; NetAmount: number }>(
+                const line = await TxOne<{ UnitPrice: number; DiscountPct: number; DiscountAmount: number; LineTotalNet: number; LineTotalGross: number }>(
                     ctx,
-                    `SELECT GrossAmount, DiscountAmount, NetAmount FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderId}'`,
+                    `SELECT UnitPrice, DiscountPct, DiscountAmount, LineTotalNet, LineTotalGross FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderId}'`,
                 );
-                AssertEqual(Number(line.NetAmount), 0, 'NetAmount = 0');
-                AssertEqual(Number(line.GrossAmount), 0, 'GrossAmount = 0');
-                AssertEqual(Number(line.DiscountAmount), 150, 'DiscountAmount records full $150 giveaway');
+                AssertEqual(Number(line.UnitPrice), 50, 'UnitPrice retains catalog $50');
+                AssertEqual(Number(line.DiscountPct), 1, 'DiscountPct is 100% giveaway');
+                AssertEqual(Number(line.DiscountAmount), 0, 'DiscountAmount is 0 (100% discount is on DiscountPct)');
+                AssertEqual(Number(line.LineTotalNet), 0, 'LineTotalNet = 0');
+                AssertEqual(Number(line.LineTotalGross), 0, 'LineTotalGross = 0');
             }),
     },
 ];

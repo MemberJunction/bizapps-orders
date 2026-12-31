@@ -1333,13 +1333,18 @@ export {
     CreateShipmentLabels,
     GetShipmentDocuments,
     IngestCarrierEvents,
+    PACKING_SLIP_TEMPLATE_NAME,
     PlanShipments,
     PlanShipmentsOnConfirm,
     PollShipmentTracking,
     RaiseShipmentExceptionTask,
     RecordManualShipmentEvent,
+    RenderPackingSlipTemplate,
     RetryShipmentLabels,
     SHIPMENT_EXCEPTION_TASK_TYPE_CODE,
+    UseShippingFileStorage,
+    type ShippingFileStorageAdapter,
+    type StoredShippingFile,
 } from './ShipmentService.js';
 export {
     HandleShippingWebhook,

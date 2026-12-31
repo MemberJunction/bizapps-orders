@@ -15,7 +15,7 @@ interface FakeOrder {
     MoneyLocked: boolean;
     IsFreeOrder: boolean;
     FreeOrderReason: string | null;
-    Lines: { Items: Array<{ ID: string; Quantity: number; UnitPrice: number; ExtendedAmount: number | null; IsRollupParent: boolean; ReversesOrderLineID: string | null; ProductPriceID: string | null; GetFieldByName: () => { Dirty: boolean } }> };
+    Lines: { Items: Array<{ ID: string; Quantity: number; UnitPrice: number; DiscountPct?: number | null; ExtendedAmount: number | null; IsRollupParent: boolean; ReversesOrderLineID: string | null; ProductPriceID: string | null; GetFieldByName: () => { Dirty: boolean } }> };
 }
 
 function makeForm(order: Partial<FakeOrder>, opts: { editMode?: boolean; canCreateFreeOrder?: boolean } = {}): BizAppsOrderHeaderFormComponent {
@@ -150,5 +150,27 @@ describe('MJOPricingScheduler — Free order pricing summary', () => {
             GrossTotal: 0,
         });
         expect(summary.HasUnpricedLines).toBe(false);
+    });
+
+    it('F-19: unchecking IsFreeOrder clears FreeOrderReason and resets giveaway DiscountPct from 1 to 0 on editable lines', () => {
+        const line = {
+            ID: 'l-1',
+            Quantity: 2,
+            UnitPrice: 100,
+            DiscountPct: 1,
+            ExtendedAmount: 0,
+            IsRollupParent: false,
+            ReversesOrderLineID: null,
+            ProductPriceID: 'pp-1',
+            GetFieldByName: () => ({ Dirty: false }),
+        };
+        const form = makeForm(
+            { IsFreeOrder: true, FreeOrderReason: 'Sample', Lines: { Items: [line] } },
+            { editMode: true, canCreateFreeOrder: true },
+        );
+        form.OnFreeOrderToggle(false);
+        expect(form.record.IsFreeOrder).toBe(false);
+        expect(form.record.FreeOrderReason).toBeNull();
+        expect(line.DiscountPct).toBe(0);
     });
 });
