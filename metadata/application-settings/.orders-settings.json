@@ -300,5 +300,49 @@
     "primaryKey": {
       "ID": "1F41DD90-A2B4-4E13-9072-24231F7B611C"
     }
+  },
+  {
+    "fields": {
+      "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
+      "Name": "ShippingWeeklyLabelLimit",
+      "Value": "",
+      "Comments": "Default maximum number of shipping labels created per shipping provider account per ISO week (in business time zone). Empty means unlimited; overridden by ShippingProviderAccount.WeeklyLabelLimit."
+    },
+    "primaryKey": {
+      "ID": "A5660822-3A0E-4D8F-87EF-3A63C47065F2"
+    }
+  },
+  {
+    "fields": {
+      "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
+      "Name": "ShippingAutoPlanOnConfirm",
+      "Value": "true",
+      "Comments": "When true, confirming an order with fulfillable physical lines automatically plans one Pending OrderShipment per distinct ship-to address inside the confirm transaction (no carrier API call)."
+    },
+    "primaryKey": {
+      "ID": "4212E290-0049-4067-883E-EF42CE939204"
+    }
+  },
+  {
+    "fields": {
+      "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
+      "Name": "StandingOrderRunIntervalDays",
+      "Value": "7",
+      "Comments": "Minimum calendar days between automated standing-order runs (7 for weekly, 14 for biweekly). The weekly cron job skips a pass when fewer days have elapsed since the latest StandingOrder.LastRunAt."
+    },
+    "primaryKey": {
+      "ID": "21E3805B-B61F-4BCB-8809-A42528AFB434"
+    }
+  },
+  {
+    "fields": {
+      "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
+      "Name": "StandingOrderReviewRole",
+      "Value": "",
+      "Comments": "Fallback MJ role name assigned ORDERS_STANDING_ORDER_REVIEW Tasks when a standing order has no OwnerUserID (or no linked Person record)."
+    },
+    "primaryKey": {
+      "ID": "B9564526-91FC-42EF-8E6D-BED3B52CE41D"
+    }
   }
 ]

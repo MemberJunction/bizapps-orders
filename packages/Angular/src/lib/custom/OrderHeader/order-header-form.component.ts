@@ -269,9 +269,9 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         if (this.FreeOrderReasonMissing) return FREE_ORDER_REASON_REQUIRED;
         const giveaway = this.FreeOrderGiveawayValue;
         if (giveaway > 0) {
-            return `Catalog giveaway value: ${FormatMoney(giveaway)} · Billed total: $0.00 (no discount or concession approval).`;
+            return `Catalog value: ${FormatMoney(giveaway)} (100% giveaway discount) · Billed total: $0.00 (no AR, no concession approval).`;
         }
-        return 'Billed at $0.00 with no discount or concession approval; catalog unit prices are preserved for giveaway reporting.';
+        return 'Engine pricing with a 100% giveaway discount: billed at $0.00 with no AR or concession approval.';
     }
 
     /** Catalog giveaway value across lines on a free order. */

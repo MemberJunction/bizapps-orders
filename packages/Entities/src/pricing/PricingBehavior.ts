@@ -401,9 +401,10 @@ export function ReadPricedLineAmounts(
     options?: { IsFreeOrder?: boolean },
 ): PricedLineAmounts {
     if (options?.IsFreeOrder) {
+        const gross = LineGross(Number(line.Quantity ?? 0), Number(line.UnitPrice ?? 0), line.ExtendedAmount);
         return {
             UnitPrice: Number(line.UnitPrice ?? 0),
-            DiscountAmount: 0,
+            DiscountAmount: Money(Math.abs(gross)),
             ChargeAmount: 0,
             LineTax: 0,
             LineTotalNet: 0,

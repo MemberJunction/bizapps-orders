@@ -387,7 +387,7 @@ describe('Free Order pricing preserves catalog price while charging $0', () => {
     } as unknown as IMetadataProvider;
     const user = makeUser([ROLE_FINANCE]);
 
-    it('preserves catalog UnitPrice ($150) on a free order while charging $0 with no discount', async () => {
+    it('preserves catalog UnitPrice ($150) on a free order with a 100% giveaway discount and $0 net/gross', async () => {
         const line = stubLine(1, PRODUCT_ID, null, { Quantity: 2 }) as unknown as mjBizAppsOrdersOrderLineEntity;
         const pricing = await new OrderPricingService({ Provider: provider, User: user }).Price({
             OrderHeaderID: null,
@@ -403,23 +403,22 @@ describe('Free Order pricing preserves catalog price while charging $0', () => {
             IsFreeOrder: true,
         });
 
-        // Catalog unit price is preserved for giveaway value reporting
+        // Catalog unit price is preserved with a 100% discount so the GL shows gross value & discount
         expect(line.UnitPrice).toBe(150);
         expect(line.ProductPriceID).toBe(PRICE_ID);
         expect(line.ExtendedAmount).toBe(300);
-        // Zero discount, zero tax, zero charges
-        expect(line.DiscountPct).toBe(0);
+        expect(line.DiscountPct).toBe(1);
         expect(line.DiscountAmount).toBe(0);
         expect(line.LineTax).toBe(0);
         expect(line.ChargeAmount).toBe(0);
         expect(pricing.Promotions).toBeNull();
         expect(pricing.Charges).toBeNull();
 
-        // Read-back with IsFreeOrder reports $0 net/gross and $0 discount while preserving UnitPrice
+        // Read-back with IsFreeOrder reports $0 net/gross and full 100% discount while preserving UnitPrice
         const amounts = ReadPricedLineAmounts(line, { IsFreeOrder: true });
         expect(amounts).toEqual({
             UnitPrice: 150,
-            DiscountAmount: 0,
+            DiscountAmount: 300,
             ChargeAmount: 0,
             LineTax: 0,
             LineTotalNet: 0,

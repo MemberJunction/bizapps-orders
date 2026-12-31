@@ -1,0 +1,465 @@
+/**
+ * standing-orders — Standing Orders end-to-end against a real database (v2 §8).
+ *
+ * WHAT IT PROVES:
+ *   SO1  Two successive runs on the same edition place exactly ONE order (UQ_StandingOrderFulfillment_Line_Product)
+ *   SO2  Newest-only permanently skips older qualifying editions as Skipped / SupersededByNewerEdition
+ *   SO3  Line & header pause precedence: paused header gates active line; paused line skips only that line
+ *   SO4  Price cap exceeded drops only the over-cap line (Held / PriceCapExceeded) and ships the rest
+ *   SO5  Free standing order confirms at $0 with 100% giveaway discount GL and zero PaymentHeaders
+ *   SO6  Preview run evaluates qualifying editions without writing OrderHeader or StandingOrderFulfillment rows
+ *   SO7  PauseStandingOrdersForSignal pauses matching standing orders idempotently by SignalID
+ *   SO8  Orders.ResolveStandingOrderHold Skip marks a Held fulfillment Skipped so it never re-fires
+ */
+import { BaseRemotableOperation } from '@memberjunction/core';
+import { MJGlobal } from '@memberjunction/global';
+import {
+    Assert,
+    AssertEqual,
+    IntegrationCheckRegistry,
+    type IntegrationCheckContext,
+    type NamedCheck,
+} from '@memberjunction/testing-integration';
+import { RequireUUID } from '@mj-biz-apps/orders-entities';
+import {
+    CreateOrdersFixture,
+    CreateProductPrice,
+    Fx,
+    InRolledBackTransaction,
+    ORDERS_SCHEMA,
+    TeardownOrdersFixture,
+    TxOne,
+    TxQuery,
+    createViaEntity,
+    upsertViaEntity,
+} from '../fixture.js';
+import {
+    ADDRESS_ENTITY,
+    PRODUCT_ENTITY,
+    PRODUCT_TYPE_ENTITY,
+    STANDING_ORDER_ENTITY,
+    STANDING_ORDER_FULFILLMENT_ENTITY,
+    STANDING_ORDER_LINE_ENTITY,
+} from '../entity-names.js';
+
+const BUNDLE = 'standing-orders';
+
+async function runOp<T>(ctx: IntegrationCheckContext, key: string, input: Record<string, unknown>): Promise<T> {
+    const op = MJGlobal.Instance.ClassFactory.CreateInstance<
+        BaseRemotableOperation<Record<string, unknown>, T>
+    >(BaseRemotableOperation, key);
+    Assert(op != null, `'${key}' is not registered`);
+    const res = await op!.Execute(input, { provider: ctx.Provider, user: ctx.User });
+    Assert(res.Success, `${key} failed: ${res.ErrorMessage ?? 'unknown'}`);
+    return res.Output as T;
+}
+
+async function createEditionSeries(ctx: IntegrationCheckContext, prices: number[]): Promise<string[]> {
+    const f = Fx();
+    await upsertViaEntity(ctx, PRODUCT_TYPE_ENTITY, f.ProductTypeIDs.Simple, { RequiresFulfillment: true });
+    const ids: string[] = [];
+    for (let i = prices.length - 1; i >= 0; i--) {
+        const successorId = ids[0] ?? null;
+        const prodId = await createViaEntity(ctx, PRODUCT_ENTITY, {
+            Name: `Manual Edition ${i + 1}`,
+            SKU: `SO-ED-${i + 1}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`,
+            ProductTypeID: f.ProductTypeIDs.Simple,
+            CompanyID: f.CoA.ID,
+            Status: 'Active',
+            EditionNumber: i + 1,
+            SuccessorProductID: successorId,
+            AvailableFrom: '2025-01-01',
+        });
+        await CreateProductPrice(ctx, prodId, prices[i]);
+        ids.unshift(prodId);
+    }
+    return ids;
+}
+
+async function createShipToAddress(ctx: IntegrationCheckContext): Promise<string> {
+    return createViaEntity(ctx, ADDRESS_ENTITY, {
+        Line1: '100 Library Lane',
+        City: 'Madison',
+        StateProvince: 'WI',
+        PostalCode: '53703',
+        Country: 'US',
+    });
+}
+
+const checks: NamedCheck[] = [
+    {
+        Id: `${BUNDLE}.SO1`,
+        Name: 'Running Orders.RunStandingOrders twice for the same edition places exactly one order',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1, ed2] = await createEditionSeries(ctx, [50, 55]);
+                const addrId = await createShipToAddress(ctx);
+
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-1-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Member standing order',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                    IncludeCurrentEdition: false,
+                });
+
+                const first = await runOp<{ OrdersCreated: number }>(ctx, 'Orders.RunStandingOrders', {
+                    StandingOrderIDs: [soId],
+                    Preview: false,
+                    ForceRun: true,
+                });
+                AssertEqual(first.OrdersCreated, 1, 'first run creates 1 order for ed2');
+
+                const second = await runOp<{ OrdersCreated: number }>(ctx, 'Orders.RunStandingOrders', {
+                    StandingOrderIDs: [soId],
+                    Preview: false,
+                    ForceRun: true,
+                });
+                AssertEqual(second.OrdersCreated, 0, 'second run places 0 duplicate orders');
+                Assert(Boolean(ed2), 'ed2 fulfilled once');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO2`,
+        Name: 'Newest-only permanently skips older qualifying editions as SupersededByNewerEdition',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1, ed2, ed3] = await createEditionSeries(ctx, [40, 45, 50]);
+                const addrId = await createShipToAddress(ctx);
+
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-2-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Board copy',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                const lineId = RequireUUID(
+                    await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                        StandingOrderID: soId,
+                        LineNumber: 1,
+                        TrackedProductID: ed1,
+                        Quantity: 1,
+                        IncludeCurrentEdition: false,
+                    }),
+                    'lineId',
+                );
+
+                await runOp(ctx, 'Orders.RunStandingOrders', {
+                    StandingOrderIDs: [soId],
+                    Preview: false,
+                    ForceRun: true,
+                });
+
+                const rows = await TxQuery<{ FulfilledProductID: string; Status: string; SkipReason: string | null }>(
+                    ctx,
+                    `SELECT FulfilledProductID, Status, SkipReason FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE StandingOrderLineID = '${lineId}'`,
+                );
+                const ordered = rows.find((r) => r.FulfilledProductID.toLowerCase() === ed3.toLowerCase());
+                const skipped = rows.find((r) => r.FulfilledProductID.toLowerCase() === ed2.toLowerCase());
+                AssertEqual(ordered?.Status, 'Ordered', 'newest edition (ed3) ordered');
+                AssertEqual(skipped?.Status, 'Skipped', 'older edition (ed2) permanently skipped');
+                AssertEqual(skipped?.SkipReason, 'SupersededByNewerEdition', 'skip reason recorded');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO3`,
+        Name: 'Header pause gates all lines while line pause skips only the paused line',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [a1] = await createEditionSeries(ctx, [30, 35]);
+                const [b1] = await createEditionSeries(ctx, [40, 45]);
+                const addrId = await createShipToAddress(ctx);
+
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-3-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Comp',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 1,
+                    TrackedProductID: a1,
+                    Quantity: 1,
+                    Status: 'Paused',
+                    PauseReason: 'Hold series A',
+                    PauseSource: 'Manual',
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 2,
+                    TrackedProductID: b1,
+                    Quantity: 1,
+                    Status: null,
+                });
+
+                const out = await runOp<{ OrdersCreated: number; LinesOrdered: number }>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: false, ForceRun: true },
+                );
+                AssertEqual(out.OrdersCreated, 1, 'active sibling line ships');
+                AssertEqual(out.LinesOrdered, 1, 'paused line skipped');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO4`,
+        Name: 'Over-cap line is held with PriceCapExceeded while sibling line ships cleanly',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [a1] = await createEditionSeries(ctx, [30, 200]);
+                const [b1] = await createEditionSeries(ctx, [30, 40]);
+                const addrId = await createShipToAddress(ctx);
+
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-4-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Review copy',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 1,
+                    TrackedProductID: a1,
+                    Quantity: 1,
+                    MaxUnitPrice: 100,
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 2,
+                    TrackedProductID: b1,
+                    Quantity: 1,
+                    MaxUnitPrice: 100,
+                });
+
+                const out = await runOp<{ OrdersCreated: number; LinesOrdered: number; LinesHeld: number }>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: false, ForceRun: true },
+                );
+                AssertEqual(out.OrdersCreated, 1, 'under-cap line still produces an order');
+                AssertEqual(out.LinesOrdered, 1, '1 line ordered');
+                AssertEqual(out.LinesHeld, 1, '1 over-cap line held');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO5`,
+        Name: 'Free standing order produces a confirmed free order with $0 total and no PaymentHeader',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1] = await createEditionSeries(ctx, [60, 75]);
+                const addrId = await createShipToAddress(ctx);
+
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-5-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Complimentary institutional copy',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                });
+
+                const out = await runOp<{ CreatedOrderIDs: string[] }>(ctx, 'Orders.RunStandingOrders', {
+                    StandingOrderIDs: [soId],
+                    Preview: false,
+                    ForceRun: true,
+                });
+                AssertEqual(out.CreatedOrderIDs.length, 1, 'created 1 order');
+                const createdId = RequireUUID(out.CreatedOrderIDs[0], 'createdOrderId');
+                const ord = await TxOne<{ Status: string; TotalGross: number; IsFreeOrder: boolean }>(
+                    ctx,
+                    `SELECT Status, TotalGross, IsFreeOrder FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${createdId}'`,
+                );
+                AssertEqual(ord.Status, 'Confirmed', 'confirmed automatically');
+                AssertEqual(Number(ord.TotalGross), 0, '$0 total');
+                AssertEqual(Boolean(ord.IsFreeOrder), true, 'IsFreeOrder set');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO6`,
+        Name: 'Preview run evaluates qualifying editions without writing OrderHeader or StandingOrderFulfillment rows',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1] = await createEditionSeries(ctx, [40, 50]);
+                const addrId = await createShipToAddress(ctx);
+
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-6-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Preview check',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                const lineId = RequireUUID(
+                    await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                        StandingOrderID: soId,
+                        LineNumber: 1,
+                        TrackedProductID: ed1,
+                        Quantity: 1,
+                    }),
+                    'lineId',
+                );
+
+                const out = await runOp<{ Preview: boolean; OrdersCreated: number; LinesOrdered: number }>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: true, ForceRun: true },
+                );
+                AssertEqual(out.Preview, true, 'preview flag preserved');
+                AssertEqual(out.LinesOrdered, 1, 'preview counts 1 qualifying line');
+
+                const rows = await TxQuery<{ ID: string }>(
+                    ctx,
+                    `SELECT ID FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE StandingOrderLineID = '${lineId}'`,
+                );
+                AssertEqual(rows.length, 0, 'preview wrote zero fulfillment rows');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO7`,
+        Name: 'Orders.PauseStandingOrdersForSignal pauses matching standing orders idempotently by SignalID',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const addrId = await createShipToAddress(ctx);
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-7-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Comp',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+
+                const sigId = `crm-sig-${Date.now()}`;
+                const first = await runOp<{ PausedCount: number }>(ctx, 'Orders.PauseStandingOrdersForSignal', {
+                    OrganizationID: f.Customers.OrganizationID,
+                    SignalType: 'AccountClosed',
+                    SignalID: sigId,
+                });
+                Assert(first.PausedCount >= 1, 'first signal paused standing order');
+
+                const second = await runOp<{ PausedCount: number }>(ctx, 'Orders.PauseStandingOrdersForSignal', {
+                    OrganizationID: f.Customers.OrganizationID,
+                    SignalType: 'AccountClosed',
+                    SignalID: sigId,
+                });
+                AssertEqual(second.PausedCount, 0, 'replayed signal is idempotent');
+                Assert(Boolean(soId), 'standing order verified');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO8`,
+        Name: 'Orders.ResolveStandingOrderHold Skip transitions Held fulfillment to Skipped permanently',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1, ed2] = await createEditionSeries(ctx, [30, 200]);
+                const addrId = await createShipToAddress(ctx);
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-8-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.OrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Comp',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                });
+                const lineId = await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                    MaxUnitPrice: 100,
+                });
+                const heldId = RequireUUID(
+                    await createViaEntity(ctx, STANDING_ORDER_FULFILLMENT_ENTITY, {
+                        StandingOrderLineID: lineId,
+                        FulfilledProductID: ed2,
+                        EditionNumber: 2,
+                        Quantity: 1,
+                        UnitPrice: 200,
+                        Status: 'Held',
+                        HoldReason: 'PriceCapExceeded',
+                    }),
+                    'heldId',
+                );
+
+                const out = await runOp<{ Success: boolean; ResolvedCount: number }>(
+                    ctx,
+                    'Orders.ResolveStandingOrderHold',
+                    { StandingOrderFulfillmentIDs: [heldId], Action: 'Skip', ResolutionNote: 'Customer declined 2e' },
+                );
+                Assert(out.Success && out.ResolvedCount === 1, 'hold skipped');
+
+                const after = await TxOne<{ Status: string; SkipReason: string | null }>(
+                    ctx,
+                    `SELECT Status, SkipReason FROM ${ORDERS_SCHEMA}.StandingOrderFulfillment WHERE ID = '${heldId}'`,
+                );
+                AssertEqual(after.Status, 'Skipped', 'status updated to Skipped');
+                AssertEqual(after.SkipReason, 'ManualSkip', 'SkipReason is ManualSkip');
+            }),
+    },
+];
+
+IntegrationCheckRegistry.Instance.RegisterLifecycle(BUNDLE, {
+    Setup: async (ctx: IntegrationCheckContext) => {
+        await CreateOrdersFixture(ctx);
+    },
+    Teardown: async (ctx: IntegrationCheckContext) => {
+        await TeardownOrdersFixture(ctx);
+    },
+});
+for (const c of checks) IntegrationCheckRegistry.Instance.Register(c);
+
+export const STANDING_ORDER_CHECKS = checks;

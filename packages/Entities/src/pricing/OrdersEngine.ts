@@ -62,6 +62,9 @@ import type {
     mjBizAppsOrdersProductTypeEntity,
     mjBizAppsOrdersPromotionTypeEntity,
     mjBizAppsOrdersRevenueRecognitionTypeEntity,
+    mjBizAppsOrdersShipmentEventTypeEntity,
+    mjBizAppsOrdersShippingProviderAccountEntity,
+    mjBizAppsOrdersShippingProviderEntity,
     mjBizAppsOrdersSubscriptionFamilyEntity,
     mjBizAppsOrdersSubscriptionTypeEntity,
 } from '../generated/entity_subclasses';
@@ -937,6 +940,9 @@ export class OrdersEngine extends BaseEngine<OrdersEngine> {
                 { Type: 'entity', PropertyName: '_productBundleItems', EntityName: 'MJ_BizApps_Orders: Product Bundle Items', CacheLocal: true },
                 { Type: 'entity', PropertyName: '_dimensionDefaults', EntityName: 'MJ_BizApps_Orders: Dimension Defaults', CacheLocal: true },
                 { Type: 'entity', PropertyName: '_eventProducts', EntityName: EVENT_PRODUCT_ENTITY, CacheLocal: true },
+                { Type: 'entity', PropertyName: '_shippingProviders', EntityName: 'MJ_BizApps_Orders: Shipping Providers', CacheLocal: true },
+                { Type: 'entity', PropertyName: '_shippingProviderAccounts', EntityName: 'MJ_BizApps_Orders: Shipping Provider Accounts', CacheLocal: true },
+                { Type: 'entity', PropertyName: '_shipmentEventTypes', EntityName: 'MJ_BizApps_Orders: Shipment Event Types', CacheLocal: true },
             ],
             md,
             shouldForceRefresh,
@@ -1031,6 +1037,57 @@ export class OrdersEngine extends BaseEngine<OrdersEngine> {
     /** The event record each event product carries (IS-A child of Product, sharing its ID). */
     public get EventProducts(): mjBizAppsOrdersEventProductEntity[] {
         return this.GetConfigData<mjBizAppsOrdersEventProductEntity>('_eventProducts');
+    }
+
+    /** Supported shipping carrier drivers catalog (bounded reference data). */
+    public get ShippingProviders(): mjBizAppsOrdersShippingProviderEntity[] {
+        return this.GetConfigData<mjBizAppsOrdersShippingProviderEntity>('_shippingProviders');
+    }
+
+    /** Configured company shipping provider accounts (pointers to MJ: Credentials, never secrets). */
+    public get ShippingProviderAccounts(): mjBizAppsOrdersShippingProviderAccountEntity[] {
+        return this.GetConfigData<mjBizAppsOrdersShippingProviderAccountEntity>('_shippingProviderAccounts');
+    }
+
+    /** Carrier-neutral canonical shipment tracking event types. */
+    public get ShipmentEventTypes(): mjBizAppsOrdersShipmentEventTypeEntity[] {
+        return this.GetConfigData<mjBizAppsOrdersShipmentEventTypeEntity>('_shipmentEventTypes');
+    }
+
+    public ShippingProviderByID(id: string | null | undefined): mjBizAppsOrdersShippingProviderEntity | undefined {
+        const key = uuidKey(id);
+        if (!key) return undefined;
+        return this.ShippingProviders.find((p) => uuidKey(p.ID) === key);
+    }
+
+    public ShippingProviderByCode(code: string | null | undefined): mjBizAppsOrdersShippingProviderEntity | undefined {
+        const key = (code ?? '').trim().toLowerCase();
+        if (!key) return undefined;
+        return this.ShippingProviders.find((p) => (p.Code ?? '').trim().toLowerCase() === key);
+    }
+
+    public ShippingProviderAccountByID(id: string | null | undefined): mjBizAppsOrdersShippingProviderAccountEntity | undefined {
+        const key = uuidKey(id);
+        if (!key) return undefined;
+        return this.ShippingProviderAccounts.find((a) => uuidKey(a.ID) === key);
+    }
+
+    public ShippingProviderAccountsByCompanyID(companyId: string | null | undefined): mjBizAppsOrdersShippingProviderAccountEntity[] {
+        const key = uuidKey(companyId);
+        if (!key) return [];
+        return this.ShippingProviderAccounts.filter((a) => uuidKey(a.CompanyID) === key);
+    }
+
+    public ShipmentEventTypeByID(id: string | null | undefined): mjBizAppsOrdersShipmentEventTypeEntity | undefined {
+        const key = uuidKey(id);
+        if (!key) return undefined;
+        return this.ShipmentEventTypes.find((t) => uuidKey(t.ID) === key);
+    }
+
+    public ShipmentEventTypeByCode(code: string | null | undefined): mjBizAppsOrdersShipmentEventTypeEntity | undefined {
+        const key = (code ?? '').trim().toLowerCase();
+        if (!key) return undefined;
+        return this.ShipmentEventTypes.find((t) => (t.Code ?? '').trim().toLowerCase() === key);
     }
 
     public get Products$(): Observable<mjBizAppsOrdersProductEntity[]> {

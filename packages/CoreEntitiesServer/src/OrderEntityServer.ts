@@ -119,6 +119,7 @@ import { RaisePriceBelowEngineExceptions } from './PriceBelowEngineExceptions.js
 import { CheckNoDealConfirm, CheckOrderReviewAtConfirm, CheckOrderReviewOnChange, type ReviewOrderInput } from './OrderReview.js';
 import { IsSystemOriginWrite, OriginWriteRefusal } from './SystemOrderOrigin.js';
 import { FreeOrderGate } from './FreeOrderAuthority.js';
+import { CancelOrderShipments, PlanShipmentsOnConfirm } from './ShipmentService.js';
 import { RaiseTermLengthExceptions, type StatedLengthLine } from './TermLengthExceptions.js';
 import { DimensionDefaultResolver } from './DimensionDefaultResolver.js';
 import { DeriveLineDimensions, type DimensionVocabulary } from './LineDimensionRules.js';
@@ -1109,6 +1110,19 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 // rolls the confirm back rather than being logged. Handles both directions: an
                 // ordinary line issues, a reversal line voids what the origin issued.
                 await this.issueGiftCards(lines, options);
+
+                // SHIPPING ENGINE AUTO-PLAN (v1 A-3.1): inside the confirm transaction, creates
+                // Pending OrderShipments with zero carrier API calls when ShippingAutoPlanOnConfirm
+                // is enabled and the company has an eligible active ShippingProviderAccount.
+                if (this.OrderType === 'Sale' && this.ContextCurrentUser) {
+                    await PlanShipmentsOnConfirm(
+                        this,
+                        lines,
+                        this.ProviderToUse as unknown as IMetadataProvider,
+                        this.ContextCurrentUser,
+                        options,
+                    );
+                }
             }
 
             // LAST WRITE WINS, AND THE DATABASE DID THE LAST WRITE.
@@ -1147,6 +1161,31 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // discard it, which MJ refuses (#1045). Cleared only once committed, so a save that rolls
             // back can be retried with the same removals.
             this.Lines.AcceptChanges();
+
+            // POST-COMMIT SHIPPING CANCELLATION (v1 A-3.3): Voided orders or confirmed Cancellation
+            // orders cancel Pending shipments and void untendered LabelCreated labels after commit.
+            if (this.ContextCurrentUser) {
+                const shipProvider = this.ProviderToUse as unknown as IMetadataProvider;
+                if (this.Status === 'Voided') {
+                    CancelOrderShipments(this.ID, null, 'Order voided', shipProvider, this.ContextCurrentUser).catch(
+                        (e: unknown) => LogError(`[Shipping] Post-void shipment cancellation failed for order ${this.ID}: ${e}`),
+                    );
+                } else if (booking && this.OrderType === 'Cancellation' && this.ReversesOrderHeaderID) {
+                    const reversedLineIDs = (this.Lines?.Items ?? [])
+                        .map((l) => l.ReversesOrderLineID)
+                        .filter((id): id is string => Boolean(id));
+                    CancelOrderShipments(
+                        this.ReversesOrderHeaderID,
+                        reversedLineIDs.length ? reversedLineIDs : null,
+                        `Cancelled by order ${this.OrderNumber}`,
+                        shipProvider,
+                        this.ContextCurrentUser,
+                    ).catch((e: unknown) =>
+                        LogError(`[Shipping] Post-cancellation shipment void failed for origin order ${this.ReversesOrderHeaderID}: ${e}`),
+                    );
+                }
+            }
+
             return true;
         } catch (err) {
             LogError(`OrderEntityServer.Save failed for order ${this.OrderNumber ?? this.ID}: ${err}`);
@@ -3430,10 +3469,13 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // so returning complimentary goods can never generate a credit memo or AR credit.
         const terms = InheritedTerms(context.Origin, Number(line.Quantity ?? 0), context.AlreadyReversed + siblingsBefore);
         if (context.Origin.IsFreeOrder) {
+            // Reversing a free order keeps the origin's catalog UnitPrice with a forced 100%
+            // discount so the customer/AR credit is strictly $0.00 (never crediting catalog value
+            // to AR), while the GL cleanly unwinds Dr Sales / Cr Sales Discounts.
             if (!this.MoneyLocked) {
-                line.UnitPrice = 0;
-                line.ExtendedAmount = 0;
-                line.DiscountPct = 0;
+                line.UnitPrice = terms.UnitPrice;
+                line.ExtendedAmount = terms.ExtendedAmount;
+                line.DiscountPct = 1;
                 line.DiscountAmount = 0;
             }
         } else {
@@ -3994,9 +4036,8 @@ export class OrderEntityServer extends OrderHeaderEntity {
         scheduleRows?: ScheduleTimingFacts[],
         reversals: Map<string, ReversalContext> = new Map(),
     ): Promise<void> {
-        // A free order has $0 billed total and zero accounting impact — skip ledger booking so
-        // no AR, revenue, discount, or recognition journal entries are created.
-        if (IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder)) return;
+        // Free orders keep engine catalog pricing with DiscountPct = 1 (100% discount) so
+        // OrderJournalEntryFactory books Dr Sales Discounts / Cr Sales with $0 AR.
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
         const user = this.ContextCurrentUser as UserInfo;
 

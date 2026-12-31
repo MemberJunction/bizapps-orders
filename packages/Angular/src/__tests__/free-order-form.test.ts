@@ -102,7 +102,7 @@ describe('BizAppsOrderHeaderFormComponent — Free order UI controls', () => {
 });
 
 describe('MJOPricingScheduler — Free order pricing summary', () => {
-    it('preserves catalog UnitPrice & ListSubtotal while reporting $0 billed total and zero discount', () => {
+    it('preserves catalog UnitPrice & ListSubtotal while reporting 100% giveaway discount and $0 net/gross', () => {
         const scheduler = new MJOPricingScheduler();
         const order = {
             IsFreeOrder: true,
@@ -131,8 +131,8 @@ describe('MJOPricingScheduler — Free order pricing summary', () => {
                 ) => ReturnType<MJOPricingScheduler['summarize'] & never>;
             }
         ).summarize(order, {
-            Lines: [{ UnitPrice: 150, DiscountAmount: 0, LineTotalNet: 300 }],
-            Totals: { Net: 300, Discount: 0, Gross: 300 },
+            Lines: [{ UnitPrice: 150, DiscountAmount: 300, LineTotalNet: 0 }],
+            Totals: { Net: 0, Discount: 300, Gross: 0 },
         }) as unknown as {
             Lines: Array<{ UnitPrice: number; ExtendedAmount: number; DiscountAmount: number; NetAmount: number }>;
             Totals: { ListSubtotal: number; DiscountTotal: number; NetTotal: number; GrossTotal: number };
@@ -141,11 +141,11 @@ describe('MJOPricingScheduler — Free order pricing summary', () => {
 
         expect(summary.Lines[0].UnitPrice).toBe(150);
         expect(summary.Lines[0].ExtendedAmount).toBe(300);
-        expect(summary.Lines[0].DiscountAmount).toBe(0);
+        expect(summary.Lines[0].DiscountAmount).toBe(300);
         expect(summary.Lines[0].NetAmount).toBe(0);
         expect(summary.Totals).toEqual({
             ListSubtotal: 300,
-            DiscountTotal: 0,
+            DiscountTotal: 300,
             NetTotal: 0,
             GrossTotal: 0,
         });

@@ -43,6 +43,7 @@ import {
     type DateCell,
     type mjBizAppsOrdersOrderHeaderEntity,
     type mjBizAppsOrdersOrderLineEntity,
+    type mjBizAppsOrdersOrderShipmentEntity,
 } from '@mj-biz-apps/orders-entities';
 import { MJO_ENTITIES } from '../data/entity-names';
 import { DaysSince, FormatDate } from '../panels/money-format';
@@ -127,6 +128,16 @@ export interface FulfillmentExceptionLineRow {
     FulfillmentStatus: OrderLineFulfillmentStatus;
 }
 
+/** Narrow projection of `vwOrderShipments` for carrier exceptions and label creation failures. */
+export interface FulfillmentExceptionShipmentRow {
+    ID: mjBizAppsOrdersOrderShipmentEntity['ID'];
+    OrderHeaderID: mjBizAppsOrdersOrderShipmentEntity['OrderHeaderID'];
+    Status: mjBizAppsOrdersOrderShipmentEntity['Status'];
+    CarrierCode: mjBizAppsOrdersOrderShipmentEntity['CarrierCode'];
+    TrackingNumber: mjBizAppsOrdersOrderShipmentEntity['TrackingNumber'];
+    LastErrorCode: mjBizAppsOrdersOrderShipmentEntity['LastErrorCode'];
+}
+
 /** View model for one exception item rendered in the widget list. */
 export interface FulfillmentExceptionItem {
     ID: string;
@@ -155,6 +166,8 @@ export interface FulfillmentExceptionsSummary {
     PendingCount: number;
     ReturnedCount: number;
     OpenLineCount: number;
+    CarrierExceptionCount: number;
+    LabelFailedCount: number;
     OverallTone: OrdersPrimitiveTone;
     AllItems: readonly FulfillmentExceptionItem[];
     VisibleItems: readonly FulfillmentExceptionItem[];
@@ -306,6 +319,21 @@ export const FULFILLMENT_EXCEPTION_LINE_FIELDS: ReadonlyArray<keyof FulfillmentE
     'FulfillmentStatus',
 ];
 
+/** Narrow field projection of `vwOrderShipments` requested with `ResultType: 'simple'`. */
+export const FULFILLMENT_EXCEPTION_SHIPMENT_FIELDS: ReadonlyArray<keyof FulfillmentExceptionShipmentRow> = [
+    'ID',
+    'OrderHeaderID',
+    'Status',
+    'CarrierCode',
+    'TrackingNumber',
+    'LastErrorCode',
+];
+
+/** Builds the companion `ExtraFilter` selecting shipments in carrier `Exception` or `LabelFailed` state. */
+export function BuildFulfillmentExceptionsShipmentFilter(): string {
+    return `Status IN ('Exception', 'LabelFailed')`;
+}
+
 /** Default sort: oldest unfulfilled orders first. */
 export const FULFILLMENT_EXCEPTION_ORDERS_ORDER = 'OrderDate ASC, OrderNumber ASC';
 
@@ -382,6 +410,7 @@ export function ClassifyFulfillmentException(
 export function BuildFulfillmentExceptionsSummary(options: {
     orders: readonly FulfillmentExceptionOrderRow[];
     lines?: readonly FulfillmentExceptionLineRow[];
+    shipments?: readonly FulfillmentExceptionShipmentRow[];
     referenceDay?: string;
     maxItems?: number;
     slaDays?: number;
@@ -538,8 +567,15 @@ export function BuildFulfillmentExceptionsSummary(options: {
         ? items.filter((item) => item.Category === activeCategory)
         : items;
 
+    let carrierExceptionCount = 0;
+    let labelFailedCount = 0;
+    for (const shipment of options.shipments ?? []) {
+        if (shipment.Status === 'Exception') carrierExceptionCount += 1;
+        else if (shipment.Status === 'LabelFailed') labelFailedCount += 1;
+    }
+
     const overallTone: OrdersPrimitiveTone =
-        delayedCount > 0
+        delayedCount > 0 || carrierExceptionCount > 0 || labelFailedCount > 0
             ? 'error'
             : pendingCount > 0
               ? 'warning'
@@ -555,6 +591,8 @@ export function BuildFulfillmentExceptionsSummary(options: {
         PendingCount: pendingCount,
         ReturnedCount: returnedCount,
         OpenLineCount: openLineCount,
+        CarrierExceptionCount: carrierExceptionCount,
+        LabelFailedCount: labelFailedCount,
         OverallTone: overallTone,
         AllItems: items,
         VisibleItems: filteredItems.slice(0, maxItems),
@@ -649,6 +687,20 @@ export function BuildFulfillmentExceptionsSummary(options: {
                             Size="sm"
                             Density="sm"
                             [Tone]="Summary.ReturnedCount > 0 ? 'info' : 'neutral'" />
+                        @if (Summary.CarrierExceptionCount > 0 || Summary.LabelFailedCount > 0) {
+                            <mj-metric
+                                Label="Carrier Exceptions"
+                                [Value]="Summary.CarrierExceptionCount"
+                                Size="sm"
+                                Density="sm"
+                                [Tone]="Summary.CarrierExceptionCount > 0 ? 'error' : 'neutral'" />
+                            <mj-metric
+                                Label="Label Failed"
+                                [Value]="Summary.LabelFailedCount"
+                                Size="sm"
+                                Density="sm"
+                                [Tone]="Summary.LabelFailedCount > 0 ? 'error' : 'neutral'" />
+                        }
                     </div>
                 </mj-card>
 
@@ -1017,6 +1069,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
     private loadSequence = 0;
     private loadedOrders: FulfillmentExceptionOrderRow[] = [];
     private loadedLines: FulfillmentExceptionLineRow[] = [];
+    private loadedShipments: FulfillmentExceptionShipmentRow[] = [];
 
     @Input() public componentRole: 'widget' = 'widget';
     @Input() public surface: OrdersWidgetSurface = 'dashboard';
@@ -1189,6 +1242,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
         if (!provider || !CanReadOrdersEntity(provider, MJO_ENTITIES.OrderHeader)) {
             this.loadedOrders = [];
             this.loadedLines = [];
+            this.loadedShipments = [];
             this.rebuildSummary();
             return;
         }
@@ -1200,6 +1254,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
             const rv = RunView.FromMetadataProvider(provider);
             const companyId = this.EffectiveCompanyId;
             const canReadLines = CanReadOrdersEntity(provider, MJO_ENTITIES.OrderLine);
+            const canReadShipments = CanReadOrdersEntity(provider, MJO_ENTITIES.OrderShipment);
 
             const queries: RunViewParams[] = [
                 {
@@ -1225,6 +1280,17 @@ export class OrdersFulfillmentExceptionsWidgetComponent
                           },
                       ]
                     : []),
+                ...(canReadShipments
+                    ? [
+                          {
+                              EntityName: MJO_ENTITIES.OrderShipment,
+                              Fields: [...FULFILLMENT_EXCEPTION_SHIPMENT_FIELDS],
+                              ExtraFilter: BuildFulfillmentExceptionsShipmentFilter(),
+                              MaxRows: FULFILLMENT_EXCEPTIONS_QUERY_LIMIT,
+                              ResultType: 'simple' as const,
+                          },
+                      ]
+                    : []),
             ];
 
             const results = await rv.RunViews(queries, provider.CurrentUser);
@@ -1239,12 +1305,19 @@ export class OrdersFulfillmentExceptionsWidgetComponent
                 );
             }
 
-            const lineResult = canReadLines ? results?.[1] : undefined;
+            const lineIdx = canReadLines ? 1 : -1;
+            const shipmentIdx = canReadShipments ? (canReadLines ? 2 : 1) : -1;
+            const lineResult = lineIdx >= 0 ? results?.[lineIdx] : undefined;
+            const shipmentResult = shipmentIdx >= 0 ? results?.[shipmentIdx] : undefined;
             this.loadedOrders =
                 (orderResult.Results as FulfillmentExceptionOrderRow[] | undefined) ?? [];
             this.loadedLines =
                 lineResult?.Success
                     ? ((lineResult.Results as FulfillmentExceptionLineRow[] | undefined) ?? [])
+                    : [];
+            this.loadedShipments =
+                shipmentResult?.Success
+                    ? ((shipmentResult.Results as FulfillmentExceptionShipmentRow[] | undefined) ?? [])
                     : [];
             this.rebuildSummary();
         } catch (err) {
@@ -1255,6 +1328,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
                 err instanceof Error ? err.message : 'Unable to load fulfillment exceptions.';
             this.loadedOrders = [];
             this.loadedLines = [];
+            this.loadedShipments = [];
             this.rebuildSummary();
         } finally {
             if (!this.isDestroyed && seq === this.loadSequence) {
@@ -1296,6 +1370,7 @@ export class OrdersFulfillmentExceptionsWidgetComponent
         this.Summary = BuildFulfillmentExceptionsSummary({
             orders: this.loadedOrders,
             lines: this.loadedLines,
+            shipments: this.loadedShipments,
             maxItems: this.EffectiveMaxItems,
             slaDays: this.EffectiveSlaDays,
             activeCategory: this.ActiveCategory,

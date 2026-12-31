@@ -471,7 +471,7 @@ export class MJOPricingScheduler {
                 // Positional: an unsaved line has no id, and the engine answers by position.
                 ClientKey: line?.ID ?? String(i),
                 ExtendedAmount: extended,
-                DiscountAmount: isFreeOrder ? 0 : Number(priced.DiscountAmount ?? 0),
+                DiscountAmount: isFreeOrder ? extended : Number(priced.DiscountAmount ?? 0),
                 UnitPrice: Number(priced.UnitPrice),
                 NetAmount: isFreeOrder ? 0 : Number(priced.LineTotalNet),
                 PriceListName: null,
@@ -494,7 +494,7 @@ export class MJOPricingScheduler {
             Lines: lines,
             Totals: {
                 ListSubtotal: freeOrderListSubtotal,
-                DiscountTotal: isFreeOrder ? 0 : round(out.Totals.Discount),
+                DiscountTotal: isFreeOrder ? freeOrderListSubtotal : round(out.Totals.Discount),
                 NetTotal: isFreeOrder ? 0 : round(out.Totals.Net),
                 GrossTotal: isFreeOrder ? 0 : round(out.Totals.Gross),
             },

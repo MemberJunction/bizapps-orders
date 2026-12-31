@@ -37,6 +37,15 @@ import type {
   mjBizAppsOrdersOrderSequenceEntityType,
   mjBizAppsOrdersOutboundDeliveryEntityType,
   mjBizAppsOrdersOutboundEventEntityType,
+  mjBizAppsOrdersShippingProviderEntityType,
+  mjBizAppsOrdersShippingProviderAccountEntityType,
+  mjBizAppsOrdersOrderShipmentEntityType,
+  mjBizAppsOrdersOrderShipmentLineEntityType,
+  mjBizAppsOrdersShipmentEventTypeEntityType,
+  mjBizAppsOrdersOrderShipmentEventEntityType,
+  mjBizAppsOrdersStandingOrderEntityType,
+  mjBizAppsOrdersStandingOrderLineEntityType,
+  mjBizAppsOrdersStandingOrderFulfillmentEntityType,
   mjBizAppsOrdersPaymentDetailEntityType,
   mjBizAppsOrdersPaymentHeaderEntityType,
   mjBizAppsOrdersPaymentIntentEntityType,
@@ -4303,6 +4312,22 @@ export class mjBizAppsOrdersEventProductEntity extends BaseEntity<mjBizAppsOrder
     }
     set IsSellableNew(value: boolean) {
         this.Set('IsSellableNew', value);
+    }
+
+    /**
+    * * Field Name: EditionNumber
+    * * Display Name: Edition Number
+    * * SQL Data Type: int
+    * * IS-A Source: Inherited from MJ_BizApps_Orders: Products
+    */
+    /**
+     * * Field Name: EditionNumber
+     */
+    get EditionNumber(): number | null {
+        return this.Get('EditionNumber');
+    }
+    set EditionNumber(value: number | null) {
+        this.Set('EditionNumber', value);
     }
 
     /**
@@ -11879,11 +11904,12 @@ export class mjBizAppsOrdersOutboundEventEntity extends BaseEntity<mjBizAppsOrde
     public ValidateEventTypeAndAssociatedIDs(result: ValidationResult) {
     	const isOrderConfirmedValid = this.EventType === "OrderConfirmed" && this.OrderHeaderID != null;
     	const isGrantStatusChangedValid = this.EventType === "GrantStatusChanged" && this.EntitlementGrantID != null;
+    	const isShipmentStatusChangedValid = this.EventType === "ShipmentStatusChanged" && this.OrderShipmentID != null && this.OrderHeaderID != null;
     
-    	if (!isOrderConfirmedValid && !isGrantStatusChangedValid) {
+    	if (!isOrderConfirmedValid && !isGrantStatusChangedValid && !isShipmentStatusChangedValid) {
     		result.Errors.push(new ValidationErrorInfo(
     			"EventType",
-    			"Events of type 'OrderConfirmed' require an OrderHeaderID, and events of type 'GrantStatusChanged' require an EntitlementGrantID.",
+    			"Events of type 'OrderConfirmed' require an OrderHeaderID, 'GrantStatusChanged' require an EntitlementGrantID, and 'ShipmentStatusChanged' require OrderShipmentID and OrderHeaderID.",
     			this.EventType,
     			ValidationErrorType.Failure
     		));
@@ -11913,10 +11939,10 @@ export class mjBizAppsOrdersOutboundEventEntity extends BaseEntity<mjBizAppsOrde
     *   * OrderConfirmed
     * * Description: OrderConfirmed (first confirmation of an order, renewals included) or GrantStatusChanged (a grant created, or its Status changed).
     */
-    get EventType(): 'GrantStatusChanged' | 'OrderConfirmed' {
+    get EventType(): 'GrantStatusChanged' | 'OrderConfirmed' | 'ShipmentStatusChanged' {
         return this.Get('EventType');
     }
-    set EventType(value: 'GrantStatusChanged' | 'OrderConfirmed') {
+    set EventType(value: 'GrantStatusChanged' | 'OrderConfirmed' | 'ShipmentStatusChanged') {
         this.Set('EventType', value);
     }
 
@@ -11946,6 +11972,32 @@ export class mjBizAppsOrdersOutboundEventEntity extends BaseEntity<mjBizAppsOrde
     }
     set EntitlementGrantID(value: string | null) {
         this.Set('EntitlementGrantID', value);
+    }
+
+    /**
+    * * Field Name: OrderShipmentID
+    * * Display Name: Order Shipment ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+    * * Description: The shipment a ShipmentStatusChanged event is about. NULL for OrderConfirmed and GrantStatusChanged.
+    */
+    /**
+     * * Field Name: OrderShipmentID
+     */
+    get OrderShipmentID(): string | null {
+        return this.Get('OrderShipmentID');
+    }
+    set OrderShipmentID(value: string | null) {
+        this.Set('OrderShipmentID', value);
+    }
+
+    /**
+    * * Field Name: OrderShipment
+    * * Display Name: Order Shipment
+    * * SQL Data Type: nvarchar(120)
+    */
+    get OrderShipment(): string | null {
+        return this.Get('OrderShipment');
     }
 
     /**
@@ -17743,6 +17795,22 @@ export class mjBizAppsOrdersProductEntity extends BaseEntity<mjBizAppsOrdersProd
     }
 
     /**
+    * * Field Name: EditionNumber
+    * * Display Name: Edition Number
+    * * SQL Data Type: int
+    * * Description: Ordinal edition number within a physical product SuccessorProductID series (strictly increasing along the chain).
+    */
+    /**
+     * * Field Name: EditionNumber
+     */
+    get EditionNumber(): number | null {
+        return this.Get('EditionNumber');
+    }
+    set EditionNumber(value: number | null) {
+        this.Set('EditionNumber', value);
+    }
+
+    /**
     * * Field Name: ProductType
     * * Display Name: Product Type Name
     * * SQL Data Type: nvarchar(100)
@@ -22853,5 +22921,1888 @@ export class mjBizAppsOrdersSubscriptionEntity extends BaseEntity<mjBizAppsOrder
     */
     get DefaultCustomerPaymentMethod(): string | null {
         return this.Get('DefaultCustomerPaymentMethod');
+    }
+}
+
+// ═══ Shipping Engine & Standing Orders Entities (v2 Omnibus) ═══
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Shipping Providers')
+/**
+ * * Base Table: ShippingProvider
+ */
+export class mjBizAppsOrdersShippingProviderEntity extends BaseEntity<mjBizAppsOrdersShippingProviderEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: Code
+     */
+    get Code(): string {
+        return this.Get('Code');
+    }
+    set Code(value: string) {
+        this.Set('Code', value);
+    }
+    /**
+     * * Field Name: Name
+     */
+    get Name(): string {
+        return this.Get('Name');
+    }
+    set Name(value: string) {
+        this.Set('Name', value);
+    }
+    /**
+     * * Field Name: Description
+     */
+    get Description(): string | null {
+        return this.Get('Description');
+    }
+    set Description(value: string | null) {
+        this.Set('Description', value);
+    }
+    /**
+     * * Field Name: CredentialTypeID
+     */
+    get CredentialTypeID(): string | null {
+        return this.Get('CredentialTypeID');
+    }
+    set CredentialTypeID(value: string | null) {
+        this.Set('CredentialTypeID', value);
+    }
+    /**
+     * * Field Name: IsAggregator
+     */
+    get IsAggregator(): boolean {
+        return this.Get('IsAggregator');
+    }
+    set IsAggregator(value: boolean) {
+        this.Set('IsAggregator', value);
+    }
+    /**
+     * * Field Name: SupportsLabels
+     */
+    get SupportsLabels(): boolean {
+        return this.Get('SupportsLabels');
+    }
+    set SupportsLabels(value: boolean) {
+        this.Set('SupportsLabels', value);
+    }
+    /**
+     * * Field Name: SupportsVoid
+     */
+    get SupportsVoid(): boolean {
+        return this.Get('SupportsVoid');
+    }
+    set SupportsVoid(value: boolean) {
+        this.Set('SupportsVoid', value);
+    }
+    /**
+     * * Field Name: SupportsWebhooks
+     */
+    get SupportsWebhooks(): boolean {
+        return this.Get('SupportsWebhooks');
+    }
+    set SupportsWebhooks(value: boolean) {
+        this.Set('SupportsWebhooks', value);
+    }
+    /**
+     * * Field Name: SupportsAddressValidation
+     */
+    get SupportsAddressValidation(): boolean {
+        return this.Get('SupportsAddressValidation');
+    }
+    set SupportsAddressValidation(value: boolean) {
+        this.Set('SupportsAddressValidation', value);
+    }
+    /**
+     * * Field Name: TrackingUrlTemplate
+     */
+    get TrackingUrlTemplate(): string | null {
+        return this.Get('TrackingUrlTemplate');
+    }
+    set TrackingUrlTemplate(value: string | null) {
+        this.Set('TrackingUrlTemplate', value);
+    }
+    /**
+     * * Field Name: Sequence
+     */
+    get Sequence(): number {
+        return this.Get('Sequence');
+    }
+    set Sequence(value: number) {
+        this.Set('Sequence', value);
+    }
+    /**
+     * * Field Name: IsActive
+     */
+    get IsActive(): boolean {
+        return this.Get('IsActive');
+    }
+    set IsActive(value: boolean) {
+        this.Set('IsActive', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: CredentialType
+     */
+    get CredentialType(): string | null {
+        return this.Get('CredentialType');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Shipping Provider Accounts')
+/**
+ * * Base Table: ShippingProviderAccount
+ */
+export class mjBizAppsOrdersShippingProviderAccountEntity extends BaseEntity<mjBizAppsOrdersShippingProviderAccountEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: ShippingProviderID
+     */
+    get ShippingProviderID(): string {
+        return this.Get('ShippingProviderID');
+    }
+    set ShippingProviderID(value: string) {
+        this.Set('ShippingProviderID', value);
+    }
+    /**
+     * * Field Name: CompanyID
+     */
+    get CompanyID(): string {
+        return this.Get('CompanyID');
+    }
+    set CompanyID(value: string) {
+        this.Set('CompanyID', value);
+    }
+    /**
+     * * Field Name: Name
+     */
+    get Name(): string {
+        return this.Get('Name');
+    }
+    set Name(value: string) {
+        this.Set('Name', value);
+    }
+    /**
+     * * Field Name: CredentialID
+     */
+    get CredentialID(): string | null {
+        return this.Get('CredentialID');
+    }
+    set CredentialID(value: string | null) {
+        this.Set('CredentialID', value);
+    }
+    /**
+     * * Field Name: CarrierAccountNumber
+     */
+    get CarrierAccountNumber(): string | null {
+        return this.Get('CarrierAccountNumber');
+    }
+    set CarrierAccountNumber(value: string | null) {
+        this.Set('CarrierAccountNumber', value);
+    }
+    /**
+     * * Field Name: IsLiveMode
+     */
+    get IsLiveMode(): boolean {
+        return this.Get('IsLiveMode');
+    }
+    set IsLiveMode(value: boolean) {
+        this.Set('IsLiveMode', value);
+    }
+    /**
+     * * Field Name: Status
+     */
+    get Status(): 'Active' | 'Pending' | 'Inactive' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Active' | 'Pending' | 'Inactive') {
+        this.Set('Status', value);
+    }
+    /**
+     * * Field Name: Priority
+     */
+    get Priority(): number {
+        return this.Get('Priority');
+    }
+    set Priority(value: number) {
+        this.Set('Priority', value);
+    }
+    /**
+     * * Field Name: StartsAt
+     */
+    get StartsAt(): Date | null {
+        return this.Get('StartsAt');
+    }
+    set StartsAt(value: Date | null) {
+        this.Set('StartsAt', value);
+    }
+    /**
+     * * Field Name: EndsAt
+     */
+    get EndsAt(): Date | null {
+        return this.Get('EndsAt');
+    }
+    set EndsAt(value: Date | null) {
+        this.Set('EndsAt', value);
+    }
+    /**
+     * * Field Name: IsDefault
+     */
+    get IsDefault(): boolean {
+        return this.Get('IsDefault');
+    }
+    set IsDefault(value: boolean) {
+        this.Set('IsDefault', value);
+    }
+    /**
+     * * Field Name: WeeklyLabelLimit
+     */
+    get WeeklyLabelLimit(): number | null {
+        return this.Get('WeeklyLabelLimit');
+    }
+    set WeeklyLabelLimit(value: number | null) {
+        this.Set('WeeklyLabelLimit', value);
+    }
+    /**
+     * * Field Name: ShipFromAddressID
+     */
+    get ShipFromAddressID(): string | null {
+        return this.Get('ShipFromAddressID');
+    }
+    set ShipFromAddressID(value: string | null) {
+        this.Set('ShipFromAddressID', value);
+    }
+    /**
+     * * Field Name: DefaultServiceLevel
+     */
+    get DefaultServiceLevel(): string | null {
+        return this.Get('DefaultServiceLevel');
+    }
+    set DefaultServiceLevel(value: string | null) {
+        this.Set('DefaultServiceLevel', value);
+    }
+    /**
+     * * Field Name: LabelFormat
+     */
+    get LabelFormat(): 'PDF' | 'PNG' | 'ZPL' {
+        return this.Get('LabelFormat');
+    }
+    set LabelFormat(value: 'PDF' | 'PNG' | 'ZPL') {
+        this.Set('LabelFormat', value);
+    }
+    /**
+     * * Field Name: ConfigJSON
+     */
+    get ConfigJSON(): string | null {
+        return this.Get('ConfigJSON');
+    }
+    set ConfigJSON(value: string | null) {
+        this.Set('ConfigJSON', value);
+    }
+    /**
+     * * Field Name: Comments
+     */
+    get Comments(): string | null {
+        return this.Get('Comments');
+    }
+    set Comments(value: string | null) {
+        this.Set('Comments', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: ShippingProvider
+     */
+    get ShippingProvider(): string | null {
+        return this.Get('ShippingProvider');
+    }
+    /**
+     * * Field Name: Company
+     */
+    get Company(): string | null {
+        return this.Get('Company');
+    }
+    /**
+     * * Field Name: Credential
+     */
+    get Credential(): string | null {
+        return this.Get('Credential');
+    }
+    /**
+     * * Field Name: ShipFromAddress
+     */
+    get ShipFromAddress(): string | null {
+        return this.Get('ShipFromAddress');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Order Shipments')
+/**
+ * * Base Table: OrderShipment
+ */
+export class mjBizAppsOrdersOrderShipmentEntity extends BaseEntity<mjBizAppsOrdersOrderShipmentEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: OrderHeaderID
+     */
+    get OrderHeaderID(): string {
+        return this.Get('OrderHeaderID');
+    }
+    set OrderHeaderID(value: string) {
+        this.Set('OrderHeaderID', value);
+    }
+    /**
+     * * Field Name: ShippingProviderAccountID
+     */
+    get ShippingProviderAccountID(): string {
+        return this.Get('ShippingProviderAccountID');
+    }
+    set ShippingProviderAccountID(value: string) {
+        this.Set('ShippingProviderAccountID', value);
+    }
+    /**
+     * * Field Name: CarrierCode
+     */
+    get CarrierCode(): string | null {
+        return this.Get('CarrierCode');
+    }
+    set CarrierCode(value: string | null) {
+        this.Set('CarrierCode', value);
+    }
+    /**
+     * * Field Name: PackageSequence
+     */
+    get PackageSequence(): number {
+        return this.Get('PackageSequence');
+    }
+    set PackageSequence(value: number) {
+        this.Set('PackageSequence', value);
+    }
+    /**
+     * * Field Name: ServiceLevel
+     */
+    get ServiceLevel(): string | null {
+        return this.Get('ServiceLevel');
+    }
+    set ServiceLevel(value: string | null) {
+        this.Set('ServiceLevel', value);
+    }
+    /**
+     * * Field Name: Status
+     */
+    get Status(): 'Pending' | 'LabelRequested' | 'LabelFailed' | 'LabelCreated' | 'InTransit' | 'OutForDelivery' | 'Delivered' | 'Exception' | 'CancelRequested' | 'Cancelled' | 'Returned' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Pending' | 'LabelRequested' | 'LabelFailed' | 'LabelCreated' | 'InTransit' | 'OutForDelivery' | 'Delivered' | 'Exception' | 'CancelRequested' | 'Cancelled' | 'Returned') {
+        this.Set('Status', value);
+    }
+    /**
+     * * Field Name: IdempotencyKey
+     */
+    get IdempotencyKey(): string {
+        return this.Get('IdempotencyKey');
+    }
+    set IdempotencyKey(value: string) {
+        this.Set('IdempotencyKey', value);
+    }
+    /**
+     * * Field Name: LabelAttempt
+     */
+    get LabelAttempt(): number {
+        return this.Get('LabelAttempt');
+    }
+    set LabelAttempt(value: number) {
+        this.Set('LabelAttempt', value);
+    }
+    /**
+     * * Field Name: TrackingNumber
+     */
+    get TrackingNumber(): string | null {
+        return this.Get('TrackingNumber');
+    }
+    set TrackingNumber(value: string | null) {
+        this.Set('TrackingNumber', value);
+    }
+    /**
+     * * Field Name: MasterTrackingNumber
+     */
+    get MasterTrackingNumber(): string | null {
+        return this.Get('MasterTrackingNumber');
+    }
+    set MasterTrackingNumber(value: string | null) {
+        this.Set('MasterTrackingNumber', value);
+    }
+    /**
+     * * Field Name: CarrierShipmentRef
+     */
+    get CarrierShipmentRef(): string | null {
+        return this.Get('CarrierShipmentRef');
+    }
+    set CarrierShipmentRef(value: string | null) {
+        this.Set('CarrierShipmentRef', value);
+    }
+    /**
+     * * Field Name: LabelFormat
+     */
+    get LabelFormat(): 'PDF' | 'PNG' | 'ZPL' | null {
+        return this.Get('LabelFormat');
+    }
+    set LabelFormat(value: 'PDF' | 'PNG' | 'ZPL' | null) {
+        this.Set('LabelFormat', value);
+    }
+    /**
+     * * Field Name: LabelURL
+     */
+    get LabelURL(): string | null {
+        return this.Get('LabelURL');
+    }
+    set LabelURL(value: string | null) {
+        this.Set('LabelURL', value);
+    }
+    /**
+     * * Field Name: LabelFileID
+     */
+    get LabelFileID(): string | null {
+        return this.Get('LabelFileID');
+    }
+    set LabelFileID(value: string | null) {
+        this.Set('LabelFileID', value);
+    }
+    /**
+     * * Field Name: PackingSlipFileID
+     */
+    get PackingSlipFileID(): string | null {
+        return this.Get('PackingSlipFileID');
+    }
+    set PackingSlipFileID(value: string | null) {
+        this.Set('PackingSlipFileID', value);
+    }
+    /**
+     * * Field Name: WeightValue
+     */
+    get WeightValue(): number | null {
+        return this.Get('WeightValue');
+    }
+    set WeightValue(value: number | null) {
+        this.Set('WeightValue', value);
+    }
+    /**
+     * * Field Name: WeightUnit
+     */
+    get WeightUnit(): 'LB' | 'KG' | null {
+        return this.Get('WeightUnit');
+    }
+    set WeightUnit(value: 'LB' | 'KG' | null) {
+        this.Set('WeightUnit', value);
+    }
+    /**
+     * * Field Name: DimensionsJSON
+     */
+    get DimensionsJSON(): string | null {
+        return this.Get('DimensionsJSON');
+    }
+    set DimensionsJSON(value: string | null) {
+        this.Set('DimensionsJSON', value);
+    }
+    /**
+     * * Field Name: CarrierChargeAmount
+     */
+    get CarrierChargeAmount(): number | null {
+        return this.Get('CarrierChargeAmount');
+    }
+    set CarrierChargeAmount(value: number | null) {
+        this.Set('CarrierChargeAmount', value);
+    }
+    /**
+     * * Field Name: ShipToAddressID
+     */
+    get ShipToAddressID(): string | null {
+        return this.Get('ShipToAddressID');
+    }
+    set ShipToAddressID(value: string | null) {
+        this.Set('ShipToAddressID', value);
+    }
+    /**
+     * * Field Name: ShipToAddressSnapshot
+     */
+    get ShipToAddressSnapshot(): string {
+        return this.Get('ShipToAddressSnapshot');
+    }
+    set ShipToAddressSnapshot(value: string) {
+        this.Set('ShipToAddressSnapshot', value);
+    }
+    /**
+     * * Field Name: ShipToPersonID
+     */
+    get ShipToPersonID(): string | null {
+        return this.Get('ShipToPersonID');
+    }
+    set ShipToPersonID(value: string | null) {
+        this.Set('ShipToPersonID', value);
+    }
+    /**
+     * * Field Name: ShipToOrganizationID
+     */
+    get ShipToOrganizationID(): string | null {
+        return this.Get('ShipToOrganizationID');
+    }
+    set ShipToOrganizationID(value: string | null) {
+        this.Set('ShipToOrganizationID', value);
+    }
+    /**
+     * * Field Name: LabelCreatedAt
+     */
+    get LabelCreatedAt(): Date | null {
+        return this.Get('LabelCreatedAt');
+    }
+    set LabelCreatedAt(value: Date | null) {
+        this.Set('LabelCreatedAt', value);
+    }
+    /**
+     * * Field Name: CarrierAcceptedAt
+     */
+    get CarrierAcceptedAt(): Date | null {
+        return this.Get('CarrierAcceptedAt');
+    }
+    set CarrierAcceptedAt(value: Date | null) {
+        this.Set('CarrierAcceptedAt', value);
+    }
+    /**
+     * * Field Name: ShippedAt
+     */
+    get ShippedAt(): Date | null {
+        return this.Get('ShippedAt');
+    }
+    set ShippedAt(value: Date | null) {
+        this.Set('ShippedAt', value);
+    }
+    /**
+     * * Field Name: EstimatedDeliveryAt
+     */
+    get EstimatedDeliveryAt(): Date | null {
+        return this.Get('EstimatedDeliveryAt');
+    }
+    set EstimatedDeliveryAt(value: Date | null) {
+        this.Set('EstimatedDeliveryAt', value);
+    }
+    /**
+     * * Field Name: DeliveredAt
+     */
+    get DeliveredAt(): Date | null {
+        return this.Get('DeliveredAt');
+    }
+    set DeliveredAt(value: Date | null) {
+        this.Set('DeliveredAt', value);
+    }
+    /**
+     * * Field Name: SignedBy
+     */
+    get SignedBy(): string | null {
+        return this.Get('SignedBy');
+    }
+    set SignedBy(value: string | null) {
+        this.Set('SignedBy', value);
+    }
+    /**
+     * * Field Name: CancelledAt
+     */
+    get CancelledAt(): Date | null {
+        return this.Get('CancelledAt');
+    }
+    set CancelledAt(value: Date | null) {
+        this.Set('CancelledAt', value);
+    }
+    /**
+     * * Field Name: CancelReason
+     */
+    get CancelReason(): string | null {
+        return this.Get('CancelReason');
+    }
+    set CancelReason(value: string | null) {
+        this.Set('CancelReason', value);
+    }
+    /**
+     * * Field Name: Attempts
+     */
+    get Attempts(): number {
+        return this.Get('Attempts');
+    }
+    set Attempts(value: number) {
+        this.Set('Attempts', value);
+    }
+    /**
+     * * Field Name: NextAttemptAt
+     */
+    get NextAttemptAt(): Date | null {
+        return this.Get('NextAttemptAt');
+    }
+    set NextAttemptAt(value: Date | null) {
+        this.Set('NextAttemptAt', value);
+    }
+    /**
+     * * Field Name: LeaseUntil
+     */
+    get LeaseUntil(): Date | null {
+        return this.Get('LeaseUntil');
+    }
+    set LeaseUntil(value: Date | null) {
+        this.Set('LeaseUntil', value);
+    }
+    /**
+     * * Field Name: LastAttemptAt
+     */
+    get LastAttemptAt(): Date | null {
+        return this.Get('LastAttemptAt');
+    }
+    set LastAttemptAt(value: Date | null) {
+        this.Set('LastAttemptAt', value);
+    }
+    /**
+     * * Field Name: LastErrorCode
+     */
+    get LastErrorCode(): string | null {
+        return this.Get('LastErrorCode');
+    }
+    set LastErrorCode(value: string | null) {
+        this.Set('LastErrorCode', value);
+    }
+    /**
+     * * Field Name: LastError
+     */
+    get LastError(): string | null {
+        return this.Get('LastError');
+    }
+    set LastError(value: string | null) {
+        this.Set('LastError', value);
+    }
+    /**
+     * * Field Name: LastTrackedAt
+     */
+    get LastTrackedAt(): Date | null {
+        return this.Get('LastTrackedAt');
+    }
+    set LastTrackedAt(value: Date | null) {
+        this.Set('LastTrackedAt', value);
+    }
+    /**
+     * * Field Name: Notes
+     */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: OrderHeader
+     */
+    get OrderHeader(): string | null {
+        return this.Get('OrderHeader');
+    }
+    /**
+     * * Field Name: ShippingProviderAccount
+     */
+    get ShippingProviderAccount(): string | null {
+        return this.Get('ShippingProviderAccount');
+    }
+    /**
+     * * Field Name: LabelFile
+     */
+    get LabelFile(): string | null {
+        return this.Get('LabelFile');
+    }
+    /**
+     * * Field Name: PackingSlipFile
+     */
+    get PackingSlipFile(): string | null {
+        return this.Get('PackingSlipFile');
+    }
+    /**
+     * * Field Name: ShipToAddress
+     */
+    get ShipToAddress(): string | null {
+        return this.Get('ShipToAddress');
+    }
+    /**
+     * * Field Name: ShipToPerson
+     */
+    get ShipToPerson(): string | null {
+        return this.Get('ShipToPerson');
+    }
+    /**
+     * * Field Name: ShipToOrganization
+     */
+    get ShipToOrganization(): string | null {
+        return this.Get('ShipToOrganization');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Order Shipment Lines')
+/**
+ * * Base Table: OrderShipmentLine
+ */
+export class mjBizAppsOrdersOrderShipmentLineEntity extends BaseEntity<mjBizAppsOrdersOrderShipmentLineEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: OrderShipmentID
+     */
+    get OrderShipmentID(): string {
+        return this.Get('OrderShipmentID');
+    }
+    set OrderShipmentID(value: string) {
+        this.Set('OrderShipmentID', value);
+    }
+    /**
+     * * Field Name: OrderLineID
+     */
+    get OrderLineID(): string {
+        return this.Get('OrderLineID');
+    }
+    set OrderLineID(value: string) {
+        this.Set('OrderLineID', value);
+    }
+    /**
+     * * Field Name: Quantity
+     */
+    get Quantity(): number {
+        return this.Get('Quantity');
+    }
+    set Quantity(value: number) {
+        this.Set('Quantity', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: OrderShipment
+     */
+    get OrderShipment(): string | null {
+        return this.Get('OrderShipment');
+    }
+    /**
+     * * Field Name: OrderLine
+     */
+    get OrderLine(): string | null {
+        return this.Get('OrderLine');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Shipment Event Types')
+/**
+ * * Base Table: ShipmentEventType
+ */
+export class mjBizAppsOrdersShipmentEventTypeEntity extends BaseEntity<mjBizAppsOrdersShipmentEventTypeEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: Code
+     */
+    get Code(): string {
+        return this.Get('Code');
+    }
+    set Code(value: string) {
+        this.Set('Code', value);
+    }
+    /**
+     * * Field Name: Name
+     */
+    get Name(): string {
+        return this.Get('Name');
+    }
+    set Name(value: string) {
+        this.Set('Name', value);
+    }
+    /**
+     * * Field Name: Description
+     */
+    get Description(): string | null {
+        return this.Get('Description');
+    }
+    set Description(value: string | null) {
+        this.Set('Description', value);
+    }
+    /**
+     * * Field Name: Sequence
+     */
+    get Sequence(): number {
+        return this.Get('Sequence');
+    }
+    set Sequence(value: number) {
+        this.Set('Sequence', value);
+    }
+    /**
+     * * Field Name: ResultingStatus
+     */
+    get ResultingStatus(): 'LabelCreated' | 'InTransit' | 'OutForDelivery' | 'Delivered' | 'Exception' | 'Cancelled' | 'Returned' {
+        return this.Get('ResultingStatus');
+    }
+    set ResultingStatus(value: 'LabelCreated' | 'InTransit' | 'OutForDelivery' | 'Delivered' | 'Exception' | 'Cancelled' | 'Returned') {
+        this.Set('ResultingStatus', value);
+    }
+    /**
+     * * Field Name: IsCarrierPossession
+     */
+    get IsCarrierPossession(): boolean {
+        return this.Get('IsCarrierPossession');
+    }
+    set IsCarrierPossession(value: boolean) {
+        this.Set('IsCarrierPossession', value);
+    }
+    /**
+     * * Field Name: IsTerminal
+     */
+    get IsTerminal(): boolean {
+        return this.Get('IsTerminal');
+    }
+    set IsTerminal(value: boolean) {
+        this.Set('IsTerminal', value);
+    }
+    /**
+     * * Field Name: IsException
+     */
+    get IsException(): boolean {
+        return this.Get('IsException');
+    }
+    set IsException(value: boolean) {
+        this.Set('IsException', value);
+    }
+    /**
+     * * Field Name: RaisesOutboundEvent
+     */
+    get RaisesOutboundEvent(): boolean {
+        return this.Get('RaisesOutboundEvent');
+    }
+    set RaisesOutboundEvent(value: boolean) {
+        this.Set('RaisesOutboundEvent', value);
+    }
+    /**
+     * * Field Name: IsActive
+     */
+    get IsActive(): boolean {
+        return this.Get('IsActive');
+    }
+    set IsActive(value: boolean) {
+        this.Set('IsActive', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Order Shipment Events')
+/**
+ * * Base Table: OrderShipmentEvent
+ */
+export class mjBizAppsOrdersOrderShipmentEventEntity extends BaseEntity<mjBizAppsOrdersOrderShipmentEventEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: OrderShipmentID
+     */
+    get OrderShipmentID(): string {
+        return this.Get('OrderShipmentID');
+    }
+    set OrderShipmentID(value: string) {
+        this.Set('OrderShipmentID', value);
+    }
+    /**
+     * * Field Name: ShipmentEventTypeID
+     */
+    get ShipmentEventTypeID(): string {
+        return this.Get('ShipmentEventTypeID');
+    }
+    set ShipmentEventTypeID(value: string) {
+        this.Set('ShipmentEventTypeID', value);
+    }
+    /**
+     * * Field Name: EventAt
+     */
+    get EventAt(): Date {
+        return this.Get('EventAt');
+    }
+    set EventAt(value: Date) {
+        this.Set('EventAt', value);
+    }
+    /**
+     * * Field Name: ReceivedAt
+     */
+    get ReceivedAt(): Date {
+        return this.Get('ReceivedAt');
+    }
+    set ReceivedAt(value: Date) {
+        this.Set('ReceivedAt', value);
+    }
+    /**
+     * * Field Name: Source
+     */
+    get Source(): 'Webhook' | 'Poll' | 'Manual' | 'System' {
+        return this.Get('Source');
+    }
+    set Source(value: 'Webhook' | 'Poll' | 'Manual' | 'System') {
+        this.Set('Source', value);
+    }
+    /**
+     * * Field Name: CarrierEventKey
+     */
+    get CarrierEventKey(): string {
+        return this.Get('CarrierEventKey');
+    }
+    set CarrierEventKey(value: string) {
+        this.Set('CarrierEventKey', value);
+    }
+    /**
+     * * Field Name: CarrierEventCode
+     */
+    get CarrierEventCode(): string | null {
+        return this.Get('CarrierEventCode');
+    }
+    set CarrierEventCode(value: string | null) {
+        this.Set('CarrierEventCode', value);
+    }
+    /**
+     * * Field Name: CarrierDescription
+     */
+    get CarrierDescription(): string | null {
+        return this.Get('CarrierDescription');
+    }
+    set CarrierDescription(value: string | null) {
+        this.Set('CarrierDescription', value);
+    }
+    /**
+     * * Field Name: LocationCity
+     */
+    get LocationCity(): string | null {
+        return this.Get('LocationCity');
+    }
+    set LocationCity(value: string | null) {
+        this.Set('LocationCity', value);
+    }
+    /**
+     * * Field Name: LocationStateProvince
+     */
+    get LocationStateProvince(): string | null {
+        return this.Get('LocationStateProvince');
+    }
+    set LocationStateProvince(value: string | null) {
+        this.Set('LocationStateProvince', value);
+    }
+    /**
+     * * Field Name: LocationPostalCode
+     */
+    get LocationPostalCode(): string | null {
+        return this.Get('LocationPostalCode');
+    }
+    set LocationPostalCode(value: string | null) {
+        this.Set('LocationPostalCode', value);
+    }
+    /**
+     * * Field Name: LocationCountry
+     */
+    get LocationCountry(): string | null {
+        return this.Get('LocationCountry');
+    }
+    set LocationCountry(value: string | null) {
+        this.Set('LocationCountry', value);
+    }
+    /**
+     * * Field Name: SignedBy
+     */
+    get SignedBy(): string | null {
+        return this.Get('SignedBy');
+    }
+    set SignedBy(value: string | null) {
+        this.Set('SignedBy', value);
+    }
+    /**
+     * * Field Name: RawPayloadJSON
+     */
+    get RawPayloadJSON(): string | null {
+        return this.Get('RawPayloadJSON');
+    }
+    set RawPayloadJSON(value: string | null) {
+        this.Set('RawPayloadJSON', value);
+    }
+    /**
+     * * Field Name: RecordedByUserID
+     */
+    get RecordedByUserID(): string | null {
+        return this.Get('RecordedByUserID');
+    }
+    set RecordedByUserID(value: string | null) {
+        this.Set('RecordedByUserID', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: OrderShipment
+     */
+    get OrderShipment(): string | null {
+        return this.Get('OrderShipment');
+    }
+    /**
+     * * Field Name: ShipmentEventType
+     */
+    get ShipmentEventType(): string | null {
+        return this.Get('ShipmentEventType');
+    }
+    /**
+     * * Field Name: RecordedByUser
+     */
+    get RecordedByUser(): string | null {
+        return this.Get('RecordedByUser');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Standing Orders')
+/**
+ * * Base Table: StandingOrder
+ */
+export class mjBizAppsOrdersStandingOrderEntity extends BaseEntity<mjBizAppsOrdersStandingOrderEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: StandingOrderNumber
+     */
+    get StandingOrderNumber(): string {
+        return this.Get('StandingOrderNumber');
+    }
+    set StandingOrderNumber(value: string) {
+        this.Set('StandingOrderNumber', value);
+    }
+    /**
+     * * Field Name: CompanyID
+     */
+    get CompanyID(): string {
+        return this.Get('CompanyID');
+    }
+    set CompanyID(value: string) {
+        this.Set('CompanyID', value);
+    }
+    /**
+     * * Field Name: BillToPersonID
+     */
+    get BillToPersonID(): string | null {
+        return this.Get('BillToPersonID');
+    }
+    set BillToPersonID(value: string | null) {
+        this.Set('BillToPersonID', value);
+    }
+    /**
+     * * Field Name: BillToOrganizationID
+     */
+    get BillToOrganizationID(): string | null {
+        return this.Get('BillToOrganizationID');
+    }
+    set BillToOrganizationID(value: string | null) {
+        this.Set('BillToOrganizationID', value);
+    }
+    /**
+     * * Field Name: ShipToPersonID
+     */
+    get ShipToPersonID(): string | null {
+        return this.Get('ShipToPersonID');
+    }
+    set ShipToPersonID(value: string | null) {
+        this.Set('ShipToPersonID', value);
+    }
+    /**
+     * * Field Name: ShipToOrganizationID
+     */
+    get ShipToOrganizationID(): string | null {
+        return this.Get('ShipToOrganizationID');
+    }
+    set ShipToOrganizationID(value: string | null) {
+        this.Set('ShipToOrganizationID', value);
+    }
+    /**
+     * * Field Name: ShipToAddressID
+     */
+    get ShipToAddressID(): string | null {
+        return this.Get('ShipToAddressID');
+    }
+    set ShipToAddressID(value: string | null) {
+        this.Set('ShipToAddressID', value);
+    }
+    /**
+     * * Field Name: BillToAddressID
+     */
+    get BillToAddressID(): string | null {
+        return this.Get('BillToAddressID');
+    }
+    set BillToAddressID(value: string | null) {
+        this.Set('BillToAddressID', value);
+    }
+    /**
+     * * Field Name: IsFreeOrder
+     */
+    get IsFreeOrder(): boolean {
+        return this.Get('IsFreeOrder');
+    }
+    set IsFreeOrder(value: boolean) {
+        this.Set('IsFreeOrder', value);
+    }
+    /**
+     * * Field Name: FreeOrderReason
+     */
+    get FreeOrderReason(): string | null {
+        return this.Get('FreeOrderReason');
+    }
+    set FreeOrderReason(value: string | null) {
+        this.Set('FreeOrderReason', value);
+    }
+    /**
+     * * Field Name: CustomerPaymentMethodID
+     */
+    get CustomerPaymentMethodID(): string | null {
+        return this.Get('CustomerPaymentMethodID');
+    }
+    set CustomerPaymentMethodID(value: string | null) {
+        this.Set('CustomerPaymentMethodID', value);
+    }
+    /**
+     * * Field Name: PaymentTermsTypeID
+     */
+    get PaymentTermsTypeID(): string | null {
+        return this.Get('PaymentTermsTypeID');
+    }
+    set PaymentTermsTypeID(value: string | null) {
+        this.Set('PaymentTermsTypeID', value);
+    }
+    /**
+     * * Field Name: MaxEditions
+     */
+    get MaxEditions(): number | null {
+        return this.Get('MaxEditions');
+    }
+    set MaxEditions(value: number | null) {
+        this.Set('MaxEditions', value);
+    }
+    /**
+     * * Field Name: StartDate
+     */
+    get StartDate(): Date {
+        return this.Get('StartDate');
+    }
+    set StartDate(value: Date) {
+        this.Set('StartDate', value);
+    }
+    /**
+     * * Field Name: EndDate
+     */
+    get EndDate(): Date | null {
+        return this.Get('EndDate');
+    }
+    set EndDate(value: Date | null) {
+        this.Set('EndDate', value);
+    }
+    /**
+     * * Field Name: Status
+     */
+    get Status(): 'Active' | 'Paused' | 'Ended' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Active' | 'Paused' | 'Ended') {
+        this.Set('Status', value);
+    }
+    /**
+     * * Field Name: PauseReason
+     */
+    get PauseReason(): string | null {
+        return this.Get('PauseReason');
+    }
+    set PauseReason(value: string | null) {
+        this.Set('PauseReason', value);
+    }
+    /**
+     * * Field Name: PauseSource
+     */
+    get PauseSource(): 'Manual' | 'CRMSignal' | 'PaymentFailure' | 'Customer' | null {
+        return this.Get('PauseSource');
+    }
+    set PauseSource(value: 'Manual' | 'CRMSignal' | 'PaymentFailure' | 'Customer' | null) {
+        this.Set('PauseSource', value);
+    }
+    /**
+     * * Field Name: PausedAt
+     */
+    get PausedAt(): Date | null {
+        return this.Get('PausedAt');
+    }
+    set PausedAt(value: Date | null) {
+        this.Set('PausedAt', value);
+    }
+    /**
+     * * Field Name: PausedByUserID
+     */
+    get PausedByUserID(): string | null {
+        return this.Get('PausedByUserID');
+    }
+    set PausedByUserID(value: string | null) {
+        this.Set('PausedByUserID', value);
+    }
+    /**
+     * * Field Name: EndedAt
+     */
+    get EndedAt(): Date | null {
+        return this.Get('EndedAt');
+    }
+    set EndedAt(value: Date | null) {
+        this.Set('EndedAt', value);
+    }
+    /**
+     * * Field Name: EndReason
+     */
+    get EndReason(): string | null {
+        return this.Get('EndReason');
+    }
+    set EndReason(value: string | null) {
+        this.Set('EndReason', value);
+    }
+    /**
+     * * Field Name: OwnerUserID
+     */
+    get OwnerUserID(): string | null {
+        return this.Get('OwnerUserID');
+    }
+    set OwnerUserID(value: string | null) {
+        this.Set('OwnerUserID', value);
+    }
+    /**
+     * * Field Name: SalesRepUserID
+     */
+    get SalesRepUserID(): string | null {
+        return this.Get('SalesRepUserID');
+    }
+    set SalesRepUserID(value: string | null) {
+        this.Set('SalesRepUserID', value);
+    }
+    /**
+     * * Field Name: LastRunAt
+     */
+    get LastRunAt(): Date | null {
+        return this.Get('LastRunAt');
+    }
+    set LastRunAt(value: Date | null) {
+        this.Set('LastRunAt', value);
+    }
+    /**
+     * * Field Name: Notes
+     */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: Company
+     */
+    get Company(): string | null {
+        return this.Get('Company');
+    }
+    /**
+     * * Field Name: BillToPerson
+     */
+    get BillToPerson(): string | null {
+        return this.Get('BillToPerson');
+    }
+    /**
+     * * Field Name: BillToOrganization
+     */
+    get BillToOrganization(): string | null {
+        return this.Get('BillToOrganization');
+    }
+    /**
+     * * Field Name: ShipToPerson
+     */
+    get ShipToPerson(): string | null {
+        return this.Get('ShipToPerson');
+    }
+    /**
+     * * Field Name: ShipToOrganization
+     */
+    get ShipToOrganization(): string | null {
+        return this.Get('ShipToOrganization');
+    }
+    /**
+     * * Field Name: ShipToAddress
+     */
+    get ShipToAddress(): string | null {
+        return this.Get('ShipToAddress');
+    }
+    /**
+     * * Field Name: BillToAddress
+     */
+    get BillToAddress(): string | null {
+        return this.Get('BillToAddress');
+    }
+    /**
+     * * Field Name: CustomerPaymentMethod
+     */
+    get CustomerPaymentMethod(): string | null {
+        return this.Get('CustomerPaymentMethod');
+    }
+    /**
+     * * Field Name: PaymentTermsType
+     */
+    get PaymentTermsType(): string | null {
+        return this.Get('PaymentTermsType');
+    }
+    /**
+     * * Field Name: PausedByUser
+     */
+    get PausedByUser(): string | null {
+        return this.Get('PausedByUser');
+    }
+    /**
+     * * Field Name: OwnerUser
+     */
+    get OwnerUser(): string | null {
+        return this.Get('OwnerUser');
+    }
+    /**
+     * * Field Name: SalesRepUser
+     */
+    get SalesRepUser(): string | null {
+        return this.Get('SalesRepUser');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Standing Order Lines')
+/**
+ * * Base Table: StandingOrderLine
+ */
+export class mjBizAppsOrdersStandingOrderLineEntity extends BaseEntity<mjBizAppsOrdersStandingOrderLineEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: StandingOrderID
+     */
+    get StandingOrderID(): string {
+        return this.Get('StandingOrderID');
+    }
+    set StandingOrderID(value: string) {
+        this.Set('StandingOrderID', value);
+    }
+    /**
+     * * Field Name: LineNumber
+     */
+    get LineNumber(): number {
+        return this.Get('LineNumber');
+    }
+    set LineNumber(value: number) {
+        this.Set('LineNumber', value);
+    }
+    /**
+     * * Field Name: TrackedProductID
+     */
+    get TrackedProductID(): string {
+        return this.Get('TrackedProductID');
+    }
+    set TrackedProductID(value: string) {
+        this.Set('TrackedProductID', value);
+    }
+    /**
+     * * Field Name: IncludeCurrentEdition
+     */
+    get IncludeCurrentEdition(): boolean {
+        return this.Get('IncludeCurrentEdition');
+    }
+    set IncludeCurrentEdition(value: boolean) {
+        this.Set('IncludeCurrentEdition', value);
+    }
+    /**
+     * * Field Name: Quantity
+     */
+    get Quantity(): number {
+        return this.Get('Quantity');
+    }
+    set Quantity(value: number) {
+        this.Set('Quantity', value);
+    }
+    /**
+     * * Field Name: MinQuantity
+     */
+    get MinQuantity(): number | null {
+        return this.Get('MinQuantity');
+    }
+    set MinQuantity(value: number | null) {
+        this.Set('MinQuantity', value);
+    }
+    /**
+     * * Field Name: MaxQuantity
+     */
+    get MaxQuantity(): number | null {
+        return this.Get('MaxQuantity');
+    }
+    set MaxQuantity(value: number | null) {
+        this.Set('MaxQuantity', value);
+    }
+    /**
+     * * Field Name: MaxUnitPrice
+     */
+    get MaxUnitPrice(): number | null {
+        return this.Get('MaxUnitPrice');
+    }
+    set MaxUnitPrice(value: number | null) {
+        this.Set('MaxUnitPrice', value);
+    }
+    /**
+     * * Field Name: Status
+     */
+    get Status(): 'Active' | 'Paused' | 'Ended' | null {
+        return this.Get('Status');
+    }
+    set Status(value: 'Active' | 'Paused' | 'Ended' | null) {
+        this.Set('Status', value);
+    }
+    /**
+     * * Field Name: PauseReason
+     */
+    get PauseReason(): string | null {
+        return this.Get('PauseReason');
+    }
+    set PauseReason(value: string | null) {
+        this.Set('PauseReason', value);
+    }
+    /**
+     * * Field Name: PauseSource
+     */
+    get PauseSource(): 'Manual' | 'CRMSignal' | 'PaymentFailure' | 'Customer' | null {
+        return this.Get('PauseSource');
+    }
+    set PauseSource(value: 'Manual' | 'CRMSignal' | 'PaymentFailure' | 'Customer' | null) {
+        this.Set('PauseSource', value);
+    }
+    /**
+     * * Field Name: PausedAt
+     */
+    get PausedAt(): Date | null {
+        return this.Get('PausedAt');
+    }
+    set PausedAt(value: Date | null) {
+        this.Set('PausedAt', value);
+    }
+    /**
+     * * Field Name: PausedByUserID
+     */
+    get PausedByUserID(): string | null {
+        return this.Get('PausedByUserID');
+    }
+    set PausedByUserID(value: string | null) {
+        this.Set('PausedByUserID', value);
+    }
+    /**
+     * * Field Name: StartDate
+     */
+    get StartDate(): Date | null {
+        return this.Get('StartDate');
+    }
+    set StartDate(value: Date | null) {
+        this.Set('StartDate', value);
+    }
+    /**
+     * * Field Name: EndDate
+     */
+    get EndDate(): Date | null {
+        return this.Get('EndDate');
+    }
+    set EndDate(value: Date | null) {
+        this.Set('EndDate', value);
+    }
+    /**
+     * * Field Name: MaxEditions
+     */
+    get MaxEditions(): number | null {
+        return this.Get('MaxEditions');
+    }
+    set MaxEditions(value: number | null) {
+        this.Set('MaxEditions', value);
+    }
+    /**
+     * * Field Name: Notes
+     */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: StandingOrder
+     */
+    get StandingOrder(): string | null {
+        return this.Get('StandingOrder');
+    }
+    /**
+     * * Field Name: TrackedProduct
+     */
+    get TrackedProduct(): string | null {
+        return this.Get('TrackedProduct');
+    }
+    /**
+     * * Field Name: PausedByUser
+     */
+    get PausedByUser(): string | null {
+        return this.Get('PausedByUser');
+    }
+}
+
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Standing Order Fulfillments')
+/**
+ * * Base Table: StandingOrderFulfillment
+ */
+export class mjBizAppsOrdersStandingOrderFulfillmentEntity extends BaseEntity<mjBizAppsOrdersStandingOrderFulfillmentEntityType> {
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]): Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+    /**
+     * * Field Name: ID
+     */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    /**
+     * * Field Name: StandingOrderLineID
+     */
+    get StandingOrderLineID(): string {
+        return this.Get('StandingOrderLineID');
+    }
+    set StandingOrderLineID(value: string) {
+        this.Set('StandingOrderLineID', value);
+    }
+    /**
+     * * Field Name: FulfilledProductID
+     */
+    get FulfilledProductID(): string {
+        return this.Get('FulfilledProductID');
+    }
+    set FulfilledProductID(value: string) {
+        this.Set('FulfilledProductID', value);
+    }
+    /**
+     * * Field Name: EditionNumber
+     */
+    /**
+     * * Field Name: EditionNumber
+     */
+    get EditionNumber(): number | null {
+        return this.Get('EditionNumber');
+    }
+    set EditionNumber(value: number | null) {
+        this.Set('EditionNumber', value);
+    }
+    /**
+     * * Field Name: Status
+     */
+    get Status(): 'Ordered' | 'Held' | 'Skipped' | 'Cancelled' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Ordered' | 'Held' | 'Skipped' | 'Cancelled') {
+        this.Set('Status', value);
+    }
+    /**
+     * * Field Name: HoldReason
+     */
+    get HoldReason(): 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | null {
+        return this.Get('HoldReason');
+    }
+    set HoldReason(value: 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | null) {
+        this.Set('HoldReason', value);
+    }
+    /**
+     * * Field Name: SkipReason
+     */
+    get SkipReason(): 'SupersededByNewerEdition' | 'MaxEditionsReached' | 'ManualSkip' | null {
+        return this.Get('SkipReason');
+    }
+    set SkipReason(value: 'SupersededByNewerEdition' | 'MaxEditionsReached' | 'ManualSkip' | null) {
+        this.Set('SkipReason', value);
+    }
+    /**
+     * * Field Name: OrderHeaderID
+     */
+    get OrderHeaderID(): string | null {
+        return this.Get('OrderHeaderID');
+    }
+    set OrderHeaderID(value: string | null) {
+        this.Set('OrderHeaderID', value);
+    }
+    /**
+     * * Field Name: OrderLineID
+     */
+    get OrderLineID(): string | null {
+        return this.Get('OrderLineID');
+    }
+    set OrderLineID(value: string | null) {
+        this.Set('OrderLineID', value);
+    }
+    /**
+     * * Field Name: Quantity
+     */
+    get Quantity(): number {
+        return this.Get('Quantity');
+    }
+    set Quantity(value: number) {
+        this.Set('Quantity', value);
+    }
+    /**
+     * * Field Name: UnitPrice
+     */
+    get UnitPrice(): number | null {
+        return this.Get('UnitPrice');
+    }
+    set UnitPrice(value: number | null) {
+        this.Set('UnitPrice', value);
+    }
+    /**
+     * * Field Name: RunAsOfDate
+     */
+    get RunAsOfDate(): Date {
+        return this.Get('RunAsOfDate');
+    }
+    set RunAsOfDate(value: Date) {
+        this.Set('RunAsOfDate', value);
+    }
+    /**
+     * * Field Name: ProcessedAt
+     */
+    get ProcessedAt(): Date {
+        return this.Get('ProcessedAt');
+    }
+    set ProcessedAt(value: Date) {
+        this.Set('ProcessedAt', value);
+    }
+    /**
+     * * Field Name: ResolvedAt
+     */
+    get ResolvedAt(): Date | null {
+        return this.Get('ResolvedAt');
+    }
+    set ResolvedAt(value: Date | null) {
+        this.Set('ResolvedAt', value);
+    }
+    /**
+     * * Field Name: ResolvedByUserID
+     */
+    get ResolvedByUserID(): string | null {
+        return this.Get('ResolvedByUserID');
+    }
+    set ResolvedByUserID(value: string | null) {
+        this.Set('ResolvedByUserID', value);
+    }
+    /**
+     * * Field Name: Notes
+     */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+    /**
+     * * Field Name: __mj_CreatedAt
+     */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+    /**
+     * * Field Name: __mj_UpdatedAt
+     */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+    /**
+     * * Field Name: StandingOrderLine
+     */
+    get StandingOrderLine(): string | null {
+        return this.Get('StandingOrderLine');
+    }
+    /**
+     * * Field Name: FulfilledProduct
+     */
+    get FulfilledProduct(): string | null {
+        return this.Get('FulfilledProduct');
+    }
+    /**
+     * * Field Name: OrderHeader
+     */
+    get OrderHeader(): string | null {
+        return this.Get('OrderHeader');
+    }
+    /**
+     * * Field Name: OrderLine
+     */
+    get OrderLine(): string | null {
+        return this.Get('OrderLine');
+    }
+    /**
+     * * Field Name: ResolvedByUser
+     */
+    get ResolvedByUser(): string | null {
+        return this.Get('ResolvedByUser');
     }
 }

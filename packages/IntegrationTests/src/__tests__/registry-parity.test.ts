@@ -96,6 +96,9 @@ import '../checks/amount-change.checks.js';
 import '../checks/term-shift.checks.js';
 import '../checks/billcom-rail.checks.js';
 import '../checks/service-period-lock.checks.js';
+import '../checks/free-orders.checks.js';
+import '../checks/shipping.checks.js';
+import '../checks/standing-orders.checks.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../../..');
@@ -157,6 +160,9 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'term-shift': 7,
     'billcom-rail': 21,
     'service-period-lock': 6,
+    'free-orders': 4,
+    shipping: 8,
+    'standing-orders': 8,
 };
 
 /**

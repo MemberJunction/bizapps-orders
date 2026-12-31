@@ -468,12 +468,13 @@ export class OrderJournalEntryFactory {
             );
         }
 
-        // A free order (IsFreeOrder = true) has $0 billed total, no discount, no AR, and no
-        // revenue recognition — it intentionally produces zero journal entries while each line
-        // preserves its catalog UnitPrice for giveaway value reporting.
-        if (IsFreeOrderFlag(order.IsFreeOrder)) {
-            return [];
-        }
+        // Free orders (IsFreeOrder = true) keep engine catalog UnitPrice with DiscountPct = 1
+        // (100% discount) and LineTotalNet = 0. They flow through the standard booking path below:
+        //   · UpFront lines with a SalesDiscounts GL account book Dr Sales Discounts / Cr Sales
+        //     for the gross giveaway value, with $0 AR (AR line is zero and dropped).
+        //   · Lines without a SalesDiscounts GL account, or Deferred lines at $0 net, emit zero
+        //     entries cleanly via the zero-line filter.
+        //   · Inventory & COGS accounting will be added once inventory tracking exists.
 
         const products = await this.loadProducts(lines.map((l) => l.ProductID));
         const giftCardTypeIDs = await this.loadGiftCardTypeIDs();

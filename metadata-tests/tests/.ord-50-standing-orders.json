@@ -1,0 +1,24 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "ORD-50 - Standing Orders",
+    "Description": "Standing Orders against a real database (SO1-SO8): idempotent single-order placement per edition (UQ_StandingOrderFulfillment_Line_Product), newest-only permanent skip of older qualifying editions, header/line pause precedence, price cap hold drops only the over-cap line, free standing order books $0 order, preview writes nothing, CRM signal pause is idempotent, and hold resolution Skip marks Skipped permanently.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "SO1-SO8 verify standing order edition qualification, concurrency idempotency, precedence, price cap holds, free mode, preview, CRM signal pause, and hold resolution."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "checks": [
+        {
+          "type": "standing-orders"
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "F0500001-1B2C-4D3E-8F4A-5B6C7D8E9F03"
+  }
+}

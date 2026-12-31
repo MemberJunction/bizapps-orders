@@ -280,7 +280,10 @@ export class OrderPricingService {
 
         if (ctx.IsFreeOrder) {
             for (const line of ctx.Lines) {
-                line.DiscountPct = 0;
+                // Keep engine catalog UnitPrice and apply a 100% discount (DiscountPct = 1) so
+                // the GL shows gross value AND the giveaway discount cleanly (Dr Sales Discounts /
+                // Cr Sales, $0 AR, $0 billed) rather than raw $0 lines hiding giveaway value.
+                line.DiscountPct = 1;
                 line.DiscountAmount = 0;
                 line.LineTax = 0;
                 line.ChargeAmount = 0;

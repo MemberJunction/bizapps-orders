@@ -839,10 +839,11 @@ export class OrderLineEntityServer extends OrderLineEntity {
         // columns are history, not a derivation.
         if (this.JournalEntryID) return;
 
-        // A FREE ORDER CHARGES $0 PER LINE WITH NO DISCOUNT while preserving each line's catalog
-        // UnitPrice (and ExtendedAmount) for giveaway value reporting.
+        // A FREE ORDER keeps engine catalog UnitPrice (and ExtendedAmount) with a 100% discount
+        // (DiscountPct = 1) so the GL books gross Sales and offsetting Sales Discounts at $0 AR
+        // and $0 billed total (inventory & COGS accounting will be added when inventory exists).
         if (isFreeOrder) {
-            this.DiscountPct = 0;
+            this.DiscountPct = 1;
             this.DiscountAmount = 0;
             this.LineTax = 0;
             this.ChargeAmount = 0;

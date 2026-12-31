@@ -13,12 +13,14 @@ import {
     ORDERS_RECENT_ORDERS_WIDGET_METADATA,
     ORDERS_REVENUE_PIPELINE_WIDGET_METADATA,
     ORDERS_REVIEW_QUEUE_WIDGET_METADATA,
+    ORDERS_SHIPPING_QUEUE_WIDGET_METADATA,
     OrdersExternalInvoicingQueueWidgetComponent,
     OrdersFulfillmentExceptionsWidgetComponent,
     OrdersPaymentsSummaryWidgetComponent,
     OrdersRecentOrdersWidgetComponent,
     OrdersRevenuePipelineWidgetComponent,
     OrdersReviewQueueWidgetComponent,
+    OrdersShippingQueueWidgetComponent,
 } from '../../public-api';
 
 const WIDGETS_DIR = fileURLToPath(new URL('.', import.meta.url));
@@ -69,6 +71,7 @@ describe('Orders Pluggable Widgets Hygiene & Package Guard', () => {
         join(WIDGETS_DIR, 'orders-payments-summary-widget.component.ts'),
         join(WIDGETS_DIR, 'orders-external-invoicing-queue-widget.component.ts'),
         join(WIDGETS_DIR, 'orders-recent-orders-widget.component.ts'),
+        join(WIDGETS_DIR, 'orders-shipping-queue-widget.component.ts'),
     ];
     const sourceFiles = allFiles.filter(
         (f) => !f.endsWith('.spec.ts') && !f.endsWith('.test.ts'),
@@ -114,6 +117,12 @@ describe('Orders Pluggable Widgets Hygiene & Package Guard', () => {
                 name: 'OrdersRecentOrders',
                 subClass: OrdersRecentOrdersWidgetComponent,
                 meta: ORDERS_RECENT_ORDERS_WIDGET_METADATA,
+            },
+            {
+                key: 'OrdersShippingQueueWidget',
+                name: 'OrdersShippingQueue',
+                subClass: OrdersShippingQueueWidgetComponent,
+                meta: ORDERS_SHIPPING_QUEUE_WIDGET_METADATA,
             },
         ];
 
@@ -243,6 +252,7 @@ describe('Orders Pluggable Widgets Hygiene & Package Guard', () => {
         expect(publicApi).toContain('LoadOrdersPaymentsSummaryWidget()');
         expect(publicApi).toContain('LoadOrdersExternalInvoicingQueueWidget()');
         expect(publicApi).toContain('LoadOrdersRecentOrdersWidget()');
+        expect(publicApi).toContain('LoadOrdersShippingQueueWidget()');
         for (const file of sourceFiles) {
             const raw = readFileSync(file, 'utf8');
             expect(raw).not.toMatch(/export\s+\*\s+from\s+['"]@/);

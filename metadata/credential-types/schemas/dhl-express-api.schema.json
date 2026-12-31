@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DHL Express API Credentials",
+  "type": "object",
+  "required": [
+    "apiKey",
+    "apiSecret",
+    "trackingApiKey",
+    "environment"
+  ],
+  "properties": {
+    "apiKey": {
+      "type": "string",
+      "title": "MyDHL API Key",
+      "description": "MyDHL Express Basic Auth username / API key."
+    },
+    "apiSecret": {
+      "type": "string",
+      "title": "MyDHL API Secret",
+      "x-secret": true,
+      "description": "MyDHL Express Basic Auth secret."
+    },
+    "trackingApiKey": {
+      "type": "string",
+      "title": "Unified Tracking API Key",
+      "x-secret": true,
+      "description": "Separate DHL Unified Shipment Tracking API key."
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "sandbox",
+        "production"
+      ],
+      "title": "Environment",
+      "description": "Target DHL Express environment; must match ShippingProviderAccount.IsLiveMode."
+    }
+  },
+  "additionalProperties": false
+}

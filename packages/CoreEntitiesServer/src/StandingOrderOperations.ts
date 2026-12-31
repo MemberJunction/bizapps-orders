@@ -1,0 +1,1476 @@
+/**
+ * @fileoverview Remote Operations for Standing Orders:
+ *   - `Orders.RunStandingOrders` (weekly cron + biweekly interval, Preview=true default, 3 payment modes)
+ *   - `Orders.ResolveStandingOrderHold` (Retry / Skip / Cancel held fulfillments)
+ *   - `Orders.PauseStandingOrdersForSignal` (idempotent CRM signal hook + linked review Tasks)
+ *
+ * Review Tasks use `ORDERS_STANDING_ORDER_REVIEW` linked via `Task Links` (`CreateTaskLink` /
+ * `EnsureTaskLink`) to the `StandingOrder`, Draft `OrderHeader`, held `StandingOrderFulfillment`s,
+ * and optional CRM signal source record (v2 §6).
+ *
+ * @module @mj-biz-apps/orders-core-entities-server
+ */
+import {
+    BaseRemotableOperation,
+    LogError,
+    RunView,
+    type DatabaseProviderBase,
+    type IMetadataProvider,
+    type IRunViewProvider,
+    type UserInfo,
+} from '@memberjunction/core';
+import { EscapeSQLString, RegisterClass } from '@memberjunction/global';
+import type { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
+import {
+    LoadOrdersEngine,
+    OrderHeaderEntity,
+    OrderPricingService,
+    OrdersEngine,
+    OrdersPauseStandingOrdersForSignalOperation as OrdersPauseStandingOrdersForSignalOperationBase,
+    OrdersResolveStandingOrderHoldOperation as OrdersResolveStandingOrderHoldOperationBase,
+    OrdersRunStandingOrdersOperation as OrdersRunStandingOrdersOperationBase,
+    type OrdersPauseStandingOrdersForSignalInput,
+    type OrdersPauseStandingOrdersForSignalOutput,
+    type OrdersResolveStandingOrderHoldInput,
+    type OrdersResolveStandingOrderHoldOutput,
+    type OrdersRunStandingOrdersInput,
+    type OrdersRunStandingOrdersOutput,
+    type ProposedStandingOrderGroup,
+    type mjBizAppsOrdersOrderLineEntity,
+    type mjBizAppsOrdersStandingOrderEntity,
+    type mjBizAppsOrdersStandingOrderFulfillmentEntity,
+    type mjBizAppsOrdersStandingOrderLineEntity,
+} from '@mj-biz-apps/orders-entities';
+import { CapturePaymentOperation } from './CapturePaymentOperation.js';
+import {
+    CreateTaskAssignment,
+    CreateTaskLink,
+    EnsureTaskLink,
+    type ApprovalTaskContext,
+} from './ConcessionApprovalTask.js';
+import { MarkSystemFreeOrder } from './FreeOrderAuthority.js';
+import { OrdersSettings } from './OrdersSettings.js';
+import { OpenPaymentIntent, SUPPORTED_PAYMENT_CURRENCY } from './PaymentIntentService.js';
+import { RunViewsBatch } from './run-views-batch.js';
+import {
+    StandingOrderBehavior,
+    ValidateStandingOrderPaymentMode,
+    type EditionProductFacts,
+    type StandingOrderHoldReason,
+    type StandingOrderPaymentMode,
+    type StandingOrderStatus,
+} from './StandingOrderBehavior.js';
+import {
+    STANDING_ORDER_ENTITY,
+    STANDING_ORDER_FULFILLMENT_ENTITY,
+    STANDING_ORDER_LINE_ENTITY,
+} from './StandingOrderEntityServers.js';
+import { SetSystemOrderOrigin } from './SystemOrderOrigin.js';
+import { CalendarDayOrToday } from './calendar-day.js';
+import { RequireOptionalDay, RequireUUID } from './sql-guards.js';
+
+const ORDER_HEADER_ENTITY = 'MJ_BizApps_Orders: Order Headers';
+const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
+const ADDRESS_LINK_ENTITY = 'MJ_BizApps_Common: Address Links';
+const PERSON_ENTITY = 'MJ_BizApps_Common: People';
+const ORGANIZATION_ENTITY = 'MJ_BizApps_Common: Organizations';
+const CUSTOMER_PAYMENT_METHOD_ENTITY = 'MJ_BizApps_Orders: Customer Payment Methods';
+const PAYMENT_DETAIL_ENTITY = 'MJ_BizApps_Orders: Payment Details';
+const TASK_ENTITY = 'MJ_BizApps_Tasks: Tasks';
+const TASK_TYPE_ENTITY = 'MJ_BizApps_Tasks: Task Types';
+const TASK_LINK_ENTITY = 'MJ_BizApps_Tasks: Task Links';
+
+export const STANDING_ORDER_REVIEW_TASK_TYPE_CODE = 'ORDERS_STANDING_ORDER_REVIEW';
+
+/**
+ * Create or reuse an open `ORDERS_STANDING_ORDER_REVIEW` Task linked via `Task Links` to:
+ *   - `StandingOrder` (always)
+ *   - Draft `OrderHeader` (when present)
+ *   - Each held `StandingOrderFulfillment` (when present)
+ *   - Optional CRM signal source record (when present)
+ */
+export async function RaiseStandingOrderReviewTask(
+    params: {
+        StandingOrder: Pick<mjBizAppsOrdersStandingOrderEntity, 'ID' | 'StandingOrderNumber' | 'OwnerUserID'>;
+        Title: string;
+        Description: string;
+        OrderHeaderID?: string | null;
+        FulfillmentIDs?: readonly string[];
+        SourceEntityID?: string | null;
+        SourceRecordID?: string | null;
+    },
+    provider: IMetadataProvider,
+    user: UserInfo,
+): Promise<string | null> {
+    if (!provider.EntityByName(TASK_LINK_ENTITY) || !provider.EntityByName(TASK_ENTITY)) {
+        return null;
+    }
+
+    const soEntity = provider.EntityByName(STANDING_ORDER_ENTITY);
+    const orderEntity = provider.EntityByName(ORDER_HEADER_ENTITY);
+    const sofEntity = provider.EntityByName(STANDING_ORDER_FULFILLMENT_ENTITY);
+    if (!soEntity) return null;
+
+    const rv = new RunView(provider as unknown as IRunViewProvider);
+    const typeRes = await rv.RunView<{ ID: string }>(
+        {
+            EntityName: TASK_TYPE_ENTITY,
+            ExtraFilter: `Code = '${STANDING_ORDER_REVIEW_TASK_TYPE_CODE}'`,
+            Fields: ['ID'],
+            MaxRows: 1,
+            ResultType: 'simple',
+        },
+        user,
+    );
+    const typeID = typeRes.Results?.[0]?.ID;
+    if (!typeID) return null;
+
+    const ctx: ApprovalTaskContext = { Provider: provider, User: user };
+
+    // Dedupe: reuse any open ORDERS_STANDING_ORDER_REVIEW Task already linked to this StandingOrder
+    let taskID: string | null = null;
+    const existingLinks = await rv.RunView<{ TaskID: string }>(
+        {
+            EntityName: TASK_LINK_ENTITY,
+            ExtraFilter: `EntityID = '${RequireUUID(soEntity.ID, 'EntityID')}' AND RecordID = '${RequireUUID(params.StandingOrder.ID, 'RecordID')}'`,
+            Fields: ['TaskID'],
+            ResultType: 'simple',
+        },
+        user,
+    );
+    const candidateTaskIDs = [...new Set((existingLinks.Results ?? []).map((l) => l.TaskID))];
+    if (candidateTaskIDs.length > 0) {
+        const quoted = candidateTaskIDs.map((id) => `'${RequireUUID(id, 'TaskID')}'`).join(',');
+        const openTasks = await rv.RunView<{ ID: string }>(
+            {
+                EntityName: TASK_ENTITY,
+                ExtraFilter: `ID IN (${quoted}) AND TypeID = '${RequireUUID(typeID, 'TypeID')}' AND Status NOT IN ('Complete', 'Cancelled')`,
+                Fields: ['ID'],
+                MaxRows: 1,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        taskID = openTasks.Results?.[0]?.ID ?? null;
+    }
+
+    if (!taskID) {
+        const task = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASK_ENTITY, user);
+        task.NewRecord();
+        task.TypeID = typeID;
+        task.Name = params.Title;
+        task.Description = params.Description;
+        task.Priority = 'High';
+        task.Status = 'Open';
+        if (!(await task.Save())) return null;
+        taskID = task.ID;
+
+        await CreateTaskLink(taskID, soEntity.ID, params.StandingOrder.ID, `Standing Order ${params.StandingOrder.StandingOrderNumber}`, ctx);
+
+        // Assign to Person linked to OwnerUserID (fallback: StandingOrderReviewRole holders)
+        await assignReviewTask(taskID, params.StandingOrder.OwnerUserID ?? null, provider, user, ctx);
+    }
+
+    if (params.OrderHeaderID && orderEntity) {
+        await EnsureTaskLink(taskID, orderEntity.ID, params.OrderHeaderID, ctx);
+    }
+    if (params.FulfillmentIDs?.length && sofEntity) {
+        for (const fid of params.FulfillmentIDs) {
+            await EnsureTaskLink(taskID, sofEntity.ID, fid, ctx);
+        }
+    }
+    if (params.SourceEntityID && params.SourceRecordID) {
+        await EnsureTaskLink(taskID, params.SourceEntityID, params.SourceRecordID, ctx);
+    }
+
+    return taskID;
+}
+
+async function assignReviewTask(
+    taskID: string,
+    ownerUserID: string | null,
+    provider: IMetadataProvider,
+    user: UserInfo,
+    ctx: ApprovalTaskContext,
+): Promise<void> {
+    const personEntity = provider.EntityByName(PERSON_ENTITY);
+    if (!personEntity) return;
+    const rv = new RunView(provider as unknown as IRunViewProvider);
+
+    const userIDsToAssign: string[] = [];
+    if (ownerUserID) {
+        userIDsToAssign.push(ownerUserID);
+    } else {
+        const fallbackRole = OrdersSettings.StandingOrderReviewRole;
+        if (fallbackRole) {
+            const roleUsers = await rv.RunView<{ UserID: string }>(
+                {
+                    EntityName: 'MJ: User Roles',
+                    ExtraFilter: `Role = '${EscapeSQLString(fallbackRole)}'`,
+                    Fields: ['UserID'],
+                    ResultType: 'simple',
+                },
+                user,
+            );
+            for (const ru of roleUsers.Results ?? []) {
+                if (ru.UserID) userIDsToAssign.push(ru.UserID);
+            }
+        }
+    }
+    if (userIDsToAssign.length === 0) return;
+
+    const quoted = [...new Set(userIDsToAssign)].map((id) => `'${RequireUUID(id, 'UserID')}'`).join(',');
+    const people = await rv.RunView<{ ID: string }>(
+        {
+            EntityName: PERSON_ENTITY,
+            ExtraFilter: `UserID IN (${quoted})`,
+            Fields: ['ID'],
+            ResultType: 'simple',
+        },
+        user,
+    );
+    for (const p of people.Results ?? []) {
+        try {
+            await CreateTaskAssignment(taskID, personEntity.ID, p.ID, ctx);
+        } catch (err) {
+            LogError(`[StandingOrders] Could not assign task ${taskID} to person ${p.ID}: ${err}`);
+        }
+    }
+}
+
+/** Resolve default shipping AddressID via bizapps-common Address Links (Rule 5 first-class RunView). */
+async function resolveShipToAddressID(
+    so: mjBizAppsOrdersStandingOrderEntity,
+    provider: IMetadataProvider,
+    user: UserInfo,
+): Promise<string | null> {
+    if (so.ShipToAddressID) return so.ShipToAddressID;
+    const rv = new RunView(provider as unknown as IRunViewProvider);
+
+    const candidates: Array<{ entityName: string; recordID: string }> = [];
+    if (so.ShipToPersonID) candidates.push({ entityName: PERSON_ENTITY, recordID: so.ShipToPersonID });
+    if (so.ShipToOrganizationID) candidates.push({ entityName: ORGANIZATION_ENTITY, recordID: so.ShipToOrganizationID });
+    if (so.BillToPersonID) candidates.push({ entityName: PERSON_ENTITY, recordID: so.BillToPersonID });
+    if (so.BillToOrganizationID) candidates.push({ entityName: ORGANIZATION_ENTITY, recordID: so.BillToOrganizationID });
+
+    for (const c of candidates) {
+        const entity = provider.EntityByName(c.entityName);
+        if (!entity) continue;
+        const linkRes = await rv.RunView<{ AddressID: string; IsPrimary: boolean }>(
+            {
+                EntityName: ADDRESS_LINK_ENTITY,
+                ExtraFilter: `EntityID = '${RequireUUID(entity.ID, 'EntityID')}' AND RecordID = '${RequireUUID(c.recordID, 'RecordID')}'`,
+                OrderBy: 'IsPrimary DESC',
+                Fields: ['AddressID', 'IsPrimary'],
+                MaxRows: 1,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        const addrID = linkRes.Results?.[0]?.AddressID;
+        if (addrID) return addrID;
+    }
+    return null;
+}
+
+@RegisterClass(BaseRemotableOperation, 'Orders.RunStandingOrders')
+export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperationBase {
+    protected async InternalExecute(
+        input: OrdersRunStandingOrdersInput,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<OrdersRunStandingOrdersOutput> {
+        const preview = Boolean(input?.Preview);
+        const maxCount = input?.MaxCount != null ? Math.max(1, Number(input.MaxCount)) : Number.MAX_SAFE_INTEGER;
+        const requestedDay = RequireOptionalDay(input?.AsOfDate, 'AsOfDate');
+        const resolvedDate = await CalendarDayOrToday(requestedDay, provider, user);
+        const asOfDay = resolvedDate.toISOString().slice(0, 10);
+
+        await LoadOrdersEngine(provider, user);
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+
+        // 1. Load active standing orders
+        let soFilter = `Status = 'Active'`;
+        if (input?.StandingOrderIDs?.length) {
+            const quoted = input.StandingOrderIDs.map((id) => `'${RequireUUID(id, 'StandingOrderID')}'`).join(',');
+            soFilter = `ID IN (${quoted}) AND Status = 'Active'`;
+        }
+        const soRes = await rv.RunView<mjBizAppsOrdersStandingOrderEntity>(
+            {
+                EntityName: STANDING_ORDER_ENTITY,
+                ExtraFilter: soFilter,
+                OrderBy: 'StandingOrderNumber ASC',
+                IgnoreMaxRows: true,
+                ResultType: 'entity_object',
+            },
+            user,
+        );
+        if (!soRes.Success) {
+            return {
+                Success: false,
+                Message: `Could not load active standing orders: ${soRes.ErrorMessage}`,
+                ProposedOrders: [],
+                Placed: [],
+                Held: [],
+                Failures: [],
+            };
+        }
+
+        const activeOrders = soRes.Results ?? [];
+        if (activeOrders.length === 0) {
+            return {
+                Success: true,
+                Message: 'No active standing orders found.',
+                ProposedOrders: [],
+                Placed: [],
+                Held: [],
+                Failures: [],
+            };
+        }
+
+        // Biweekly/interval gate (skipped on targeted StandingOrderIDs runs)
+        if (!input?.StandingOrderIDs?.length) {
+            const intervalDays = OrdersSettings.StandingOrderRunIntervalDays;
+            const latestRun = activeOrders
+                .map((o) => (o.LastRunAt ? new Date(o.LastRunAt) : null))
+                .filter((d): d is Date => d !== null && !Number.isNaN(d.getTime()))
+                .sort((a, b) => b.getTime() - a.getTime())[0];
+            if (!StandingOrderBehavior.IsIntervalElapsed(latestRun, asOfDay, intervalDays)) {
+                return {
+                    Success: true,
+                    Message: `Skipped: StandingOrderRunIntervalDays (${intervalDays}) has not elapsed since ${latestRun?.toISOString()}.`,
+                    IntervalSkipped: true,
+                    ProposedOrders: [],
+                    Placed: [],
+                    Held: [],
+                    Failures: [],
+                };
+            }
+        }
+
+        // 2. Batch-load all StandingOrderLines and StandingOrderFulfillments (Rule 3)
+        const soIDsQuoted = activeOrders.map((o) => `'${RequireUUID(o.ID, 'StandingOrderID')}'`).join(',');
+        const linesRes = await rv.RunView<mjBizAppsOrdersStandingOrderLineEntity>(
+            {
+                EntityName: STANDING_ORDER_LINE_ENTITY,
+                ExtraFilter: `StandingOrderID IN (${soIDsQuoted})`,
+                OrderBy: 'LineNumber ASC',
+                IgnoreMaxRows: true,
+                ResultType: 'entity_object',
+            },
+            user,
+        );
+        const allLines = linesRes.Results ?? [];
+        const lineIDs = allLines.map((l) => l.ID);
+        const allFulfillments: mjBizAppsOrdersStandingOrderFulfillmentEntity[] = [];
+        if (lineIDs.length > 0) {
+            const lineIDsQuoted = lineIDs.map((id) => `'${RequireUUID(id, 'StandingOrderLineID')}'`).join(',');
+            const fRes = await rv.RunView<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
+                {
+                    EntityName: STANDING_ORDER_FULFILLMENT_ENTITY,
+                    ExtraFilter: `StandingOrderLineID IN (${lineIDsQuoted})`,
+                    IgnoreMaxRows: true,
+                    ResultType: 'entity_object',
+                },
+                user,
+            );
+            allFulfillments.push(...(fRes.Results ?? []));
+        }
+
+        const linesBySO = new Map<string, mjBizAppsOrdersStandingOrderLineEntity[]>();
+        for (const l of allLines) {
+            const k = l.StandingOrderID.toLowerCase();
+            const bucket = linesBySO.get(k) ?? [];
+            bucket.push(l);
+            linesBySO.set(k, bucket);
+        }
+        const fulfillmentsByLine = new Map<string, mjBizAppsOrdersStandingOrderFulfillmentEntity[]>();
+        for (const f of allFulfillments) {
+            const k = f.StandingOrderLineID.toLowerCase();
+            const bucket = fulfillmentsByLine.get(k) ?? [];
+            bucket.push(f);
+            fulfillmentsByLine.set(k, bucket);
+        }
+
+        // Build edition lookup map from OrdersEngine (Rule 1)
+        const productsByID = new Map<string, EditionProductFacts>(
+            OrdersEngine.Instance.Products.map((p) => [
+                p.ID.toLowerCase(),
+                {
+                    ID: p.ID,
+                    Name: p.Name,
+                    Status: p.Status,
+                    EditionNumber: p.EditionNumber ?? null,
+                    SuccessorProductID: p.SuccessorProductID ?? null,
+                    AvailableFrom: p.AvailableFrom ?? null,
+                    AvailableTo: p.AvailableTo ?? null,
+                    IsSellableNew: Boolean(p.IsSellableNew),
+                },
+            ]),
+        );
+
+        interface WorkItem {
+            StandingOrder: mjBizAppsOrdersStandingOrderEntity;
+            Line: mjBizAppsOrdersStandingOrderLineEntity;
+            Product: EditionProductFacts;
+            Superseded: EditionProductFacts[];
+            ShipToAddressID: string;
+            PaymentMode: StandingOrderPaymentMode;
+        }
+
+        const groups = new Map<
+            string,
+            {
+                Key: string;
+                CompanyID: string;
+                BillToPersonID: string | null;
+                BillToOrganizationID: string | null;
+                ShipToPersonID: string | null;
+                ShipToOrganizationID: string | null;
+                ShipToAddressID: string;
+                BillToAddressID: string | null;
+                PaymentMode: StandingOrderPaymentMode;
+                IsFreeOrder: boolean;
+                FreeOrderReason: string | null;
+                CustomerPaymentMethodID: string | null;
+                PaymentTermsTypeID: string | null;
+                SalesRepUserID: string | null;
+                Items: WorkItem[];
+                Skipped: Array<{ StandingOrderLineID: string; ProductID: string; Reason: string }>;
+            }
+        >();
+
+        const held: OrdersRunStandingOrdersOutput['Held'] = [];
+        const failures: OrdersRunStandingOrdersOutput['Failures'] = [];
+
+        // 3. Evaluate each standing order and qualify editions
+        for (const so of activeOrders) {
+            try {
+                const soLines = linesBySO.get(so.ID.toLowerCase()) ?? [];
+                const autoEnd = StandingOrderBehavior.ShouldAutoEndHeader(
+                    {
+                        Status: so.Status as StandingOrderStatus,
+                        StartDate: so.StartDate,
+                        EndDate: so.EndDate,
+                        MaxEditions: so.MaxEditions ?? null,
+                    },
+                    soLines.map((l) => ({
+                        Status: (l.Status as StandingOrderStatus | null) ?? null,
+                        StartDate: l.StartDate ?? null,
+                        EndDate: l.EndDate ?? null,
+                        MaxEditions: l.MaxEditions ?? null,
+                        OrderedCount: (fulfillmentsByLine.get(l.ID.toLowerCase()) ?? []).filter((f) => f.Status === 'Ordered').length,
+                    })),
+                    asOfDay,
+                );
+                if (autoEnd.ShouldEnd) {
+                    if (!preview) {
+                        so.Status = 'Ended';
+                        so.EndedAt = new Date();
+                        so.EndReason = autoEnd.Reason ?? 'Ended automatically';
+                        await so.Save();
+                    }
+                    continue;
+                }
+
+                const modeCheck = ValidateStandingOrderPaymentMode({
+                    IsFreeOrder: Boolean(so.IsFreeOrder),
+                    FreeOrderReason: so.FreeOrderReason ?? null,
+                    CustomerPaymentMethodID: so.CustomerPaymentMethodID ?? null,
+                    PaymentTermsTypeID: so.PaymentTermsTypeID ?? null,
+                });
+                if (modeCheck.Valid === false) {
+                    failures.push({ StandingOrderID: so.ID, Error: modeCheck.Error });
+                    continue;
+                }
+
+                const resolvedAddrID = await resolveShipToAddressID(so, provider, user);
+                for (const line of soLines) {
+                    const eff = StandingOrderBehavior.EffectiveLine(
+                        {
+                            Status: so.Status as StandingOrderStatus,
+                            StartDate: so.StartDate,
+                            EndDate: so.EndDate,
+                            MaxEditions: so.MaxEditions ?? null,
+                        },
+                        {
+                            Status: (line.Status as StandingOrderStatus | null) ?? null,
+                            StartDate: line.StartDate ?? null,
+                            EndDate: line.EndDate ?? null,
+                            MaxEditions: line.MaxEditions ?? null,
+                        },
+                        asOfDay,
+                    );
+                    if (!eff.Eligible) continue;
+
+                    const existing = fulfillmentsByLine.get(line.ID.toLowerCase()) ?? [];
+                    const qual = StandingOrderBehavior.QualifyingEditions(
+                        {
+                            TrackedProductID: line.TrackedProductID,
+                            IncludeCurrentEdition: Boolean(line.IncludeCurrentEdition),
+                            EffectiveMaxEditions: eff.EffectiveMaxEditions,
+                        },
+                        productsByID,
+                        existing,
+                        asOfDay,
+                    );
+
+                    // Record permanent skips for MaxEditionsReached
+                    if (!preview && qual.MaxEditionsSkipped.length > 0) {
+                        for (const skippedProd of qual.MaxEditionsSkipped) {
+                            await this.recordSkipFulfillment(line, skippedProd, 'MaxEditionsReached', asOfDay, provider, user);
+                        }
+                    }
+
+                    if (!qual.Chosen) continue;
+
+                    // Missing ship-to address -> Held / NoShipToAddress
+                    if (!resolvedAddrID) {
+                        let taskID: string | null = null;
+                        if (!preview) {
+                            const fID = await this.recordHoldFulfillment(
+                                line,
+                                qual.Chosen,
+                                'NoShipToAddress',
+                                null,
+                                null,
+                                null,
+                                asOfDay,
+                                provider,
+                                user,
+                            );
+                            taskID = await RaiseStandingOrderReviewTask(
+                                {
+                                    StandingOrder: so,
+                                    Title: `Standing Order ${so.StandingOrderNumber}: missing ship-to address`,
+                                    Description: `Edition '${qual.Chosen.Name}' could not be shipped because no Ship-To address could be resolved.`,
+                                    FulfillmentIDs: fID ? [fID] : [],
+                                },
+                                provider,
+                                user,
+                            );
+                        }
+                        held.push({
+                            StandingOrderID: so.ID,
+                            StandingOrderLineID: line.ID,
+                            OrderHeaderID: null,
+                            Reason: 'NoShipToAddress',
+                            TaskID: taskID,
+                        });
+                        continue;
+                    }
+
+                    const groupKey = StandingOrderBehavior.GroupKey({
+                        CompanyID: so.CompanyID,
+                        BillToPersonID: so.BillToPersonID ?? null,
+                        BillToOrganizationID: so.BillToOrganizationID ?? null,
+                        ShipToAddressID: resolvedAddrID,
+                        PaymentMode: modeCheck.Mode,
+                        CustomerPaymentMethodID: so.CustomerPaymentMethodID ?? null,
+                        PaymentTermsTypeID: so.PaymentTermsTypeID ?? null,
+                    });
+
+                    let g = groups.get(groupKey);
+                    if (!g) {
+                        g = {
+                            Key: groupKey,
+                            CompanyID: so.CompanyID,
+                            BillToPersonID: so.BillToPersonID ?? null,
+                            BillToOrganizationID: so.BillToOrganizationID ?? null,
+                            ShipToPersonID: so.ShipToPersonID ?? null,
+                            ShipToOrganizationID: so.ShipToOrganizationID ?? null,
+                            ShipToAddressID: resolvedAddrID,
+                            BillToAddressID: so.BillToAddressID ?? null,
+                            PaymentMode: modeCheck.Mode,
+                            IsFreeOrder: modeCheck.Mode === 'Free',
+                            FreeOrderReason: so.FreeOrderReason ?? null,
+                            CustomerPaymentMethodID: so.CustomerPaymentMethodID ?? null,
+                            PaymentTermsTypeID: so.PaymentTermsTypeID ?? null,
+                            SalesRepUserID: so.SalesRepUserID ?? null,
+                            Items: [],
+                            Skipped: [],
+                        };
+                        groups.set(groupKey, g);
+                    }
+                    g.Items.push({
+                        StandingOrder: so,
+                        Line: line,
+                        Product: qual.Chosen,
+                        Superseded: qual.Superseded,
+                        ShipToAddressID: resolvedAddrID,
+                        PaymentMode: modeCheck.Mode,
+                    });
+                    for (const sup of qual.Superseded) {
+                        g.Skipped.push({
+                            StandingOrderLineID: line.ID,
+                            ProductID: sup.ID,
+                            Reason: 'SupersededByNewerEdition',
+                        });
+                    }
+                }
+            } catch (err) {
+                failures.push({ StandingOrderID: so.ID, Error: err instanceof Error ? err.message : String(err) });
+            }
+        }
+
+        // 4. Price each group via OrderPricingService (NO stated UnitPrice!) and apply MaxUnitPrice cap
+        const proposedOrders: ProposedStandingOrderGroup[] = [];
+        const placed: OrdersRunStandingOrdersOutput['Placed'] = [];
+        let placedCount = 0;
+
+        for (const [, g] of groups) {
+            if (placedCount >= maxCount) break;
+            try {
+                // Build unsaved stub lines for engine pricing
+                const pricingLines: mjBizAppsOrdersOrderLineEntity[] = [];
+                for (let idx = 0; idx < g.Items.length; idx++) {
+                    const item = g.Items[idx];
+                    const ol = await provider.GetEntityObject<mjBizAppsOrdersOrderLineEntity>(ORDER_LINE_ENTITY, user);
+                    ol.NewRecord();
+                    ol.LineNumber = idx + 1;
+                    ol.ProductID = item.Product.ID;
+                    ol.Quantity = Number(item.Line.Quantity);
+                    ol.ShipToAddressID = g.ShipToAddressID;
+                    pricingLines.push(ol);
+                }
+
+                await new OrderPricingService({ Provider: provider, User: user }).Price({
+                    OrderHeaderID: null,
+                    CompanyID: g.CompanyID,
+                    BillToPersonID: g.BillToPersonID,
+                    BillToOrganizationID: g.BillToOrganizationID,
+                    OrderDate: asOfDay,
+                    ShipToAddressID: g.ShipToAddressID,
+                    Lines: pricingLines,
+                    PromotionCodes: [],
+                    ManualDiscounts: [],
+                    Charges: [],
+                    IsFreeOrder: g.IsFreeOrder,
+                });
+
+                const proposedLines: ProposedStandingOrderGroup['Lines'] = [];
+                const shippableItems: Array<{ Item: WorkItem; UnitPrice: number }> = [];
+                let estimatedTotal = 0;
+
+                for (let idx = 0; idx < g.Items.length; idx++) {
+                    const item = g.Items[idx];
+                    const unitPrice = Number(pricingLines[idx].UnitPrice ?? 0);
+                    const capExceeded =
+                        !g.IsFreeOrder &&
+                        item.Line.MaxUnitPrice != null &&
+                        unitPrice > Number(item.Line.MaxUnitPrice);
+
+                    proposedLines.push({
+                        StandingOrderID: item.StandingOrder.ID,
+                        StandingOrderLineID: item.Line.ID,
+                        ProductID: item.Product.ID,
+                        EditionNumber: item.Product.EditionNumber,
+                        Quantity: Number(item.Line.Quantity),
+                        UnitPrice: unitPrice,
+                        CapExceeded: capExceeded,
+                    });
+
+                    if (capExceeded) {
+                        // C-3(a): drop ONLY the over-cap line and ship the rest of the combined order!
+                        let taskID: string | null = null;
+                        if (!preview) {
+                            const fID = await this.recordHoldFulfillment(
+                                item.Line,
+                                item.Product,
+                                'PriceCapExceeded',
+                                null,
+                                null,
+                                unitPrice,
+                                asOfDay,
+                                provider,
+                                user,
+                            );
+                            taskID = await RaiseStandingOrderReviewTask(
+                                {
+                                    StandingOrder: item.StandingOrder,
+                                    Title: `Standing Order ${item.StandingOrder.StandingOrderNumber}: price cap exceeded`,
+                                    Description: `Engine price ${unitPrice.toFixed(2)} for '${item.Product.Name}' exceeds line MaxUnitPrice ${Number(item.Line.MaxUnitPrice).toFixed(2)}.`,
+                                    FulfillmentIDs: fID ? [fID] : [],
+                                },
+                                provider,
+                                user,
+                            );
+                        }
+                        held.push({
+                            StandingOrderID: item.StandingOrder.ID,
+                            StandingOrderLineID: item.Line.ID,
+                            OrderHeaderID: null,
+                            Reason: 'PriceCapExceeded',
+                            TaskID: taskID,
+                        });
+                    } else {
+                        shippableItems.push({ Item: item, UnitPrice: unitPrice });
+                        if (!g.IsFreeOrder) {
+                            estimatedTotal += unitPrice * Number(item.Line.Quantity);
+                        }
+                    }
+                }
+
+                proposedOrders.push({
+                    GroupKey: g.Key,
+                    CompanyID: g.CompanyID,
+                    BillToPersonID: g.BillToPersonID,
+                    BillToOrganizationID: g.BillToOrganizationID,
+                    ShipToAddressID: g.ShipToAddressID,
+                    PaymentMode: g.PaymentMode,
+                    IsFreeOrder: g.IsFreeOrder,
+                    Lines: proposedLines,
+                    Skipped: g.Skipped,
+                    EstimatedTotal: Math.round(estimatedTotal * 100) / 100,
+                });
+
+                if (preview || shippableItems.length === 0) continue;
+
+                // 5. Place combined order inside a transaction so UQ_StandingOrderFulfillment_Line_Product guarantees single delivery!
+                const orderResult = await this.placeGroupOrder(g, shippableItems, asOfDay, provider, user);
+                if (orderResult.Placed) {
+                    placed.push(orderResult.Placed);
+                    placedCount++;
+                }
+                if (orderResult.Held) {
+                    held.push(...orderResult.Held);
+                }
+
+                // Update LastRunAt on participating standing orders (non-preview only)
+                const touchedSOs = new Map(shippableItems.map((si) => [si.Item.StandingOrder.ID.toLowerCase(), si.Item.StandingOrder]));
+                for (const so of touchedSOs.values()) {
+                    so.LastRunAt = new Date();
+                    await so.Save();
+                }
+            } catch (err) {
+                const firstSO = g.Items[0]?.StandingOrder.ID ?? 'unknown';
+                failures.push({ StandingOrderID: firstSO, Error: err instanceof Error ? err.message : String(err) });
+            }
+        }
+
+        return {
+            Success: failures.length === 0,
+            Message: preview
+                ? `Preview complete: ${proposedOrders.length} proposed order(s).`
+                : `Standing order run complete: ${placed.length} placed, ${held.length} held, ${failures.length} failed.`,
+            ProposedOrders: proposedOrders,
+            Placed: placed,
+            Held: held,
+            Failures: failures,
+        };
+    }
+
+    private async placeGroupOrder(
+        g: {
+            CompanyID: string;
+            BillToPersonID: string | null;
+            BillToOrganizationID: string | null;
+            ShipToPersonID: string | null;
+            ShipToOrganizationID: string | null;
+            ShipToAddressID: string;
+            BillToAddressID: string | null;
+            PaymentMode: StandingOrderPaymentMode;
+            IsFreeOrder: boolean;
+            FreeOrderReason: string | null;
+            CustomerPaymentMethodID: string | null;
+            PaymentTermsTypeID: string | null;
+            SalesRepUserID: string | null;
+        },
+        shippableItems: Array<{
+            Item: {
+                StandingOrder: mjBizAppsOrdersStandingOrderEntity;
+                Line: mjBizAppsOrdersStandingOrderLineEntity;
+                Product: EditionProductFacts;
+                Superseded: EditionProductFacts[];
+            };
+            UnitPrice: number;
+        }>,
+        asOfDay: string,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<{
+        Placed?: OrdersRunStandingOrdersOutput['Placed'][number];
+        Held?: OrdersRunStandingOrdersOutput['Held'];
+    }> {
+        const dbProvider = provider as unknown as DatabaseProviderBase;
+        const hasTx = typeof dbProvider.BeginTransaction === 'function';
+
+        // Create Draft OrderHeader + OrderLines + StandingOrderFulfillment rows inside ONE transaction
+        if (hasTx) await dbProvider.BeginTransaction();
+        let order: OrderHeaderEntity;
+        const createdFulfillments: mjBizAppsOrdersStandingOrderFulfillmentEntity[] = [];
+
+        try {
+            order = await provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, user);
+            order.NewRecord();
+            order.CompanyID = g.CompanyID;
+            order.OrderType = 'Sale';
+            order.Status = 'Draft';
+            order.OrderDate = new Date(`${asOfDay}T00:00:00.000Z`);
+            order.BillToPersonID = g.BillToPersonID;
+            order.BillToOrganizationID = g.BillToOrganizationID;
+            order.ShipToPersonID = g.ShipToPersonID;
+            order.ShipToOrganizationID = g.ShipToOrganizationID;
+            order.ShipToAddressID = g.ShipToAddressID;
+            order.BillToAddressID = g.BillToAddressID;
+            order.SalesRepUserID = g.SalesRepUserID;
+            SetSystemOrderOrigin(order, 'StandingOrder');
+
+            if (g.PaymentMode === 'Free') {
+                MarkSystemFreeOrder(order, g.FreeOrderReason ?? 'Standing order complimentary edition');
+            } else if (g.PaymentMode === 'InvoiceTerms') {
+                order.PaymentTermsTypeID = g.PaymentTermsTypeID;
+            }
+
+            for (const { Item } of shippableItems) {
+                const line = await order.Lines.Create();
+                line.ProductID = Item.Product.ID;
+                line.Quantity = Number(Item.Line.Quantity);
+                line.ShipToAddressID = g.ShipToAddressID;
+            }
+
+            if (!(await order.Save())) {
+                throw new Error(`Could not save Draft standing order: ${order.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+            }
+
+            // Insert StandingOrderFulfillment inside the SAME transaction (UQ_StandingOrderFulfillment_Line_Product!)
+            for (let i = 0; i < shippableItems.length; i++) {
+                const { Item, UnitPrice } = shippableItems[i];
+                const savedLine = order.Lines.Items[i];
+
+                // Permanently skip older superseded editions
+                for (const sup of Item.Superseded) {
+                    await this.recordSkipFulfillment(Item.Line, sup, 'SupersededByNewerEdition', asOfDay, provider, user);
+                }
+
+                const sof = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
+                    STANDING_ORDER_FULFILLMENT_ENTITY,
+                    user,
+                );
+                sof.NewRecord();
+                sof.StandingOrderLineID = Item.Line.ID;
+                sof.FulfilledProductID = Item.Product.ID;
+                sof.EditionNumber = Item.Product.EditionNumber ?? null;
+                sof.Status = 'Ordered';
+                sof.OrderHeaderID = order.ID;
+                sof.OrderLineID = savedLine?.ID ?? null;
+                sof.Quantity = Number(Item.Line.Quantity);
+                sof.UnitPrice = UnitPrice;
+                sof.RunAsOfDate = new Date(`${asOfDay}T00:00:00.000Z`);
+                sof.ProcessedAt = new Date();
+                if (!(await sof.Save())) {
+                    throw new Error(
+                        `Could not claim StandingOrderFulfillment slot (possible concurrent run): ${sof.LatestResult?.CompleteMessage}`,
+                    );
+                }
+                createdFulfillments.push(sof);
+            }
+
+            if (hasTx) await dbProvider.CommitTransaction();
+        } catch (err) {
+            if (hasTx) {
+                try {
+                    await dbProvider.RollbackTransaction();
+                } catch {
+                    // ignore rollback failure
+                }
+            }
+            throw err;
+        }
+
+        // Mode 1 (Free) and Mode 3 (InvoiceTerms): confirm immediately!
+        if (g.PaymentMode === 'Free' || g.PaymentMode === 'InvoiceTerms') {
+            order.Status = 'Confirmed';
+            if (!(await order.Save())) {
+                throw new Error(`Could not confirm standing order ${order.OrderNumber}: ${order.LatestResult?.CompleteMessage}`);
+            }
+            return {
+                Placed: {
+                    OrderHeaderID: order.ID,
+                    OrderNumber: order.OrderNumber,
+                    Status: 'Confirmed',
+                    Charged: false,
+                    PaymentMode: g.PaymentMode,
+                },
+            };
+        }
+
+        // Mode 2 (SavedCard): off-session charge FIRST, then confirm & capture (nothing ships unpaid!)
+        const chargeTotal = Number(order.TotalGross ?? 0);
+        if (chargeTotal <= 0) {
+            order.Status = 'Confirmed';
+            await order.Save();
+            return {
+                Placed: {
+                    OrderHeaderID: order.ID,
+                    OrderNumber: order.OrderNumber,
+                    Status: 'Confirmed',
+                    Charged: false,
+                    PaymentMode: 'SavedCard',
+                },
+            };
+        }
+
+        // Verify saved payment method is still active and load its PaymentDetail gateway token
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+        const cpmRes = await rv.RunView<{ ID: string; IsActive: boolean; PaymentDetailID: string }>(
+            {
+                EntityName: CUSTOMER_PAYMENT_METHOD_ENTITY,
+                ExtraFilter: `ID = '${RequireUUID(g.CustomerPaymentMethodID!, 'CustomerPaymentMethodID')}'`,
+                Fields: ['ID', 'IsActive', 'PaymentDetailID'],
+                MaxRows: 1,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        const cpm = cpmRes.Results?.[0];
+        if (!cpm || !cpm.IsActive) {
+            const heldList = await this.holdDraftOrderAndPauseSOs(
+                order,
+                createdFulfillments,
+                shippableItems.map((s) => s.Item.StandingOrder),
+                'CardInactive',
+                'Saved payment method is inactive.',
+                provider,
+                user,
+            );
+            return { Held: heldList };
+        }
+
+        const pdRes = await rv.RunView<{
+            ID: string;
+            PaymentProviderID: string | null;
+            ProviderCustomerRef: string | null;
+            ProviderInstrumentRef: string | null;
+        }>(
+            {
+                EntityName: PAYMENT_DETAIL_ENTITY,
+                ExtraFilter: `ID = '${RequireUUID(cpm.PaymentDetailID, 'PaymentDetailID')}'`,
+                Fields: ['ID', 'PaymentProviderID', 'ProviderCustomerRef', 'ProviderInstrumentRef'],
+                MaxRows: 1,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        const pd = pdRes.Results?.[0];
+        if (!pd?.PaymentProviderID || !pd.ProviderInstrumentRef) {
+            const heldList = await this.holdDraftOrderAndPauseSOs(
+                order,
+                createdFulfillments,
+                shippableItems.map((s) => s.Item.StandingOrder),
+                'CardInactive',
+                'Saved payment method lacks a valid PaymentProviderID or ProviderInstrumentRef.',
+                provider,
+                user,
+            );
+            return { Held: heldList };
+        }
+
+        try {
+            const intentRes = await OpenPaymentIntent(
+                {
+                    PaymentProviderID: pd.PaymentProviderID,
+                    Amount: chargeTotal,
+                    CurrencyCode: SUPPORTED_PAYMENT_CURRENCY,
+                    OrderHeaderID: order.ID,
+                    BillToPersonID: g.BillToPersonID,
+                    BillToOrganizationID: g.BillToPersonID ? null : g.BillToOrganizationID,
+                    ProviderCustomerRef: pd.ProviderCustomerRef,
+                    ProviderInstrumentRef: pd.ProviderInstrumentRef,
+                    IdempotencyKey: `so:${order.ID}:${asOfDay}`,
+                    Description: `Standing order ${order.OrderNumber}`,
+                },
+                provider,
+                user,
+            );
+
+            if (intentRes.Success && intentRes.Status === 'Succeeded' && intentRes.PaymentIntentID) {
+                order.Status = 'Confirmed';
+                if (!(await order.Save())) {
+                    throw new Error(`Charge succeeded, but order confirmation failed: ${order.LatestResult?.CompleteMessage}`);
+                }
+                const cap = new CapturePaymentOperation();
+                await cap.ExecuteServer(
+                    {
+                        Amount: chargeTotal,
+                        ReceivingCompanyID: g.CompanyID,
+                        BillToOrganizationID: g.BillToOrganizationID ?? undefined,
+                        BillToPersonID: g.BillToPersonID ?? undefined,
+                        PaymentIntentID: intentRes.PaymentIntentID,
+                        TenderCode: 'CreditCard',
+                        PaymentDate: asOfDay,
+                        Reference: `Standing order ${order.OrderNumber}`,
+                        Allocations: [{ OrderHeaderID: order.ID, Amount: chargeTotal }],
+                        PaymentDetail: {
+                            PaymentProviderID: pd.PaymentProviderID,
+                            ProviderInstrumentRef: pd.ProviderInstrumentRef,
+                            SourceCustomerPaymentMethodID: g.CustomerPaymentMethodID!,
+                        },
+                        IdempotencyKey: `so-capture:${intentRes.PaymentIntentID}`,
+                    },
+                    { provider, user, emitProgress: () => undefined },
+                );
+                return {
+                    Placed: {
+                        OrderHeaderID: order.ID,
+                        OrderNumber: order.OrderNumber,
+                        Status: 'Confirmed',
+                        Charged: true,
+                        PaymentMode: 'SavedCard',
+                    },
+                };
+            }
+
+            const holdReason: StandingOrderHoldReason =
+                intentRes.RequiresAuthentication
+                    ? 'AuthenticationRequired'
+                    : 'PaymentDeclined';
+            const heldList = await this.holdDraftOrderAndPauseSOs(
+                order,
+                createdFulfillments,
+                shippableItems.map((s) => s.Item.StandingOrder),
+                holdReason,
+                intentRes.Reason ?? `Off-session charge failed (${holdReason}).`,
+                provider,
+                user,
+            );
+            return { Held: heldList };
+        } catch (err) {
+            const heldList = await this.holdDraftOrderAndPauseSOs(
+                order,
+                createdFulfillments,
+                shippableItems.map((s) => s.Item.StandingOrder),
+                'PaymentOutcomeUnknown',
+                `Gateway error (do not auto-retry): ${err instanceof Error ? err.message : String(err)}`,
+                provider,
+                user,
+            );
+            return { Held: heldList };
+        }
+    }
+
+    /**
+     * C-3(b)/(c) hold rule for declined / SCA / unknown-outcome cards:
+     *   - Keep OrderHeader in `Draft` (cannot enter `GetFulfillmentQueue`).
+     *   - Move StandingOrderFulfillments to `Held` with `HoldReason`.
+     *   - Pause the StandingOrder(s) with `PauseSource = 'PaymentFailure'`.
+     *   - Create/dedupe `ORDERS_STANDING_ORDER_REVIEW` Task linked via `Task Links` to
+     *     StandingOrder, Draft OrderHeader, and held StandingOrderFulfillment(s).
+     */
+    private async holdDraftOrderAndPauseSOs(
+        draftOrder: OrderHeaderEntity,
+        fulfillments: readonly mjBizAppsOrdersStandingOrderFulfillmentEntity[],
+        standingOrders: readonly mjBizAppsOrdersStandingOrderEntity[],
+        holdReason: StandingOrderHoldReason,
+        detail: string,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<OrdersRunStandingOrdersOutput['Held']> {
+        for (const f of fulfillments) {
+            f.Status = 'Held';
+            f.HoldReason = holdReason;
+            f.Notes = detail;
+            await f.Save();
+        }
+
+        const held: OrdersRunStandingOrdersOutput['Held'] = [];
+        const uniqueSOs = new Map(standingOrders.map((s) => [s.ID.toLowerCase(), s]));
+        for (const so of uniqueSOs.values()) {
+            so.Status = 'Paused';
+            so.PauseSource = 'PaymentFailure';
+            so.PauseReason = `${holdReason}: ${detail}`.slice(0, 500);
+            so.PausedAt = new Date();
+            so.PausedByUserID = user.ID;
+            await so.Save();
+
+            const taskID = await RaiseStandingOrderReviewTask(
+                {
+                    StandingOrder: so,
+                    Title: `Standing Order ${so.StandingOrderNumber}: ${holdReason} (Draft ${draftOrder.OrderNumber})`,
+                    Description: `Order ${draftOrder.OrderNumber} remains Draft (not in fulfillment queue). ${detail}`,
+                    OrderHeaderID: draftOrder.ID,
+                    FulfillmentIDs: fulfillments.map((f) => f.ID),
+                },
+                provider,
+                user,
+            );
+
+            held.push({
+                StandingOrderID: so.ID,
+                OrderHeaderID: draftOrder.ID,
+                Reason: holdReason,
+                TaskID: taskID,
+            });
+        }
+        return held;
+    }
+
+    private async recordSkipFulfillment(
+        line: mjBizAppsOrdersStandingOrderLineEntity,
+        product: EditionProductFacts,
+        skipReason: 'SupersededByNewerEdition' | 'MaxEditionsReached' | 'ManualSkip',
+        asOfDay: string,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<void> {
+        const sof = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
+            STANDING_ORDER_FULFILLMENT_ENTITY,
+            user,
+        );
+        sof.NewRecord();
+        sof.StandingOrderLineID = line.ID;
+        sof.FulfilledProductID = product.ID;
+        sof.EditionNumber = product.EditionNumber ?? null;
+        sof.Status = 'Skipped';
+        sof.SkipReason = skipReason;
+        sof.Quantity = Number(line.Quantity);
+        sof.RunAsOfDate = new Date(`${asOfDay}T00:00:00.000Z`);
+        sof.ProcessedAt = new Date();
+        await sof.Save();
+    }
+
+    private async recordHoldFulfillment(
+        line: mjBizAppsOrdersStandingOrderLineEntity,
+        product: EditionProductFacts,
+        holdReason: StandingOrderHoldReason,
+        orderHeaderID: string | null,
+        orderLineID: string | null,
+        unitPrice: number | null,
+        asOfDay: string,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<string | null> {
+        const sof = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
+            STANDING_ORDER_FULFILLMENT_ENTITY,
+            user,
+        );
+        sof.NewRecord();
+        sof.StandingOrderLineID = line.ID;
+        sof.FulfilledProductID = product.ID;
+        sof.EditionNumber = product.EditionNumber ?? null;
+        sof.Status = 'Held';
+        sof.HoldReason = holdReason;
+        sof.OrderHeaderID = orderHeaderID;
+        sof.OrderLineID = orderLineID;
+        sof.Quantity = Number(line.Quantity);
+        sof.UnitPrice = unitPrice;
+        sof.RunAsOfDate = new Date(`${asOfDay}T00:00:00.000Z`);
+        sof.ProcessedAt = new Date();
+        return (await sof.Save()) ? sof.ID : null;
+    }
+}
+
+@RegisterClass(BaseRemotableOperation, 'Orders.ResolveStandingOrderHold')
+export class ResolveStandingOrderHoldOperation extends OrdersResolveStandingOrderHoldOperationBase {
+    protected async InternalExecute(
+        input: OrdersResolveStandingOrderHoldInput,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<OrdersResolveStandingOrderHoldOutput> {
+        const ids = [...new Set((input.StandingOrderFulfillmentIDs ?? []).map((id) => RequireUUID(id, 'StandingOrderFulfillmentID')))];
+        const out: OrdersResolveStandingOrderHoldOutput = { Success: true, Resolved: [], Failures: [] };
+        if (ids.length === 0) return out;
+
+        const newCpmID = input.NewCustomerPaymentMethodID
+            ? RequireUUID(input.NewCustomerPaymentMethodID, 'NewCustomerPaymentMethodID')
+            : null;
+
+        for (const id of ids) {
+            try {
+                const sof = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderFulfillmentEntity>(
+                    STANDING_ORDER_FULFILLMENT_ENTITY,
+                    user,
+                );
+                if (!(await sof.Load(id))) {
+                    out.Failures.push({ StandingOrderFulfillmentID: id, Error: 'StandingOrderFulfillment not found.' });
+                    continue;
+                }
+                if (sof.Status !== 'Held') {
+                    out.Failures.push({
+                        StandingOrderFulfillmentID: id,
+                        Error: `Fulfillment is in status '${sof.Status}', not 'Held'.`,
+                    });
+                    continue;
+                }
+
+                if (input.Action === 'Skip') {
+                    sof.Status = 'Skipped';
+                    sof.SkipReason = 'ManualSkip';
+                    sof.HoldReason = null;
+                    sof.ResolvedAt = new Date();
+                    sof.ResolvedByUserID = user.ID;
+                    if (input.Notes) sof.Notes = input.Notes;
+                    await sof.Save();
+                    out.Resolved.push({ StandingOrderFulfillmentID: id, NewStatus: 'Skipped', OrderHeaderID: sof.OrderHeaderID });
+                    continue;
+                }
+
+                if (input.Action === 'Cancel') {
+                    sof.Status = 'Cancelled';
+                    sof.HoldReason = null;
+                    sof.ResolvedAt = new Date();
+                    sof.ResolvedByUserID = user.ID;
+                    if (input.Notes) sof.Notes = input.Notes;
+                    await sof.Save();
+                    out.Resolved.push({ StandingOrderFulfillmentID: id, NewStatus: 'Cancelled', OrderHeaderID: sof.OrderHeaderID });
+                    continue;
+                }
+
+                // Action === 'Retry'
+                if (sof.OrderHeaderID) {
+                    const order = await provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, user);
+                    if (!(await order.Load(sof.OrderHeaderID))) {
+                        out.Failures.push({ StandingOrderFulfillmentID: id, Error: `Draft order ${sof.OrderHeaderID} not found.` });
+                        continue;
+                    }
+                    // If a new payment method was provided, update the parent StandingOrder and charge it
+                    const sol = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(STANDING_ORDER_LINE_ENTITY, user);
+                    await sol.Load(sof.StandingOrderLineID);
+                    const so = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderEntity>(STANDING_ORDER_ENTITY, user);
+                    await so.Load(sol.StandingOrderID);
+
+                    const cpmID = newCpmID ?? so.CustomerPaymentMethodID;
+                    if (newCpmID) {
+                        so.CustomerPaymentMethodID = newCpmID;
+                        await so.Save();
+                    }
+
+                    if (!so.IsFreeOrder && cpmID && Number(order.TotalGross ?? 0) > 0) {
+                        const today = (await CalendarDayOrToday(null, provider, user)).toISOString().slice(0, 10);
+                        const rv = new RunView(provider as unknown as IRunViewProvider);
+                        const cpmRes = await rv.RunView<{ ID: string; PaymentDetailID: string }>(
+                            {
+                                EntityName: CUSTOMER_PAYMENT_METHOD_ENTITY,
+                                ExtraFilter: `ID = '${RequireUUID(cpmID, 'CustomerPaymentMethodID')}'`,
+                                Fields: ['ID', 'PaymentDetailID'],
+                                MaxRows: 1,
+                                ResultType: 'simple',
+                            },
+                            user,
+                        );
+                        const pdID = cpmRes.Results?.[0]?.PaymentDetailID;
+                        const pdRes = pdID
+                            ? await rv.RunView<{
+                                  PaymentProviderID: string | null;
+                                  ProviderCustomerRef: string | null;
+                                  ProviderInstrumentRef: string | null;
+                              }>(
+                                  {
+                                      EntityName: PAYMENT_DETAIL_ENTITY,
+                                      ExtraFilter: `ID = '${RequireUUID(pdID, 'PaymentDetailID')}'`,
+                                      Fields: ['PaymentProviderID', 'ProviderCustomerRef', 'ProviderInstrumentRef'],
+                                      MaxRows: 1,
+                                      ResultType: 'simple',
+                                  },
+                                  user,
+                              )
+                            : null;
+                        const pd = pdRes?.Results?.[0];
+                        if (!pd?.PaymentProviderID || !pd.ProviderInstrumentRef) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: 'CustomerPaymentMethod is missing PaymentProviderID or ProviderInstrumentRef.',
+                            });
+                            continue;
+                        }
+                        const intentRes = await OpenPaymentIntent(
+                            {
+                                PaymentProviderID: pd.PaymentProviderID,
+                                Amount: Number(order.TotalGross),
+                                CurrencyCode: SUPPORTED_PAYMENT_CURRENCY,
+                                OrderHeaderID: order.ID,
+                                BillToPersonID: order.BillToPersonID,
+                                BillToOrganizationID: order.BillToPersonID ? null : order.BillToOrganizationID,
+                                ProviderCustomerRef: pd.ProviderCustomerRef,
+                                ProviderInstrumentRef: pd.ProviderInstrumentRef,
+                                IdempotencyKey: `so-retry:${order.ID}:${today}`,
+                                Description: `Retry standing order ${order.OrderNumber}`,
+                            },
+                            provider,
+                            user,
+                        );
+                        if (!intentRes.Success || intentRes.Status !== 'Succeeded' || !intentRes.PaymentIntentID) {
+                            out.Failures.push({
+                                StandingOrderFulfillmentID: id,
+                                Error: intentRes.Reason ?? 'Retry card charge failed.',
+                            });
+                            continue;
+                        }
+                        order.Status = 'Confirmed';
+                        await order.Save();
+                        const cap = new CapturePaymentOperation();
+                        await cap.ExecuteServer(
+                            {
+                                Amount: Number(order.TotalGross),
+                                ReceivingCompanyID: order.CompanyID,
+                                BillToOrganizationID: order.BillToOrganizationID ?? undefined,
+                                BillToPersonID: order.BillToPersonID ?? undefined,
+                                PaymentIntentID: intentRes.PaymentIntentID,
+                                TenderCode: 'CreditCard',
+                                PaymentDate: today,
+                                Reference: `Retry standing order ${order.OrderNumber}`,
+                                Allocations: [{ OrderHeaderID: order.ID, Amount: Number(order.TotalGross) }],
+                                PaymentDetail: {
+                                    PaymentProviderID: pd.PaymentProviderID,
+                                    ProviderInstrumentRef: pd.ProviderInstrumentRef,
+                                    SourceCustomerPaymentMethodID: cpmID,
+                                },
+                                IdempotencyKey: `so-retry-capture:${intentRes.PaymentIntentID}`,
+                            },
+                            { provider, user, emitProgress: () => undefined },
+                        );
+                    } else {
+                        order.Status = 'Confirmed';
+                        await order.Save();
+                    }
+
+                    sof.Status = 'Ordered';
+                    sof.HoldReason = null;
+                    sof.ResolvedAt = new Date();
+                    sof.ResolvedByUserID = user.ID;
+                    if (input.Notes) sof.Notes = input.Notes;
+                    await sof.Save();
+
+                    out.Resolved.push({
+                        StandingOrderFulfillmentID: id,
+                        NewStatus: 'Ordered',
+                        OrderHeaderID: order.ID,
+                        Message: `Order ${order.OrderNumber} confirmed.`,
+                    });
+                } else {
+                    // Held without a draft order (e.g., PriceCapExceeded or NoShipToAddress): delete held slot and re-run targeted SO
+                    const sol = await provider.GetEntityObject<mjBizAppsOrdersStandingOrderLineEntity>(STANDING_ORDER_LINE_ENTITY, user);
+                    await sol.Load(sof.StandingOrderLineID);
+                    await sof.Delete();
+                    const runOp = new RunStandingOrdersOperation();
+                    const rerun = await runOp.ExecuteServer(
+                        { StandingOrderIDs: [sol.StandingOrderID], Preview: false },
+                        { provider, user, emitProgress: () => undefined },
+                    );
+                    out.Resolved.push({
+                        StandingOrderFulfillmentID: id,
+                        NewStatus: rerun.Output?.Placed?.length ? 'Ordered' : 'Held',
+                        OrderHeaderID: rerun.Output?.Placed?.[0]?.OrderHeaderID ?? null,
+                        Message: rerun.Output?.Message ?? null,
+                    });
+                }
+            } catch (err) {
+                out.Failures.push({
+                    StandingOrderFulfillmentID: id,
+                    Error: err instanceof Error ? err.message : String(err),
+                });
+            }
+        }
+
+        out.Success = out.Failures.length === 0;
+        return out;
+    }
+}
+
+@RegisterClass(BaseRemotableOperation, 'Orders.PauseStandingOrdersForSignal')
+export class PauseStandingOrdersForSignalOperation extends OrdersPauseStandingOrdersForSignalOperationBase {
+    protected async InternalExecute(
+        input: OrdersPauseStandingOrdersForSignalInput,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<OrdersPauseStandingOrdersForSignalOutput> {
+        const orgID = input.OrganizationID ? RequireUUID(input.OrganizationID, 'OrganizationID') : null;
+        const personID = input.PersonID ? RequireUUID(input.PersonID, 'PersonID') : null;
+        const signalID = (input.SignalID ?? '').trim();
+
+        if (!orgID && !personID) {
+            return {
+                Success: false,
+                Message: 'Either OrganizationID or PersonID is required.',
+                PausedStandingOrderIDs: [],
+                AlreadyPausedStandingOrderIDs: [],
+                TaskIDs: [],
+            };
+        }
+        if (!signalID) {
+            return {
+                Success: false,
+                Message: 'SignalID is required for idempotency.',
+                PausedStandingOrderIDs: [],
+                AlreadyPausedStandingOrderIDs: [],
+                TaskIDs: [],
+            };
+        }
+
+        const partyClauses: string[] = [];
+        if (orgID) {
+            partyClauses.push(`BillToOrganizationID = '${orgID}'`, `ShipToOrganizationID = '${orgID}'`);
+        }
+        if (personID) {
+            partyClauses.push(`BillToPersonID = '${personID}'`, `ShipToPersonID = '${personID}'`);
+        }
+
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+        const res = await rv.RunView<mjBizAppsOrdersStandingOrderEntity>(
+            {
+                EntityName: STANDING_ORDER_ENTITY,
+                ExtraFilter: `Status IN ('Active', 'Paused') AND (${partyClauses.join(' OR ')})`,
+                ResultType: 'entity_object',
+            },
+            user,
+        );
+        if (!res.Success) {
+            return {
+                Success: false,
+                Message: `Could not query standing orders: ${res.ErrorMessage}`,
+                PausedStandingOrderIDs: [],
+                AlreadyPausedStandingOrderIDs: [],
+                TaskIDs: [],
+            };
+        }
+
+        const signalTag = `[Signal:${signalID}]`;
+        const pauseReason = `${signalTag} ${input.SignalType}: ${input.Reason}${input.EvidenceURL ? ` (${input.EvidenceURL})` : ''}`.slice(0, 500);
+
+        const pausedIDs: string[] = [];
+        const alreadyPausedIDs: string[] = [];
+        const taskIDs: string[] = [];
+
+        for (const so of res.Results ?? []) {
+            // Idempotent on SignalID: if already paused for this signal, do nothing!
+            if (so.Status === 'Paused' && (so.PauseReason ?? '').includes(signalTag)) {
+                alreadyPausedIDs.push(so.ID);
+                continue;
+            }
+            if (so.Status !== 'Active') continue;
+
+            so.Status = 'Paused';
+            so.PauseSource = 'CRMSignal';
+            so.PauseReason = pauseReason;
+            so.PausedAt = new Date();
+            so.PausedByUserID = user.ID;
+            await so.Save();
+            pausedIDs.push(so.ID);
+
+            const taskID = await RaiseStandingOrderReviewTask(
+                {
+                    StandingOrder: so,
+                    Title: `Standing Order ${so.StandingOrderNumber}: paused by ${input.SignalType}`,
+                    Description: `Paused automatically by CRM signal ${signalID} (${input.SignalType}): ${input.Reason}.${input.EvidenceURL ? ` Evidence: ${input.EvidenceURL}` : ''} Review and manually resume if appropriate.`,
+                    SourceEntityID: input.SourceEntityID ?? null,
+                    SourceRecordID: input.SourceRecordID ?? null,
+                },
+                provider,
+                user,
+            );
+            if (taskID) taskIDs.push(taskID);
+        }
+
+        return {
+            Success: true,
+            Message: `Paused ${pausedIDs.length} standing order(s); ${alreadyPausedIDs.length} already paused for signal ${signalID}.`,
+            PausedStandingOrderIDs: pausedIDs,
+            AlreadyPausedStandingOrderIDs: alreadyPausedIDs,
+            TaskIDs: taskIDs,
+        };
+    }
+}
+
+export function LoadStandingOrderOperations(): void {
+    // tree-shaking anchor
+}

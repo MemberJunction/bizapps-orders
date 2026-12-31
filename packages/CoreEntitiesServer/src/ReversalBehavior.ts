@@ -228,13 +228,16 @@ export function InheritedTerms(
     ServicePeriodEnd?: Date | string | null;
 } {
     if (origin.IsFreeOrder) {
-        // The origin order was a free order ($0 billed, $0 revenue, $0 AR). Returning goods or
-        // cancelling a complimentary subscription must never credit full catalog value.
+        // The origin order was a free order (engine price with 100% discount: $0 billed, $0 AR).
+        // Returning goods or cancelling a complimentary order keeps the catalog price with a 100%
+        // discount so AR/customer credit is strictly $0 while the GL unwinds Dr Sales / Cr Sales Discounts.
+        const exact = OriginExactAmount(origin);
         return {
-            UnitPrice: 0,
-            DiscountPct: 0,
+            UnitPrice: origin.UnitPrice,
+            DiscountPct: 1,
             DiscountAmount: 0,
-            ExtendedAmount: 0,
+            ExtendedAmount:
+                exact === null ? null : -CumulativeSlice(Math.abs(exact), origin.Quantity, reversedBefore, reversalQuantity),
             ServicePeriodStart: origin.ServicePeriodStart,
             ServicePeriodEnd: origin.ServicePeriodEnd,
         };

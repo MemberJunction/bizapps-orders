@@ -901,11 +901,11 @@ export function BuildDocuments(input: {
 
     companyIDs.forEach((companyID, index) => {
         const myLines = lines.filter((l) => l.CompanyID === companyID);
-        // On a free order, every line keeps its catalog UnitPrice for giveaway reporting while
-        // charging $0 with NO discount — do not fabricate a residual Discount row from UnitPrice - 0.
+        // On a free order, lines keep engine catalog UnitPrice with a 100% discount (DiscountPct = 1),
+        // so ListSubtotal shows the catalog value, DiscountTotal offsets 100% of it, and Net/Due = $0.
         const isFreeOrder = !!order.IsFreeOrder;
-        const listSubtotal = isFreeOrder ? 0 : ListSubtotalOf(myLines);
-        const discountTotal = isFreeOrder ? 0 : DiscountTotalOf(myLines);
+        const listSubtotal = ListSubtotalOf(myLines);
+        const discountTotal = isFreeOrder ? listSubtotal : DiscountTotalOf(myLines);
         const netTotal = isFreeOrder ? 0 : Money(myLines.reduce((s, l) => s + Number(l.LineTotalNet ?? 0), 0));
 
         // A zero FEE is noise and drops out. A zero TAX row is kept ONLY when this document has no

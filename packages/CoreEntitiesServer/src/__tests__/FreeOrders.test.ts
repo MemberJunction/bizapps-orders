@@ -213,13 +213,13 @@ describe('OrderLineEntityServer — free order $0 totals while preserving catalo
         return line as unknown as OrderLineEntityServer;
     }
 
-    it('charges $0 with zero discount/tax/charges while keeping catalog UnitPrice ($150) on a free order', async () => {
+    it('applies a 100% giveaway discount (DiscountPct = 1) with $0 net/gross while keeping catalog UnitPrice ($150) on a free order', async () => {
         const line = makeServerLine(true);
         await line.PrepareForSave();
 
         expect(line.UnitPrice).toBe(150);
         expect(line.ExtendedAmount).toBe(300);
-        expect(line.DiscountPct).toBe(0);
+        expect(line.DiscountPct).toBe(1);
         expect(line.DiscountAmount).toBe(0);
         expect(line.LineTax).toBe(0);
         expect(line.ChargeAmount).toBe(0);
@@ -436,15 +436,38 @@ describe('ConcessionGate & OrderEntityServer confirm checks for Free Orders', ()
     });
 });
 
-describe('Accounting & AR — zero bogus journal entries or external invoices on Free Orders', () => {
-    it('OrderJournalEntryFactory.BuildDrafts returns zero drafts and performs zero GL lookups for a free order', async () => {
-        const resolveSpy = vi.fn().mockRejectedValue(new Error('GLAccountResolver must not be called for free orders'));
+describe('Accounting & AR — 100% giveaway discount GL booking (Dr Sales Discounts / Cr Sales, $0 AR)', () => {
+    it('OrderJournalEntryFactory.BuildDrafts books balanced Dr Sales Discounts / Cr Sales for gross value with $0 AR on a free order', async () => {
+        const engine = OrdersEngine.Instance as unknown as Record<string, unknown>;
+        engine._revenueRecognitionTypes = [
+            {
+                ID: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+                Code: 'UpFront',
+                DriverClass: 'UpFrontRevenueRecognitionDriver',
+                IsDeferred: false,
+                ScheduleBasis: 'AtBooking',
+            },
+        ];
+        engine._productTypes = [
+            {
+                ID: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+                Code: 'Physical',
+                DefaultRevenueRecognitionTypeID: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+            },
+        ];
+
+        const resolveSpy = vi.fn().mockImplementation(async (role: string) => {
+            if (role === 'Accounts Receivable') return 'gl-ar';
+            if (role === 'Sales') return 'gl-sales';
+            if (role === 'Sales Discounts') return 'gl-discounts';
+            throw new Error(`Unexpected role: ${role}`);
+        });
         const resolver = {
             Resolve: resolveSpy,
             ResolveForRecord: resolveSpy,
             TakeResolved: vi.fn().mockReturnValue([]),
         } as unknown as GLAccountResolver;
-        const provider = makeProvider([ROLE_FINANCE]);
+        const provider = makeProvider([ROLE_FINANCE], []);
         const user = makeUser([ROLE_FINANCE]);
 
         const factory = new OrderJournalEntryFactory(
@@ -473,7 +496,7 @@ describe('Accounting & AR — zero bogus journal entries or external invoices on
             Quantity: 2,
             UnitPrice: 150,
             ExtendedAmount: 300,
-            DiscountPct: 0,
+            DiscountPct: 1,
             DiscountAmount: 0,
             LineTax: 0,
             ChargeAmount: 0,
@@ -482,10 +505,91 @@ describe('Accounting & AR — zero bogus journal entries or external invoices on
         } as unknown as mjBizAppsOrdersOrderLineEntity;
 
         const drafts = await factory.BuildDrafts(freeOrder, [line]);
-        expect(drafts).toEqual([]);
-        expect(resolveSpy).not.toHaveBeenCalled();
-        expect(factory.DrainBilled().size).toBe(0);
+        expect(drafts).toHaveLength(1);
+        expect(drafts[0].IsBooking).toBe(true);
+        const jeLines = drafts[0].Draft.Lines;
+        expect(jeLines).toHaveLength(2);
+        // Zero AR line — only Dr Sales Discounts 300 / Cr Sales 300
+        expect(jeLines.find((l) => l.GLAccountID === 'gl-ar')).toBeUndefined();
+        expect(jeLines.find((l) => l.GLAccountID === 'gl-discounts')?.DebitAmount).toBe(300);
+        expect(jeLines.find((l) => l.GLAccountID === 'gl-sales')?.CreditAmount).toBe(300);
+        expect(factory.DrainBilled().get(LINE_ID)).toBe(0);
         expect(factory.DrainRecognized().size).toBe(0);
+    });
+
+    it('OrderJournalEntryFactory.BuildDrafts mirrors Dr Sales / Cr Sales Discounts with $0 AR when reversing a free order line', async () => {
+        const engine = OrdersEngine.Instance as unknown as Record<string, unknown>;
+        engine._revenueRecognitionTypes = [
+            {
+                ID: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+                Code: 'UpFront',
+                DriverClass: 'UpFrontRevenueRecognitionDriver',
+                IsDeferred: false,
+                ScheduleBasis: 'AtBooking',
+            },
+        ];
+        engine._productTypes = [
+            {
+                ID: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+                Code: 'Physical',
+                DefaultRevenueRecognitionTypeID: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+            },
+        ];
+
+        const resolveSpy = vi.fn().mockImplementation(async (role: string) => {
+            if (role === 'Accounts Receivable') return 'gl-ar';
+            if (role === 'Sales') return 'gl-sales';
+            if (role === 'Sales Discounts') return 'gl-discounts';
+            throw new Error(`Unexpected role: ${role}`);
+        });
+        const resolver = {
+            Resolve: resolveSpy,
+            ResolveForRecord: resolveSpy,
+            TakeResolved: vi.fn().mockReturnValue([]),
+        } as unknown as GLAccountResolver;
+        const provider = makeProvider([ROLE_FINANCE], []);
+        const user = makeUser([ROLE_FINANCE]);
+
+        const factory = new OrderJournalEntryFactory(
+            resolver,
+            'entity-order-line',
+            'entity-sub-term',
+            'entity-charge-type',
+            provider,
+            user,
+        );
+
+        const reversalOrder = {
+            ID: ORDER_ID,
+            OrderNumber: 'ORD-FREE-REV-001',
+            CompanyID: COMPANY_ID,
+            OrderDate: new Date('2026-12-31T00:00:00.000Z'),
+            IsFreeOrder: false,
+        } as unknown as mjBizAppsOrdersOrderHeaderEntity;
+
+        const reversalLine = {
+            ID: LINE_ID,
+            LineNumber: 1,
+            ProductID: PRODUCT_ID,
+            CompanyID: COMPANY_ID,
+            Quantity: -2,
+            UnitPrice: 150,
+            ExtendedAmount: -300,
+            DiscountPct: 1,
+            DiscountAmount: 0,
+            LineTax: 0,
+            ChargeAmount: 0,
+            LineTotalNet: 0,
+            LineTotalGross: 0,
+        } as unknown as mjBizAppsOrdersOrderLineEntity;
+
+        const drafts = await factory.BuildDrafts(reversalOrder, [reversalLine]);
+        expect(drafts).toHaveLength(1);
+        const jeLines = drafts[0].Draft.Lines;
+        expect(jeLines).toHaveLength(2);
+        expect(jeLines.find((l) => l.GLAccountID === 'gl-ar')).toBeUndefined();
+        expect(jeLines.find((l) => l.GLAccountID === 'gl-sales')?.DebitAmount).toBe(300);
+        expect(jeLines.find((l) => l.GLAccountID === 'gl-discounts')?.CreditAmount).toBe(300);
     });
 
     it('RaisePriceBelowEngineExceptions skips free orders with zero exceptions raised', async () => {
@@ -503,7 +607,7 @@ describe('Accounting & AR — zero bogus journal entries or external invoices on
         expect(outcome).toEqual({ Uncovered: 0, Created: 0 });
     });
 
-    it('InvoiceBehavior.BuildDocuments produces $0 billed with zero bogus residual discount on a free order', () => {
+    it('InvoiceBehavior.BuildDocuments shows catalog ListSubtotal with a 100% Discount and $0.00 AmountDue on a free order', () => {
         const docs = BuildDocuments({
             Order: {
                 ID: ORDER_ID,
@@ -540,7 +644,7 @@ describe('Accounting & AR — zero bogus journal entries or external invoices on
                     Quantity: 2,
                     UnitPrice: 150,
                     ExtendedAmount: 300,
-                    DiscountPct: 0,
+                    DiscountPct: 1,
                     DiscountAmount: 0,
                     LineTotalNet: 0,
                     ChargeAmount: 0,
@@ -562,13 +666,13 @@ describe('Accounting & AR — zero bogus journal entries or external invoices on
         });
 
         expect(docs).toHaveLength(1);
-        expect(docs[0].ListSubtotal).toBe(0);
-        expect(docs[0].DiscountTotal).toBe(0);
+        expect(docs[0].ListSubtotal).toBe(300);
+        expect(docs[0].DiscountTotal).toBe(300);
         expect(docs[0].NetTotal).toBe(0);
         expect(docs[0].Gross).toBe(0);
         expect(docs[0].AmountDue).toBe(0);
         expect(docs[0].PaymentStatusLabel).toBe('Free');
-        expect(docs[0].Ladder.some((r) => r.Kind === 'Discount')).toBe(false);
+        expect(docs[0].Ladder.some((r) => r.Kind === 'Discount')).toBe(true);
     });
 
     it('IssueOneUnit refuses to send an external invoice for a free order', async () => {
@@ -591,14 +695,14 @@ describe('Accounting & AR — zero bogus journal entries or external invoices on
         expect(result.Message).toMatch(/free order/i);
     });
 
-    it('reversing a line from a free order inherits $0 terms instead of crediting catalog UnitPrice', () => {
+    it('reversing a line from a free order inherits catalog UnitPrice with a 100% discount (zero AR credit)', () => {
         const terms = InheritedTerms(
             {
                 ID: 'line-free-1',
                 ProductID: PRODUCT_ID,
                 Quantity: 2,
                 UnitPrice: 150,
-                DiscountPct: 0,
+                DiscountPct: 1,
                 DiscountAmount: 0,
                 ExtendedAmount: 300,
                 LineTotalNet: 0,
@@ -609,10 +713,10 @@ describe('Accounting & AR — zero bogus journal entries or external invoices on
             -2,
             0,
         );
-        expect(terms.UnitPrice).toBe(0);
-        expect(terms.DiscountPct).toBe(0);
+        expect(terms.UnitPrice).toBe(150);
+        expect(terms.DiscountPct).toBe(1);
         expect(terms.DiscountAmount).toBe(0);
-        expect(terms.ExtendedAmount).toBe(0);
+        expect(terms.ExtendedAmount).toBe(-300);
         expect(terms.ServicePeriodStart).toEqual(new Date('2026-01-01T00:00:00.000Z'));
         expect(terms.ServicePeriodEnd).toEqual(new Date('2026-12-31T00:00:00.000Z'));
     });

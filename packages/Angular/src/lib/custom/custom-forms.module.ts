@@ -42,6 +42,14 @@ import { BizAppsPaymentHeaderFormComponent, LoadPaymentHeaderFormComponent } fro
 import { MJOChangePaymentDateComponent } from './PaymentHeader/change-payment-date.component';
 import { MJOOrderPaymentDatesComponent } from './PaymentHeader/order-payment-dates.component';
 import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } from './EventOrderLine/event-order-line-form.component';
+import {
+    BizAppsShippingProviderAccountFormComponent,
+    LoadShippingProviderAccountFormComponent,
+} from './ShippingProviderAccount/shipping-provider-account-form.component';
+import {
+    BizAppsStandingOrderFormComponent,
+    LoadStandingOrderFormComponent,
+} from './StandingOrder/standing-order-form.component';
 
 @NgModule({
     declarations: [
@@ -58,6 +66,8 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
+        BizAppsShippingProviderAccountFormComponent,
+        BizAppsStandingOrderFormComponent,
     ],
     imports: [
         CommonModule,
@@ -98,6 +108,8 @@ import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } f
         BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
+        BizAppsShippingProviderAccountFormComponent,
+        BizAppsStandingOrderFormComponent,
     ],
 })
 export class CustomFormsModule {}
@@ -109,4 +121,6 @@ export function LoadCustomForms(): void {
     LoadOrderConcessionFormComponent();
     LoadPaymentHeaderFormComponent();
     LoadEventOrderLineFormComponent();
+    LoadShippingProviderAccountFormComponent();
+    LoadStandingOrderFormComponent();
 }

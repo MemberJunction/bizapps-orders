@@ -54,6 +54,7 @@
     "@memberjunction/core": "6.3.0-edge.4",
     "@memberjunction/core-entities": "6.3.0-edge.4",
     "@memberjunction/core-entities-server": "6.3.0-edge.4",
+    "@memberjunction/credentials": "6.3.0-edge.4",
     "@memberjunction/generic-database-provider": "6.3.0-edge.4",
     "@memberjunction/global": "6.3.0-edge.4",
     "@memberjunction/graphql-dataprovider": "6.3.0-edge.4",

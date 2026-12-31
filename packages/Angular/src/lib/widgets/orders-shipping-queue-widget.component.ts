@@ -1,0 +1,959 @@
+/**
+ * @fileoverview `orders-shipping-queue-widget` — L2 pluggable compiled Angular widget for
+ * batch shipping labels, packing slips, weekly quota throttle visibility, box-splitting, and
+ * red `LabelFailed` exception handling (v1 A-3.6 & v2 §8).
+ *
+ * Follows `docs/ui-architecture.md`: ZERO data-access service layer — reads `OrderShipment` via
+ * batched `RunView` and invokes `OrdersCreateShipmentLabelsOperation`,
+ * `OrdersGetShipmentDocumentsOperation`, `OrdersPlanShipmentsOperation`, and
+ * `OrdersRetryShipmentLabelsOperation` directly. Uses `--mj-*` design tokens exclusively.
+ */
+import {
+    ChangeDetectionStrategy,
+    ChangeDetectorRef,
+    Component,
+    EventEmitter,
+    Inject,
+    Input,
+    Output,
+    inject,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import {
+    CompositeKey,
+    RunView,
+    type IMetadataProvider,
+    type RunViewParams,
+} from '@memberjunction/core';
+import { RegisterClass } from '@memberjunction/global';
+import {
+    BaseDashboardPart,
+    BuildWidgetDiscoveryFromCompiledClass,
+    type CompiledWidgetComponentInstance,
+    type WidgetDiscoveryMetadata,
+} from '@memberjunction/ng-dashboard-viewer';
+import { NavigationService } from '@memberjunction/ng-shared';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJIconComponent,
+    MJMetricComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJRowTrailingDirective,
+    MJStatTileComponent,
+    MJSurfaceBodyDirective,
+    MJSurfaceComponent,
+    MJSurfaceHeaderDirective,
+} from '@memberjunction/ui-primitives-core/angular';
+import {
+    OrdersCreateShipmentLabelsOperation,
+    OrdersGetShipmentDocumentsOperation,
+    OrdersPlanShipmentsOperation,
+    OrdersRetryShipmentLabelsOperation,
+    type mjBizAppsOrdersOrderShipmentEntity,
+} from '@mj-biz-apps/orders-entities';
+import { MJO_ENTITIES } from '../data/entity-names';
+import {
+    CanReadOrdersEntity,
+    ClampWidgetInteger,
+    ORDERS_WIDGET_SOURCE_APP,
+    ResolveNumericWidgetSetting,
+    type OrdersPrimitiveTone,
+    type OrdersWidgetHostContext,
+    type OrdersWidgetHostProps,
+    type OrdersWidgetInvokeActionRequest,
+    type OrdersWidgetInvokeActionResult,
+    type OrdersWidgetJsonObject,
+    type OrdersWidgetNotifyRequest,
+    type OrdersWidgetOpenRecordRequest,
+    type OrdersWidgetSettingsSchema,
+    type OrdersWidgetSizeClass,
+    type OrdersWidgetSpan,
+    type OrdersWidgetSurface,
+} from './orders-widgets.types';
+
+export const ORDERS_SHIPPING_QUEUE_WIDGET_CLASS = 'OrdersShippingQueueWidget';
+export const DEFAULT_MAX_SHIPPING_QUEUE_ITEMS = 25;
+export const MAX_SHIPPING_QUEUE_ITEMS_CAP = 100;
+export const SHIPPING_QUEUE_QUERY_LIMIT = 200;
+
+export type ShippingQueueShipmentStatus = mjBizAppsOrdersOrderShipmentEntity['Status'];
+
+export interface ShippingQueueShipmentRow {
+    ID: mjBizAppsOrdersOrderShipmentEntity['ID'];
+    OrderHeaderID: mjBizAppsOrdersOrderShipmentEntity['OrderHeaderID'];
+    OrderHeader: mjBizAppsOrdersOrderShipmentEntity['OrderHeader'];
+    ShippingProviderAccountID: mjBizAppsOrdersOrderShipmentEntity['ShippingProviderAccountID'];
+    CarrierCode: mjBizAppsOrdersOrderShipmentEntity['CarrierCode'];
+    PackageSequence: mjBizAppsOrdersOrderShipmentEntity['PackageSequence'];
+    Status: ShippingQueueShipmentStatus;
+    TrackingNumber: mjBizAppsOrdersOrderShipmentEntity['TrackingNumber'];
+    ServiceLevel: mjBizAppsOrdersOrderShipmentEntity['ServiceLevel'];
+    LabelFormat: mjBizAppsOrdersOrderShipmentEntity['LabelFormat'];
+    LastErrorCode: mjBizAppsOrdersOrderShipmentEntity['LastErrorCode'];
+    LastError: mjBizAppsOrdersOrderShipmentEntity['LastError'];
+}
+
+export interface ShippingQueueSummary {
+    PendingCount: number;
+    LabelFailedCount: number;
+    LabelCreatedCount: number;
+    InTransitCount: number;
+    ExceptionCount: number;
+    FailedRows: readonly ShippingQueueShipmentRow[];
+    ReadyRows: readonly ShippingQueueShipmentRow[];
+    ActiveRows: readonly ShippingQueueShipmentRow[];
+}
+
+export interface OrdersShippingQueueWidgetDiscoveryMetadata
+    extends Omit<WidgetDiscoveryMetadata, 'SupportedSurfaces'> {
+    readonly SupportedSurfaces: readonly OrdersWidgetSurface[];
+    readonly id: string;
+    readonly title: string;
+    readonly description: string;
+    readonly category: 'Orders';
+    readonly icon: 'fa-solid fa-truck-fast';
+    readonly kind: 'compiled-angular';
+    readonly classRegistrationKey: typeof ORDERS_SHIPPING_QUEUE_WIDGET_CLASS;
+    readonly supportedSurfaces: readonly OrdersWidgetSurface[];
+    readonly defaultSizeClass: 'sm' | 'md' | 'lg' | 'wide' | 'tall';
+    readonly defaultSpan: OrdersWidgetSpan;
+    readonly sourceApp: typeof ORDERS_WIDGET_SOURCE_APP;
+}
+
+const SUPPORTED_SURFACES: readonly OrdersWidgetSurface[] = ['home', 'dashboard', 'tray'];
+
+const SHIPPING_QUEUE_SETTINGS_SCHEMA: OrdersWidgetSettingsSchema = {
+    type: 'object',
+    title: 'Shipping Queue Settings',
+    properties: {
+        maxItems: {
+            type: 'integer',
+            title: 'Maximum shipments shown',
+            description: 'Caps rows displayed in the shipping queue list.',
+            minimum: 1,
+            maximum: MAX_SHIPPING_QUEUE_ITEMS_CAP,
+            default: DEFAULT_MAX_SHIPPING_QUEUE_ITEMS,
+        },
+        weeklyLimitDisplay: {
+            type: 'integer',
+            title: 'Weekly quota target',
+            description: 'Optional weekly label budget shown in the batch print button.',
+            minimum: 0,
+        },
+    },
+    additionalProperties: false,
+};
+
+const BASE_DISCOVERY_METADATA = BuildWidgetDiscoveryFromCompiledClass(
+    ORDERS_SHIPPING_QUEUE_WIDGET_CLASS,
+    {
+        Name: 'OrdersShippingQueue',
+        Title: 'Shipping Queue',
+        Description:
+            'Batch label printing with weekly throttle quota, box-splitting drawer, and carrier LabelFailed exception lane.',
+        Icon: 'fa-solid fa-truck-fast',
+        SupportedSurfaces: SUPPORTED_SURFACES,
+        DefaultSizeClass: 'lg',
+        DefaultColSpan: 6,
+        DefaultRowSpan: 4,
+        Properties: [
+            {
+                name: 'maxItems',
+                type: 'number',
+                required: false,
+                defaultValue: DEFAULT_MAX_SHIPPING_QUEUE_ITEMS,
+                description: 'Maximum number of shipments displayed.',
+            },
+            {
+                name: 'weeklyLimitDisplay',
+                type: 'number',
+                required: false,
+                description: 'Optional weekly label quota shown in batch print CTA.',
+            },
+        ],
+        SettingsSchema: SHIPPING_QUEUE_SETTINGS_SCHEMA,
+    },
+);
+
+export const ORDERS_SHIPPING_QUEUE_WIDGET_METADATA: OrdersShippingQueueWidgetDiscoveryMetadata =
+    Object.freeze({
+        ...BASE_DISCOVERY_METADATA,
+        SupportedSurfaces: SUPPORTED_SURFACES,
+        id: ORDERS_SHIPPING_QUEUE_WIDGET_CLASS,
+        title: 'Shipping Queue',
+        description:
+            'Batch label printing with weekly throttle quota, box-splitting drawer, and carrier LabelFailed exception lane.',
+        category: 'Orders',
+        icon: 'fa-solid fa-truck-fast',
+        kind: 'compiled-angular',
+        classRegistrationKey: ORDERS_SHIPPING_QUEUE_WIDGET_CLASS,
+        supportedSurfaces: SUPPORTED_SURFACES,
+        defaultSizeClass: 'lg',
+        defaultSpan: { colSpan: 6, rowSpan: 4 },
+        sourceApp: ORDERS_WIDGET_SOURCE_APP,
+    });
+
+export const SHIPPING_QUEUE_FIELDS: readonly (keyof ShippingQueueShipmentRow)[] = [
+    'ID',
+    'OrderHeaderID',
+    'OrderHeader',
+    'ShippingProviderAccountID',
+    'CarrierCode',
+    'PackageSequence',
+    'Status',
+    'TrackingNumber',
+    'ServiceLevel',
+    'LabelFormat',
+    'LastErrorCode',
+    'LastError',
+];
+
+/** Pure summary builder for shipping queue counts and lanes. */
+export function BuildShippingQueueSummary(
+    rows: readonly ShippingQueueShipmentRow[],
+    maxItems = DEFAULT_MAX_SHIPPING_QUEUE_ITEMS,
+): ShippingQueueSummary {
+    const cap = ClampWidgetInteger(maxItems, DEFAULT_MAX_SHIPPING_QUEUE_ITEMS, 1, MAX_SHIPPING_QUEUE_ITEMS_CAP);
+    const failedRows = rows.filter((r) => r.Status === 'LabelFailed');
+    const readyRows = rows.filter((r) => r.Status === 'Pending').slice(0, cap);
+    const activeRows = rows
+        .filter((r) =>
+            r.Status === 'LabelCreated' ||
+            r.Status === 'InTransit' ||
+            r.Status === 'OutForDelivery' ||
+            r.Status === 'Exception',
+        )
+        .slice(0, cap);
+
+    return {
+        PendingCount: rows.filter((r) => r.Status === 'Pending').length,
+        LabelFailedCount: failedRows.length,
+        LabelCreatedCount: rows.filter((r) => r.Status === 'LabelCreated').length,
+        InTransitCount: rows.filter((r) => r.Status === 'InTransit' || r.Status === 'OutForDelivery').length,
+        ExceptionCount: rows.filter((r) => r.Status === 'Exception').length,
+        FailedRows: failedRows.slice(0, cap),
+        ReadyRows: readyRows,
+        ActiveRows: activeRows,
+    };
+}
+
+/** Pure label for the weekly-throttled batch print button (v1 A-3.6). */
+export function FormatBatchPrintLabel(
+    selectedCount: number,
+    remainingWeekly: number | null,
+    weeklyLimit: number | null,
+): string {
+    if (remainingWeekly != null && weeklyLimit != null) {
+        return `Print labels + slips (${selectedCount} selected · ${remainingWeekly} of ${weeklyLimit} remaining this week)`;
+    }
+    return `Print labels + slips (${selectedCount} selected)`;
+}
+
+@RegisterClass(BaseDashboardPart, ORDERS_SHIPPING_QUEUE_WIDGET_CLASS)
+@Component({
+    selector: 'orders-shipping-queue-widget',
+    standalone: true,
+    imports: [
+        FormsModule,
+        MJSurfaceComponent,
+        MJSurfaceHeaderDirective,
+        MJSurfaceBodyDirective,
+        MJCardComponent,
+        MJCardBodyDirective,
+        MJStatTileComponent,
+        MJMetricComponent,
+        MJBadgeComponent,
+        MJIconComponent,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+    ],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <mj-surface
+            class="osq-root"
+            Level="bare"
+            [Frameless]="true"
+            Padding="none"
+            [attr.data-surface]="surface"
+            aria-label="Shipping Queue">
+            <header mjSurfaceHeader class="osq-header">
+                <div class="osq-title-group">
+                    <span class="osq-header-icon" aria-hidden="true">
+                        <i class="fa-solid fa-truck-fast"></i>
+                    </span>
+                    <span class="osq-title">Shipping Queue</span>
+                    @if (Summary.LabelFailedCount > 0) {
+                        <mj-badge Tone="error" Variant="subtle" Size="xs" [Pill]="true">
+                            {{ Summary.LabelFailedCount }} label failed
+                        </mj-badge>
+                    }
+                </div>
+                <div class="osq-actions">
+                    <button
+                        type="button"
+                        class="osq-btn osq-btn--primary"
+                        [disabled]="SelectedIDs.size === 0 || Working"
+                        (click)="PrintSelectedLabels()"
+                        data-testid="shipping-print-batch-btn">
+                        {{ BatchPrintLabel }}
+                    </button>
+                    <button
+                        type="button"
+                        class="osq-btn"
+                        [disabled]="Working"
+                        (click)="loadContent()"
+                        data-testid="shipping-refresh-btn">
+                        {{ IsLoading ? 'Refreshing…' : 'Refresh' }}
+                    </button>
+                </div>
+            </header>
+
+            <div mjSurfaceBody class="osq-body">
+                @if (StatusBanner) {
+                    <div class="osq-banner" data-testid="shipping-status-banner">{{ StatusBanner }}</div>
+                }
+                @if (ErrorMessage) {
+                    <div class="osq-error" data-testid="shipping-error-banner">{{ ErrorMessage }}</div>
+                }
+
+                <mj-card Level="sunken" Padding="sm" Gap="none" class="osq-metrics-card">
+                    <div mjCardBody class="osq-metrics-strip">
+                        <mj-metric
+                            Label="In Transit"
+                            [Value]="Summary.InTransitCount"
+                            Size="sm"
+                            Density="sm"
+                            Tone="info" />
+                        <mj-metric
+                            Label="Label Ready"
+                            [Value]="Summary.LabelCreatedCount"
+                            Size="sm"
+                            Density="sm"
+                            Tone="neutral" />
+                    </div>
+                </mj-card>
+
+                <div class="osq-stats">
+                    <mj-stat-tile
+                        Label="Pending"
+                        [Value]="Summary.PendingCount"
+                        IconName="activity"
+                        [IconTone]="Summary.PendingCount > 0 ? 'warning' : 'neutral'"
+                        [Tone]="Summary.PendingCount > 0 ? 'warning' : 'neutral'"
+                        Size="sm"
+                        Level="elevated"
+                        Elevation="sm" />
+                    <mj-stat-tile
+                        Label="Label Failed"
+                        [Value]="Summary.LabelFailedCount"
+                        IconName="alert-triangle"
+                        [IconTone]="Summary.LabelFailedCount > 0 ? 'error' : 'neutral'"
+                        [Tone]="Summary.LabelFailedCount > 0 ? 'error' : 'neutral'"
+                        Size="sm"
+                        Level="elevated"
+                        Elevation="sm" />
+                    <mj-stat-tile
+                        Label="Exceptions"
+                        [Value]="Summary.ExceptionCount"
+                        IconName="alert-triangle"
+                        [IconTone]="Summary.ExceptionCount > 0 ? 'error' : 'neutral'"
+                        [Tone]="Summary.ExceptionCount > 0 ? 'error' : 'neutral'"
+                        Size="sm"
+                        Level="elevated"
+                        Elevation="sm" />
+                </div>
+
+                @if (Summary.FailedRows.length > 0) {
+                    <mj-card Level="sunken" Padding="sm" class="osq-failed-lane" data-testid="shipping-label-failed-lane">
+                        <div mjCardBody>
+                            <div class="osq-lane-header">
+                                <span class="osq-lane-title osq-lane-title--error">Label Failed — Action Required</span>
+                                <button
+                                    type="button"
+                                    class="osq-btn osq-btn--danger"
+                                    [disabled]="Working"
+                                    (click)="RetryFailedLabels()"
+                                    data-testid="shipping-retry-failed-btn">
+                                    Retry failed ({{ Summary.FailedRows.length }})
+                                </button>
+                            </div>
+                            @for (row of Summary.FailedRows; track row.ID) {
+                                <mj-row Density="sm" Tone="error" [Interactive]="true" (AfterSelect)="OpenShipment(row.ID)">
+                                    <span mjRowLeading class="osq-row-leading">
+                                        <input
+                                            type="checkbox"
+                                            [checked]="SelectedIDs.has(row.ID)"
+                                            (click)="$event.stopPropagation()"
+                                            (change)="ToggleSelect(row.ID)" />
+                                        <mj-icon Name="alert-triangle" Size="sm" Tone="error" [Decorative]="true" />
+                                    </span>
+                                    <div mjRowContent>
+                                        <div class="osq-row-main">
+                                            {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                        </div>
+                                        <div class="osq-row-sub osq-row-sub--error">
+                                            {{ row.LastErrorCode || 'Error' }}: {{ row.LastError || 'Label creation failed' }}
+                                        </div>
+                                    </div>
+                                    <span mjRowTrailing>
+                                        <mj-badge Tone="error" Variant="subtle" Size="xs" [Pill]="true">
+                                            LabelFailed
+                                        </mj-badge>
+                                    </span>
+                                </mj-row>
+                            }
+                        </div>
+                    </mj-card>
+                }
+
+                <div class="osq-section">
+                    <div class="osq-lane-header">
+                        <span class="osq-lane-title">Ready to Label ({{ Summary.ReadyRows.length }})</span>
+                    </div>
+                    @if (Summary.ReadyRows.length === 0 && !IsLoading) {
+                        <div class="osq-empty">No pending boxes waiting for labels.</div>
+                    }
+                    @for (row of Summary.ReadyRows; track row.ID) {
+                        <mj-row Density="sm" Tone="neutral" [Interactive]="true" (AfterSelect)="OpenShipment(row.ID)">
+                            <span mjRowLeading class="osq-row-leading">
+                                <input
+                                    type="checkbox"
+                                    [checked]="SelectedIDs.has(row.ID)"
+                                    (click)="$event.stopPropagation()"
+                                    (change)="ToggleSelect(row.ID)" />
+                                <mj-icon Name="activity" Size="sm" Tone="warning" [Decorative]="true" />
+                            </span>
+                            <div mjRowContent>
+                                <div class="osq-row-main">
+                                    {{ row.OrderHeader || row.OrderHeaderID }} · Box #{{ row.PackageSequence }}
+                                </div>
+                                <div class="osq-row-sub">
+                                    {{ row.CarrierCode || 'Default carrier' }} · {{ row.ServiceLevel || 'Default service' }} · {{ row.LabelFormat || 'PDF' }}
+                                </div>
+                            </div>
+                            <div mjRowTrailing class="osq-row-trailing">
+                                <button
+                                    type="button"
+                                    class="osq-btn osq-btn--sm"
+                                    (click)="$event.stopPropagation(); OpenSplitDrawer(row)"
+                                    data-testid="shipping-split-box-btn">
+                                    Split box
+                                </button>
+                                <mj-badge [Tone]="StatusTone(row.Status)" Variant="subtle" Size="xs" [Pill]="true">
+                                    {{ row.Status }}
+                                </mj-badge>
+                            </div>
+                        </mj-row>
+                    }
+                </div>
+
+                @if (SplitDrawerOrderID) {
+                    <mj-card Level="elevated" Padding="sm" class="osq-drawer" data-testid="shipping-box-split-drawer">
+                        <div mjCardBody>
+                            <div class="osq-lane-header">
+                                <span class="osq-lane-title">Split Box — Order {{ SplitDrawerOrderLabel }}</span>
+                                <button type="button" class="osq-btn osq-btn--sm" (click)="CloseSplitDrawer()">Close</button>
+                            </div>
+                            <div class="osq-drawer-fields">
+                                <label class="osq-field">
+                                    <span>Weight (LB)</span>
+                                    <input type="number" min="0.1" step="0.1" [(ngModel)]="SplitWeightValue" />
+                                </label>
+                                <label class="osq-field">
+                                    <span>Service Level</span>
+                                    <input type="text" [(ngModel)]="SplitServiceLevel" placeholder="e.g. FEDEX_GROUND" />
+                                </label>
+                                <button
+                                    type="button"
+                                    class="osq-btn osq-btn--primary"
+                                    [disabled]="Working"
+                                    (click)="SaveBoxSplit()"
+                                    data-testid="shipping-save-split-btn">
+                                    Save box plan
+                                </button>
+                            </div>
+                        </div>
+                    </mj-card>
+                }
+            </div>
+        </mj-surface>
+    `,
+    styles: [
+        `
+            :host {
+                display: block;
+                min-width: 0;
+            }
+            .osq-root {
+                display: flex;
+                flex-direction: column;
+                gap: var(--mj-space-3, 12px);
+                color: var(--mj-text-primary);
+                width: 100%;
+                min-width: 0;
+            }
+            .osq-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: var(--mj-space-2, 8px);
+                flex-wrap: wrap;
+            }
+            .osq-title-group {
+                display: flex;
+                align-items: center;
+                gap: var(--mj-space-2, 8px);
+            }
+            .osq-header-icon {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: var(--mj-space-7, 28px);
+                height: var(--mj-space-7, 28px);
+                border-radius: var(--mj-radius-md, 8px);
+                background: var(--mj-bg-surface-sunken);
+                color: var(--mj-brand-primary);
+                font-size: var(--mj-text-sm, 13px);
+            }
+            .osq-title {
+                font-weight: var(--mj-font-semibold, 600);
+                font-size: var(--mj-text-sm, 13px);
+                color: var(--mj-text-primary);
+            }
+            .osq-actions {
+                display: flex;
+                align-items: center;
+                gap: var(--mj-space-2, 8px);
+                flex-wrap: wrap;
+            }
+            .osq-body {
+                display: flex;
+                flex-direction: column;
+                gap: var(--mj-space-2, 8px);
+            }
+            .osq-metrics-card {
+                width: 100%;
+            }
+            .osq-metrics-strip {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: var(--mj-space-2, 8px);
+            }
+            .osq-stats {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+                gap: var(--mj-space-2, 8px);
+            }
+            .osq-failed-lane {
+                border: 1px solid var(--mj-status-error);
+            }
+            .osq-section {
+                display: flex;
+                flex-direction: column;
+                gap: var(--mj-space-2, 8px);
+            }
+            .osq-lane-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: var(--mj-space-2, 8px);
+                margin-bottom: var(--mj-space-2, 8px);
+            }
+            .osq-lane-title {
+                font-weight: var(--mj-font-semibold, 600);
+                font-size: var(--mj-text-sm, 13px);
+                color: var(--mj-text-secondary);
+            }
+            .osq-lane-title--error {
+                color: var(--mj-status-error);
+            }
+            .osq-row-leading {
+                display: inline-flex;
+                align-items: center;
+                gap: var(--mj-space-2, 8px);
+            }
+            .osq-row-trailing {
+                display: inline-flex;
+                align-items: center;
+                gap: var(--mj-space-2, 8px);
+            }
+            .osq-row-main {
+                font-weight: 500;
+                color: var(--mj-text-primary);
+            }
+            .osq-row-sub {
+                font-size: var(--mj-text-xs, 12px);
+                color: var(--mj-text-muted);
+            }
+            .osq-row-sub--error {
+                color: var(--mj-status-error);
+            }
+            .osq-btn {
+                padding: 6px 10px;
+                border-radius: var(--mj-radius-sm, 6px);
+                border: 1px solid var(--mj-border-default);
+                background: var(--mj-bg-surface);
+                color: var(--mj-text-primary);
+                font-size: var(--mj-text-xs, 12px);
+                cursor: pointer;
+            }
+            .osq-btn--primary {
+                background: var(--mj-brand-primary);
+                color: var(--mj-text-inverse);
+                border-color: var(--mj-brand-primary);
+            }
+            .osq-btn--danger {
+                background: var(--mj-status-error);
+                color: var(--mj-text-inverse);
+                border-color: var(--mj-status-error);
+            }
+            .osq-btn--sm {
+                padding: 4px 8px;
+            }
+            .osq-btn:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+            .osq-banner {
+                padding: 8px 10px;
+                border-radius: var(--mj-radius-sm, 6px);
+                background: var(--mj-bg-surface-sunken);
+                color: var(--mj-text-primary);
+                font-size: var(--mj-text-xs, 12px);
+            }
+            .osq-error {
+                padding: 8px 10px;
+                border-radius: var(--mj-radius-sm, 6px);
+                border: 1px solid var(--mj-status-error);
+                color: var(--mj-status-error);
+                font-size: var(--mj-text-xs, 12px);
+            }
+            .osq-empty {
+                padding: 12px;
+                text-align: center;
+                color: var(--mj-text-muted);
+                font-size: var(--mj-text-xs, 12px);
+            }
+            .osq-drawer {
+                border: 1px solid var(--mj-border-strong);
+            }
+            .osq-drawer-fields {
+                display: flex;
+                flex-wrap: wrap;
+                gap: var(--mj-space-2, 8px);
+                align-items: flex-end;
+            }
+            .osq-field {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                font-size: var(--mj-text-xs, 12px);
+                color: var(--mj-text-secondary);
+            }
+            .osq-field input {
+                padding: 5px 8px;
+                border: 1px solid var(--mj-border-default);
+                border-radius: var(--mj-radius-sm, 6px);
+                background: var(--mj-bg-surface);
+                color: var(--mj-text-primary);
+            }
+        `,
+    ],
+})
+export class OrdersShippingQueueWidgetComponent
+    extends BaseDashboardPart
+    implements OrdersWidgetHostProps, CompiledWidgetComponentInstance
+{
+    public static readonly WidgetDiscoveryMetadata: OrdersShippingQueueWidgetDiscoveryMetadata =
+        ORDERS_SHIPPING_QUEUE_WIDGET_METADATA;
+
+    private readonly nav = inject(NavigationService, { optional: true });
+    private _widgetHostProps: OrdersWidgetHostProps | null = null;
+    private hasInitialized = false;
+    private isDestroyed = false;
+    private loadSequence = 0;
+    private loadedRows: ShippingQueueShipmentRow[] = [];
+
+    @Input() public componentRole: 'widget' = 'widget';
+    @Input() public surface: OrdersWidgetSurface = 'dashboard';
+    @Input() public placementId = '';
+    @Input() public sizeClass: OrdersWidgetSizeClass = 'lg';
+    @Input() public hostContext: OrdersWidgetHostContext = {};
+    @Input() public userSettings: Readonly<OrdersWidgetJsonObject> = {};
+    @Input() public settingsSchema?: OrdersWidgetSettingsSchema = SHIPPING_QUEUE_SETTINGS_SCHEMA;
+
+    @Input() public onOpenRecord: (request: OrdersWidgetOpenRecordRequest) => void | Promise<void> =
+        () => undefined;
+    @Input() public onInvokeAction: (
+        request: OrdersWidgetInvokeActionRequest,
+    ) => Promise<OrdersWidgetInvokeActionResult> = async () => ({
+        success: false,
+        message: 'No action host handler attached.',
+    });
+    @Input() public onNotify: (request: OrdersWidgetNotifyRequest) => void = () => undefined;
+    @Input() public onSaveUserSettings: (
+        settings: OrdersWidgetJsonObject,
+    ) => Promise<void> | void = () => undefined;
+
+    @Input() public MaxItems: number = DEFAULT_MAX_SHIPPING_QUEUE_ITEMS;
+    @Input() public WeeklyLimitDisplay: number | null = null;
+    @Input() public UserStateScope: string | null = null;
+    @Output() public UserSettingsChanged: EventEmitter<OrdersWidgetJsonObject> = new EventEmitter<OrdersWidgetJsonObject>();
+
+    public Working = false;
+    public StatusBanner: string | null = null;
+    public RemainingWeeklyQuota: number | null = null;
+    public SelectedIDs = new Set<string>();
+    public Summary: ShippingQueueSummary = BuildShippingQueueSummary([]);
+
+    public SplitDrawerOrderID: string | null = null;
+    public SplitDrawerOrderLabel = '';
+    public SplitDrawerShipmentID: string | null = null;
+    public SplitWeightValue = 1;
+    public SplitServiceLevel = '';
+
+    @Input()
+    public set WidgetHostProps(value: OrdersWidgetHostProps | null) {
+        this._widgetHostProps = value;
+        if (value) {
+            this.componentRole = value.componentRole;
+            this.surface = value.surface;
+            this.placementId = value.placementId;
+            this.sizeClass = value.sizeClass;
+            this.hostContext = value.hostContext;
+            this.userSettings = value.userSettings;
+            this.settingsSchema = value.settingsSchema ?? SHIPPING_QUEUE_SETTINGS_SCHEMA;
+            this.onOpenRecord = value.onOpenRecord;
+            this.onInvokeAction = value.onInvokeAction;
+            this.onNotify = value.onNotify;
+            this.onSaveUserSettings = value.onSaveUserSettings;
+            if (this.hasInitialized && !this.isDestroyed) {
+                void this.loadContent();
+            }
+        }
+    }
+    public get WidgetHostProps(): OrdersWidgetHostProps | null {
+        return this._widgetHostProps;
+    }
+
+    constructor(@Inject(ChangeDetectorRef) cdr: ChangeDetectorRef) {
+        super(cdr);
+    }
+
+    public get EffectiveMaxItems(): number {
+        return ResolveNumericWidgetSetting({
+            key: 'maxItems',
+            hostUserSettings: this._widgetHostProps?.userSettings,
+            localUserSettings: this.userSettings,
+            panelConfig: this.Panel?.config,
+            fallbackInput: this.MaxItems,
+            defaultValue: DEFAULT_MAX_SHIPPING_QUEUE_ITEMS,
+            min: 1,
+            max: MAX_SHIPPING_QUEUE_ITEMS_CAP,
+        });
+    }
+
+    public get BatchPrintLabel(): string {
+        return FormatBatchPrintLabel(this.SelectedIDs.size, this.RemainingWeeklyQuota, this.WeeklyLimitDisplay);
+    }
+
+    public StatusTone(status: ShippingQueueShipmentStatus): OrdersPrimitiveTone {
+        if (status === 'LabelFailed' || status === 'Exception') return 'error';
+        if (status === 'Delivered') return 'success';
+        if (status === 'Pending') return 'warning';
+        return 'info';
+    }
+
+    public ToggleSelect(id: string): void {
+        if (this.SelectedIDs.has(id)) this.SelectedIDs.delete(id);
+        else this.SelectedIDs.add(id);
+        this.cdr.markForCheck();
+    }
+
+    public OpenSplitDrawer(row: ShippingQueueShipmentRow): void {
+        this.SplitDrawerOrderID = row.OrderHeaderID;
+        this.SplitDrawerOrderLabel = row.OrderHeader ?? row.OrderHeaderID;
+        this.SplitDrawerShipmentID = row.ID;
+        this.SplitServiceLevel = row.ServiceLevel ?? '';
+        this.cdr.markForCheck();
+    }
+
+    public CloseSplitDrawer(): void {
+        this.SplitDrawerOrderID = null;
+        this.SplitDrawerShipmentID = null;
+        this.cdr.markForCheck();
+    }
+
+    protected override initialize(): void {
+        this.hasInitialized = true;
+        queueMicrotask(() => {
+            if (!this.isDestroyed) {
+                void this.loadContent();
+            }
+        });
+    }
+
+    protected override cleanup(): void {
+        this.isDestroyed = true;
+        this.loadSequence += 1;
+    }
+
+    public override async loadContent(): Promise<void> {
+        const seq = ++this.loadSequence;
+        this.ErrorMessage = null;
+
+        const provider: IMetadataProvider | null = this.ProviderToUse ?? null;
+        if (!provider || !CanReadOrdersEntity(provider, MJO_ENTITIES.OrderShipment)) {
+            this.loadedRows = [];
+            this.Summary = BuildShippingQueueSummary([], this.EffectiveMaxItems);
+            this.cdr.markForCheck();
+            return;
+        }
+        this.IsLoading = true;
+        this.cdr.markForCheck();
+
+        try {
+            const rv = RunView.FromMetadataProvider(provider);
+            const params: RunViewParams = {
+                EntityName: MJO_ENTITIES.OrderShipment,
+                ExtraFilter: `Status IN ('Pending', 'LabelFailed', 'LabelCreated', 'InTransit', 'OutForDelivery', 'Exception')`,
+                Fields: [...SHIPPING_QUEUE_FIELDS],
+                OrderBy: 'Status ASC, PackageSequence ASC',
+                MaxRows: SHIPPING_QUEUE_QUERY_LIMIT,
+                ResultType: 'simple',
+            };
+            const results = await rv.RunViews([params], provider.CurrentUser);
+            if (this.isDestroyed || seq !== this.loadSequence) return;
+            const res = results?.[0];
+            if (!res || !res.Success) {
+                throw new Error(res?.ErrorMessage || 'Could not load shipping queue.');
+            }
+            this.loadedRows = (res.Results as ShippingQueueShipmentRow[] | undefined) ?? [];
+            this.Summary = BuildShippingQueueSummary(this.loadedRows, this.EffectiveMaxItems);
+        } catch (err) {
+            if (this.isDestroyed || seq !== this.loadSequence) return;
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not load shipping queue.';
+        } finally {
+            if (!this.isDestroyed && seq === this.loadSequence) {
+                this.IsLoading = false;
+                this.cdr.markForCheck();
+            }
+        }
+    }
+
+    public async PrintSelectedLabels(): Promise<void> {
+        const ids = [...this.SelectedIDs];
+        if (ids.length === 0) return;
+        this.Working = true;
+        this.ErrorMessage = null;
+        this.StatusBanner = null;
+        this.cdr.markForCheck();
+        try {
+            const createOp = new OrdersCreateShipmentLabelsOperation();
+            const res = await createOp.Execute({ OrderShipmentIDs: ids, Preview: false });
+            if (!res.Success || !res.Output) {
+                throw new Error(res.ErrorMessage || 'Label creation failed.');
+            }
+            const out = res.Output;
+            this.RemainingWeeklyQuota = out.RemainingWeeklyQuota ?? this.RemainingWeeklyQuota;
+            const createdIDs = out.Created.map((c) => c.OrderShipmentID);
+            if (createdIDs.length > 0) {
+                const docOp = new OrdersGetShipmentDocumentsOperation();
+                await docOp.Execute({ OrderShipmentIDs: createdIDs, IncludePackingSlips: true });
+            }
+            this.StatusBanner = `Created ${out.Created.length} label(s), ${out.Failed.length} failed, ${out.Throttled.length} throttled.`;
+            this.SelectedIDs.clear();
+            await this.loadContent();
+        } catch (err) {
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not create labels.';
+        } finally {
+            this.Working = false;
+            this.cdr.markForCheck();
+        }
+    }
+
+    public async RetryFailedLabels(): Promise<void> {
+        const failedIDs = this.Summary.FailedRows.map((r) => r.ID);
+        if (failedIDs.length === 0) return;
+        this.Working = true;
+        this.ErrorMessage = null;
+        this.cdr.markForCheck();
+        try {
+            const retryOp = new OrdersRetryShipmentLabelsOperation();
+            const res = await retryOp.Execute({ OrderShipmentIDs: failedIDs, Preview: false });
+            if (!res.Success || !res.Output) throw new Error(res.ErrorMessage || 'Retry failed.');
+            this.StatusBanner = `Retried ${res.Output.Attempted}: ${res.Output.Succeeded} succeeded, ${res.Output.Adopted} adopted, ${res.Output.Failed} failed.`;
+            await this.loadContent();
+        } catch (err) {
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not retry failed labels.';
+        } finally {
+            this.Working = false;
+            this.cdr.markForCheck();
+        }
+    }
+
+    public async SaveBoxSplit(): Promise<void> {
+        if (!this.SplitDrawerOrderID) return;
+        this.Working = true;
+        this.ErrorMessage = null;
+        this.cdr.markForCheck();
+        try {
+            const planOp = new OrdersPlanShipmentsOperation();
+            const res = await planOp.Execute({
+                OrderHeaderID: this.SplitDrawerOrderID,
+                Boxes: [
+                    {
+                        OrderShipmentID: this.SplitDrawerShipmentID,
+                        ServiceLevel: this.SplitServiceLevel || null,
+                        WeightValue: this.SplitWeightValue,
+                        WeightUnit: 'LB',
+                        Lines: [],
+                    },
+                ],
+            });
+            if (!res.Success || !res.Output?.Success) {
+                throw new Error(res.ErrorMessage || res.Output?.Message || 'Could not update box plan.');
+            }
+            this.StatusBanner = 'Box plan updated.';
+            this.CloseSplitDrawer();
+            await this.loadContent();
+        } catch (err) {
+            this.ErrorMessage = err instanceof Error ? err.message : 'Could not save box split.';
+        } finally {
+            this.Working = false;
+            this.cdr.markForCheck();
+        }
+    }
+
+    public OpenShipment(id: string): void {
+        if (!id) return;
+        if (this.Panel && this.NavigationRequested.observers.length > 0) {
+            this.RequestOpenEntityRecord(MJO_ENTITIES.OrderShipment, id, 'view');
+            return;
+        }
+        const request: OrdersWidgetOpenRecordRequest = {
+            entityName: MJO_ENTITIES.OrderShipment,
+            primaryKey: [{ fieldName: 'ID', value: id }],
+            openMode: 'default',
+        };
+        if (this._widgetHostProps?.onOpenRecord) {
+            void this._widgetHostProps.onOpenRecord(request);
+            return;
+        }
+        if (this.nav && typeof this.nav.OpenEntityRecord === 'function') {
+            this.nav.OpenEntityRecord(MJO_ENTITIES.OrderShipment, CompositeKey.FromID(id));
+            return;
+        }
+        void this.onOpenRecord(request);
+    }
+}
+
+export function LoadOrdersShippingQueueWidget(): void {
+    void OrdersShippingQueueWidgetComponent;
+}
