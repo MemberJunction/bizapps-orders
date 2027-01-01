@@ -10,21 +10,11 @@
     <!-- ========================================
          FIELD PANELS
          ======================================== -->
-    <!-- Details Section -->
-    <mj-collapsible-panel
-        SectionKey="details"
-        SectionName="Details"
-        Icon="fa fa-align-left"
-        [Form]="this"
-        [FormContext]="formContext">
-
-    </mj-collapsible-panel>
-
     <!-- Measurement Section -->
     <mj-collapsible-panel
         SectionKey="measurement"
         SectionName="Measurement"
-        Icon="fa fa-info-circle"
+        Icon="fa-solid fa-circle-info"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -127,6 +117,14 @@
             [FormContext]="formContext"
             LinkType="Record"
         ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="SourceRecordUUID"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
 
     </mj-collapsible-panel>
 
@@ -134,7 +132,7 @@
     <mj-collapsible-panel
         SectionKey="revenueRecognition"
         SectionName="Revenue Recognition"
-        Icon="fa fa-info-circle"
+        Icon="fa-solid fa-circle-info"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -184,7 +182,7 @@
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa fa-cog"
+        Icon="fa-solid fa-gear"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -216,7 +214,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsOrdersOrderLineProgressMeasurements"
         SectionName="Order Line Progress Measurements"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-chart-line"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"

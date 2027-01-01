@@ -24,36 +24,60 @@
  */
 import { BaseEntity, BaseRemotableOperation, CompositeKey, LogError, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
 import {
+    IsFreeOrderFlag,
     OrdersIssueExternalInvoiceOperation as OrdersIssueExternalInvoiceOperationBase,
     type OrdersIssueExternalInvoiceInput,
     type OrdersIssueExternalInvoiceOutput,
     type OrdersIssueExternalInvoiceResultCode,
+    BuildExternalReferenceUrl,
     ParseAddressSnapshot,
-    Today,
     type OrderAddressSnapshot,
 } from '@mj-biz-apps/orders-entities';
 
 import type { BaseInvoiceRail, RailCustomerFacts } from './BaseInvoiceRail.js';
 import {
+    ActiveRoleHolderIDs,
+    CreateTaskAssignment,
+    CreateTaskLink,
+    PERSON_ENTITY as TASK_PERSON_ENTITY,
+    requireSubclass,
+    TASK_ENTITY,
+    TASK_TYPE_ENTITY,
+} from './ConcessionApprovalTask.js';
+import {
     ADDRESS_ENTITY,
     EXTERNAL_CUSTOMER_ENTITY,
     EXTERNAL_INVOICE_ENTITY,
+    INSTALMENT_LINE_ALLOCATION_ENTITY,
     ORDER_HEADER_ENTITY,
     ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
     ORGANIZATION_ENTITY,
     PAYMENT_LINE_ENTITY,
     PERSON_ENTITY,
 } from './entity-names.js';
+import { OrdersSettings } from './OrdersSettings.js';
+import { ResolvePersonIDsForUsers } from './person-user-link.js';
+import type { mjBizAppsTasksTaskEntity, mjBizAppsTasksTaskTypeEntity } from '@mj-biz-apps/tasks-entities';
 import {
     BuildExternalInvoicePayload,
     DecideInvoiceable,
+    ExternalInvoiceDate,
     money,
     type BillingUnitKey,
     type ExternalInvoiceStatus,
     type ExternalInvoiceUnitFacts,
 } from './ExternalInvoiceBehavior.js';
 import { FindInvoiceRailForCompany } from './InvoiceRailResolver.js';
+import { CheckRailCallerPermissions, type RailEntityRequirement } from './RailCallerPermission.js';
+
+/** Entity write permissions required before an external invoice send or sweep touches the rail. */
+export const ISSUE_EXTERNAL_INVOICE_PERMISSIONS: readonly RailEntityRequirement[] = Object.freeze([
+    { EntityName: EXTERNAL_INVOICE_ENTITY, Action: 'Create' },
+    { EntityName: EXTERNAL_INVOICE_ENTITY, Action: 'Update' },
+    { EntityName: EXTERNAL_CUSTOMER_ENTITY, Action: 'Create' },
+]);
 import { MAX_DOCUMENT_NUMBER_LENGTH, ReissueDocumentNumber } from './InvoiceBehavior.js';
 import { BuildInvoiceDocuments } from './InvoiceBuilder.js';
 import { EscapeText, RequireUUID } from './sql-guards.js';
@@ -70,9 +94,12 @@ interface OrderRow extends Record<string, unknown> {
     BillToPersonID: string | null;
     BillToOrganization: string | null;
     BillToPerson: string | null;
+    BillToAddressID?: string | null;
+    BillToAddressSnapshot?: string | null;
     ConfirmedAt: string | Date | null;
     DueDate: string | Date | null;
     ExternalDocumentNumber: string | null;
+    IsFreeOrder?: boolean | number | null;
 }
 
 interface ScheduleRow extends Record<string, unknown> {
@@ -85,6 +112,7 @@ interface ScheduleRow extends Record<string, unknown> {
     Status: string;
     DocumentNumber: string | null;
     InvoicedAt: string | Date | null;
+    InvoiceText?: string | null;
 }
 
 /** An `ExternalInvoice` row, as the operations read it. */
@@ -212,6 +240,9 @@ export async function IssueOneUnit(
     }
     const order = orderResult.Results?.[0];
     if (!order) return refuse('ERROR', `No order with ID ${unit.OrderHeaderID}.`);
+    if (IsFreeOrderFlag(order.IsFreeOrder)) {
+        return refuse('ERROR', `Order ${order.OrderNumber} is a free order ($0 billed), so no external invoice can be issued for it.`);
+    }
 
     const scheduleSupported = ScheduleSupported(provider);
     let scheduleRows: ScheduleRow[] = [];
@@ -226,13 +257,13 @@ export async function IssueOneUnit(
         }
         scheduleRows = (s.Results ?? []).filter((r) => r.Status !== 'Canceled');
     } else if (unit.OrderHeaderPaymentScheduleID) {
-        return refuse('ERROR', 'This database has no payment-schedule table yet (PR #220); an instalment cannot be named.');
+        return refuse('ERROR', 'This database has no payment-schedule table yet (PR #220); an installment cannot be named.');
     }
     const row = unit.OrderHeaderPaymentScheduleID
         ? scheduleRows.find((r) => String(r.ID).toLowerCase() === unit.OrderHeaderPaymentScheduleID!.toLowerCase())
         : undefined;
     if (unit.OrderHeaderPaymentScheduleID && !row) {
-        return refuse('ERROR', `Instalment ${unit.OrderHeaderPaymentScheduleID} is not a live instalment of order ${order.OrderNumber}.`);
+        return refuse('ERROR', `Installment ${unit.OrderHeaderPaymentScheduleID} is not a live installment of order ${order.OrderNumber}.`);
     }
 
     // 2. Whose rail bills this unit: the ORDER's company (golive #311), so the customer pays the
@@ -265,6 +296,8 @@ export async function IssueOneUnit(
     if (!rail) {
         return refuse('NO_RAIL', `${companyNameOr(order, companyID)} has no external invoice rail configured; this order is invoiced natively.`);
     }
+    const denied = CheckRailCallerPermissions(provider, user, ISSUE_EXTERNAL_INVOICE_PERMISSIONS);
+    if (denied) return refuse('ERROR', denied);
     // A mis-configured rail is an ERROR for the operation, not a Failed row for the unit: one bad
     // provider row must not poison every unit in a sweep, and a preview must surface it (finding 7).
     const ready = await rail.CheckConfiguration();
@@ -318,6 +351,29 @@ export async function IssueOneUnit(
         );
     }
 
+    let rowAllocations: Array<{ OrderLineID: string; Amount: number; InvoiceText: string | null }> = [];
+    if (row && (!provider.Entities || provider.Entities.some((e) => e.Name === INSTALMENT_LINE_ALLOCATION_ENTITY))) {
+        const allocResult = await rv.RunView<{ OrderLineID: string; Amount: number; InvoiceText?: string | null }>(
+            {
+                EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY,
+                ExtraFilter: `OrderHeaderPaymentScheduleID = '${RequireUUID(String(row.ID), 'OrderHeaderPaymentScheduleID')}'`,
+                Fields: ['OrderLineID', 'Amount', 'InvoiceText'],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        // A failed read is not "no allocations": falling back to a single summary line would hide the error.
+        if (!allocResult.Success) {
+            throw new Error(`Could not read the line allocations of installment ${row.InstallmentNumber} on order ${order.OrderNumber}, so nothing was sent: ${allocResult.ErrorMessage}`);
+        }
+        rowAllocations = (allocResult.Results ?? []).map((a) => ({
+            OrderLineID: String(a.OrderLineID),
+            Amount: Number(a.Amount),
+            InvoiceText: a.InvoiceText ?? null,
+        }));
+    }
+
     const unitFacts: ExternalInvoiceUnitFacts = row
         ? {
               CompanyID: companyID,
@@ -326,6 +382,8 @@ export async function IssueOneUnit(
               DueDate: isoDate(row.DueDate),
               Amount: Number(row.Amount),
               DocumentNumber: row.DocumentNumber,
+              InvoiceText: row.InvoiceText ?? null,
+              ...(rowAllocations.length > 0 ? { Allocations: rowAllocations } : {}),
           }
         : {
               CompanyID: companyID,
@@ -335,7 +393,10 @@ export async function IssueOneUnit(
               Amount: doc.Gross,
               DocumentNumber: wholeOrderNumber!,
           };
-    const invoiceDate = isoDate(row?.InvoicedAt ?? order.ConfirmedAt) ?? Today();
+    // The business zone has to be loaded before an instant is read as a business day: unloaded, the
+    // engine answers in UTC and the evening's invoices go out dated tomorrow (bc-aidp-next-golive#517).
+    await BusinessTimeZoneEngine.Instance.Config(false, user, provider);
+    const invoiceDate = ExternalInvoiceDate(row?.InvoicedAt ?? order.ConfirmedAt);
     const payload = BuildExternalInvoicePayload(
         doc,
         unitFacts,
@@ -344,12 +405,12 @@ export async function IssueOneUnit(
         await PaidOnBillingUnit(order.ID, row ? String(row.ID) : null, provider, user),
     );
     if (payload.OK === false) {
-        // Two refusals are permanent facts about the unit's MONEY (part-paid, does not tie): record
-        // them once as Failed so the sweep skips them and the queue shows them. The others (nothing
-        // owed, a credit memo, an instalment not yet issued) are states that resolve on their own and
-        // are simply refused.
+        // Three refusals are permanent facts about the unit's MONEY (part-paid, does not tie, allocates
+        // a line that is not on the document): record them once as Failed so the sweep skips them and
+        // the queue shows them. The others (nothing owed, a credit memo, an instalment not yet issued)
+        // are states that resolve on their own and are simply refused.
         const partPaid = /already has .* applied/.test(payload.Reason);
-        const tie = /does not tie/.test(payload.Reason);
+        const tie = /does not tie|not on the document/.test(payload.Reason);
         const code: OrdersIssueExternalInvoiceResultCode = partPaid ? 'PART_PAID' : tie ? 'TIE_FAILED' : 'NOT_INVOICEABLE';
         const failedID =
             opts.Preview || !(partPaid || tie)
@@ -498,6 +559,27 @@ export async function IssueOneUnit(
     // 9. Denormalise onto the instalment row (the #239/#242 contract) and, best effort, the header.
     if (row) await stampScheduleRow(provider, user, String(row.ID), { ExternalSystem: rail.Config.TypeCode, ExternalInvoiceRef: ref, SentAt: sentAt });
     await stampHeaderDocumentNumber(provider, user, order, rail.Config.PaymentProviderID, payload.Payload.DocumentNumber);
+    // The notice and its settings are Bill.com's ("review and send in Bill.com"); another rail sends
+    // its own invoices, so it raises none.
+    if (rail.Config.TypeCode === BILLCOM_RAIL_TYPE_CODE) {
+        await notifyInvoiceReadyOnRail(
+            provider,
+            user,
+            {
+                OrderHeaderID: order.ID,
+                OrderNumber: order.OrderNumber,
+                CustomerName: String(order.BillToOrganization ?? order.BillToPerson ?? ''),
+                ExternalInvoiceID: externalInvoiceID,
+                ExternalInvoiceRef: ref,
+                ExternalInvoiceUrl: BuildExternalReferenceUrl(OrdersSettings.ExternalReferenceUrlPattern(rail.Config.TypeCode, 'Invoice'), ref, rail.Config.IsLiveMode),
+                DocumentNumber: payload.Payload.DocumentNumber,
+                Amount: payload.Payload.Amount,
+                DueDate: payload.Payload.DueDate,
+                RailName: rail.Config.Name,
+                SentAt: sentAt.toISOString(),
+            },
+        );
+    }
 
     return {
         Success: true,
@@ -722,7 +804,7 @@ export async function stampScheduleRow(
     if (!(await entity.InnerLoad(CompositeKey.FromID(scheduleID)))) return;
     entity.SetMany(fields, true);
     if (!(await entity.Save())) {
-        LogError(`Instalment ${scheduleID} could not be stamped with the rail reference: ${entity.LatestResult?.CompleteMessage ?? 'unknown'}`);
+        LogError(`Installment ${scheduleID} could not be stamped with the rail reference: ${entity.LatestResult?.CompleteMessage ?? 'unknown'}`);
     }
 }
 
@@ -916,34 +998,158 @@ async function orderBillToAddress(order: OrderRow, provider: IMetadataProvider, 
 
 async function loadPartyFacts(orgID: string | null, personID: string | null, provider: IMetadataProvider, user: UserInfo): Promise<RailCustomerFacts | null> {
     const rv = new RunView(provider as unknown as IRunViewProvider);
+    let party: Record<string, unknown> | undefined;
     if (orgID) {
         const r = await rv.RunView<Record<string, unknown>>({ EntityName: ORGANIZATION_ENTITY, ExtraFilter: `ID = '${orgID}'`, ResultType: 'simple' }, user);
-        const o = r.Results?.[0];
-        if (!o) return null;
-        return {
-            PartyKind: 'Organization',
-            PartyID: orgID,
-            Name: OrganizationCustomerName(o),
-            Email: (o.Email as string | null) ?? (o.PrimaryEmail as string | null) ?? null,
-            AddressLines: [o.PrimaryAddressLine1, o.PrimaryAddressLine2].filter(Boolean).map(String),
-            City: (o.PrimaryAddressCity as string | null) ?? null,
-            State: (o.PrimaryAddressState as string | null) ?? null,
-            PostalCode: (o.PrimaryAddressPostalCode as string | null) ?? null,
-            Country: (o.PrimaryAddressCountry as string | null) ?? null,
-        };
+        party = r.Results?.[0];
+    } else {
+        const r = await rv.RunView<Record<string, unknown>>({ EntityName: PERSON_ENTITY, ExtraFilter: `ID = '${personID}'`, ResultType: 'simple' }, user);
+        party = r.Results?.[0];
     }
-    const r = await rv.RunView<Record<string, unknown>>({ EntityName: PERSON_ENTITY, ExtraFilter: `ID = '${personID}'`, ResultType: 'simple' }, user);
-    const p = r.Results?.[0];
-    if (!p) return null;
+    if (!party) return null;
+
+    const rawAccountNumber = party.AccountNumber ?? party.Code ?? null;
+    const accountNumber = rawAccountNumber != null && String(rawAccountNumber).trim() ? String(rawAccountNumber).trim() : null;
+
     return {
-        PartyKind: 'Person',
-        PartyID: personID!,
-        Name: PersonCustomerName(p),
-        Email: (p.Email as string | null) ?? (p.PrimaryEmail as string | null) ?? null,
-        AddressLines: [p.PrimaryAddressLine1, p.PrimaryAddressLine2].filter(Boolean).map(String),
-        City: (p.PrimaryAddressCity as string | null) ?? null,
-        State: (p.PrimaryAddressState as string | null) ?? null,
-        PostalCode: (p.PrimaryAddressPostalCode as string | null) ?? null,
-        Country: (p.PrimaryAddressCountry as string | null) ?? null,
+        PartyKind: orgID ? 'Organization' : 'Person',
+        PartyID: orgID ?? personID!,
+        ...(accountNumber ? { AccountNumber: accountNumber } : {}),
+        Name: orgID ? OrganizationCustomerName(party) : PersonCustomerName(party),
+        Email: (party.Email as string | null) ?? (party.PrimaryEmail as string | null) ?? null,
+        AddressLines: [party.PrimaryAddressLine1, party.PrimaryAddressLine2].filter(Boolean).map(String),
+        City: (party.PrimaryAddressCity as string | null) ?? null,
+        State: (party.PrimaryAddressState as string | null) ?? null,
+        PostalCode: (party.PrimaryAddressPostalCode as string | null) ?? null,
+        Country: (party.PrimaryAddressCountry as string | null) ?? null,
     };
+}
+
+export interface InvoiceReadyNoticeFacts {
+    OrderHeaderID: string;
+    OrderNumber: string;
+    CustomerName: string;
+    ExternalInvoiceID: string;
+    ExternalInvoiceRef: string;
+    /** The invoice's page in the provider's site, or `null` when the provider type has no address pattern. */
+    ExternalInvoiceUrl: string | null;
+    DocumentNumber: string;
+    Amount: number;
+    DueDate: string | null;
+    RailName: string;
+    SentAt: string;
+}
+
+/** The provider type the Bill.com rail registers under (`@RegisterClass(BaseInvoiceRail, 'BillCom')`). */
+const BILLCOM_RAIL_TYPE_CODE = 'BillCom';
+
+/** How long the invoice-ready webhook may take before it is abandoned and logged. */
+const INVOICE_READY_WEBHOOK_TIMEOUT_MS = 10_000;
+
+/** What the invoice-ready task says. Ends with the invoice's address in the provider's site when there is one. */
+export function InvoiceReadyTaskDescription(facts: InvoiceReadyNoticeFacts): string {
+    return (
+        `Invoice ${facts.DocumentNumber} for order ${facts.OrderNumber}` +
+        (facts.CustomerName ? ` (${facts.CustomerName})` : '') +
+        ` was created in ${facts.RailName} as ${facts.ExternalInvoiceRef} for ${facts.Amount.toFixed(2)}. ` +
+        `Review and send the invoice to the customer in ${facts.RailName}.` +
+        (facts.ExternalInvoiceUrl ? ` ${facts.ExternalInvoiceUrl}` : '')
+    );
+}
+
+/** The JSON the invoice-ready webhook receives. `ExternalInvoiceUrl` is `null` when the invoice has no address. */
+export function InvoiceReadyWebhookBody(facts: InvoiceReadyNoticeFacts): Record<string, string | number | null> {
+    return {
+        Event: 'ExternalInvoiceReady',
+        OrderHeaderID: facts.OrderHeaderID,
+        OrderNumber: facts.OrderNumber,
+        CustomerName: facts.CustomerName,
+        ExternalInvoiceID: facts.ExternalInvoiceID,
+        ExternalInvoiceRef: facts.ExternalInvoiceRef,
+        ExternalInvoiceUrl: facts.ExternalInvoiceUrl,
+        DocumentNumber: facts.DocumentNumber,
+        Amount: facts.Amount,
+        DueDate: facts.DueDate,
+        Rail: facts.RailName,
+        SentAt: facts.SentAt,
+    };
+}
+
+/**
+ * Notify finance when an invoice has been created on the external rail so they know it is ready to
+ * review/send in Bill.com. Best effort: a notification failure is logged and never rolls back a sent invoice.
+ */
+async function notifyInvoiceReadyOnRail(
+    provider: IMetadataProvider,
+    user: UserInfo,
+    facts: InvoiceReadyNoticeFacts,
+): Promise<void> {
+    const roleName = OrdersSettings.BillComInvoiceReadyNotifyRole;
+    if (roleName) {
+        try {
+            const rv = new RunView(provider as unknown as IRunViewProvider);
+            const [typeRes, roleRes] = await Promise.all([
+                rv.RunView<mjBizAppsTasksTaskTypeEntity>(
+                    { EntityName: TASK_TYPE_ENTITY, ExtraFilter: `Code = 'ACTION_ITEM'`, ResultType: 'entity_object' },
+                    user,
+                ),
+                rv.RunView<{ ID: string }>(
+                    { EntityName: 'MJ: Roles', ExtraFilter: `Name = '${EscapeText(roleName)}'`, Fields: ['ID'], ResultType: 'simple' },
+                    user,
+                ),
+            ]);
+            const taskTypeID = typeRes.Results?.[0]?.ID;
+            const roleID = roleRes.Results?.[0]?.ID;
+            if (taskTypeID && roleID) {
+                const ctx = { Provider: provider, User: user };
+                const holderUserIDs = await ActiveRoleHolderIDs(roleID, ctx);
+                const personByUser = await ResolvePersonIDsForUsers(holderUserIDs, provider, user, { ActiveOnly: true });
+                const personIDs = [...new Set(personByUser.values())];
+                const task = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASK_ENTITY, user);
+                requireSubclass(task, TASK_ENTITY);
+                task.NewRecord();
+                task.Name = `${facts.DocumentNumber}: created in ${facts.RailName} (${facts.Amount.toFixed(2)}) — review and send`;
+                task.Description = InvoiceReadyTaskDescription(facts);
+                task.TypeID = taskTypeID;
+                task.Priority = 'Medium';
+                task.Status = 'Open';
+                if (await task.Save()) {
+                    const orderEntityID = provider.EntityByName(ORDER_HEADER_ENTITY)?.ID;
+                    const invoiceEntityID = provider.EntityByName(EXTERNAL_INVOICE_ENTITY)?.ID;
+                    const personEntityID = provider.EntityByName(TASK_PERSON_ENTITY)?.ID;
+                    if (orderEntityID) {
+                        await CreateTaskLink(task.ID, orderEntityID, facts.OrderHeaderID, `Order ${facts.OrderNumber}`, ctx);
+                    }
+                    if (invoiceEntityID) {
+                        await CreateTaskLink(task.ID, invoiceEntityID, facts.ExternalInvoiceID, `Invoice ${facts.DocumentNumber}`, ctx);
+                    }
+                    if (personEntityID) {
+                        for (const personID of personIDs) {
+                            await CreateTaskAssignment(task.ID, personEntityID, personID, ctx);
+                        }
+                    }
+                }
+            }
+        } catch (err) {
+            LogError(`Order ${facts.OrderNumber}: BillComInvoiceReadyNotifyRole task could not be created: ${err}`);
+        }
+    }
+
+    const webhookUrl = OrdersSettings.BillComInvoiceReadyWebhookURL;
+    if (webhookUrl && typeof fetch === 'function') {
+        try {
+            const resp = await fetch(webhookUrl, {
+                method: 'POST',
+                // Awaited inline after the invoice is stamped, so a slow endpoint must not hold the send.
+                signal: AbortSignal.timeout(INVOICE_READY_WEBHOOK_TIMEOUT_MS),
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(InvoiceReadyWebhookBody(facts)),
+            });
+            if (!resp.ok) {
+                LogError(`Order ${facts.OrderNumber}: BillComInvoiceReadyWebhookURL returned HTTP ${resp.status}.`);
+            }
+        } catch (err) {
+            LogError(`Order ${facts.OrderNumber}: BillComInvoiceReadyWebhookURL notification failed: ${err}`);
+        }
+    }
 }

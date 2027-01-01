@@ -203,7 +203,7 @@ export class CapturePaymentOperation extends OrdersCapturePaymentOperationBase {
             const existing = await rv.RunView<{ ID: string }>(
                 {
                     EntityName: PAYMENT_HEADER_ENTITY,
-                    ExtraFilter: `IdempotencyKey = '${idempotencyKey.replace(/'/g, "''")}'`,
+                    ExtraFilter: `IdempotencyKey = '${EscapeSQLString(idempotencyKey)}'`,
                     ResultType: 'simple',
                 },
                 user,
@@ -359,7 +359,7 @@ export class CapturePaymentOperation extends OrdersCapturePaymentOperationBase {
                 const again = await rv.RunView<{ ID: string }>(
                     {
                         EntityName: PAYMENT_HEADER_ENTITY,
-                        ExtraFilter: `IdempotencyKey = '${idempotencyKey.replace(/'/g, "''")}'`,
+                        ExtraFilter: `IdempotencyKey = '${EscapeSQLString(idempotencyKey)}'`,
                         ResultType: 'simple',
                     },
                     user,
@@ -598,6 +598,29 @@ export class CapturePaymentOperation extends OrdersCapturePaymentOperationBase {
         user: UserInfo,
         rv: RunView,
     ): Promise<JournalEntryPreview[]> {
+        const payLinesRes = await rv.RunView<{ ID: string }>(
+            {
+                EntityName: 'MJ_BizApps_Orders: Payment Lines',
+                ExtraFilter: `PaymentHeaderID = '${paymentID}'`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+            },
+            user,
+        ).catch(() => ({ Results: [] as Array<{ ID: string }> }));
+        const linkedIds = [paymentID, ...(payLinesRes.Results ?? []).map((l) => l.ID).filter(Boolean)];
+        const linkedList = linkedIds.map((id) => `'${RequireUUID(id, 'LinkedRecordID').toLowerCase()}'`).join(',');
+        const jeRes = await rv.RunView<{ ID: string }>(
+            {
+                EntityName: 'MJ_BizApps_Accounting: Journal Entries',
+                ExtraFilter: `LOWER(LinkedRecordID) IN (${linkedList})`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+            },
+            user,
+        ).catch(() => ({ Results: [] as Array<{ ID: string }> }));
+        const jeIds = (jeRes.Results ?? []).map((j) => j.ID).filter(Boolean);
+        if (!jeIds.length) return [];
+        const jeIdList = jeIds.map((id) => `'${RequireUUID(id, 'JournalEntryID')}'`).join(',');
         const rows = await rv.RunView<{
             EntryID: string;
             EntryType: string;
@@ -610,11 +633,7 @@ export class CapturePaymentOperation extends OrdersCapturePaymentOperationBase {
         }>(
             {
                 EntityName: 'MJ_BizApps_Accounting: Journal Entry Lines',
-                ExtraFilter:
-                    `JournalEntryID IN (SELECT je.ID FROM __mj_BizAppsAccounting.JournalEntry je ` +
-                    `WHERE LOWER(je.LinkedRecordID) IN (SELECT LOWER(CAST(pl.ID AS NVARCHAR(400))) ` +
-                    `FROM __mj_BizAppsOrders.PaymentLine pl WHERE pl.PaymentHeaderID = '${paymentID}') ` +
-                    `OR LOWER(je.LinkedRecordID) = LOWER('${paymentID}'))`,
+                ExtraFilter: `JournalEntryID IN (${jeIdList})`,
                 ResultType: 'simple',
             },
             user,
@@ -656,13 +675,19 @@ export class CapturePaymentOperation extends OrdersCapturePaymentOperationBase {
 
     /** Gap-conscious payment numbering — the same sequence every other capture path uses. */
     private async nextPaymentNumber(db: DatabaseProviderBase): Promise<string> {
-        const rows = (await db.ExecuteSQL(`
-            DECLARE @seq TABLE (Seq INT);
-            UPDATE __mj_BizAppsOrders.PaymentSequence WITH (UPDLOCK, HOLDLOCK)
-            SET NextSequenceNumber = NextSequenceNumber + 1
-            OUTPUT deleted.NextSequenceNumber INTO @seq(Seq)
-            WHERE ID = 1;
-            SELECT Seq FROM @seq;`)) as Array<{ Seq: number }>;
+        const isPostgres = String((db as unknown as { PlatformKey?: string })?.PlatformKey ?? '').toLowerCase() === 'postgresql';
+        const sql = isPostgres
+            ? `UPDATE __mj_bizappsorders."PaymentSequence"
+               SET "NextSequenceNumber" = "NextSequenceNumber" + 1
+               WHERE "ID" = 1
+               RETURNING ("NextSequenceNumber" - 1) AS "Seq";`
+            : `DECLARE @seq TABLE (Seq INT);
+               UPDATE __mj_BizAppsOrders.PaymentSequence WITH (UPDLOCK, HOLDLOCK)
+               SET NextSequenceNumber = NextSequenceNumber + 1
+               OUTPUT deleted.NextSequenceNumber INTO @seq(Seq)
+               WHERE ID = 1;
+               SELECT Seq FROM @seq;`;
+        const rows = (await db.ExecuteSQL(sql)) as Array<{ Seq: number }>;
 
         const seq = rows?.[0]?.Seq;
         if (!seq) {

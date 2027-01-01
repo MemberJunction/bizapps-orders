@@ -18,7 +18,7 @@
  *   CALLER: OrderEntityServer.savePendingLines (before pricing — see there for why)
  */
 import { IMetadataProvider, IRunViewProvider, RunView, UserInfo } from '@memberjunction/core';
-import { ToISODate } from '@mj-biz-apps/orders-entities';
+import { IsFreeOrderFlag, ToISODate } from '@mj-biz-apps/orders-entities';
 import type { ReversalScheduleRow } from './ContractBalance.js';
 import type { OriginTaxCharge, ReversalOrigin } from './ReversalBehavior.js';
 
@@ -144,10 +144,18 @@ export async function LoadReversalContext(
     const numberByOrder = new Map<string, string | null>();
     const dateByOrder = new Map<string, string | null>();
     const companyByOrder = new Map<string, string>();
+    const freeByOrder = new Map<string, boolean>();
     {
         const wanted = [...new Set([origin.OrderHeaderID, ...priors.map((p) => p.OrderHeaderID)])];
         const ids = wanted.map((id) => `'${id}'`).join(',');
-        const headers = await rv.RunView<{ ID: string; Status: string; OrderNumber: string | null; OrderDate: Date | string | null; CompanyID: string | null }>(
+        const headers = await rv.RunView<{
+            ID: string;
+            Status: string;
+            OrderNumber: string | null;
+            OrderDate: Date | string | null;
+            CompanyID: string | null;
+            IsFreeOrder?: boolean | number | null;
+        }>(
             {
                 EntityName: ORDER_HEADER_ENTITY,
                 ExtraFilter: `ID IN (${ids})`,
@@ -160,6 +168,7 @@ export async function LoadReversalContext(
             numberByOrder.set(String(h.ID).toLowerCase(), h.OrderNumber ?? null);
             dateByOrder.set(String(h.ID).toLowerCase(), ToISODate(h.OrderDate));
             companyByOrder.set(String(h.ID).toLowerCase(), String(h.CompanyID ?? '').toLowerCase());
+            freeByOrder.set(String(h.ID).toLowerCase(), IsFreeOrderFlag(h.IsFreeOrder));
         }
     }
 
@@ -231,6 +240,7 @@ export async function LoadReversalContext(
             BilledToDate: Number(origin.BilledToDate ?? 0),
             RecognizedToDate: Number(origin.RecognizedToDate ?? 0),
             LineTotalNet: Number(origin.LineTotalNet ?? 0),
+            IsFreeOrder: freeByOrder.get(String(origin.OrderHeaderID).toLowerCase()) ?? false,
         },
         AlreadyReversed: Math.round(alreadyReversed * 1e4) / 1e4,
         ScheduleRows: scheduleRows,

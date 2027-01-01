@@ -258,6 +258,7 @@ describe('outbound events', () => {
                 OccurredAt: '2026-09-29T12:00:00.000Z',
                 OrderHeaderID: ORDER_ID,
                 EntitlementGrantID: null,
+                OrderShipmentID: null,
                 Payload: { OrderNumber: 'SO-1' },
             });
             expect(out).toMatchObject({ Success: true, Claimed: 1, Delivered: 1 });

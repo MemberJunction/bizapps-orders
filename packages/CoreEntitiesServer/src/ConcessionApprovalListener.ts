@@ -38,6 +38,7 @@ import {
     type ApprovalTaskContext,
 } from './ConcessionApprovalTask.js';
 import { OrderConcessionEntityServer } from './OrderConcessionEntityServer.js';
+import { SafeReadNoticeField, SendApprovalOutcomeNotice } from './ApprovalOutcomeNotices.js';
 import { ORDER_CONCESSION_ENTITY } from './entity-names.js';
 
 const SUBSCRIPTION_KEY = '___BizAppsOrders___ConcessionApprovalListener___Subscription';
@@ -112,6 +113,24 @@ export async function ApplyTaskDecisionToConcessions(
             concession.DecidedThroughTask = true;
             if (await concession.Save()) {
                 await ReleaseOrderFromTasks(concession.OrderHeaderID, [decision.TaskID], ctx);
+                const computedValue = SafeReadNoticeField(() => concession.ComputedValue);
+                await SendApprovalOutcomeNotice(
+                    {
+                        Kind: 'OrderConcession',
+                        RecordID: concession.ID,
+                        Decision: status,
+                        RequestedByUserID: SafeReadNoticeField(() => concession.RequestedByUserID),
+                        DecidedByUserID: user.ID,
+                        DecidedByName: user.Name ?? user.Email ?? null,
+                        DecisionNotes: decision.DecisionNotes ?? null,
+                        OrderHeaderID: concession.OrderHeaderID,
+                        OrderNumber: SafeReadNoticeField(() => concession.OrderHeader),
+                        Amount: computedValue != null ? Number(computedValue) : null,
+                        DeliveryForm: SafeReadNoticeField(() => concession.DeliveryForm),
+                        TaskID: decision.TaskID,
+                    },
+                    user,
+                );
                 results.push({ ConcessionID: id, Applied: true });
                 continue;
             }

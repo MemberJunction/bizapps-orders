@@ -40,7 +40,7 @@
  * @module @mj-biz-apps/orders-entities
  */
 
-import type { UserInfo } from '@memberjunction/core';
+import type { IRunViewProvider, UserInfo } from '@memberjunction/core';
 import { GetGlobalObjectStore } from '@memberjunction/global';
 
 /**
@@ -57,6 +57,14 @@ export interface OrderConfirmContext {
     FromStatus: string;
     /** The vetoer reads something to answer, and on the server that read needs a user. */
     ContextUser: UserInfo | null;
+    /**
+     * The provider the confirm runs on, for the vetoer's reads. Read through it, for the reason
+     * `OrderLineEditContext.Provider` gives: a deal's close confirms its order inside the close's own
+     * transaction, and a read on another connection that reaches a row that transaction has written
+     * waits for it while the transaction waits for the read. Optional: absent or null means the caller
+     * did not say.
+     */
+    Provider?: IRunViewProvider | null;
 }
 
 /** Implemented by the app with a stake. One per host. */

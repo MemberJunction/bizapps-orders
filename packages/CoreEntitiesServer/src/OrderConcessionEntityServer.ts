@@ -3,8 +3,8 @@
  *
  * RECORDING ONE. The requester states what was given — the line, or the term and the days added — and
  * why. Everything else is derived here and whatever the caller sent is overwritten: the order it
- * belongs to, its value at the arrangement's own rate, the order's net total and the share of it that
- * the order's concessions now come to, the requester, and its status. Within the
+ * belongs to, its value at the arrangement's own rate, the order's net total, the share the order's
+ * concessions now come to of the order at its catalog prices (golive #494), the requester, and its status. Within the
  * requester's `SalesAuthority` it is Approved on save; outside it, it is Pending, stamped with the
  * active ConcessionLimit rule whose role decides it. A requester who holds that role approves their
  * own, and the record shows that it went through the rule rather than through their authority — unless
@@ -19,7 +19,7 @@
  *
  * DECIDING ONE. The only change a recorded concession accepts is Pending → Approved or Rejected, by a
  * holder of the rule's role, with an optional note. A different concession is a new record: withdraw
- * a Pending one (delete it) and record again.
+ * the earlier one and record again.
  *
  * AN APPROVED DURATION CONCESSION EXTENDS ITS TERM (golive #221). It is checked when recorded and applied in
  * the approval's own transaction by ./TermExtension.ts: the term's end, the recognition schedule, access and an
@@ -54,6 +54,14 @@
  * requester's own authority never approves it, and the requester cannot decide it. The confirm gate holds the order
  * until one is Approved (./ConcessionGate.ts).
  *
+ * A TIMING CONCESSION APPROVES A NEW SALE'S PAYMENT TIMING (bizapps-orders#1097). A new sale is due on receipt at
+ * confirm; a delayed service start, an instalment due after the service starts, or payment terms other than due on
+ * receipt need approval (./PaymentTiming.ts). A Timing concession names the order only, and recording it stamps the
+ * order's timing facts as they stand in `TimingFacts`; it is refused while the order is confirmed or its timing needs
+ * no approval. It is valued at zero, always goes to the active PaymentTiming sales rule's role whatever the
+ * requester's authority, and the requester cannot decide it. The confirm gate accepts the order while an approved
+ * one's facts match the order's (./ConcessionGate.ts check 5).
+ *
  * ITS APPROVERS ARE TOLD (golive #274). A Pending concession raises its own approval task in the tasks
  * app, assigned to the rule's role holders, in the same transaction as the row. Deciding it on this record,
  * or withdrawing it, closes that task.
@@ -74,10 +82,19 @@
  * or by a decision, raises accounting's acknowledgment task in the same transaction (./ConcessionAcknowledgment.ts).
  * A term extension raises its own, with the re-cut schedule. Withdrawing the concession closes its task.
  *
- * WITHDRAWING ONE. A Pending concession can be withdrawn, and so can one approved on the requester's
- * own authority while its order is not confirmed. No approver decided the second kind, and the
- * customer is not yet committed to it; withdrawing and recording it again is how it is measured
- * against a draft that has since changed (the confirm gate's share check).
+ * WITHDRAWING ONE (golive #403). Setting Status to Withdrawn takes a concession back and keeps it on the
+ * order as a record, stamped with who withdrew it and when; it then counts toward nothing (the share check,
+ * the confirm gate, the order's totals). A Pending concession can be withdrawn, and so can an Approved one
+ * while its order is not confirmed and it names no booked term: nothing was applied for it yet, and the
+ * customer is not committed to it. An approved one keeps its approver and decision date. Its requester can
+ * withdraw it without the right to update concessions, so a role that may record concessions but not edit
+ * them can still replace one (`CheckPermissions`); anyone else needs that right. Withdrawing closes the
+ * concession's open tasks. Withdrawn is final.
+ *
+ * DELETING ONE. Still allowed for a Pending concession, for one approved on the requester's own authority
+ * while its order is not confirmed, and for every concession of a draft line being removed. No approver
+ * decided the second kind; withdrawing and recording it again is how it is measured against a draft that
+ * has since changed (the confirm gate's share check).
  *
  * CONNECTS TO:
  *   PURE:   @mj-biz-apps/orders-entities ConcessionBehavior
@@ -88,13 +105,16 @@
  *           ./AmountChange.ts (a Price concession with NewAmount reaching Approved)
  *           ./PaymentTermsChange.ts (a Terms concession reaching Approved)
  *           ./TermShift.ts (a Shift concession reaching Approved)
+ *   READS:  ./PaymentTiming.ts (a Timing concession's facts and its PaymentTiming rule)
  *   GATE:   OrderEntityServer (confirm) and the send-document action refuse while one is Pending
  */
 import {
     BaseEntity,
     BaseEntityResult,
+    CompositeKey,
     DatabaseProviderBase,
     EntityDeleteOptions,
+    EntityPermissionType,
     EntitySaveOptions,
     IRunViewProvider,
     LogError,
@@ -119,6 +139,7 @@ import {
     type ConcessionTierRule,
     type ConcessionValuation,
     type TermDateChange,
+    SaleApprovalValuation,
 } from '@mj-biz-apps/orders-entities';
 import {
     ActiveRoleHolderIDs,
@@ -131,20 +152,24 @@ import {
     type SelfApprovalEscalationResult,
 } from './ConcessionApprovalTask.js';
 import {
+    ApplyShareLimitMixTiers,
     FindConcessionTier,
     HeldManualDiscounts,
     LinePriceConcessionFor,
     LoadConcessionAuthority,
+    OrderCatalogTotal,
     OrderConcessionTotal,
     OrderNetTotal,
     ProductsRequiringSaleApproval,
 } from './ConcessionGate.js';
 import { ApplyAmountChange, CheckAmountChange, NextCreditMemoNumber, type ApprovedAmountChange } from './AmountChange.js';
+import { SafeReadNoticeField, SendApprovalOutcomeNotice } from './ApprovalOutcomeNotices.js';
 import { ORDER_CONCESSION_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { RaiseConcessionAcknowledgment } from './ConcessionAcknowledgment.js';
 import { ApplyTermsChange, CheckTermsChange } from './PaymentTermsChange.js';
 import { CheckReferralProgram } from './ReferralProgram.js';
 import { OrdersSettings } from './OrdersSettings.js';
+import { CurrentPaymentTimingDeviations, DescribePaymentTiming, LoadPaymentTimingFacts, LoadPaymentTimingRule } from './PaymentTiming.js';
 import { RequireUUID } from './sql-guards.js';
 import { ApplyTermExtension, AsDay, CheckTermExtension, IsoDay, type ApprovedDurationConcession, type CheckedTermExtension } from './TermExtension.js';
 import { ApplyTermShift, CheckTermShift, ShiftReviewRoleID, type ApprovedShiftConcession } from './TermShift.js';
@@ -168,6 +193,7 @@ const AUTHORED_FIELDS = [
     'PriorPaymentTermsTypeID',
     'NewPaymentTermsTypeID',
     'ReferralProgramID',
+    'TimingFacts',
     'PriorStartDate',
     'PriorEndDate',
     'NewStartDate',
@@ -186,6 +212,8 @@ const AUTHORED_FIELDS = [
     'SalesRuleID',
     'DecidedByUserID',
     'DecidedAt',
+    'WithdrawnByUserID',
+    'WithdrawnAt',
 ] as const;
 
 interface LineRow {
@@ -195,10 +223,32 @@ interface LineRow {
     ProductID: string;
     Quantity: number;
     UnitPrice: number;
+    ExtendedAmount: number | null;
     ProductPriceID: string | null;
     DiscountPct: number | null;
+    DiscountAmount: number | null;
     RenewsSubscriptionID: string | null;
 }
+
+interface ExistingLineConcessionRow {
+    ID: string;
+    OrderHeaderID: string;
+    OrderLineID: string;
+    DeliveryForm: 'Price' | 'Scope';
+    Status: string;
+    ReasonCategory: 'Competitive' | 'Retention' | 'MultiYear' | 'Volume' | 'NonProfit' | 'Timing' | 'Other';
+    Reason: string;
+    ComputedValue: number;
+    OrderNetTotal: number | null;
+    CumulativeShare: number | null;
+    RequestedByUserID: string;
+    AuthorizedBySalesAuthorityID: string | null;
+    SalesRuleID: string | null;
+    DecidedByUserID: string | null;
+    DecidedAt: Date | null;
+}
+
+const LINE_CONCESSION_TOLERANCE = 0.005;
 
 interface TermRow {
     OrderLineID: string;
@@ -213,6 +263,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         const recording = !this.IsSaved;
         if (this.escalation) return this.saveEscalation(options);
+        if (!recording && this.IsWithdrawal) return this.saveWithdrawal(options);
         const gatewayProblem = await this.refuseOnGatewayBilledTerm(recording);
         if (gatewayProblem) {
             this.RegisterResultHistoryEntry(this.buildRejection(gatewayProblem));
@@ -222,6 +273,14 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         if (problem) {
             this.RegisterResultHistoryEntry(this.buildRejection(problem));
             return false;
+        }
+        if (recording && this.duplicateOf) {
+            const existing = this.duplicateOf;
+            this.duplicateOf = null;
+            if (typeof this.InnerLoad === 'function') {
+                await this.InnerLoad(CompositeKey.FromID(existing.ID));
+            }
+            return true;
         }
 
         if (recording && this.Status === 'Pending' && this.approvingRole) {
@@ -272,8 +331,9 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                 return false;
             }
         }
+        let saved: boolean;
         if (extending || changingTerms || shifting || addingSeats || changingAmount || closing || acknowledging) {
-            return this.withApprovalTask(recording ? 'create' : 'update', () => super.Save(options), async (ctx) => {
+            saved = await this.withApprovalTask(recording ? 'create' : 'update', () => super.Save(options), async (ctx) => {
                 // Closed first: closing completes every open task linked to the concession, and the acknowledgment
                 // raised below must stay open.
                 if (closing) await CloseConcessionTasks(this.ID, this.OrderHeaderID, closing, ctx);
@@ -285,7 +345,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                     const applied = await ApplyAmountChange(this.asApprovedAmountChange(), ctx);
                     if (applied.ScheduleReduction !== Number(this.ScheduleReduction)) {
                         throw new Error(
-                            `The amount change would take ${applied.ScheduleReduction.toFixed(2)} off the instalments, not the ` +
+                            `The amount change would take ${applied.ScheduleReduction.toFixed(2)} off the installments, not the ` +
                                 `${Number(this.ScheduleReduction).toFixed(2)} recorded on approval; the order changed meanwhile. Try again.`,
                         );
                     }
@@ -301,8 +361,30 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                     );
                 }
             });
+        } else {
+            saved = await super.Save(options);
         }
-        return super.Save(options);
+        // Requester-only outcome notification for direct in-app decisions (task-driven decisions notify in ConcessionApprovalListener).
+        if (saved && closing && this.ContextCurrentUser) {
+            const computedValue = SafeReadNoticeField(() => this.ComputedValue);
+            await SendApprovalOutcomeNotice(
+                {
+                    Kind: 'OrderConcession',
+                    RecordID: this.ID,
+                    Decision: closing,
+                    RequestedByUserID: SafeReadNoticeField(() => this.RequestedByUserID),
+                    DecidedByUserID: SafeReadNoticeField(() => this.DecidedByUserID) ?? this.ContextCurrentUser.ID,
+                    DecidedByName: this.ContextCurrentUser.Name ?? this.ContextCurrentUser.Email ?? null,
+                    DecisionNotes: SafeReadNoticeField(() => this.DecisionNotes),
+                    OrderHeaderID: SafeReadNoticeField(() => this.OrderHeaderID),
+                    OrderNumber: SafeReadNoticeField(() => this.OrderHeader),
+                    Amount: computedValue != null ? Number(computedValue) : null,
+                    DeliveryForm: SafeReadNoticeField(() => this.DeliveryForm),
+                },
+                this.ContextCurrentUser,
+            );
+        }
+        return saved;
     }
 
     private asApprovedFacts() {
@@ -417,6 +499,88 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     /** The concession's value as a share of what the line would have cost, kept by `prepareNew` for the summary. */
     private valuedPercent: number | null = null;
 
+    // ─── Withdrawing ──────────────────────────────────────────────────────────
+
+    /** This save takes a recorded concession back: its Status moves to Withdrawn. */
+    public get IsWithdrawal(): boolean {
+        return this.IsSaved && this.GetFieldByName('Status')?.Dirty === true && this.Status === 'Withdrawn';
+    }
+
+    /**
+     * Set only by `WithdrawOutdatedConcessions`, when an edit to a draft line leaves this Price or Scope
+     * concession no longer matching what the line gives away (golive #511): why, for the record and its task.
+     */
+    public LineEditWithdrawalReason: string | null = null;
+
+    /**
+     * A concession's requester may withdraw it without the right to update concessions (golive #403), so a role
+     * that records concessions but cannot edit them can still replace one. Only a withdrawal is let through:
+     * `saveWithdrawal` refuses one that changes anything but the status, before this check runs.
+     */
+    public override CheckPermissions(type: EntityPermissionType, throwError: boolean): boolean {
+        if (
+            type === EntityPermissionType.Update &&
+            this.EntityInfo.AllowUpdateAPI &&
+            this.IsWithdrawal &&
+            (this.withdrawnByRequester || !!this.LineEditWithdrawalReason)
+        ) {
+            return true;
+        }
+        return super.CheckPermissions(type, throwError);
+    }
+
+    private get withdrawnByRequester(): boolean {
+        const user = this.ContextCurrentUser;
+        return !!user?.ID && UUIDsEqual(user.ID, this.RequestedByUserID);
+    }
+
+    /** Stamp who withdrew it and when, and close its open tasks, in one transaction. The row stays. */
+    private async saveWithdrawal(options?: EntitySaveOptions): Promise<boolean> {
+        const user = this.ContextCurrentUser;
+        const problem = await this.withdrawalProblem(user);
+        if (problem || !user) {
+            this.RegisterResultHistoryEntry(this.buildRejection(problem ?? 'A withdrawal must be attributable to a user, and no user was supplied.'));
+            return false;
+        }
+        this.WithdrawnByUserID = user.ID;
+        this.WithdrawnAt = new Date();
+        const id = this.ID;
+        const orderHeaderID = this.OrderHeaderID;
+        const reason = this.LineEditWithdrawalReason;
+        // Kept beside the approver's own note: without it, an approval someone gave is gone with no explanation.
+        if (reason) this.DecisionNotes = [this.DecisionNotes?.trim(), reason].filter(Boolean).join('\n');
+        return this.withApprovalTask('update', () => super.Save(options), async (ctx) => {
+            // A Pending concession's approval task, or an approved one's acknowledgment task (golive #268).
+            // A line edit runs inside the line's or order's own save, so the order header is not saved again here.
+            if (reason) await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx, false, reason);
+            else await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
+        });
+    }
+
+    /**
+     * Why this concession cannot be withdrawn, or null. Pending: always. Approved: only while its order is not
+     * confirmed and it names no booked term, so nothing was applied for it and the customer is not committed to it.
+     */
+    private async withdrawalProblem(user: UserInfo | undefined): Promise<string | null> {
+        if (!user?.ID) return 'A withdrawal must be attributable to a user, and no user was supplied.';
+        const changed = [...AUTHORED_FIELDS, 'DecisionNotes', 'SignedAmendmentReference'].filter(
+            (name) => this.GetFieldByName(name)?.Dirty === true,
+        );
+        if (changed.length > 0) return `A withdrawal changes only the concession's status, not ${changed.join(', ')}.`;
+
+        const previous = String(this.GetFieldByName('Status')?.OldValue ?? '');
+        if (previous === 'Pending') return null;
+        if (previous !== 'Approved') return `This concession is ${previous}; only a Pending or Approved one can be withdrawn.`;
+        if (this.SubscriptionTermID) {
+            return 'This concession was applied to a booked term when it was approved, so it cannot be withdrawn.';
+        }
+        const order = await this.loadRow<{ Status: string }>(ORDER_HEADER_ENTITY, this.OrderHeaderID, ['Status'], user);
+        if (!order || !IsEditable(order.Status)) {
+            return 'This concession was approved on an order that is confirmed, so the customer is committed to it and it cannot be withdrawn.';
+        }
+        return null;
+    }
+
     /**
      * Set only by `OrderEntityServer` when it deletes a removed DRAFT line's dependents. A booked order
      * refuses line removals outright, so this never reaches a concession a customer was committed to.
@@ -500,13 +664,20 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         this.saleApprovalRequired = false;
         this.extendedLine = null;
         this.extendedTerm = null;
+        this.duplicateOf = null;
         const valued = await this.valueByForm(user);
         if (typeof valued === 'string') return valued;
+        if (this.duplicateOf) {
+            this.adoptExistingConcession(this.duplicateOf);
+            return null;
+        }
 
-        // Measured against the order as it stands, with every concession on it that is not Rejected.
+        // Measured against the order as it stands, with every concession on it still Pending or Approved.
+        // The share is of the order at its catalog prices, before anything was given away (golive #494).
         const net = await OrderNetTotal(this.OrderHeaderID, [], this.provider(), user);
+        const catalog = await OrderCatalogTotal(this.OrderHeaderID, [], this.provider(), user);
         const others = await OrderConcessionTotal(this.OrderHeaderID, this.provider(), user);
-        const share = ConcessionShare(others + valued.Value, net);
+        const share = ConcessionShare(others + valued.Value, catalog);
 
         this.RequestedByUserID = user.ID;
         this.ComputedValue = valued.Value;
@@ -526,6 +697,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         this.valuedPercent = valued.Percent ?? null;
 
         if (this.DeliveryForm === 'Shift') return this.routeShift(user);
+        if (this.DeliveryForm === 'Timing') return this.routeTiming(user);
         if (ConcessionAlwaysEscalates(this.DeliveryForm) || this.saleApprovalRequired) return this.escalate(user, measure);
 
         if (this.ReferralProgramID) {
@@ -537,7 +709,13 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
             }
         }
 
-        const authority = await LoadConcessionAuthority(user.ID, this.provider(), user);
+        // The share limit is the one this order earns: mix tiers raise it by the order's product types (golive #281).
+        const authority = await ApplyShareLimitMixTiers(
+            await LoadConcessionAuthority(user.ID, this.provider(), user),
+            this.OrderHeaderID,
+            this.provider(),
+            user,
+        );
         const assessment = AssessConcession(this.DeliveryForm, valued, authority, this.termDateChange?.ExtensionDays, share);
         const tier = await FindConcessionTier(measure, this.provider(), user);
         if (tier.Conflict) return tier.Conflict;
@@ -637,11 +815,17 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     /**
      * Pending under `rule`, for a holder of its role other than the requester, or for the next approver up
      * when the requester holds the role and `ConcessionSelfApprovalEscalation` is set. Refused up front, with
-     * `why` leading the message, when no one other than the requester could decide it.
+     * `why` leading the message, when no one other than the requester could decide it. `ruleType` names the
+     * kind of rule `rule` is in those messages.
      */
-    private async pendForAnotherHolder(rule: ConcessionTierRule, user: UserInfo, why: string): Promise<string | null> {
+    private async pendForAnotherHolder(
+        rule: ConcessionTierRule,
+        user: UserInfo,
+        why: string,
+        ruleType: 'ConcessionLimit' | 'PaymentTiming' = 'ConcessionLimit',
+    ): Promise<string | null> {
         if (!rule.ApprovalRequiredRoleID) {
-            return `${why}, and ConcessionLimit rule '${rule.Name}' names no approving role, so no one could decide it.`;
+            return `${why}, and ${ruleType} rule '${rule.Name}' names no approving role, so no one could decide it.`;
         }
         const escalation = await this.selfApprovalEscalation(rule.ApprovalRequiredRoleID, user);
         if (escalation) {
@@ -652,7 +836,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         const holders = await ActiveRoleHolderIDs(rule.ApprovalRequiredRoleID, { Provider: this.provider(), User: user });
         if (!holders.some((id) => !UUIDsEqual(id, user.ID))) {
             return (
-                `${why}, and no active user other than the requester holds the role ConcessionLimit rule ` +
+                `${why}, and no active user other than the requester holds the role ${ruleType} rule ` +
                 `'${rule.Name}' names. Assign that role to another approver.`
             );
         }
@@ -685,6 +869,29 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         return null;
     }
 
+    /**
+     * Route a Timing concession (bizapps-orders#1097) to the active PaymentTiming rule's role, never to a
+     * ConcessionLimit tier: it has no value for a tier's thresholds to measure. The requester cannot decide it.
+     */
+    private async routeTiming(user: UserInfo): Promise<string | null> {
+        const rule = await LoadPaymentTimingRule(this.provider(), user);
+        if (typeof rule === 'string') return rule;
+        if (!rule) return 'No SalesRule of type PaymentTiming is active, so payment timing needs no approval.';
+        return this.pendForAnotherHolder(
+            {
+                ...rule,
+                ConcessionTier: null,
+                MinConcessionValue: null,
+                MinConcessionPctOfContract: null,
+                MinTermExtensionDays: null,
+                RequiresDecisionWithinAuthority: true,
+            },
+            user,
+            'A Timing concession cannot be decided by the person who asked for it',
+            'PaymentTiming',
+        );
+    }
+
     /** Set by `EscalateShift` for the save that hands a Shift from finance review to a ConcessionLimit tier. */
     private escalation: { Note: string; Rule: ConcessionTierRule } | null = null;
 
@@ -708,7 +915,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         if (UUIDsEqual(user.ID, this.RequestedByUserID)) return refuse('The person who asked for a shift cannot escalate it.');
         const reviewRoleID = await ShiftReviewRoleID({ Provider: this.provider(), User: user });
         if (!reviewRoleID || !(await UserHoldsRole(reviewRoleID, this.provider(), user, user.ID))) {
-            return refuse('Only a holder of the finance acknowledgment role can escalate a shift.');
+            return refuse("You don't have permission to escalate this date change. Please request this from Finance.");
         }
         const tier = await FindConcessionTier(
             { Value: 0, CumulativeShare: this.CumulativeShare == null ? null : Number(this.CumulativeShare), TermLengthChangeDays: 0 },
@@ -766,6 +973,8 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                 return this.valueTerms(user);
             case 'Shift':
                 return this.valueShift(user);
+            case 'Timing':
+                return this.valueTiming(user);
             default:
                 return `'${String(this.DeliveryForm)}' is not a concession form.`;
         }
@@ -864,6 +1073,28 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         return typeof verdict === 'string' ? verdict : verdict.InProgram;
     }
 
+    /** Set by `valueLinePrice` when a resent save matches an existing Pending/Approved concession on the same line (#387). */
+    private duplicateOf: ExistingLineConcessionRow | null = null;
+
+    private adoptExistingConcession(existing: ExistingLineConcessionRow): void {
+        this.ID = existing.ID;
+        this.OrderHeaderID = existing.OrderHeaderID;
+        this.OrderLineID = existing.OrderLineID;
+        this.DeliveryForm = existing.DeliveryForm;
+        this.Status = existing.Status as 'Pending' | 'Approved' | 'Rejected';
+        this.ReasonCategory = existing.ReasonCategory as typeof this.ReasonCategory;
+        this.Reason = existing.Reason;
+        this.ComputedValue = Number(existing.ComputedValue ?? 0);
+        this.OrderNetTotal = existing.OrderNetTotal == null ? null : Number(existing.OrderNetTotal);
+        this.CumulativeShare = existing.CumulativeShare == null ? null : Number(existing.CumulativeShare);
+        this.RequestedByUserID = existing.RequestedByUserID;
+        this.AuthorizedBySalesAuthorityID = existing.AuthorizedBySalesAuthorityID;
+        this.SalesRuleID = existing.SalesRuleID;
+        this.DecidedByUserID = existing.DecidedByUserID;
+        this.DecidedAt = existing.DecidedAt;
+        this.approvingRole = null;
+    }
+
     private async valueLinePrice(user: UserInfo): Promise<ConcessionValuation | string> {
         const line = await this.requireLine(user);
         if (typeof line === 'string') return line;
@@ -875,21 +1106,68 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
             user,
         );
         this.saleApprovalRequired = await this.lineRequiresSaleApproval(line, user);
+        let valuation: ConcessionValuation;
         if (!concession && this.saleApprovalRequired) {
             // Nothing given away against an engine price, often because the product has none: the approval is
-            // of the sale itself, so it is recorded at no value.
+            // of the sale itself, so it is valued at the line's net amount for tier routing (#714).
             this.OrderHeaderID = line.OrderHeaderID;
-            return { Value: 0, Percent: null };
-        }
-        if (!concession) {
+            valuation = SaleApprovalValuation(line);
+        } else if (!concession) {
             return (
                 `Line ${line.LineNumber} is charged its engine price or another named price that applies, with no ` +
                 `discount, so there is no price concession on it to record.`
             );
+        } else {
+            this.DeliveryForm = concession.Form;
+            this.OrderHeaderID = line.OrderHeaderID;
+            valuation = concession.Valuation;
         }
-        this.DeliveryForm = concession.Form;
-        this.OrderHeaderID = line.OrderHeaderID;
-        return concession.Valuation;
+        const existingProblem = await this.checkExistingLinePriceConcession(line, valuation.Value, user);
+        if (existingProblem) return existingProblem;
+        return valuation;
+    }
+
+    private async checkExistingLinePriceConcession(line: LineRow, value: number, user: UserInfo): Promise<string | null> {
+        const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
+        const res = await rv.RunView<ExistingLineConcessionRow>(
+            {
+                EntityName: ORDER_CONCESSION_ENTITY,
+                ExtraFilter:
+                    `OrderLineID = '${RequireUUID(line.ID, 'OrderLineID')}' AND NewAmount IS NULL ` +
+                    `AND DeliveryForm IN ('Price', 'Scope') AND Status IN ('Pending', 'Approved')`,
+                Fields: [
+                    'ID',
+                    'OrderHeaderID',
+                    'OrderLineID',
+                    'DeliveryForm',
+                    'Status',
+                    'ReasonCategory',
+                    'Reason',
+                    'ComputedValue',
+                    'OrderNetTotal',
+                    'CumulativeShare',
+                    'RequestedByUserID',
+                    'AuthorizedBySalesAuthorityID',
+                    'SalesRuleID',
+                    'DecidedByUserID',
+                    'DecidedAt',
+                ],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        const existing = res?.Results?.[0];
+        if (!existing) return null;
+        const existingValue = Number(existing.ComputedValue ?? 0);
+        if (Math.abs(existingValue - value) <= LINE_CONCESSION_TOLERANCE) {
+            this.duplicateOf = existing;
+            return null;
+        }
+        return (
+            `Line ${line.LineNumber} already has a ${existing.Status.toLowerCase()} ${existing.DeliveryForm} concession ` +
+            `worth ${existingValue.toFixed(2)}. Withdraw it before recording a concession of ${value.toFixed(2)} on the same line.`
+        );
     }
 
     private async valueSeats(user: UserInfo): Promise<ConcessionValuation | string> {
@@ -919,6 +1197,35 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         this.AddedQuantity = null;
         this.PriorPaymentTermsTypeID = checked.PriorPaymentTermsTypeID;
         this.AddedDays = checked.DaysChange;
+        return { Value: 0, Percent: null };
+    }
+
+    /**
+     * A Timing concession is worth nothing in currency. It records the order's payment timing as it stands, which
+     * is what the approver approves and what the confirm gate later compares with the order (bizapps-orders#1097).
+     */
+    private async valueTiming(user: UserInfo): Promise<ConcessionValuation | string> {
+        if (!this.OrderHeaderID) return 'A Timing concession must name the order whose payment timing it approves.';
+        const order = await this.loadRow<{ Status: string }>(ORDER_HEADER_ENTITY, this.OrderHeaderID, ['Status'], user);
+        if (!order) return `Order ${this.OrderHeaderID} was not found.`;
+        if (!IsEditable(order.Status)) {
+            return `Order is ${order.Status}. Payment timing is approved before the order is confirmed.`;
+        }
+        const rule = await LoadPaymentTimingRule(this.provider(), user);
+        if (typeof rule === 'string') return rule;
+        if (!rule) return 'No SalesRule of type PaymentTiming is active, so payment timing needs no approval.';
+
+        const facts = await LoadPaymentTimingFacts(this.OrderHeaderID, null, this.provider(), user);
+        const deviations = await CurrentPaymentTimingDeviations(facts, this.provider(), user);
+        if (deviations.length === 0) {
+            return 'This order\'s payment timing needs no approval: it is due on receipt at confirm, with no delayed start.';
+        }
+
+        this.OrderLineID = null;
+        this.SubscriptionTermID = null;
+        this.AddedDays = null;
+        this.AddedQuantity = null;
+        this.TimingFacts = DescribePaymentTiming(facts);
         return { Value: 0, Percent: null };
     }
 
@@ -1022,36 +1329,37 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
 
         const rule = await this.approvingRule(user);
         if (!rule?.ApprovalRequiredRoleID) {
-            return 'This concession names no ConcessionLimit rule with an approving role, so no one can decide it.';
+            return "No approver is set up for this concession, so it can't be approved or declined yet. Please contact your administrator.";
         }
         // A holder's own concession, under ConcessionSelfApprovalEscalation: only the escalation decides it.
         const escalation = await this.selfApprovalEscalation(rule.ApprovalRequiredRoleID, user);
         if (escalation) {
             if (UUIDsEqual(user.ID, this.RequestedByUserID)) {
                 return (
-                    'This concession was requested by a holder of the role that approves it, so it goes to the next ' +
-                    'approver up (Orders setting ConcessionSelfApprovalEscalation), and its requester cannot decide it.'
+                    "You can't approve or decline a concession you requested. It has been sent to the next approver."
                 );
             }
             if ('Refusal' in escalation) return escalation.Refusal;
             if (!escalation.UserIDs.some((id) => UUIDsEqual(id, user.ID))) {
                 return (
-                    `This concession was requested by a holder of the role that approves it, so only '${escalation.Target}' ` +
-                    `can decide it (Orders setting ConcessionSelfApprovalEscalation).`
+                    `This concession was requested by one of its usual approvers, so only ` +
+                    `${escalation.Target === 'CompanyCFO' ? "the company's CFO approver" : `the ${escalation.Target} role`} ` +
+                    `can approve or decline it.`
                 );
             }
         } else {
             if (!(await UserHoldsRole(rule.ApprovalRequiredRoleID, this.provider(), user, user.ID))) {
-                return 'Only a holder of the role named by the ConcessionLimit rule can decide this concession.';
+                return "You don't have permission to approve or decline this concession. Only its assigned approvers can.";
             }
             if (rule.RequiresDecisionWithinAuthority && UUIDsEqual(user.ID, this.RequestedByUserID)) {
-                return `ConcessionLimit rule '${rule.Name}' requires a decision by someone other than the person who asked for it.`;
+                return "You can't approve or decline a concession you requested. Another approver needs to decide it.";
             }
         }
         // Measured again at the decision: the draft may have changed while this sat Pending, and the
         // record should show the share the decision was made at.
         const net = await OrderNetTotal(this.OrderHeaderID, [], this.provider(), user);
-        const share = ConcessionShare(await OrderConcessionTotal(this.OrderHeaderID, this.provider(), user), net);
+        const catalog = await OrderCatalogTotal(this.OrderHeaderID, [], this.provider(), user);
+        const share = ConcessionShare(await OrderConcessionTotal(this.OrderHeaderID, this.provider(), user), catalog);
         this.OrderNetTotal = net;
         this.CumulativeShare = share === null ? null : Math.round(share * 1e4) / 1e4;
         this.decide(this.Status, user);
@@ -1064,7 +1372,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         const roleID = await ShiftReviewRoleID({ Provider: this.provider(), User: user });
         if (!roleID) return 'No finance acknowledgment role is configured (Orders setting AmendmentAcknowledgmentRole), so no one can decide this shift.';
         if (!(await UserHoldsRole(roleID, this.provider(), user, user.ID))) {
-            return 'Only a holder of the finance acknowledgment role can decide a shift under review.';
+            return "You don't have permission to approve or decline this date change. Please request this from Finance.";
         }
         this.decide(this.Status as 'Approved' | 'Rejected', user);
         return null;
@@ -1163,8 +1471,10 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                 'ProductID',
                 'Quantity',
                 'UnitPrice',
+                'ExtendedAmount',
                 'ProductPriceID',
                 'DiscountPct',
+                'DiscountAmount',
                 'RenewsSubscriptionID',
             ],
             user,

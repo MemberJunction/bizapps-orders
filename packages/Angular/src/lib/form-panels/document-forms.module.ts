@@ -3,9 +3,22 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { MJAlertComponent, MJButtonDirective, MJComboboxComponent, MJEmptyStateComponent } from '@memberjunction/ng-ui-components';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJMetricComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowTrailingDirective,
+    MJSurfaceBodyDirective,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
 import { DeferredRevenueWaterfallModule } from '@mj-biz-apps/accounting-ng';
 import { RelatedChipsComponent } from '@mj-biz-apps/common-ng';
 import { CustomFormsModule } from '../custom/custom-forms.module';
+import { BizAppsProductEditionChainComponent } from '../panels/product-edition-chain.component';
 import { ExternalInvoicesPanel } from './external-invoices.panel';
 import { ChargeExceptionOrderPanel } from './charge-exception-order.panel';
 import { PaymentHeaderPanel } from './payment-header.panel';
@@ -18,12 +31,14 @@ import { SubscriptionRevRecPanel } from './subscription-revrec.panel';
 import { SubscriptionTermHeaderPanel } from './subscription-term-header.panel';
 import { SubscriptionTermRevRecPanel } from './subscription-term-revrec.panel';
 import { OrderAccessOverridesPanel } from './order-access-overrides.panel';
+import { PaymentRefundRequestsPanel } from './payment-refund-requests.panel';
 import { ProductHeaderPanel } from './product-header.panel';
+import { ProductCategoryDimensionsPanel, ProductDimensionsPanel } from './product-dimensions.panel';
 import { MJOProductRevRecFieldComponent } from './product-rev-rec-field.component';
 import {
     ProductAccountingPanel,
     ProductFulfillmentPanel,
-    ProductLifecyclePanel,
+    ProductDetailsPanel,
     ProductPricingPanel,
     ProductPromosPanel,
     ProductSubscriptionsPanel,
@@ -78,13 +93,16 @@ const PANELS = [
     SubscriptionTermHeaderPanel,
     SubscriptionTermRevRecPanel,
     OrderAccessOverridesPanel,
+    PaymentRefundRequestsPanel,
     ProductHeaderPanel,
+    ProductDimensionsPanel,
+    ProductCategoryDimensionsPanel,
     MJOProductRevRecFieldComponent,
     ProductPricingPanel,
     ProductPromosPanel,
     ProductAccountingPanel,
     ProductFulfillmentPanel,
-    ProductLifecyclePanel,
+    ProductDetailsPanel,
     ProductSubscriptionsPanel,
     PriceListHeaderPanel,
     PriceListSimulatorPanel,
@@ -132,9 +150,20 @@ const PANELS = [
         MJOMoneyPipe,
         MJComboboxComponent,
         MJEmptyStateComponent,
+        MJSurfaceComponent,
+        MJSurfaceBodyDirective,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJMetricComponent,
+        MJBadgeComponent,
+        MJRowComponent,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
         RelatedChipsComponent,
         DeferredRevenueWaterfallModule,
         CustomFormsModule,
+        BizAppsProductEditionChainComponent,
     ],
     exports: [...PANELS],
 })

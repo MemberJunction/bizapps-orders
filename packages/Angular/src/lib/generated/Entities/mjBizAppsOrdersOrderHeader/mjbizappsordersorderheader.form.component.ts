@@ -21,6 +21,7 @@ export class mjBizAppsOrdersOrderHeaderFormComponent extends BaseFormComponent {
             { sectionKey: 'billingAndShipping', sectionName: 'Billing and Shipping', isExpanded: true },
             { sectionKey: 'financialSummary', sectionName: 'Financial Summary', isExpanded: true },
             { sectionKey: 'accountingAndAudit', sectionName: 'Accounting and Audit', isExpanded: true },
+            { sectionKey: 'giftNote', sectionName: 'Gift Note', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersOrderLines', sectionName: 'Order Lines', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersPaymentDetails', sectionName: 'Payment Details', isExpanded: false },
@@ -37,7 +38,9 @@ export class mjBizAppsOrdersOrderHeaderFormComponent extends BaseFormComponent {
             { sectionKey: 'mJBizAppsOrdersOrderCheckoutAnswers', sectionName: 'Order Checkout Answers', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersOrderConcessions', sectionName: 'Order Concessions', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersExternalInvoices', sectionName: 'External Invoices', isExpanded: false },
-            { sectionKey: 'mJBizAppsOrdersOutboundEvents', sectionName: 'Outbound Events', isExpanded: false }
+            { sectionKey: 'mJBizAppsOrdersOutboundEvents', sectionName: 'Outbound Events', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersStandingOrderFulfillments', sectionName: 'Standing Order Fulfillments', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersOrderShipments', sectionName: 'Order Shipments', isExpanded: false }
         ]);
     }
 }

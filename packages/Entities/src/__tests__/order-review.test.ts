@@ -130,8 +130,9 @@ describe('OrderReviewExemption', () => {
             expect(OrderReviewExemption({ Origin: origin, ReversesOrderHeaderID: null, Lines: [sale] })).toBeNull();
         }
         expect(IsSystemOrderOrigin('Widget')).toBe(true);
+        expect(IsSystemOrderOrigin('StandingOrder')).toBe(true);
         expect(IsSystemOrderOrigin('Direct')).toBe(false);
-        expect([...SYSTEM_ORDER_ORIGINS]).toEqual(['Widget', 'ProviderPayment']);
+        expect([...SYSTEM_ORDER_ORIGINS]).toEqual(['Widget', 'ProviderPayment', 'StandingOrder']);
     });
 
     it('leaves a reversal alone', () => {

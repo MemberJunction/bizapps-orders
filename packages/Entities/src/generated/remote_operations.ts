@@ -414,6 +414,24 @@ export interface OrdersCancelExternalInvoiceOutput {
     CanceledAt?: string | null;
 }
 
+export interface OrdersCancelShipmentInput {
+    OrderShipmentID: string;
+    Reason?: string | null;
+    /** Explicit operator confirmation that the carrier portal was checked and no active label exists before closing a ManualReviewRequired / CancelRequested shipment. */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional operator audit note recorded alongside ConfirmNoExistingLabel. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface OrdersCancelShipmentOutput {
+    Success: boolean;
+    Message?: string;
+    OrderShipmentID: string;
+    Status: string;
+    Outcome: 'Cancelled' | 'Voided' | 'AlreadyVoided' | 'AlreadyTendered' | 'Refused';
+    ExceptionTaskID?: string | null;
+}
+
 /**
  * Input for `Orders.CancelSubscription`.
  *
@@ -734,6 +752,62 @@ export interface JournalEntryPreview {
 }
 
 /**
+ * Input for `Orders.ChangeSubscriptionProduct`.
+ *
+ * Corrects the product on one or more subscriptions: what they are subscriptions TO, and so what
+ * their next renewal is placed on. Writes the subscription rows and nothing else. The order that
+ * sold the current term, its journal and its deal keep the product they were booked with; the next
+ * renewal carries the new product at the current term's price plus the increase.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface OrdersChangeSubscriptionProductInput {
+    /** The subscriptions to correct. Every ID must be a subscription's row ID. */
+    SubscriptionIDs: string[];
+    /** The product they should be on: Active, and a subscription product (one with a subscription type). */
+    ProductID: string;
+    /**
+     * When the product's subscription type differs from a subscription's, move the subscription to
+     * the product's type as well (term length, cadence and lead time follow the type). Left out or
+     * false, such a subscription is refused and reported, so a term length never changes unnoticed.
+     */
+    AdoptProductType?: boolean;
+}
+
+/**
+ * Output for `Orders.ChangeSubscriptionProduct`.
+ *
+ * One entry per subscription asked for, whether or not it changed.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface SubscriptionProductChange {
+    SubscriptionID: string;
+    SubscriptionNumber: string | null;
+    PreviousProductID: string | null;
+    PreviousProductName: string | null;
+    CurrentProductID: string | null;
+    CurrentProductName: string | null;
+    /** True when the subscription was also moved to the product's subscription type. */
+    TypeMoved: boolean;
+    /** Something a person should know about a row that was written: the product is sold by another company, for one. */
+    Warning?: string;
+    /** True when the row was written. False when it was already on the product, or when it failed. */
+    Changed: boolean;
+    /** Set when this subscription could not be changed: not found, a type that differs, or a refused save. */
+    Error?: string;
+}
+
+export interface OrdersChangeSubscriptionProductOutput {
+    Success: boolean;
+    Message?: string;
+    Updated: number;
+    Unchanged: number;
+    Failed: number;
+    Changes: SubscriptionProductChange[];
+}
+
+/**
  * Input for `Orders.CheckCoverageOverlap`.
  *
  * Whether any subscription line of a saved draft order would overlap coverage its holder already
@@ -882,6 +956,12 @@ export interface ConfirmReadinessOutput {
      * a concession worth 1000.00 with no approved Price concession recorded for it."
      */
     ConcessionProblems: string[];
+    /**
+     * One sentence per thing the gate let through on the order as a whole, which does not hold confirm,
+     * e.g. "Line 2 is priced 2012.00 below its engine price, made up for by line 1, priced 5012.00 above
+     * its own, so the order as a whole gives nothing away by price." (golive #499).
+     */
+    ConcessionNotes: string[];
 }
 
 /**
@@ -929,6 +1009,48 @@ export interface OrdersCreateOrderFromProviderPaymentOutput {
     PaymentNumber?: string | null;
     /** The charge's gross amount, which the order totals and the payment records. */
     Amount?: number | null;
+}
+
+export interface OrdersCreateShipmentLabelsInput {
+    OrderShipmentIDs: string[];
+    Preview?: boolean;
+    /** Manual driver only: tracking number keyed by OrderShipmentID. */
+    ManualTrackingNumbers?: Record<string, string>;
+    /**
+     * Explicit operator attestation that they verified in the carrier portal that no label was
+     * created for a `ManualReviewRequired` shipment before authorizing a fresh purchase.
+     */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface CreatedShipmentLabelEntry {
+    OrderShipmentID: string;
+    Status: string;
+    TrackingNumber?: string | null;
+    CarrierCode?: string | null;
+    LabelFileID?: string | null;
+    LabelURL?: string | null;
+    ErrorCode?: string | null;
+    Error?: string | null;
+}
+
+export interface ThrottledShipmentEntry {
+    OrderShipmentID: string;
+    ShippingProviderAccountID: string;
+    WeeklyLimit: number;
+    UsedThisWeek: number;
+}
+
+export interface OrdersCreateShipmentLabelsOutput {
+    Success: boolean;
+    Message?: string;
+    Preview: boolean;
+    Created: CreatedShipmentLabelEntry[];
+    Failed: CreatedShipmentLabelEntry[];
+    Throttled: ThrottledShipmentEntry[];
+    RemainingWeeklyQuota?: number | null;
 }
 
 /**
@@ -1368,8 +1490,32 @@ export interface OrdersGetFulfillmentQueueInput {
  * each line carries what to send, how many, and where — including the ship-to that a LINE may
  * override on the header (D61), because a bundle bought for three colleagues goes to three places.
  *
+ * Extended additively with shipping-engine box/label summaries (`ShippedQuantity`, `PlannedQuantity`,
+ * `OpenShipments`, and order-level `ShipmentSummary`).
+ *
  * NO import statements — definitions are emitted verbatim.
  */
+export interface FulfillmentQueueShipmentRef {
+    OrderShipmentID: string;
+    PackageSequence: number;
+    Status: string;
+    TrackingNumber?: string | null;
+    CarrierCode?: string | null;
+    Quantity: number;
+    LastErrorCode?: string | null;
+    LastError?: string | null;
+}
+
+export interface FulfillmentQueueShipmentSummary {
+    TotalShipments: number;
+    PendingCount: number;
+    LabelCreatedCount: number;
+    LabelFailedCount: number;
+    InTransitCount: number;
+    DeliveredCount: number;
+    ExceptionCount: number;
+}
+
 export interface FulfillmentQueueLine {
     OrderLineID: string;
     LineNumber: number;
@@ -1379,6 +1525,12 @@ export interface FulfillmentQueueLine {
     Quantity: number;
     /** Pending | Fulfilled | Returned. Only Pending lines are work. */
     FulfillmentStatus: string;
+    /** Quantity already accepted by a carrier (CarrierAcceptedAt IS NOT NULL, not Cancelled). */
+    ShippedQuantity?: number;
+    /** Quantity planned across non-cancelled OrderShipmentLine rows. */
+    PlannedQuantity?: number;
+    /** Non-cancelled shipments covering this line. */
+    OpenShipments?: FulfillmentQueueShipmentRef[];
     /**
      * Where this LINE goes, which may differ from the order's — a seat bought for a colleague, a
      * gift shipped elsewhere. Null means it follows the header.
@@ -1409,6 +1561,8 @@ export interface FulfillmentQueueOrder {
      * rather than just "1". Excludes lines that require no fulfilment, reversals, and rollup parents.
      */
     FulfillableCount: number;
+    /** Aggregated shipping counts across this order's shipments. */
+    ShipmentSummary?: FulfillmentQueueShipmentSummary;
     /** The lines still awaiting fulfilment. Never empty unless IncludeCompleted was set. */
     Lines: FulfillmentQueueLine[];
 }
@@ -1606,6 +1760,17 @@ export interface ProgressWorklistRow {
     OrderStatus: string;
     /** When the order was booked, as an ISO instant. */
     ConfirmedAt?: string | null;
+    /**
+     * Why the caller may not record progress on this line, or null when they may: they replaced a
+     * progress entry on this order, and finance requires a different person to record it (golive #397).
+     * `Orders.RecordProgress` checks again.
+     */
+    RecordBlockedReason?: string | null;
+    /**
+     * Why the caller may not replace this line's latest entry, or null when they may or lack the grant
+     * (see `CanSupersede`): they recorded progress on this order (golive #397). `Orders.RecordProgress` checks again.
+     */
+    SupersedeBlockedReason?: string | null;
 }
 
 export interface OrdersGetProgressWorklistOutput {
@@ -1617,6 +1782,199 @@ export interface OrdersGetProgressWorklistOutput {
     Truncated: boolean;
     /** True when the caller holds `MJ.BizApps.Orders.Progress.Supersede`, so the screen can offer it. The operation checks again. */
     CanSupersede: boolean;
+}
+
+/**
+ * Input for `Orders.GetRenewalWorklist`.
+ *
+ * The Renewals page: every subscription whose coverage ends inside a window, with the order that
+ * bought the expiring term, the renewal order if one exists, and otherwise what the renewal would
+ * be placed at and when the scheduled pass would place it. Computed at read time, because "ending
+ * inside the window" moves with the calendar and the price moves with the catalog.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface OrdersGetRenewalWorklistInput {
+    /** Treat this as "today", `YYYY-MM-DD`. Defaults to the business day. */
+    AsOfDate?: string;
+    /** How far ahead to look, in days. Defaults to 90. */
+    WindowDays?: number;
+    /**
+     * How far back to look, in days, for terms that ended and were not renewed. Defaults to 30. Zero
+     * means "ending today or later" only.
+     */
+    LookbackDays?: number;
+    /** Restrict to subscriptions sold by these companies. Omit for everything in scope. */
+    CompanyIDs?: string[];
+    /** Cap the result. Defaults to 500. */
+    MaxCount?: number;
+    /**
+     * Price the renewal for each row that has none yet (the `Projected*` fields). Defaults to true.
+     * Off, the list reads faster and says nothing about price.
+     */
+    Project?: boolean;
+}
+
+/**
+ * Output for `Orders.GetRenewalWorklist`.
+ *
+ * One row per subscription whose expiring term ends inside the window, soonest first. Every date is
+ * `YYYY-MM-DD`. Money is before tax; a line total is the unit price times the seats, less the line's
+ * discount, and says nothing about promotions or charges.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export type RenewalWorklistState =
+    | 'Renewed'
+    | 'RenewalPending'
+    | 'DueNow'
+    | 'Scheduled'
+    | 'Lapsed'
+    | 'WillEnd'
+    | 'Ended'
+    | 'ProviderBilled'
+    | 'Inactive';
+
+export interface RenewalWorklistRow {
+    SubscriptionID: string;
+    SubscriptionNumber: string;
+    /** `Subscription.Status`. */
+    Status: string;
+    AutoRenew: boolean;
+    /** A payment gateway bills this subscription; Orders places no renewal order for it. */
+    ProviderBilled: boolean;
+    /** The beneficiary: the person the service is for. */
+    ContactID?: string | null;
+    ContactName?: string | null;
+    /** The holder: the organization that pays. */
+    AccountID?: string | null;
+    AccountName?: string | null;
+    /** The selling company. */
+    CompanyID: string;
+    CompanyName: string;
+    ProductID: string;
+    ProductName: string;
+    SubscriptionTypeName: string;
+    /** `Subscription.StartDate`: when the relationship began. */
+    StartDate: string;
+    /** The expiring term. */
+    TermNumber: number;
+    TermStartDate: string;
+    TermEndDate: string;
+    /** Days from the as-of day to the term end; negative once it has ended. */
+    DaysUntilEnd: number;
+    /** Lead days in force: the subscription's own, else its type's, else 0. */
+    LeadDays: number;
+    /** Where the renewal stands; see the state list. */
+    State: RenewalWorklistState;
+    /** The day the scheduled pass would place the renewal, while it still will (`DueNow`, `Scheduled`). */
+    AutoRenewOn?: string | null;
+
+    /** The order whose line bought the expiring term. */
+    CurrentOrderID?: string | null;
+    CurrentOrderNumber?: string | null;
+    CurrentOrderDate?: string | null;
+    CurrentOrderStatus?: string | null;
+    CurrentUnitPrice?: number | null;
+    CurrentQuantity?: number | null;
+    CurrentLineTotal?: number | null;
+    /** What is still owed on the current order. */
+    CurrentOrderBalance?: number | null;
+
+    /**
+     * The renewal order, when one exists: the order whose line bought the following term
+     * (`RenewalBooked`), or a live renewal order that has not produced a term yet (a draft).
+     */
+    RenewalOrderID?: string | null;
+    RenewalOrderNumber?: string | null;
+    RenewalOrderDate?: string | null;
+    RenewalOrderStatus?: string | null;
+    RenewalUnitPrice?: number | null;
+    RenewalQuantity?: number | null;
+    RenewalLineTotal?: number | null;
+    RenewalTermStart?: string | null;
+    RenewalTermEnd?: string | null;
+    /** True when the following term exists: the renewal has booked. */
+    RenewalBooked: boolean;
+
+    /** `Subscription.RenewalIncreasePercent`, the rate set on the subscription itself; null means it inherits. */
+    SubscriptionIncreasePercent?: number | null;
+
+    /** What a renewal placed now would be written with, for a row that has none. Absent when not projected. */
+    ProjectedUnitPrice?: number | null;
+    ProjectedQuantity?: number | null;
+    ProjectedLineTotal?: number | null;
+    ProjectedBasePrice?: number | null;
+    ProjectedBasePriceSource?: 'PriorPrice' | 'PriorList' | 'SuccessorList' | null;
+    ProjectedIncreasePercent?: number | null;
+    ProjectedIncreaseSource?: 'Subscription' | 'Product' | 'Category' | 'Company' | 'None' | null;
+    /**
+     * The increase that IS set for this subscription (its own, or inherited), whether or not this
+     * renewal applied it, and whether it did. A renewal applies the increase only when the new term
+     * crosses an anniversary of the subscription's start; a monthly term crosses one once a year.
+     */
+    ProjectedIncreaseSetPercent?: number | null;
+    ProjectedIncreaseSetSource?: 'Subscription' | 'Product' | 'Category' | 'Company' | 'None' | null;
+    ProjectedIncreaseApplied?: boolean | null;
+    /** The product the renewal would be placed on: the subscription's own, or its successor. */
+    ProjectedProductID?: string | null;
+    ProjectedProductName?: string | null;
+    ProjectedTermStart?: string | null;
+    ProjectedTermEnd?: string | null;
+    /** Why the renewal could not be priced, in words a person can act on. */
+    ProjectionProblem?: string | null;
+}
+
+export interface OrdersGetRenewalWorklistOutput {
+    Success: boolean;
+    Message?: string;
+    Rows: RenewalWorklistRow[];
+    RowCount: number;
+    /** True when `MaxCount` clipped the result. */
+    Truncated: boolean;
+    /** The window the rows were selected in, echoed so the UI can say what it is showing. */
+    AsOfDate: string;
+    WindowStart: string;
+    WindowEnd: string;
+    /**
+     * How the scheduled renewal pass is set up on this host, so the page can say whether "due for
+     * renewal" rows will actually be placed: `Live` places orders; `Preview` runs nightly but only
+     * reports (the shipped default until a person turns it live); `Off` is disabled or missing;
+     * `Unknown` when the job could not be read.
+     */
+    PassMode: 'Live' | 'Preview' | 'Off' | 'Unknown';
+    /** The pass's next scheduled run, as the scheduler reports it, when known. */
+    PassNextRunAt?: string | null;
+}
+
+export interface OrdersGetShipmentDocumentsInput {
+    OrderShipmentIDs: string[];
+    IncludePackingSlips?: boolean;
+}
+
+export interface ShipmentDocumentItem {
+    OrderShipmentID: string;
+    Format: 'PDF' | 'PNG' | 'ZPL';
+    LabelFileID?: string | null;
+    LabelURL?: string | null;
+    LabelContentBase64?: string | null;
+    LabelContentType?: string | null;
+    PackingSlipFileID?: string | null;
+    RawZPL?: string | null;
+    PackingSlipHTML?: string | null;
+}
+
+export interface ShipmentDocumentFailure {
+    OrderShipmentID?: string | null;
+    Error: string;
+}
+
+export interface OrdersGetShipmentDocumentsOutput {
+    Success: boolean;
+    Message?: string;
+    MergedFileID?: string | null;
+    Documents: ShipmentDocumentItem[];
+    Failures?: ShipmentDocumentFailure[];
 }
 
 /**
@@ -1786,6 +2144,61 @@ export interface ListEntitlementsOutput {
     Items: ListedEntitlement[];
 }
 
+export interface OrdersPauseStandingOrdersForSignalInput {
+    OrganizationID?: string | null;
+    PersonID?: string | null;
+    SignalType: string;
+    Reason: string;
+    EvidenceURL?: string | null;
+    SignalID: string;
+    SourceEntityID?: string | null;
+    SourceRecordID?: string | null;
+}
+
+export interface OrdersPauseStandingOrdersForSignalOutput {
+    Success: boolean;
+    Message?: string;
+    PausedStandingOrderIDs: string[];
+    AlreadyPausedStandingOrderIDs: string[];
+    TaskIDs: string[];
+}
+
+export interface PlannedShipmentLineInput {
+    OrderLineID: string;
+    Quantity: number;
+}
+
+export interface PlannedShipmentBoxInput {
+    OrderShipmentID?: string | null;
+    ShippingProviderAccountID?: string | null;
+    CarrierCode?: string | null;
+    ServiceLevel?: string | null;
+    WeightValue?: number | null;
+    WeightUnit?: 'LB' | 'KG' | null;
+    DimensionsJSON?: string | null;
+    Notes?: string | null;
+    Lines: PlannedShipmentLineInput[];
+}
+
+export interface OrdersPlanShipmentsInput {
+    OrderHeaderID: string;
+    Boxes: PlannedShipmentBoxInput[];
+}
+
+export interface PlannedShipmentSummary {
+    OrderShipmentID: string;
+    PackageSequence: number;
+    Status: string;
+    ShippingProviderAccountID: string;
+    LineCount: number;
+}
+
+export interface OrdersPlanShipmentsOutput {
+    Success: boolean;
+    Message?: string;
+    Shipments: PlannedShipmentSummary[];
+}
+
 /**
  * Input for `Orders.PollExternalPayments`.
  *
@@ -1843,6 +2256,23 @@ export interface OrdersPollExternalPaymentsOutput {
     Outcomes: ExternalPaymentOutcome[];
     NewWatermarks: Array<{ PaymentProviderID: string; Watermark: string | null }>;
     PreviewedOnly: boolean;
+}
+
+export interface OrdersPollShipmentTrackingInput {
+    ShippingProviderAccountID?: string | null;
+    OrderShipmentIDs?: string[];
+    MaxCount?: number;
+    Preview?: boolean;
+}
+
+export interface OrdersPollShipmentTrackingOutput {
+    Success: boolean;
+    Message?: string;
+    Preview: boolean;
+    Polled: number;
+    EventsRecorded: number;
+    StatusChanges: number;
+    Errors: Array<{ OrderShipmentID: string; Error: string }>;
 }
 
 /**
@@ -1955,6 +2385,12 @@ export interface PriceOrderInput {
         Quantity: number;
         /** Omit to have the engine resolve it. Supplying it PINS the price, exactly as on a real line. */
         UnitPrice?: number | null;
+        /**
+         * The named price the line is on, carried with a pinned `UnitPrice` so the answer names the
+         * rule it was picked from (a revenue band the rep chose, a named list price). Ignored when
+         * `UnitPrice` is omitted: the engine then decides the rule (golive #470).
+         */
+        ProductPriceID?: string | null;
         DiscountPct?: number | null;
         ServicePeriodStart?: string | null;
         ServicePeriodEnd?: string | null;
@@ -2014,10 +2450,16 @@ export interface PriceOrderOutput {
         /** Present when the line owes no tax, saying why (exempt, non-taxable, no nexus). */
         TaxExemptReason?: string | null;
         /**
-         * The rule that produced `UnitPrice`, or null when the caller pinned the price or no rule
-         * applied. This is what `OrderLine.ProductPriceID` would be stamped with.
+         * The rule that produced `UnitPrice`: the engine's choice, or for a pinned price the
+         * `ProductPriceID` the caller sent with it. Null when neither names one. This is what
+         * `OrderLine.ProductPriceID` would be stamped with.
          */
         ProductPriceID?: string | null;
+        /**
+         * Why this line has no price while the rest of the order does: a revenue band the rep still
+         * has to pick, because the buyer has no revenue on record (golive #470). Absent otherwise.
+         */
+        Error?: string | null;
         /**
          * What the rules say for this line REGARDLESS of any pinned price — the engine's default.
          *
@@ -2285,6 +2727,50 @@ export interface OrdersRecordProgressOutput {
 }
 
 /**
+ * Input for `Orders.RecordRefundRequestDecision`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RecordRefundRequestDecisionInput {
+    RefundRequestID: string;
+    /** A Tasks decision outcome code: `Approved`, `ApprovedWithConditions` or `Rejected`. */
+    Outcome: string;
+    Notes?: string;
+}
+
+/**
+ * Output of `Orders.RecordRefundRequestDecision` and `Orders.WithdrawRefundRequest`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RefundRequestDecisionOutput {
+    Success: boolean;
+    Message?: string;
+    /** The request's status after the call. */
+    Status?: string;
+}
+
+export interface OrdersRecordShipmentEventInput {
+    OrderShipmentID: string;
+    EventCode: 'LabelCreated' | 'DroppedOff' | 'InTransit' | 'OutForDelivery' | 'Delivered' | 'Exception' | 'Cancelled' | 'Returned';
+    EventAt?: string | null;
+    Description?: string | null;
+    LocationCity?: string | null;
+    LocationStateProvince?: string | null;
+    LocationPostalCode?: string | null;
+    LocationCountry?: string | null;
+    SignedBy?: string | null;
+}
+
+export interface OrdersRecordShipmentEventOutput {
+    Success: boolean;
+    Message?: string;
+    OrderShipmentEventID?: string | null;
+    NewStatus?: string | null;
+    FulfilledOrderLineIDs: string[];
+}
+
+/**
  * Input for `Orders.RefundPayment`.
  *
  * A refund is a NEW payment, never an edit of the capture — the capture happened,
@@ -2335,6 +2821,25 @@ export interface RefundPaymentOutput {
 }
 
 /**
+ * One order line an instalment bills, and how much of it (golive #505).
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface ReplacePaymentScheduleAllocation {
+    /** A line of the same order. */
+    OrderLineID: string;
+    /** What the instalment bills of the line, tax and charges included; greater than zero, rounded to the cent. */
+    Amount: number;
+    /** The percent of the line the user entered, above 0 and up to 100. Kept for display; `Amount` is what is billed. */
+    Percent?: number | null;
+    /**
+     * Optional invoice text for this allocated line on this instalment, up to 500 characters (golive #510).
+     * Null or empty falls back to the order line's invoice text, then the product name.
+     */
+    InvoiceText?: string | null;
+}
+
+/**
  * One instalment as the caller wants it on the order.
  *
  * NO import statements — definitions are emitted verbatim.
@@ -2344,8 +2849,22 @@ export interface ReplacePaymentScheduleRow {
     DueDate: string;
     /** A number greater than zero; rounded to the cent. */
     Amount: number;
-    /** Up to 500 characters. */
+    /** Up to 500 characters. An internal note; it is not printed on the invoice. */
     Description?: string | null;
+    /**
+     * What the instalment's invoice prints in place of "Installment 2 of 4", exactly as written, up to
+     * 500 characters. Null or empty: the standard wording. Left out, the instalment keeps the text of the
+     * not-yet-invoiced instalment that has the same due date and amount today, if there is one. Ignored
+     * on an instalment already invoiced.
+     */
+    InvoiceText?: string | null;
+    /**
+     * The order lines this instalment bills, when the contract ties it to specific products. They must
+     * add up to `Amount`. An empty list means the instalment bills what is left of the order's lines
+     * pro rata. Left out, the instalment keeps the allocations of the not-yet-invoiced instalment that
+     * has the same due date and amount today, if there is one. Ignored on an instalment already invoiced.
+     */
+    Allocations?: ReplacePaymentScheduleAllocation[] | null;
 }
 
 /**
@@ -2379,7 +2898,10 @@ export interface OrdersReplacePaymentScheduleInput {
  *   another due date, or lowered below what is paid on it.
  * - `BILLED_WITHOUT_SCHEDULE` — the order was confirmed with no schedule and billed in full.
  * - `SCHEDULE_REQUIRED` — the order is confirmed and billed by its schedule, which cannot be removed.
- * - `TIE_FAILED` — the rows do not add up to the order's lines.
+ * - `TIE_FAILED` — the rows do not add up to the order's lines. Only on an order already confirmed; on a
+ *   draft or quoted order the schedule is saved and `Warning` says what does not add up.
+ * - `ALLOCATION_INVALID` — an instalment's line allocations do not add up to it, name a line that is not
+ *   on the order, or allocate more of a line than it has left to bill.
  * - `WRITE_FAILED` — a save failed; the transaction was rolled back.
  *
  * NO import statements — definitions are emitted verbatim.
@@ -2396,7 +2918,17 @@ export type ReplacePaymentScheduleCode =
     | 'BILLED_WITHOUT_SCHEDULE'
     | 'SCHEDULE_REQUIRED'
     | 'TIE_FAILED'
+    | 'ALLOCATION_INVALID'
     | 'WRITE_FAILED';
+
+/** One order line an instalment is allocated to. */
+export interface ReplacedPaymentScheduleAllocation {
+    OrderLineID: string;
+    Amount: number;
+    Percent?: number | null;
+    /** Optional invoice text for this allocated line on this instalment; null falls back to the order line or product name. */
+    InvoiceText?: string | null;
+}
 
 /** One instalment of the order's schedule after the call. */
 export interface ReplacedPaymentScheduleRow {
@@ -2407,8 +2939,12 @@ export interface ReplacedPaymentScheduleRow {
     Amount: number;
     Status: string;
     DocumentNumber?: string | null;
+    /** What the instalment's invoice prints in place of the standard wording; null when it prints the standard wording. */
+    InvoiceText?: string | null;
     /** True for an invoiced, paid or written-off instalment kept exactly as it was. */
     Kept: boolean;
+    /** The order lines the instalment is allocated to; empty when it bills what is left pro rata. */
+    Allocations: ReplacedPaymentScheduleAllocation[];
 }
 
 /**
@@ -2425,6 +2961,11 @@ export interface OrdersReplacePaymentScheduleOutput {
     OrderNumber?: string | null;
     /** The schedule after the call (or, on a preview, as it would be), by instalment number. */
     Rows: ReplacedPaymentScheduleRow[];
+    /**
+     * On a draft or quoted order: what does not yet add up to the order's lines. The schedule was saved
+     * all the same; the order cannot be confirmed until it does.
+     */
+    Warning?: string | null;
     /** Instalments already invoiced and kept unchanged. */
     Kept: number;
     /** Rows created or changed. */
@@ -2506,6 +3047,34 @@ export interface RequestAccessOverrideOutput {
 }
 
 /**
+ * Input for `Orders.RequestRefund`.
+ *
+ * A request to refund a captured payment. Nothing moves until it is approved through the task this
+ * raises, and then the requester issues it with `Orders.RefundPayment` for exactly this amount.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RequestRefundInput {
+    PaymentHeaderID: string;
+    /** The amount to refund. Greater than zero, no more than what remains refundable. */
+    Amount: number;
+    /** Why the refund is needed. Required. */
+    Reason: string;
+}
+
+/**
+ * Output of `Orders.RequestRefund`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RequestRefundOutput {
+    Success: boolean;
+    Message?: string;
+    RefundRequestID?: string;
+    ApprovalTaskID?: string;
+}
+
+/**
  * Input for `Orders.ResolveChargeException`.
  *
  * Books the gateway charge a charge-without-payment finance exception names as a paid order, then
@@ -2552,6 +3121,121 @@ export interface OrdersResolveChargeExceptionOutput {
     PaymentNumber?: string | null;
     /** The charge's gross amount. */
     Amount?: number | null;
+}
+
+export interface OrdersResolveStandingOrderHoldInput {
+    StandingOrderFulfillmentIDs: string[];
+    Action: 'Retry' | 'Skip' | 'Cancel';
+    NewCustomerPaymentMethodID?: string | null;
+    Notes?: string | null;
+    /** Explicit operator confirmation that the payment gateway was checked and no charge exists for a PaymentOutcomeUnknown hold before Retry, Skip, or Cancel. */
+    ConfirmNoExistingCharge?: boolean;
+    /** Required or optional operator note recorded alongside ConfirmNoExistingCharge. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface ResolvedStandingOrderHoldEntry {
+    StandingOrderFulfillmentID: string;
+    NewStatus: string;
+    OrderHeaderID?: string | null;
+    Message?: string | null;
+}
+
+export interface OrdersResolveStandingOrderHoldOutput {
+    Success: boolean;
+    Message?: string;
+    Resolved: ResolvedStandingOrderHoldEntry[];
+    Failures: Array<{ StandingOrderFulfillmentID: string; Error: string }>;
+}
+
+export interface OrdersRetryShipmentLabelsInput {
+    OrderShipmentIDs?: string[];
+    MaxCount?: number;
+    Preview?: boolean;
+    /**
+     * Explicit operator attestation that they verified in the carrier portal that no label exists
+     * for an explicitly-named `ManualReviewRequired` shipment before retrying or finishing cancel.
+     */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface OrdersRetryShipmentLabelsOutput {
+    Success: boolean;
+    Message?: string;
+    Preview: boolean;
+    Attempted: number;
+    Succeeded: number;
+    Adopted: number;
+    Failed: number;
+    Throttled: number;
+}
+
+export interface OrdersRunStandingOrdersInput {
+    /** Business day YYYY-MM-DD; defaults to today in the business time zone. */
+    AsOfDate?: string;
+    /** Report proposed orders without writing orders, fulfillments, or charging cards. */
+    Preview?: boolean;
+    /** Optional targeted standing order IDs (also bypasses the biweekly interval check). */
+    StandingOrderIDs?: string[];
+    /** Safety cap on orders placed per pass. */
+    MaxCount?: number;
+}
+
+export interface ProposedStandingOrderLine {
+    StandingOrderID: string;
+    StandingOrderLineID: string;
+    ProductID: string;
+    EditionNumber?: number | null;
+    Quantity: number;
+    UnitPrice: number;
+    CapExceeded: boolean;
+}
+
+export interface ProposedStandingOrderSkipped {
+    StandingOrderLineID: string;
+    ProductID: string;
+    Reason: string;
+}
+
+export interface ProposedStandingOrderGroup {
+    GroupKey: string;
+    CompanyID: string;
+    BillToPersonID?: string | null;
+    BillToOrganizationID?: string | null;
+    ShipToAddressID: string;
+    PaymentMode: 'Free' | 'SavedCard' | 'InvoiceTerms';
+    IsFreeOrder: boolean;
+    Lines: ProposedStandingOrderLine[];
+    Skipped: ProposedStandingOrderSkipped[];
+    EstimatedTotal: number;
+}
+
+export interface PlacedStandingOrderResult {
+    OrderHeaderID: string;
+    OrderNumber: string;
+    Status: 'Confirmed' | 'Draft';
+    Charged: boolean;
+    PaymentMode: 'Free' | 'SavedCard' | 'InvoiceTerms';
+}
+
+export interface HeldStandingOrderResult {
+    StandingOrderID: string;
+    StandingOrderLineID?: string | null;
+    OrderHeaderID?: string | null;
+    Reason: string;
+    TaskID?: string | null;
+}
+
+export interface OrdersRunStandingOrdersOutput {
+    Success: boolean;
+    Message: string;
+    IntervalSkipped?: boolean;
+    ProposedOrders: ProposedStandingOrderGroup[];
+    Placed: PlacedStandingOrderResult[];
+    Held: HeldStandingOrderResult[];
+    Failures: Array<{ StandingOrderID: string; Error: string }>;
 }
 
 /**
@@ -2610,11 +3294,83 @@ export interface OrdersSendExternalInvoicesOutput {
 }
 
 /**
+ * Input for `Orders.SetRenewalSettings`.
+ *
+ * Sets the renewal switches on one or more subscriptions: the auto-renew flag and the annual
+ * increase the renewal pricer reads first (`Subscription.RenewalIncreasePercent`). Writes the
+ * subscription rows and nothing else: no order is touched, no renewal is placed or repriced. The
+ * next renewal each subscription places, by the scheduled pass or from the Renewals page, follows
+ * the new settings.
+ *
+ * A field left out is left alone; at least one must be given.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface OrdersSetRenewalSettingsInput {
+    /** The subscriptions to set. Every ID must be a subscription's row ID. */
+    SubscriptionIDs: string[];
+    /**
+     * Whether the scheduled pass renews the subscription. `true` places a confirmed renewal at lead
+     * time; `false` lets the term end unless somebody renews it by hand. A subscription a payment
+     * gateway bills refuses this change (the gateway owns the switch), and is reported, not failed.
+     * Left out: unchanged.
+     */
+    AutoRenew?: boolean;
+    /**
+     * The rate in percent, so 5 means five percent: 0 to 100, at most four decimals. `null` clears
+     * the subscription's own rate, so it inherits the product's, then its category's, then the
+     * company's. `0` is a deliberate "no increase" that overrides all of those. Left out: unchanged.
+     */
+    IncreasePercent?: number | null;
+}
+
+/**
+ * Output for `Orders.SetRenewalSettings`.
+ *
+ * One entry per subscription asked for, whether or not it changed, so a bulk update from a page
+ * can say exactly what it did and what it could not.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface RenewalSettingsState {
+    AutoRenew: boolean | null;
+    /** The subscription's own rate. `null` means it inherits. */
+    IncreasePercent: number | null;
+}
+
+export interface RenewalSettingsChange {
+    SubscriptionID: string;
+    SubscriptionNumber: string | null;
+    /** The settings before this call. */
+    Previous: RenewalSettingsState;
+    /** The settings after this call. Equals `Previous` when nothing changed. */
+    Current: RenewalSettingsState;
+    /** True when the row was written. False when it already held the settings, or when it failed. */
+    Changed: boolean;
+    /** Set when this subscription could not be updated: not found, or the save was refused. */
+    Error?: string;
+}
+
+export interface OrdersSetRenewalSettingsOutput {
+    Success: boolean;
+    Message?: string;
+    /** Rows written. */
+    Updated: number;
+    /** Rows that already held the settings. */
+    Unchanged: number;
+    /** Rows that could not be written; each carries its reason. */
+    Failed: number;
+    Changes: RenewalSettingsChange[];
+}
+
+/**
  * Input for `Orders.SpawnRenewals`.
  *
  * A renewal is a SCHEDULED CONTINUATION and auto-renew is the consent switch. This
  * finds subscriptions whose LATEST term expires inside their own lead window and
- * places a confirmed renewal order for each that consented.
+ * places a confirmed renewal order for each that consented. Given `SubscriptionIDs`
+ * it instead places renewals for the subscriptions a person chose, as drafts where
+ * the customer has not consented to recurring billing.
  *
  * NO import statements — definitions are emitted verbatim.
  */
@@ -2623,6 +3379,19 @@ export interface SpawnRenewalsInput {
     AsOfDate?: string;
     /** Restrict to one subscription — for a targeted retry, or for a test. */
     SubscriptionID?: string;
+    /**
+     * Place renewals for exactly these subscriptions, chosen by a person (the Renewals page). The lead
+     * window and the auto-renew switch do not select here; eligibility still does (Active or Trialing,
+     * latest term Scheduled or Active, not billed by a gateway, no renewal already pending), and each
+     * ineligible id is reported as a skipped candidate rather than silently dropped.
+     */
+    SubscriptionIDs?: string[];
+    /**
+     * How to leave each order: `Confirmed` books and invoices it; `Draft` saves it for a person to
+     * confirm. Defaults to `Confirmed` for the scheduled selection, and for `SubscriptionIDs` to
+     * `Confirmed` where the subscription has auto-renew on and `Draft` where it does not.
+     */
+    PlaceAs?: 'Confirmed' | 'Draft';
     /** Report what WOULD be placed, without placing anything. */
     Preview?: boolean;
     /**
@@ -2649,15 +3418,43 @@ export interface RenewalCandidate {
     CurrentTermEnd: string;
     /** Lead days actually applied, after the subscription's override of the type's default. */
     LeadDays: number;
+    /** `Subscription.AutoRenew`. */
+    AutoRenew?: boolean;
+    /** How the order was, or would be, left. */
+    OrderStatus?: 'Confirmed' | 'Draft';
     /** Set when the renewal was placed (absent on a preview, or when placing failed). */
     OrderID?: string;
     OrderNumber?: string;
+    /**
+     * Which renewal order of this pass the subscription renews on, 1-based. Members with the same number
+     * share one order: same selling company, customer, term end, placement and renewal card.
+     */
+    OrderGroup?: number;
     /** Set when this candidate was skipped, with the reason. */
     SkippedReason?: string;
     /** The product the renewal is placed on: the subscription's own, or its successor. */
     RenewalProductID?: string;
-    /** The renewal's unit price before the increase. */
+    /**
+     * The renewal's unit price before the increase. When the line that bought the expiring term was
+     * longer than the renewal term (a 24-month line renewing for 12), the term's share of that line's
+     * price: renewal months over line months (golive #338, golive #468).
+     */
     BasePrice?: number;
+    /**
+     * The prior line's price, before it was cut to the renewal term's share. Set only when the line
+     * that bought the expiring term was longer than the renewal term (golive #468).
+     */
+    PriorUnitPrice?: number;
+    /** The months the prior line covered. Set when it differs from the renewal term's length (golive #468). */
+    PriorLineMonths?: number;
+    /** The months the renewal term covers. Set alongside `PriorLineMonths`. */
+    RenewalTermMonths?: number;
+    /**
+     * Why a person should check this renewal's price before it bills (golive #468). Set when the prior
+     * line was shorter than the renewal term: it renews at the short line's price, unscaled, since
+     * that price may be a part-year price or a full-year price sold over a short first period.
+     */
+    PriceReview?: string;
     /** Where the base price came from: the prior term's price, its list price, or the successor's list. */
     BasePriceSource?: 'PriorPrice' | 'PriorList' | 'SuccessorList';
     /** The increase applied, in percent: 0 when none is set or the new term crosses no anniversary. */
@@ -2668,6 +3465,12 @@ export interface RenewalCandidate {
     UnitPrice?: number;
     /** The renewal line's discount, as a fraction: 0 unless the subscription carries its discount into renewals. */
     DiscountPct?: number;
+    /** Seats the renewal buys. */
+    Quantity?: number;
+    /** First day of the term the renewal buys, `YYYY-MM-DD`, as the confirm will set it. */
+    RenewalTermStart?: string;
+    /** Last day of the term the renewal buys, `YYYY-MM-DD`, as the confirm will set it. */
+    RenewalTermEnd?: string;
     /**
      * Promotion codes that carried into the renewal and discounted it: codes recorded on the line that
      * bought the expiring term whose promotion has `AppliesToRenewals` set. Absent when none were presented.
@@ -2685,8 +3488,19 @@ export interface SpawnRenewalsOutput {
     Message?: string;
     /** Every subscription considered due, whether or not an order was placed. */
     Candidates: RenewalCandidate[];
+    /** Renewal ORDERS placed; a candidate with an `OrderID` is a subscription renewed on one of them. */
     Placed: number;
     Skipped: number;
+}
+
+/**
+ * Input for `Orders.WithdrawRefundRequest`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface WithdrawRefundRequestInput {
+    RefundRequestID: string;
+    Notes?: string;
 }
 
 // ============================================================
@@ -2703,6 +3517,7 @@ export class OrdersAdoptExternalInvoiceOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4e69b4ab897b9eab";
 }
 
 // ============================================================
@@ -2719,6 +3534,7 @@ export class OrdersAdvanceOrderStateOperation extends BaseRemotableOperation<Ord
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_44891407a5e62faf";
 }
 
 // ============================================================
@@ -2735,6 +3551,7 @@ export class OrdersAmendArrangementOperation extends BaseRemotableOperation<Amen
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_2ce4df89f902cfe2";
 }
 
 // ============================================================
@@ -2751,6 +3568,7 @@ export class OrdersApplyAccountCreditOperation extends BaseRemotableOperation<Ap
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:payments:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_93966020aab5b7c2";
 }
 
 // ============================================================
@@ -2767,6 +3585,24 @@ export class OrdersCancelExternalInvoiceOperation extends BaseRemotableOperation
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_b0b2c6d2a418b2bf";
+}
+
+// ============================================================
+// Orders.CancelShipment — Cancel Shipment
+// ============================================================
+/**
+ * Cancel Shipment
+ * Cancels a Pending shipment locally or voids a LabelCreated label at the carrier; raises a linked ORDERS_SHIPMENT_EXCEPTION Task if AlreadyTendered.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.CancelShipment'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersCancelShipmentOperation extends BaseRemotableOperation<OrdersCancelShipmentInput, OrdersCancelShipmentOutput> {
+    public readonly OperationKey = "Orders.CancelShipment";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_662df76b464b9340";
 }
 
 // ============================================================
@@ -2774,7 +3610,7 @@ export class OrdersCancelExternalInvoiceOperation extends BaseRemotableOperation
 // ============================================================
 /**
  * Cancel Subscription
- * Cancel a subscription: policy in, reversal out. The subscription type's cancellation mode, refund mode and grace period decide when coverage ends, when access ends and what is refunded; the operation emits the reversal order, stamps the term and logs the lifecycle event in one transaction. Grace extends ACCESS, never revenue — storing one in place of the other silently revokes access early.
+ * Cancel a subscription: policy in, reversal out. The subscription type's cancellation mode, refund mode and grace period decide when coverage ends, when access ends and what is refunded; the operation emits the reversal order, stamps the term and logs the lifecycle event in one transaction. Grace extends ACCESS, never revenue — storing one in place of the other silently revokes access early. When a payment gateway bills the subscription, the gateway is read first and cancelled first: the cancel is refused, with nothing changed, when the gateway cannot be read, has started a billing period Orders has not booked (its renewal on the term's last day), does not confirm, or an open gateway alert says another gateway subscription may be billing; a cancel the gateway already completed is recorded.
  * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
  * under 'Orders.CancelSubscription'. This generated base provides the typed contract only (client-safe).
  */
@@ -2783,6 +3619,7 @@ export class OrdersCancelSubscriptionOperation extends BaseRemotableOperation<Ca
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_01ee23075054a602";
 }
 
 // ============================================================
@@ -2799,6 +3636,24 @@ export class OrdersCapturePaymentOperation extends BaseRemotableOperation<Orders
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_5bbf926c5b32e229";
+}
+
+// ============================================================
+// Orders.ChangeSubscriptionProduct — Change Subscription Product
+// ============================================================
+/**
+ * Change Subscription Product
+ * Correct the product on one or more subscriptions: what they are subscriptions to, and so what their next renewal is placed on. Writes the subscription rows and nothing else: the order that sold the current term, its journal and its deal keep the product they were booked with, and the next renewal carries the new product at the current term's price plus the increase. The product must be Active and a subscription product; a subscription on a different subscription type is refused unless AdoptProductType moves it; a product sold by another company is allowed and reported as a warning; a gateway-billed subscription refuses the change. One line back per subscription.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.ChangeSubscriptionProduct'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersChangeSubscriptionProductOperation extends BaseRemotableOperation<OrdersChangeSubscriptionProductInput, OrdersChangeSubscriptionProductOutput> {
+    public readonly OperationKey = "Orders.ChangeSubscriptionProduct";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:subscriptions:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6e3a88c60e9be408";
 }
 
 // ============================================================
@@ -2815,6 +3670,7 @@ export class OrdersCheckCoverageOverlapOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_0f3dd45870c31e8f";
 }
 
 // ============================================================
@@ -2831,6 +3687,7 @@ export class OrdersCheckEntitlementOperation extends BaseRemotableOperation<Chec
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:entitlement-check";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_685c8a74865f4a4c";
 }
 
 // ============================================================
@@ -2847,6 +3704,7 @@ export class OrdersConfirmReadinessOperation extends BaseRemotableOperation<Conf
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_25704c5ecf385401";
 }
 
 // ============================================================
@@ -2863,6 +3721,24 @@ export class OrdersCreateOrderFromProviderPaymentOperation extends BaseRemotable
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_be0360a606a7c17a";
+}
+
+// ============================================================
+// Orders.CreateShipmentLabels — Create Shipment Labels
+// ============================================================
+/**
+ * Create Shipment Labels
+ * Purchases shipping labels for Pending shipments with atomic leases, MJ Credentials resolution, and weekly label batch throttling.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.CreateShipmentLabels'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersCreateShipmentLabelsOperation extends BaseRemotableOperation<OrdersCreateShipmentLabelsInput, OrdersCreateShipmentLabelsOutput> {
+    public readonly OperationKey = "Orders.CreateShipmentLabels";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_825eeeb689f92595";
 }
 
 // ============================================================
@@ -2879,6 +3755,7 @@ export class OrdersDetectOverlappingSubscriptionsOperation extends BaseRemotable
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_38b639656f317c6a";
 }
 
 // ============================================================
@@ -2895,6 +3772,7 @@ export class OrdersDetectUnattestedProgressOperation extends BaseRemotableOperat
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_e00c1e5b9b0a02f9";
 }
 
 // ============================================================
@@ -2911,6 +3789,7 @@ export class OrdersExplainProductGLAccountsOperation extends BaseRemotableOperat
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7988110603046e95";
 }
 
 // ============================================================
@@ -2927,6 +3806,7 @@ export class OrdersFulfillOrderLinesOperation extends BaseRemotableOperation<Ord
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_c6910d88ec59cf27";
 }
 
 // ============================================================
@@ -2943,6 +3823,7 @@ export class OrdersGetBillingWorklistOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7b61fdeeebb5b718";
 }
 
 // ============================================================
@@ -2959,6 +3840,7 @@ export class OrdersGetExternalInvoicingWorklistOperation extends BaseRemotableOp
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_0e8062801627d2d7";
 }
 
 // ============================================================
@@ -2975,6 +3857,7 @@ export class OrdersGetFulfillmentQueueOperation extends BaseRemotableOperation<O
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_abf9886d7d6e978c";
 }
 
 // ============================================================
@@ -2991,6 +3874,7 @@ export class OrdersGetOverdueWorklistOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_275681435435797f";
 }
 
 // ============================================================
@@ -3007,6 +3891,7 @@ export class OrdersGetPriorReturnsOperation extends BaseRemotableOperation<GetPr
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_bd25e29197c84410";
 }
 
 // ============================================================
@@ -3023,6 +3908,41 @@ export class OrdersGetProgressWorklistOperation extends BaseRemotableOperation<O
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_b4d190aa48573b04";
+}
+
+// ============================================================
+// Orders.GetRenewalWorklist — Get Renewal Worklist
+// ============================================================
+/**
+ * Get Renewal Worklist
+ * The Renewals page: every subscription whose coverage ends inside a window (soonest first), with the order that bought the expiring term, the renewal order where one exists, and otherwise the price a renewal would be placed at and the day the scheduled pass would place it. Read-only; computed per request because the window moves with the calendar and the price with the catalog. The projection runs the same pricer Orders.SpawnRenewals places with.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.GetRenewalWorklist'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersGetRenewalWorklistOperation extends BaseRemotableOperation<OrdersGetRenewalWorklistInput, OrdersGetRenewalWorklistOutput> {
+    public readonly OperationKey = "Orders.GetRenewalWorklist";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:read";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_edca3bb84016f9b0";
+}
+
+// ============================================================
+// Orders.GetShipmentDocuments — Get Shipment Documents
+// ============================================================
+/**
+ * Get Shipment Documents
+ * Returns shipping labels and rendered packing slips (merged PDF file or raw ZPL for thermal printers).
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.GetShipmentDocuments'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersGetShipmentDocumentsOperation extends BaseRemotableOperation<OrdersGetShipmentDocumentsInput, OrdersGetShipmentDocumentsOutput> {
+    public readonly OperationKey = "Orders.GetShipmentDocuments";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:read";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_ede81082a19e8af5";
 }
 
 // ============================================================
@@ -3039,6 +3959,7 @@ export class OrdersIssueExternalInvoiceOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7771571c8ee8cee8";
 }
 
 // ============================================================
@@ -3055,6 +3976,7 @@ export class OrdersIssueInstalmentInvoiceOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4f57fcee5804cbd3";
 }
 
 // ============================================================
@@ -3071,6 +3993,41 @@ export class OrdersListEntitlementsOperation extends BaseRemotableOperation<List
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:entitlement-read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_96653f3c5ff495b2";
+}
+
+// ============================================================
+// Orders.PauseStandingOrdersForSignal — Pause Standing Orders For Signal
+// ============================================================
+/**
+ * Pause Standing Orders For Signal
+ * Idempotent CRM signal hook that pauses active standing orders for a party and creates linked ORDERS_STANDING_ORDER_REVIEW Tasks.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.PauseStandingOrdersForSignal'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersPauseStandingOrdersForSignalOperation extends BaseRemotableOperation<OrdersPauseStandingOrdersForSignalInput, OrdersPauseStandingOrdersForSignalOutput> {
+    public readonly OperationKey = "Orders.PauseStandingOrdersForSignal";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4094e27f4b9c7932";
+}
+
+// ============================================================
+// Orders.PlanShipments — Plan Shipments
+// ============================================================
+/**
+ * Plan Shipments
+ * Creates or edits Pending OrderShipments and their OrderShipmentLine box splits for a confirmed order.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.PlanShipments'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersPlanShipmentsOperation extends BaseRemotableOperation<OrdersPlanShipmentsInput, OrdersPlanShipmentsOutput> {
+    public readonly OperationKey = "Orders.PlanShipments";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6be1813625a0612e";
 }
 
 // ============================================================
@@ -3087,6 +4044,24 @@ export class OrdersPollExternalPaymentsOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_b228aa7da61c351c";
+}
+
+// ============================================================
+// Orders.PollShipmentTracking — Poll Shipment Tracking
+// ============================================================
+/**
+ * Poll Shipment Tracking
+ * Polls active open shipments across carriers using LastTrackedAt watermarks and ingests deduplicated tracking events.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.PollShipmentTracking'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersPollShipmentTrackingOperation extends BaseRemotableOperation<OrdersPollShipmentTrackingInput, OrdersPollShipmentTrackingOutput> {
+    public readonly OperationKey = "Orders.PollShipmentTracking";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_3ed60f8521e5f93d";
 }
 
 // ============================================================
@@ -3103,6 +4078,7 @@ export class OrdersPreviewPriceOperation extends BaseRemotableOperation<PreviewP
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_ee24ad4032294d14";
 }
 
 // ============================================================
@@ -3119,6 +4095,7 @@ export class OrdersPriceOrderOperation extends BaseRemotableOperation<PriceOrder
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_2a8ff523f16a9b99";
 }
 
 // ============================================================
@@ -3135,6 +4112,7 @@ export class OrdersReconcilePaymentProviderChargesOperation extends BaseRemotabl
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6d22d35e8efb45e0";
 }
 
 // ============================================================
@@ -3151,6 +4129,7 @@ export class OrdersRecordAccessOverrideDecisionOperation extends BaseRemotableOp
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4e7bbe4e0fa97300";
 }
 
 // ============================================================
@@ -3158,7 +4137,7 @@ export class OrdersRecordAccessOverrideDecisionOperation extends BaseRemotableOp
 // ============================================================
 /**
  * Record Progress
- * Record one attested progress observation on a percentage-of-completion order line and post the cumulative catch-up (plan D90): LineTotalNet × percent complete minus what is already recognised, as a RevenueRecognition entry Dr Deferred Revenue / Cr Sales — mirrored when the delta is negative, so a backward slide reverses through the same subtraction. A zero delta writes nothing and succeeds. Preview computes without writing. Refuses a non-POC line, an unbooked line, a percent outside 0..1, and an observation dated on or before the last posted one; a posted observation is immutable. A date after today, or two or more months before the current business month, warns and still posts. SupersedesMeasurementID, for a user holding MJ.BizApps.Orders.Progress.Supersede, replaces the line's latest observation: its recognition is reversed on its own date, or on day 1 of the first later month with no Posted batch for the line's company when its month has one, and the new catch-up is computed as if it had never posted and booked no earlier than that reversal date, with no row edited.
+ * Record one attested progress observation on a percentage-of-completion order line and post the cumulative catch-up (plan D90): LineTotalNet × percent complete minus what is already recognised, as a RevenueRecognition entry Dr Deferred Revenue / Cr Sales — mirrored when the delta is negative, so a backward slide reverses through the same subtraction. A zero delta writes nothing and succeeds. Preview computes without writing. Refuses a non-POC line, an unbooked line, a percent outside 0..1, and an observation dated on or before the last posted one; a posted observation is immutable. A date on or before the line's company's books-closed-through date (a month finance has closed) is refused, and so is any date when that date cannot be read. A date after today, or two or more months before the current business month, warns and still posts. SupersedesMeasurementID, for a user holding MJ.BizApps.Orders.Progress.Supersede, replaces the line's latest observation: its recognition is reversed on its own date, or on the first open day when finance has closed that month, and the new catch-up is computed as if it had never posted and booked on the date entered, with no row edited.
  * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
  * under 'Orders.RecordProgress'. This generated base provides the typed contract only (client-safe).
  */
@@ -3167,6 +4146,41 @@ export class OrdersRecordProgressOperation extends BaseRemotableOperation<Orders
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_73748203e8ec0eae";
+}
+
+// ============================================================
+// Orders.RecordRefundRequestDecision — Record Refund Request Decision
+// ============================================================
+/**
+ * Record Refund Request Decision
+ * Approve or reject a requested refund. Only an assignee of the request's Tasks approval may decide, never the requester. Records the decision on the approval task and applies it to the request; no money moves.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RecordRefundRequestDecision'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRecordRefundRequestDecisionOperation extends BaseRemotableOperation<RecordRefundRequestDecisionInput, RefundRequestDecisionOutput> {
+    public readonly OperationKey = "Orders.RecordRefundRequestDecision";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:payments:refund";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_d83590c439daaf7d";
+}
+
+// ============================================================
+// Orders.RecordShipmentEvent — Record Shipment Event
+// ============================================================
+/**
+ * Record Shipment Event
+ * Records a manual tracking milestone on a Manual shipment, advancing status and triggering Orders.FulfillOrderLines on carrier possession.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RecordShipmentEvent'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRecordShipmentEventOperation extends BaseRemotableOperation<OrdersRecordShipmentEventInput, OrdersRecordShipmentEventOutput> {
+    public readonly OperationKey = "Orders.RecordShipmentEvent";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7271a0c4638fe83b";
 }
 
 // ============================================================
@@ -3183,6 +4197,7 @@ export class OrdersRefundPaymentOperation extends BaseRemotableOperation<RefundP
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:payments:refund";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_52aab304eca8a67f";
 }
 
 // ============================================================
@@ -3190,7 +4205,7 @@ export class OrdersRefundPaymentOperation extends BaseRemotableOperation<RefundP
 // ============================================================
 /**
  * Replace Payment Schedule
- * Set an order's payment schedule to a supplied list of rows (due date, amount, description). Instalments already invoiced, paid or written off must appear in the list with the same due date and amount and are kept unchanged; a list that changes or drops one is refused. The remaining rows replace the order's Scheduled rows, numbered by due date, and must tie to the order's lines by the same check confirm and invoicing run. A confirmed order billed in full without a schedule cannot be given one, and a confirmed order billed by its schedule cannot have it removed. All or none; the same list sent twice writes nothing. Preview reports the result without writing.
+ * Set an order's payment schedule to a supplied list of rows (due date, amount, description). Instalments already invoiced, paid or written off must appear in the list with the same due date and amount and are kept unchanged; a list that changes or drops one is refused. The remaining rows replace the order's Scheduled rows, numbered by due date, and must tie to the order's lines by the same check confirm and invoicing run. A confirmed order billed in full without a schedule cannot be given one, and a confirmed order billed by its schedule cannot have it removed. An instalment not yet invoiced that a payment names cannot be removed, re-dated or lowered below what is paid on it. The order's status is re-read under a lock inside the transaction, so a confirm that lands in between is honoured. All or none; the same list sent twice writes nothing. Preview reports the result without writing.
  * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
  * under 'Orders.ReplacePaymentSchedule'. This generated base provides the typed contract only (client-safe).
  */
@@ -3199,6 +4214,7 @@ export class OrdersReplacePaymentScheduleOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_26e58896bb367f0c";
 }
 
 // ============================================================
@@ -3215,6 +4231,7 @@ export class OrdersReplayCheckoutStepOperation extends BaseRemotableOperation<Or
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_1691dfd9d810be77";
 }
 
 // ============================================================
@@ -3231,6 +4248,24 @@ export class OrdersRequestAccessOverrideOperation extends BaseRemotableOperation
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_767ed9ed8b77fc40";
+}
+
+// ============================================================
+// Orders.RequestRefund — Request Refund
+// ============================================================
+/**
+ * Request Refund
+ * Request a refund of a captured payment, for an amount and a reason. Needs the finance reversal authorization and the RefundApprovalThreshold setting. Writes a Requested refund request and raises its Tasks approval, assigned to approvers other than the requester; once approved, the requester issues the refund with Orders.RefundPayment for exactly that amount.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RequestRefund'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRequestRefundOperation extends BaseRemotableOperation<RequestRefundInput, RequestRefundOutput> {
+    public readonly OperationKey = "Orders.RequestRefund";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:payments:refund";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_aded1e9ded285a54";
 }
 
 // ============================================================
@@ -3247,6 +4282,58 @@ export class OrdersResolveChargeExceptionOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_ed3637a46f29e798";
+}
+
+// ============================================================
+// Orders.ResolveStandingOrderHold — Resolve Standing Order Hold
+// ============================================================
+/**
+ * Resolve Standing Order Hold
+ * Resolves Held StandingOrderFulfillment rows by retrying charge/pricing, skipping, or cancelling.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.ResolveStandingOrderHold'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersResolveStandingOrderHoldOperation extends BaseRemotableOperation<OrdersResolveStandingOrderHoldInput, OrdersResolveStandingOrderHoldOutput> {
+    public readonly OperationKey = "Orders.ResolveStandingOrderHold";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6ebe290c7fa01dec";
+}
+
+// ============================================================
+// Orders.RetryShipmentLabels — Retry Shipment Labels
+// ============================================================
+/**
+ * Retry Shipment Labels
+ * Sweeps due LabelFailed and expired LabelRequested shipments (checking carrier reference before retrying to avoid orphan labels).
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RetryShipmentLabels'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRetryShipmentLabelsOperation extends BaseRemotableOperation<OrdersRetryShipmentLabelsInput, OrdersRetryShipmentLabelsOutput> {
+    public readonly OperationKey = "Orders.RetryShipmentLabels";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_968b626d4d568487";
+}
+
+// ============================================================
+// Orders.RunStandingOrders — Run Standing Orders
+// ============================================================
+/**
+ * Run Standing Orders
+ * Evaluates active standing orders, qualifies newest unreleased editions, groups by customer/address/payment mode, prices with engine, and places or holds orders.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RunStandingOrders'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRunStandingOrdersOperation extends BaseRemotableOperation<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput> {
+    public readonly OperationKey = "Orders.RunStandingOrders";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_2b76f58eac91eb14";
 }
 
 // ============================================================
@@ -3263,6 +4350,24 @@ export class OrdersSendExternalInvoicesOperation extends BaseRemotableOperation<
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_3775e2d745fb9ab2";
+}
+
+// ============================================================
+// Orders.SetRenewalSettings — Set Renewal Settings
+// ============================================================
+/**
+ * Set Renewal Settings
+ * Set the renewal switches on one or more subscriptions: AutoRenew (whether the scheduled pass renews it) and RenewalIncreasePercent (the rate the renewal pricer reads before the product's, its category's and the company's; null clears so it inherits, 0 is a deliberate no-increase). A field left out is left alone. Writes the subscription rows through the entity and nothing else: no order is touched, and the next renewal each subscription places follows the new settings. A gateway-billed subscription refuses an auto-renew change and is reported, not failed. One line back per subscription.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.SetRenewalSettings'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersSetRenewalSettingsOperation extends BaseRemotableOperation<OrdersSetRenewalSettingsInput, OrdersSetRenewalSettingsOutput> {
+    public readonly OperationKey = "Orders.SetRenewalSettings";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:subscriptions:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_88d76c0338684221";
 }
 
 // ============================================================
@@ -3279,5 +4384,23 @@ export class OrdersSpawnRenewalsOperation extends BaseRemotableOperation<SpawnRe
     public readonly ExecutionMode = 'LongRunning' as const;
     public readonly RequiredScope = "orders:subscriptions:write";
     public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_131c6a4798492a33";
+}
+
+// ============================================================
+// Orders.WithdrawRefundRequest — Withdraw Refund Request
+// ============================================================
+/**
+ * Withdraw Refund Request
+ * The requester closes their own open refund request, Requested or Approved. A Requested one cancels its approval task.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.WithdrawRefundRequest'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersWithdrawRefundRequestOperation extends BaseRemotableOperation<WithdrawRefundRequestInput, RefundRequestDecisionOutput> {
+    public readonly OperationKey = "Orders.WithdrawRefundRequest";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:payments:refund";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_5804838160095c8b";
 }
 

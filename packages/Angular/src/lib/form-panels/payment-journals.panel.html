@@ -51,46 +51,48 @@
                                     {{ CardIsBalanced(card) ? 'Balanced' : 'Out of balance' }}
                                 </span>
                             </header>
-                            <table class="mjo-oh-je__table">
-                                <thead>
-                                    <tr>
-                                        <th>Account</th>
-                                        <th class="is-num">Debit</th>
-                                        <th class="is-num">Credit</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @for (row of card.Rows; track row.Key) {
+                            <div class="mjo-oh-je__table-wrap">
+                                <table class="mjo-oh-je__table">
+                                    <thead>
                                         <tr>
-                                            <td>
-                                                <div class="mjo-oh-acctline">
-                                                    @if (row.AccountCode) {
-                                                        <span class="mjo-oh-acctline__code">{{ row.AccountCode }}</span>
-                                                    }
-                                                    <span class="mjo-oh-acctline__name">{{ row.AccountName }}</span>
-                                                </div>
-                                                <div class="mjo-oh-acctline__meta">
-                                                    @for (dim of row.Dimensions; track dim.Name + dim.Value) {
-                                                        <span class="mjo-oh-dim">{{ dim.Name }} · {{ dim.Value }}</span>
-                                                    }
-                                                    @if (row.SourceLineCount) {
-                                                        <span class="mjo-oh-je__src">{{ SourceLineLabel(row.SourceLineCount) }}</span>
-                                                    }
-                                                </div>
-                                            </td>
-                                            <td class="is-num" [class.is-quiet]="!row.Debit">{{ RollupAmount(row.Debit) }}</td>
-                                            <td class="is-num" [class.is-quiet]="!row.Credit">{{ RollupAmount(row.Credit) }}</td>
+                                            <th>Account</th>
+                                            <th class="is-num">Debit</th>
+                                            <th class="is-num">Credit</th>
                                         </tr>
-                                    }
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <th>Total</th>
-                                        <td class="is-num">{{ RollupAmount(card.TotalDebit) }}</td>
-                                        <td class="is-num">{{ RollupAmount(card.TotalCredit) }}</td>
-                                    </tr>
-                                </tfoot>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @for (row of card.Rows; track row.Key) {
+                                            <tr>
+                                                <td>
+                                                    <div class="mjo-oh-acctline">
+                                                        @if (row.AccountCode) {
+                                                            <span class="mjo-oh-acctline__code">{{ row.AccountCode }}</span>
+                                                        }
+                                                        <span class="mjo-oh-acctline__name">{{ row.AccountName }}</span>
+                                                    </div>
+                                                    <div class="mjo-oh-acctline__meta">
+                                                        @for (dim of row.Dimensions; track dim.Name + dim.Value) {
+                                                            <span class="mjo-oh-dim">{{ dim.Name }} · {{ dim.Value }}</span>
+                                                        }
+                                                        @if (row.SourceLineCount) {
+                                                            <span class="mjo-oh-je__src">{{ SourceLineLabel(row.SourceLineCount) }}</span>
+                                                        }
+                                                    </div>
+                                                </td>
+                                                <td class="is-num" [class.is-quiet]="!row.Debit">{{ RollupAmount(row.Debit) }}</td>
+                                                <td class="is-num" [class.is-quiet]="!row.Credit">{{ RollupAmount(row.Credit) }}</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <th>Total</th>
+                                            <td class="is-num">{{ RollupAmount(card.TotalDebit) }}</td>
+                                            <td class="is-num">{{ RollupAmount(card.TotalCredit) }}</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
                         </article>
                     }
                 }

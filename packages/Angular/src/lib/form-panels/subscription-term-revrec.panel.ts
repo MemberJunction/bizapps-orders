@@ -12,7 +12,8 @@ const SECTION_KEY = 'revRec';
     key: 'form-panel:SubscriptionTerms:revRec',
     metadata: {
         entity: 'MJ_BizApps_Orders: Subscription Terms',
-        slot: 'after-fields',
+        // After-related so it stays its own rail item after Details on MJ 6.2 (see product-widget.panels.ts).
+        slot: 'after-related',
         sortKey: 80,
         contributionKey: SECTION_KEY,
     },
@@ -83,7 +84,7 @@ async function LoadTermJournals(
         ExtraFilter: `LinkedRecordID = '${termId}'`,
         OrderBy: 'EffectiveDate ASC',
         ResultType: 'entity_object',
-        MaxRows: 200,
+        IgnoreMaxRows: true,
     }, provider.CurrentUser);
     const rows = res.Success && res.Results ? res.Results : [];
     await Promise.all(rows.map(async (je) => {

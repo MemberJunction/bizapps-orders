@@ -9,13 +9,23 @@
  * Lives here rather than in the form so every caller gets it: the form, a Remote Operation, an
  * integration, a script.
  */
-import { BaseEntity, type EntitySaveOptions, type FieldValueCollection, type IMetadataProvider, LogError } from '@memberjunction/core';
+import {
+    BaseEntity,
+    type EntitySaveOptions,
+    type FieldValueCollection,
+    type IMetadataProvider,
+    LogError,
+    ValidationErrorInfo,
+    ValidationErrorType,
+    ValidationResult,
+} from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
-import { mjBizAppsOrdersProductEntity } from './generated/entity_subclasses';
+import { mjBizAppsOrdersProductEntity, mjBizAppsOrdersProductTypeEntity } from './generated/entity_subclasses';
 import { LoadOrdersEngine, OrdersEngine } from './pricing/OrdersEngine';
 import { ResolveTaxability, type TaxabilityCategoryLevel } from './pricing/TaxResolver';
 
 const ENTITY = 'MJ_BizApps_Orders: Products';
+const PRODUCT_TYPE_ENTITY = 'MJ_BizApps_Orders: Product Types';
 
 /** The product fields a product type supplies a default for. */
 export type ProductDefaults = {
@@ -97,8 +107,107 @@ export function PlanProductDefaultWrites(
     return writes;
 }
 
+/** Maximum hops allowed when walking a Product.SuccessorProductID edition chain. */
+export const MAX_EDITION_CHAIN_HOPS = 200;
+
+export interface ProductEditionNode {
+    ID: string;
+    Name?: string | null;
+    EditionNumber?: number | null;
+    SuccessorProductID?: string | null;
+    SubscriptionTypeID?: string | null;
+}
+
+/**
+ * Pure validation of a Product's `EditionNumber` and its `SuccessorProductID` chain (v1 B-1):
+ *   1. `EditionNumber`, when set, must be a positive integer (> 0).
+ *   2. A subscription product (`SubscriptionTypeID != null`) cannot carry an `EditionNumber`
+ *      (prevents clashing with `RenewalPricing`'s successor walk).
+ *   3. Walking `SuccessorProductID` from this product must never cycle and must not exceed 200 hops.
+ *   4. Whenever both a product and its successor carry an `EditionNumber`, the successor's must be
+ *      strictly greater.
+ */
+export function ValidateProductEditionChain(
+    product: ProductEditionNode,
+    lookupByID: (id: string) => ProductEditionNode | undefined,
+    maxHops = MAX_EDITION_CHAIN_HOPS,
+): string[] {
+    const errors: string[] = [];
+    if (product.EditionNumber != null) {
+        if (!Number.isInteger(product.EditionNumber) || product.EditionNumber <= 0) {
+            errors.push(`EditionNumber must be a positive integer (received ${product.EditionNumber}).`);
+        }
+        if (product.SubscriptionTypeID) {
+            errors.push('A subscription product cannot set EditionNumber; edition chains are for physical fulfillable products.');
+        }
+    }
+
+    if (!product.SuccessorProductID) return errors;
+
+    const visited = new Set<string>([product.ID.toLowerCase()]);
+    let current: ProductEditionNode = product;
+    let hops = 0;
+
+    while (current.SuccessorProductID) {
+        hops++;
+        if (hops > maxHops) {
+            errors.push(`Product SuccessorProductID chain exceeds the maximum depth of ${maxHops} hops.`);
+            break;
+        }
+        const nextId = current.SuccessorProductID.toLowerCase();
+        if (visited.has(nextId)) {
+            errors.push(`Cycle detected in Product SuccessorProductID chain involving '${current.SuccessorProductID}'.`);
+            break;
+        }
+        visited.add(nextId);
+
+        const next = lookupByID(current.SuccessorProductID);
+        if (!next) break;
+
+        if (current.EditionNumber != null && next.EditionNumber != null && next.EditionNumber <= current.EditionNumber) {
+            errors.push(
+                `Successor product '${next.Name ?? next.ID}' EditionNumber (${next.EditionNumber}) must be strictly greater than '${current.Name ?? current.ID}' (${current.EditionNumber}).`,
+            );
+            break;
+        }
+        current = next;
+    }
+
+    return errors;
+}
+
 @RegisterClass(BaseEntity, ENTITY)
 export class ProductEntity extends mjBizAppsOrdersProductEntity {
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        const engine = OrdersEngine.Instance;
+        const editionErrors = ValidateProductEditionChain(
+            {
+                ID: this.ID ?? '__unsaved__',
+                Name: this.Name,
+                EditionNumber: this.EditionNumber ?? null,
+                SuccessorProductID: this.SuccessorProductID ?? null,
+                SubscriptionTypeID: this.SubscriptionTypeID ?? null,
+            },
+            (id) => {
+                if (!engine.Loaded) return undefined;
+                const found = engine.ProductByID(id);
+                if (!found) return undefined;
+                return {
+                    ID: found.ID,
+                    Name: found.Name,
+                    EditionNumber: found.EditionNumber ?? null,
+                    SuccessorProductID: found.SuccessorProductID ?? null,
+                    SubscriptionTypeID: found.SubscriptionTypeID ?? null,
+                };
+            },
+        );
+        for (const msg of editionErrors) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('EditionNumber', msg, this.EditionNumber, ValidationErrorType.Failure));
+        }
+        return result;
+    }
     /** What this instance wrote from a type default, per field — the values it may replace later. */
     private stampedDefaults: Partial<ProductDefaults> = {};
 
@@ -126,8 +235,14 @@ export class ProductEntity extends mjBizAppsOrdersProductEntity {
      * The same fill before a new product saves, after loading the engine — a caller whose engine
      * was not loaded when the type was set still saves with the type's defaults. Existing products
      * are not touched here: a null `IsTaxable` on a saved product is not this save's to change.
+     *
+     * Also clears `BaseEntity.ClearSubtypeLookupCache()` when an existing product's `ProductTypeID`
+     * changes so `OrderLine`'s two-hop `SubtypeSelector` (`ProductID.ProductTypeID.OrderLineExtensionEntity`)
+     * never serves a stale cached hop after a type change on MJ 6.1/6.2.
      */
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        const wasSaved = this.IsSaved;
+        const productTypeDirty = Boolean(this.GetFieldByName('ProductTypeID')?.Dirty);
         if (!this.IsSaved) {
             try {
                 await LoadOrdersEngine(this.ProviderToUse as unknown as IMetadataProvider, this.ContextCurrentUser);
@@ -136,7 +251,11 @@ export class ProductEntity extends mjBizAppsOrdersProductEntity {
                 LogError(`Product type defaults not applied — OrdersEngine unavailable: ${e}`);
             }
         }
-        return super.Save(options);
+        const saved = await super.Save(options);
+        if (saved && wasSaved && productTypeDirty) {
+            BaseEntity.ClearSubtypeLookupCache();
+        }
+        return saved;
     }
 
     /** Synchronous: reads the engine only when it is already loaded. */
@@ -160,5 +279,25 @@ export class ProductEntity extends mjBizAppsOrdersProductEntity {
         if ('SubscriptionTypeID' in writes) this.SubscriptionTypeID = writes.SubscriptionTypeID ?? null;
         if ('IsTaxable' in writes) this.IsTaxable = writes.IsTaxable ?? null;
         this.stampedDefaults = { ...this.stampedDefaults, ...writes };
+    }
+}
+
+/**
+ * Shared ProductType subclass: clears `BaseEntity.ClearSubtypeLookupCache()` whenever a product
+ * type's `OrderLineExtensionEntity` or `ProductExtensionEntity` changes so declarative
+ * `SubtypeSelector` resolutions on `Product` and `OrderLine` refresh immediately without waiting
+ * for a server restart.
+ */
+@RegisterClass(BaseEntity, PRODUCT_TYPE_ENTITY)
+export class ProductTypeEntity extends mjBizAppsOrdersProductTypeEntity {
+    public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        const extensionDirty =
+            Boolean(this.GetFieldByName('OrderLineExtensionEntity')?.Dirty) ||
+            Boolean(this.GetFieldByName('ProductExtensionEntity')?.Dirty);
+        const saved = await super.Save(options);
+        if (saved && extensionDirty) {
+            BaseEntity.ClearSubtypeLookupCache();
+        }
+        return saved;
     }
 }

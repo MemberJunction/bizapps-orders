@@ -42,9 +42,10 @@ import type { ManualDiscountRequest, PromotionRunResult } from './PromotionEngin
 import { RunView, type IRunViewProvider } from '@memberjunction/core';
 import { AsDateValue, TodayAsDateValue } from '../date-cell';
 import { RunCharges, SplitChargesByLine, StatesTaxCharge } from './ChargeEngine.js';
-import { PriceResolutionError, ResolvePrice } from './PriceResolver.js';
+import { PriceResolutionError, ResolvePrice, RevenueBandRequiredError } from './PriceResolver.js';
 import { LoadOrdersEngine, OrdersEngine, OrdersEngineReady } from './OrdersEngine.js';
 import { loadApplicabilityContext, type FilterEvalContext } from './applicability.js';
+import { IsMarkedPriceStated, IsProductReplacedWithoutPriceEdit } from './linePricePick.js';
 import { AllocateProRata, DropStaleExtendedAmount, LineGross, Money, NetAfterDiscount } from './PricingBehavior.js';
 import type { StackingMode } from './PromotionBehavior.js';
 import {
@@ -151,6 +152,30 @@ export interface OrderPricingContext {
      * Off for the save path, where the extra resolution would buy nothing.
      */
     IncludeDefaultsForStatedLines?: boolean;
+    /**
+     * Leave a line whose revenue band the rep has not picked yet unpriced, with the reason in
+     * `LineErrors`, instead of refusing the whole order (golive #470).
+     *
+     * The order screen prices every line in one pass. An unpicked band on one line used to fail that
+     * pass, so every other line lost its price on screen too, a band already picked included, until
+     * the unpicked line was removed. The screen's passes set this; the save walk does not, and still
+     * refuses an order with a band left to pick.
+     */
+    LeaveUndecidedBandsUnpriced?: boolean;
+    /**
+     * Record a sellability failure (e.g. a Discontinued product on a draft/quote line) in
+     * `LineErrors` instead of throwing and aborting the whole pricing pass (golive #524).
+     * Preview paths set this so the line still shows its stated price alongside the warning and
+     * other lines on the order still price; save/confirm leaves it off and still refuses.
+     */
+    RecordSellabilityAsLineError?: boolean;
+    /**
+     * True when the parent order is a free / complimentary order (`OrderHeader.IsFreeOrder = true`).
+     * Each line STILL resolves and preserves its normal catalog `UnitPrice` (and `ExtendedAmount` /
+     * `ProductPriceID`) for giveaway value reporting, while discounts, promotions, charges, and tax
+     * are skipped so every line is charged at $0 with no discount.
+     */
+    IsFreeOrder?: boolean;
 }
 
 /**
@@ -175,6 +200,11 @@ export interface OrderPricingResult {
      * prices the product. Absent from the map means the question was not asked.
      */
     EngineDefaults: Map<mjBizAppsOrdersOrderLineEntity, ResolvedPrice | null>;
+    /**
+     * Lines left unpriced with the reason, when `LeaveUndecidedBandsUnpriced` let the walk go on past
+     * them. Empty on every walk that refuses instead.
+     */
+    LineErrors: Map<mjBizAppsOrdersOrderLineEntity, string>;
     /** Promotion applications to record, or null when no code or manual discount applied. */
     Promotions: PromotionRunResult | null;
     /** Charge and tax rows to record, or null when the order attracts neither. */
@@ -230,6 +260,7 @@ export class OrderPricingService {
             TaxReasons: new Map<number, string>(),
             PriceComponents: new Map<mjBizAppsOrdersOrderLineEntity, ResolvedPrice>(),
             EngineDefaults: new Map<mjBizAppsOrdersOrderLineEntity, ResolvedPrice | null>(),
+            LineErrors: new Map<mjBizAppsOrdersOrderLineEntity, string>(),
             Promotions: null,
             Charges: null,
         };
@@ -245,6 +276,21 @@ export class OrderPricingService {
             if (Number(line.Quantity ?? 0) >= 0) {
                 await this.applyResolvedPrice(line);
             }
+        }
+
+        if (ctx.IsFreeOrder) {
+            for (const line of ctx.Lines) {
+                // Keep engine catalog UnitPrice and apply a 100% discount (DiscountPct = 1) so
+                // the GL shows gross value AND the giveaway discount cleanly (Dr Sales Discounts /
+                // Cr Sales, $0 AR, $0 billed) rather than raw $0 lines hiding giveaway value.
+                line.DiscountPct = 1;
+                line.DiscountAmount = 0;
+                line.LineTax = 0;
+                line.ChargeAmount = 0;
+            }
+            this.out.Promotions = null;
+            this.out.Charges = null;
+            return this.out;
         }
 
         this.out.Promotions = await this.decidePromotions();
@@ -623,21 +669,64 @@ export class OrderPricingService {
         // draft whose product was retired since. Refusing here aborts the confirm before any line is
         // written.
         const product = await this.loadProductForPricing(line.ProductID);
-        if (product && !this.ctx.IgnoreSellability) this.assertProductSellable(line, product);
+        if (product && !this.ctx.IgnoreSellability) {
+            try {
+                this.assertProductSellable(line, product);
+            } catch (err) {
+                if (!this.ctx.RecordSellabilityAsLineError) throw err;
+                this.out.LineErrors.set(line, err instanceof Error ? err.message : String(err));
+            }
+        }
 
-        // A stated price ends it. `UnitPrice` is NOT NULL with no sentinel, so "not stated" has to
-        // be read from the field's dirty state rather than from its value — 0 is a legitimate price
-        // for a free line and must not be mistaken for silence.
+        // A stated price ends it on normal orders. `UnitPrice` is NOT NULL with no sentinel, so "not
+        // stated" has to be read from the field's dirty state rather than from its value — 0 is a
+        // legitimate price for a free line and must not be mistaken for silence. Changing a saved
+        // line's product without typing a new price clears the old product's stored price so the new
+        // product is priced.
+        //
+        // On a FREE ORDER (`ctx.IsFreeOrder = true`), always resolve the catalog price rather than
+        // keeping a hand-typed price so giveaway value reporting reflects the true catalog price and
+        // cannot be zeroed out or inflated by manual entry.
+        const isFreeOrder = Boolean(this.ctx?.IsFreeOrder);
         const field = line.GetFieldByName('UnitPrice');
-        const stated = field?.Dirty === true || (line.UnitPrice ?? 0) > 0;
+        const productReplaced = IsProductReplacedWithoutPriceEdit(line);
+        const stated =
+            !isFreeOrder &&
+            !productReplaced &&
+            (field?.Dirty === true || (line.UnitPrice ?? 0) > 0 || IsMarkedPriceStated(line));
         if (stated) {
-            if (this.ctx.IncludeDefaultsForStatedLines) await this.recordDefaultForStatedLine(line);
+            if (this.ctx?.IncludeDefaultsForStatedLines) await this.recordDefaultForStatedLine(line);
+            return;
+        }
+        if (productReplaced || isFreeOrder) {
+            line.ProductPriceID = null;
+            line.ExtendedAmount = null;
+        }
+
+        let resolved: ResolvedPrice | null;
+        try {
+            resolved = await this.resolveRetryingStaleCatalog(await this.resolutionContextFor(line, product));
+        } catch (err) {
+            if (err instanceof RevenueBandRequiredError && isFreeOrder) {
+                // Free order with an undecided revenue band: record $0 catalog value rather than
+                // blocking a complimentary giveaway on missing customer revenue metadata.
+                line.UnitPrice = 0;
+                return;
+            }
+            if (!(err instanceof RevenueBandRequiredError) || !this.ctx?.LeaveUndecidedBandsUnpriced) throw err;
+            // The rep has a band to pick on this line. The rest of the order still prices.
+            this.out.LineErrors.set(line, err.message);
+            this.out.EngineDefaults.set(line, null);
             return;
         }
 
-        const resolved = await this.resolveRetryingStaleCatalog(await this.resolutionContextFor(line, product));
-
         if (!resolved) {
+            if (isFreeOrder) {
+                // Free order with no catalog price rule (e.g., negotiated-price item): store $0
+                // without refusing the order.
+                line.UnitPrice = 0;
+                return;
+            }
             if (await this.refusesUnpricedLines()) {
                 throw new Error(
                     `Order line ${line.LineNumber} (${product?.Name ?? line.ProductID}) cannot be priced: no price ` +
@@ -850,6 +939,10 @@ export class OrderPricingService {
 
     /** Company policy, defaulting to REFUSE when no policy row exists. */
     private async refusesUnpricedLines(): Promise<boolean> {
+        if (await OrdersEngineReady(this.host.Provider, this.host.User)) {
+            const row = OrdersEngine.Instance.OrderCompanyPolicyByCompanyID(this.ctx.CompanyID);
+            return row ? row.RefuseUnpricedLines !== false : true;
+        }
         const rv = new RunView((this.host.Provider as unknown as IRunViewProvider));
         const res = await rv.RunView<{ RefuseUnpricedLines: boolean }>(
             {
@@ -938,6 +1031,13 @@ export class OrderPricingService {
 
     /** Stacking policy for this company, defaulting to no stacking and sequential maths. */
     private async loadCompanyPolicy(): Promise<{ AllowPromotionStacking: boolean; StackingMode: StackingMode }> {
+        if (await OrdersEngineReady(this.host.Provider, this.host.User)) {
+            const row = OrdersEngine.Instance.OrderCompanyPolicyByCompanyID(this.ctx.CompanyID);
+            return {
+                AllowPromotionStacking: row ? row.AllowPromotionStacking === true : false,
+                StackingMode: (row?.StackingMode as StackingMode) ?? 'Sequential',
+            };
+        }
         const rv = new RunView((this.host.Provider as unknown as IRunViewProvider));
         const res = await rv.RunView<{ AllowPromotionStacking: boolean; StackingMode: string }>(
             {

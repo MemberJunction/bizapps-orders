@@ -15,9 +15,11 @@ vi.mock('@mj-biz-apps/orders-entities', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@mj-biz-apps/orders-entities')>();
     const engine = {
         Products: PRODUCTS,
+        ProductBundleItems: [],
         BaseProductPrices: () => [],
         ProductTypeByID: () => undefined,
         ProductByID: (id: string) => PRODUCTS.find((p) => p.ID === id),
+        ResolveSubscriptionTypeID: () => null,
     };
     return {
         ...actual,
@@ -40,12 +42,13 @@ describe('the add-product catalog and IsSellableNew', () => {
         expect(ids).toEqual(['p-sell']);
     });
 
-    it('keeps it, marked, when the caller also describes existing lines', async () => {
+    it('keeps it, marked, when the caller also describes existing lines (including Discontinued products, golive #524)', async () => {
         vi.spyOn(RunView.prototype, 'RunView').mockResolvedValue({ Success: true, Results: [] } as never);
         const options = await GetCatalogOptions(undefined, true);
         expect(options.map((o) => [o.ID, !!o.NotSellableNew])).toEqual([
             ['p-sell', false],
             ['p-catch', true],
+            ['p-old', true],
         ]);
     });
 

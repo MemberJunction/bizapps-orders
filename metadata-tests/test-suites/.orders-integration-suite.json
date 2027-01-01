@@ -599,6 +599,17 @@
         {
           "fields": {
             "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=ORD-42 - IS-A Entities",
+            "Sequence": 42,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "4E98F0B3-5247-40E0-91B4-94AEB1EEC0CB"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
             "TestID": "@lookup:MJ: Tests.Name=ORD-43 - Amount Change",
             "Sequence": 43,
             "Status": "Active"
@@ -649,6 +660,39 @@
           },
           "primaryKey": {
             "ID": "83444943-244C-41AB-9728-404EB075B824"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=ORD-48 - Free Orders",
+            "Sequence": 48,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "F0480002-1B2C-4D3E-8F4A-5B6C7D8E9F01"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=ORD-49 - Shipping Engine",
+            "Sequence": 49,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "F0490002-1B2C-4D3E-8F4A-5B6C7D8E9F02"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=ORD-50 - Standing Orders",
+            "Sequence": 50,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "F0500002-1B2C-4D3E-8F4A-5B6C7D8E9F03"
           }
         }
       ]

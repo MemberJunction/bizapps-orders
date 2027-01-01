@@ -94,6 +94,7 @@ import {
 import { InstalmentsToCancel } from './ContractBalance.js';
 import { MarkAsOrdersOwnWrite } from './OrderLineEntityServer.js';
 import { LoadReversalContext } from './ReversalResolver.js';
+import { ReversalGate, WithGatewayRecord } from './ReversalAuthority.js';
 import { BusinessTimeZoneEngine, ToCalendarDay, type CalendarDay } from '@mj-biz-apps/common-entities';
 import { IsProviderBilled } from './ProviderBilledSubscriptions.js';
 import { SanctionCancellationReversal, SanctionProviderBilledChange } from './SubscriptionEntityServer.js';
@@ -140,7 +141,8 @@ const gatewayEndRecorded = new AsyncLocalStorage<{ Recording: true }>();
 
 /** Run a cancel that records the gateway's end. Server-only. */
 export function WithGatewayEndRecorded<T>(fn: () => Promise<T>): Promise<T> {
-    return gatewayEndRecorded.run({ Recording: true }, fn);
+    // A record of the gateway's end is not a person's reversal, so the finance gate lets it through.
+    return gatewayEndRecorded.run({ Recording: true }, () => WithGatewayRecord(fn));
 }
 
 export interface CancelSubscriptionInput {
@@ -285,6 +287,10 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         provider: IMetadataProvider,
         user: UserInfo,
     ): Promise<CancelSubscriptionOutput> {
+        // FIRST, BEFORE ANY READ OR WRITE: reversing booked money is finance's (bc-aidp-next-golive#454).
+        const refusal = ReversalGate('Cancelling a subscription', provider, user);
+        if (refusal) return { Success: false, Message: refusal };
+
         // Caller-supplied ids reach SQL filter text downstream. Validated here,
         // at the boundary, so every frame below this one can trust them.
         RequireUUID(input.SubscriptionID, 'SubscriptionID');
@@ -508,7 +514,7 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
                     Success: false,
                     Message:
                         `Term ${t.TermNumber} has been partly invoiced and this subscription type does not refund, so ` +
-                        `its invoiced amount is kept and its remaining instalments would have to be withdrawn on their own. ` +
+                        `its invoiced amount is kept and its remaining installments would have to be withdrawn on their own. ` +
                         `That is not supported yet. Reverse the order line that sold the term instead.`,
                 };
             }
@@ -1015,9 +1021,9 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         if (context?.OriginScheduled) {
             throw new Error(
                 `Term ${term.TermNumber} was sold on order ${context.Origin.OrderNumber ?? original.OrderHeaderID}, ` +
-                    `which is billed by instalment. Cancelling part of a term on an instalment-billed order is ` +
+                    `which is billed by installment. Cancelling part of a term on an installment-billed order is ` +
                     `not supported yet. Reverse the order line instead: that credits back what was billed and ` +
-                    `not yet earned, and once the whole order is reversed it withdraws the instalments nobody was invoiced for.`,
+                    `not yet earned, and once the whole order is reversed it withdraws the installments nobody was invoiced for.`,
             );
         }
 

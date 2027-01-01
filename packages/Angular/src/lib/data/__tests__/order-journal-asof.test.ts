@@ -147,13 +147,13 @@ describe('BuildOrderJournalRollup', () => {
         expect(deferred?.Credit).toBe(895);
         expect(deferred?.Debit).toBe(0);
         expect(rollup.ExcludedAfterAsOf).toBe(1);
-        expect(ExcludedEntriesLabel(rollup, '2026-09-10')).toBe('1 entry scheduled after Sep 10, 2026');
+        expect(ExcludedEntriesLabel(rollup, '2026-09-10')).toBe('1 entry scheduled after 09/10/2026');
     });
 
     it('reports a shared payment fee in full rather than pro-rating it', () => {
         const rollup = BuildOrderJournalRollup(data(), {});
         expect(rollup.SharedPaymentNotes).toEqual([
-            'JE-2 is shared with 2 other orders and is shown here in full, not pro-rated.',
+            'JE-2 is shared with 2 other orders and is shown in full, not prorated.',
         ]);
     });
 
@@ -164,7 +164,7 @@ describe('BuildOrderJournalRollup', () => {
     it('names both exclusion reasons when both apply', () => {
         const rollup = BuildOrderJournalRollup(data(), { Basis: 'posting', AsOf: '2026-09-01' });
         expect(ExcludedEntriesLabel(rollup, '2026-09-01')).toBe(
-            '1 entry scheduled after Sep 1, 2026; 2 entries not yet posted',
+            '1 entry scheduled after 09/01/2026; 2 entries not yet posted',
         );
     });
 

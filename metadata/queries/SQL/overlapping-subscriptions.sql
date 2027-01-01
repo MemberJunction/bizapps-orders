@@ -47,8 +47,9 @@
 -- Leaving out every Canceled subscription would hide those, so the term status alone decides.
 --
 -- ONE ROW PER PAIR. The pair is ordered by creation, so LaterSubscription is the one the overlap
--- created and LaterOrderNumber is the order that booked it. OverlapStart/OverlapEnd span every
--- overlapping term of the pair.
+-- created and LaterOrderNumber is the order that booked it. Subscriptions created at the same
+-- instant are ordered by SubscriptionNumber, which is assigned in creation order.
+-- OverlapStart/OverlapEnd span every overlapping term of the pair.
 --
 -- LaterOverlappingTermsAmount IS AN UPPER BOUND: the full amount of every later term that overlaps,
 -- not the overlapping part. A 1,200 annual term that overlaps by one month reports 1,200 at stake,
@@ -94,7 +95,7 @@ pairs AS (
     INNER JOIN live b
             ON b.ID <> a.ID
            AND (a.__mj_CreatedAt < b.__mj_CreatedAt
-                OR (a.__mj_CreatedAt = b.__mj_CreatedAt AND a.ID < b.ID))
+                OR (a.__mj_CreatedAt = b.__mj_CreatedAt AND a.SubscriptionNumber < b.SubscriptionNumber))
            AND (   (a.HolderOrganizationID IS NOT NULL AND a.HolderOrganizationID = b.HolderOrganizationID
                     AND (a.BeneficiaryPersonID IS NULL OR b.BeneficiaryPersonID IS NULL
                          OR a.BeneficiaryPersonID = b.BeneficiaryPersonID))

@@ -74,6 +74,7 @@ export {
     type ConcessionDecisionResult,
 } from './ConcessionApprovalListener.js';
 export {
+    ApplyShareLimitMixTiers,
     FindConcessionTier,
     LoadConcessionTiers,
     FindUnapprovedConcessions,
@@ -82,8 +83,11 @@ export {
     LineConcessionTerms,
     LinePriceConcessionFor,
     LoadConcessionAuthority,
+    LoadShareLimitMixTiers,
     OrderConcessionTotal,
+    OrderCatalogTotal,
     OrderNetTotal,
+    OrderProductTypeCount,
     type ConcessionLineFacts,
     type LineConcessionFacts,
     type LinePriceConcession,
@@ -211,6 +215,20 @@ export {
 export type { RevRecContext, RevRecEntry, RevRecSchedule, ProgressMeasurement, CatchUp } from './RevenueRecognition.js';
 
 export {
+    VerifyRevRecScheduleExact,
+    BuildBridgeFromRevRecSchedule,
+    BuildOrderBridgeFromLines,
+} from './DeferredRevenueBridge.js';
+export type {
+    RevRecScheduleVerification,
+    RevRecScheduleBridgeLine,
+    BuildBridgeFromRevRecScheduleInput,
+    BuiltInRevRecDriverCode,
+    OrderLineBridgeSpec,
+    BuildOrderBridgeFromLinesInput,
+} from './DeferredRevenueBridge.js';
+
+export {
     SubscriptionBehavior,
     LoadSubscriptionBehavior,
     ResolveSubscriptionTypeID,
@@ -233,8 +251,15 @@ export { AmendArrangementOperation, LoadAmendArrangementOperation } from './Amen
 export type { AmendArrangementInput, AmendArrangementOutput } from '@mj-biz-apps/orders-entities';
 export type { CancelSubscriptionInput, CancelSubscriptionOutput } from './CancelSubscriptionOperation.js';
 
-export { SpawnRenewalsOperation, LoadSpawnRenewalsOperation } from './SpawnRenewalsOperation.js';
-export type { SpawnRenewalsInput, SpawnRenewalsOutput, RenewalCandidate } from './SpawnRenewalsOperation.js';
+export { SpawnRenewalsOperation, LoadSpawnRenewalsOperation, SelectedRenewalRefusal, RenewalGroupKey } from './SpawnRenewalsOperation.js';
+export type { SpawnRenewalsInput, SpawnRenewalsOutput, RenewalCandidate, RenewalPlacement } from './SpawnRenewalsOperation.js';
+export { RenewalPricer, NonSubscriptionSuccessorRefusal, DayAfter, EffectiveLeadDays } from './RenewalPricing.js';
+export type { RenewalSubjectRow, RenewalSourceLineRow, PricedRenewal, RenewalPriceOptions } from './RenewalPricing.js';
+export { GetRenewalWorklistOperation, LoadGetRenewalWorklistOperation } from './GetRenewalWorklistOperation.js';
+export { SetRenewalSettingsOperation, LoadSetRenewalSettingsOperation, RequireIncreasePercent } from './SetRenewalSettingsOperation.js';
+export { ChangeSubscriptionProductOperation, LoadChangeSubscriptionProductOperation } from './ChangeSubscriptionProductOperation.js';
+export { LoadRenewalPass, ReadPassMode, RENEWAL_JOB_ID, RENEWAL_PREVIEW_PARAM_ID, type RenewalPass, type RenewalPassMode } from './RenewalPassMode.js';
+export { ContractIncreaseForOrder, ContractIncreaseForOrderLine, ContractsReadable, ApplyContractIncreaseOnCreate, DEALS_ENTITY, CONTRACTS_ENTITY, type ContractIncrease, type IncreaseOnCreateSubject } from './ContractIncrease.js';
 
 // Which subscriptions Orders renews and which a gateway bills (option E): the renewal jobs' one shared rule.
 export { NotProviderBilledSql, ProviderBilledPurchaseVerdict } from './ProviderBilledSubscriptions.js';
@@ -360,6 +385,38 @@ export { RefundPaymentOperation, LoadRefundPaymentOperation } from './RefundPaym
 export { CapturePaymentOperation, LoadCapturePaymentOperation } from './CapturePaymentOperation.js';
 export { AdvanceOrderStateOperation, LoadAdvanceOrderStateOperation } from './AdvanceOrderStateOperation.js';
 export type { RefundPaymentInput, RefundPaymentOutput } from './RefundPaymentOperation.js';
+// Refund requests (bc-aidp-next-golive#355): no one approves their own refund.
+export {
+    IsProviderOriginatedRefund,
+    RefundApprovers,
+    RefundIssueRefusal,
+} from './RefundAuthority.js';
+export type { IssuableRefundRequest, RefundApproverBasis, RefundApproverFacts, RefundApproverResult, RefundIssueFacts } from './RefundAuthority.js';
+export {
+    ApplyRefundRequestDecision,
+    MarkRefundRequestIssued,
+    OpenRefundRequestFor,
+    RecordRefundRequestDecision,
+    REFUND_REQUEST_TASK_TYPE_CODE,
+    RefundDecisionRefusalFor,
+    RefundRequestOutcome,
+    RequestRefund,
+    WithdrawRefundRequest,
+} from './RefundRequest.js';
+export type {
+    RecordRefundRequestDecisionInput,
+    RefundRequestDecisionOutput,
+    RequestRefundInput,
+    RequestRefundOutput,
+    WithdrawRefundRequestInput,
+} from './RefundRequest.js';
+export {
+    LoadRefundRequestOperations,
+    RecordRefundRequestDecisionOperation,
+    RequestRefundOperation,
+    WithdrawRefundRequestOperation,
+} from './RefundRequestOperations.js';
+export { LoadRefundRequestEntityServer, RefundRequestEntityServer } from './RefundRequestEntityServer.js';
 export { ApplyAccountCreditOperation, LoadApplyAccountCreditOperation } from './ApplyAccountCreditOperation.js';
 // Pricing (D69): the pure engine, the resolver walk + its plugin seam, the dry run, and the
 // write-time guard that stops an ambiguous rule set reaching an order.
@@ -883,7 +940,13 @@ export type {
 } from './BaseDeliveryChannel.js';
 export { EmailDeliveryChannel, LoadEmailDeliveryChannel } from './EmailDeliveryChannel.js';
 export { ResolveDeliveryChannel, DeliveryChannelNotConfiguredError } from './DeliveryResolver.js';
-export { LoadOrderDeliveryContacts, LoadOrderStatus, LoadExternallyInvoiced } from './DeliveryRecipientResolver.js';
+export {
+    LoadOrderDeliveryContacts,
+    LoadOrderDeliveryHeader,
+    LoadOrderStatus,
+    LoadExternallyInvoiced,
+    type OrderDeliveryHeader,
+} from './DeliveryRecipientResolver.js';
 
 export { HandlePaymentWebhook, MountPaymentWebhook } from './PaymentWebhookHandler.js';
 export { DeliveryOutcomeFor, FindPriorDelivery, RecordWebhookDelivery } from './PaymentWebhookDeliveryLog.js';
@@ -1155,6 +1218,7 @@ export {
 export { CheckoutStepLog, STALE_RUNNING_MINUTES } from './CheckoutStepLog.js';
 export type { CheckoutStepAttempt, CheckoutStepName, CheckoutStepSource, CheckoutStepStatus } from './CheckoutStepLog.js';
 export { ReplayCheckoutStepOperation, LoadReplayCheckoutStepOperation, CHECKOUT_REPLAY_AUTH } from './ReplayCheckoutStepOperation.js';
+export { FreeOrderGate, IsSystemFreeOrderWrite, MarkSystemFreeOrder, WithSystemFreeOrder } from './FreeOrderAuthority.js';
 export type {
     AttendeeInput,
     CheckoutAttendeeInput,
@@ -1191,3 +1255,211 @@ export { EscapeText, InvalidOperationInputError, RequireDate, RequireOptionalUUI
 export { CalendarDayOrToday } from './calendar-day.js';
 
 // The integration harness's test seam (#947) is NOT exported here: it lives on the `./testing` subpath.
+
+// ═══ Shipping Engine (v2 Omnibus: 6 tables, 6 carrier drivers, MJ: Credentials, OutboundEvent) ═══
+export {
+    BaseShippingProvider,
+    ClearCarrierTokenCache,
+    GetCachedCarrierToken,
+    SetCachedCarrierToken,
+    ShippingFetch,
+    UseShippingHttpFetch,
+} from './BaseShippingProvider.js';
+export type {
+    AddressValidationResult,
+    CancelLabelRequest,
+    CancelLabelResult,
+    CanonicalShipmentEventCode,
+    CarrierTrackingEvent,
+    CreateLabelRequest,
+    CreateLabelResult,
+    DHLExpressCredentialValues,
+    EasyPostCredentialValues,
+    FedExCredentialValues,
+    ParsedShippingWebhook,
+    ReferenceLookupResult,
+    ShipmentPackage,
+    ShippingCredentialValues,
+    ShippingDriverCapabilities,
+    ShippingEnvironment,
+    ShippingErrorCode,
+    ShippingHttpFetch,
+    ShippingLabelFormat,
+    ShippingProviderAccountConfig,
+    ShippingWeightUnit,
+    TrackingResult,
+    UPSCredentialValues,
+    USPSCredentialValues,
+} from './BaseShippingProvider.js';
+export {
+    BuildClaimLabelLeaseSQL,
+    BuildTrackingUrl,
+    ComputeHmacSha256Base64,
+    ComputeHmacSha256Hex,
+    ComputeWeeklyRemaining,
+    DefaultLabelFormatForCarrier,
+    DeterministicEventKey,
+    EnvironmentMismatchReason,
+    FindSecretKeyInConfigJSON,
+    LinesNowFulfilled,
+    NextShipmentStatus,
+    SanitizeShippingError,
+    SHIPMENT_STATUS_SEQUENCE,
+    ShippingAccountSelector,
+    StartOfISOWeekUTC,
+    SummarizeLineShipmentQuantities,
+    SupportedLabelFormatsForCarrier,
+    TERMINAL_SHIPMENT_STATUSES,
+    TimingSafeStringEqual,
+    VerifyHmacSha256,
+} from './ShippingBehavior.js';
+export type {
+    FulfillableOrderLineFacts,
+    OrderShipmentStatus,
+    SelectableShippingAccount,
+    SelectableShippingProvider,
+    ShipmentEventTypeTransitionFacts,
+    ShipmentLineQuantityFacts,
+    ShipmentPossessionFacts,
+} from './ShippingBehavior.js';
+export { FedExShippingProvider, LoadFedExShippingProvider } from './FedExShippingProvider.js';
+export { UPSShippingProvider, LoadUPSShippingProvider } from './UPSShippingProvider.js';
+export { USPSShippingProvider, LoadUSPSShippingProvider } from './USPSShippingProvider.js';
+export { DHLExpressShippingProvider, LoadDHLExpressShippingProvider } from './DHLExpressShippingProvider.js';
+export { EasyPostShippingProvider, LoadEasyPostShippingProvider } from './EasyPostShippingProvider.js';
+export { ManualShippingProvider, LoadManualShippingProvider } from './ManualShippingProvider.js';
+export {
+    ResolveShippingDriver,
+    ShippingProviderNotConfiguredError,
+    UseShippingCredentialLoader,
+    type ResolvedShippingDriver,
+    type ShippingCredentialLoader,
+} from './ShippingProviderResolver.js';
+export {
+    LoadShippingEntityServers,
+    ORDER_SHIPMENT_ENTITY,
+    ORDER_SHIPMENT_LINE_ENTITY,
+    OrderShipmentEntityServer,
+    OrderShipmentLineEntityServer,
+    SHIPPING_PROVIDER_ACCOUNT_ENTITY,
+    ShippingProviderAccountEntityServer,
+} from './ShippingEntityServers.js';
+export {
+    CancelOrderShipments,
+    CancelShipment,
+    CreateShipmentLabels,
+    GetShipmentDocuments,
+    IngestCarrierEvents,
+    PACKING_SLIP_TEMPLATE_NAME,
+    PlanShipments,
+    PlanShipmentsOnConfirm,
+    PollShipmentTracking,
+    RaiseShipmentExceptionTask,
+    RecordManualShipmentEvent,
+    RenderPackingSlipTemplate,
+    type PackingSlipLineView,
+    RetryShipmentLabels,
+    SHIPMENT_EXCEPTION_TASK_TYPE_CODE,
+    UseShippingFileStorage,
+    type ShippingFileStorageAdapter,
+    type StoredShippingFile,
+} from './ShipmentService.js';
+export {
+    HandleShippingWebhook,
+    MountShippingWebhook,
+    type HandleShippingWebhookResult,
+    type ShippingWebhookRequest,
+    type ShippingWebhookResponse,
+} from './ShippingWebhookHandler.js';
+export {
+    CancelShipmentOperation,
+    CreateShipmentLabelsOperation,
+    GetShipmentDocumentsOperation,
+    LoadShippingOperations,
+    PlanShipmentsOperation,
+    PollShipmentTrackingOperation,
+    RecordShipmentEventOperation,
+    RetryShipmentLabelsOperation,
+} from './ShippingOperations.js';
+
+// ═══ Standing Orders (v2 Omnibus: Product.EditionNumber, 3 tables, line overrides, 3 payment modes) ═══
+export {
+    StandingOrderBehavior,
+    ValidateLineDateNarrowing,
+    ValidateStandingOrderPaymentMode,
+} from './StandingOrderBehavior.js';
+export type {
+    EditionProductFacts,
+    EffectiveStandingOrderLine,
+    ExistingFulfillmentFacts,
+    QualifyingEditionsOutcome,
+    StandingOrderGroupKeyFacts,
+    StandingOrderHeaderWindowFacts,
+    StandingOrderHoldReason,
+    StandingOrderLineOverrideFacts,
+    StandingOrderPauseSource,
+    StandingOrderPaymentFacts,
+    StandingOrderPaymentMode,
+    StandingOrderSkipReason,
+    StandingOrderStatus,
+} from './StandingOrderBehavior.js';
+export {
+    LoadStandingOrderEntityServers,
+    STANDING_ORDER_ENTITY,
+    STANDING_ORDER_FULFILLMENT_ENTITY,
+    STANDING_ORDER_LINE_ENTITY,
+    StandingOrderEntityServer,
+    StandingOrderLineEntityServer,
+} from './StandingOrderEntityServers.js';
+export {
+    GIFT_CARD_SIGNATURE_MAX_LENGTH,
+    GIFT_MESSAGE_MAX_LENGTH,
+    NormalizeGiftText,
+    PropagateStandingOrderGiftNotes,
+    ResolveEffectiveGiftNote,
+} from '@mj-biz-apps/orders-entities';
+export type {
+    EffectiveGiftNote,
+    GiftNoteFields,
+    PropagatedOrderGiftNotes,
+    StandingOrderGiftPropagationItem,
+} from '@mj-biz-apps/orders-entities';
+
+export {
+    LoadStandingOrderOperations,
+    PauseStandingOrdersForSignalOperation,
+    RaiseStandingOrderReviewTask,
+    ResolveStandingOrderHoldOperation,
+    RunStandingOrdersOperation,
+    STANDING_ORDER_REVIEW_TASK_TYPE_CODE,
+} from './StandingOrderOperations.js';
+
+// ═══ Unified Inbox Notifications (Wave 4) ═══
+export {
+    IsNewlyWaiting,
+    IsWaitingDisposition,
+    ORDERS_APPLICATION_ID,
+    PAYMENT_NEEDS_REVIEW_NOTIFICATION_TYPE,
+    PAYMENT_REVIEW_LOCATION,
+    PaymentReviewNotification,
+    SendPaymentReviewNotices,
+} from './PaymentReviewNotices.js';
+export type {
+    ExtendedSendNotificationParams,
+    OrdersNotificationPriority,
+    PaymentReviewItem,
+    PaymentReviewSend,
+    WaitingDisposition,
+} from './PaymentReviewNotices.js';
+export {
+    APPROVAL_OUTCOME_NOTIFICATION_TYPE,
+    BuildApprovalOutcomeNotification,
+    SendApprovalOutcomeNotice,
+} from './ApprovalOutcomeNotices.js';
+export type {
+    ApprovalOutcomeDecision,
+    ApprovalOutcomeKind,
+    ApprovalOutcomeNoticeInput,
+    ApprovalOutcomeSend,
+    ApprovalOutcomeSendResult,
+} from './ApprovalOutcomeNotices.js';

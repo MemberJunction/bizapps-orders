@@ -10,6 +10,7 @@ import {
     type MJLeftNavItem,
     type MJLeftNavSection,
 } from '@memberjunction/ng-ui-components';
+import { MJSurfaceBodyDirective, MJSurfaceComponent } from '@memberjunction/ui-primitives-core/angular';
 
 /**
  * `mjo-section-shell` — the frame every Orders section renders inside.
@@ -73,6 +74,8 @@ import {
         MJLeftNavComponent,
         MJLeftNavContentComponent,
         MJPageBodyInteriorComponent,
+        MJSurfaceComponent,
+        MJSurfaceBodyDirective,
     ],
     template: `
         <mj-page-layout>
@@ -119,12 +122,30 @@ import {
                 -->
                 <mj-left-nav-content [Loading]="Loading" [Error]="Error">
                     <mj-page-body-interior [Padding]="false">
-                        <ng-content></ng-content>
+                        <mj-surface class="mjo-section-surface" Level="base" [Frameless]="true" Padding="none">
+                            <div mjSurfaceBody class="mjo-section-surface__body">
+                                <ng-content></ng-content>
+                            </div>
+                        </mj-surface>
                     </mj-page-body-interior>
                 </mj-left-nav-content>
             </mj-page-body>
         </mj-page-layout>
     `,
+    styles: [
+        `
+            .mjo-section-surface {
+                flex: 1 1 auto;
+                min-height: 0;
+                height: 100%;
+            }
+            .mjo-section-surface__body {
+                flex: 1 1 auto;
+                min-height: 0;
+                height: 100%;
+            }
+        `,
+    ],
 })
 export class MJOSectionShellComponent {
     /** Section title — the identity of the whole tab, so sub-pages never restate it. */

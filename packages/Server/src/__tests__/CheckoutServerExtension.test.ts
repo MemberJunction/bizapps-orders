@@ -66,10 +66,12 @@ import {
     CheckoutSessionService,
     DispatchOutboundDeliveries,
     EnsureCheckoutAccount,
+    GetCheckoutAccessStatus,
     HasCheckoutAccountStep,
     SetCheckoutAccountPassword,
 } from '@mj-biz-apps/orders-core-entities-server';
 import { LogStatus } from '@memberjunction/core';
+import { UserCache } from '@memberjunction/generic-database-provider';
 import {
     CheckoutServerExtension,
     resolveCheckoutElementDir,
@@ -180,18 +182,22 @@ describe('turnstileConfigGap', () => {
 describe('CheckoutServerExtension', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockGetSystemUser.mockReturnValue({ ID: 'sys', Email: 'system@local' });
+        mockGetSystemUser.mockReturnValue({ ID: 'sys', Email: 'system@local', IsActive: true });
+        (UserCache.Instance as unknown as { Users: unknown[] }).Users = [
+            { ID: 'svc-1', Email: 'checkout@example.com', IsActive: true },
+            { ID: 'inactive-1', Email: 'inactive@example.com', IsActive: false },
+        ];
         mockRunView.mockResolvedValue({ Success: true, Results: [{ ID: 'dist-1', CheckoutWidgetID: 'widget-1' }] });
     });
 
-    it('registers POST verbs plus GET /:slug and reports both in RegisteredRoutes', async () => {
+    it('registers POST verbs plus GET /page-island.js and GET /:slug and reports them in RegisteredRoutes', async () => {
         const { app, routes } = mockApp();
         const ext = new CheckoutServerExtension();
         const result = await ext.Initialize(app, {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout',
-            Settings: {},
+            Settings: { ServiceUserEmail: 'checkout@example.com' },
         });
 
         expect(result.Success).toBe(true);
@@ -204,8 +210,11 @@ describe('CheckoutServerExtension', () => {
             '/checkout/initialize',
             '/checkout/payment-intent',
         ]);
-        expect(Object.keys(routes.get).sort()).toEqual(['/checkout/:slug', '/checkout/element/main.js', '/checkout/renew/:token'].sort());
+        expect(Object.keys(routes.get).sort()).toEqual(['/checkout/:slug', '/checkout/element/main.js', '/checkout/page-island.js', '/checkout/renew/:token'].sort());
         expect(routes.get['/checkout/element/main.js.map']).toBeUndefined();
+        // Registered before `/:slug`, which would otherwise take `page-island.js` as a slug.
+        const getOrder = Object.keys(routes.get);
+        expect(getOrder.indexOf('/checkout/page-island.js')).toBeLessThan(getOrder.indexOf('/checkout/:slug'));
         expect(result.RegisteredRoutes).toEqual([
             'POST /checkout/initialize',
             'POST /checkout/draft',
@@ -215,13 +224,157 @@ describe('CheckoutServerExtension', () => {
             'POST /checkout/account/password',
             'POST /checkout/access-status',
             'GET /checkout/renew/:token',
+            'GET /checkout/page-island.js',
             'GET /checkout/:slug',
         ]);
     });
 
+    describe('the MJ Pages island adapter (GET /page-island.js)', () => {
+        async function getIsland(rootPath = '/checkout'): Promise<ReturnType<typeof mockRes>> {
+            const { app, routes } = mockApp();
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: rootPath, Settings: { ServiceUserEmail: 'checkout@example.com' } });
+            const res = mockRes();
+            const route = `${rootPath.replace(/\/+$/, '')}/page-island.js`;
+            await routes.get[route]({ headers: { origin: 'https://pages.example' }, socket: {} } as unknown as Request, res as unknown as Response);
+            return res;
+        }
+
+        it('serves a public, briefly cacheable ES module to any origin, before any auth or distribution lookup', async () => {
+            mockGetSystemUser.mockReturnValue(undefined);
+            const res = await getIsland();
+            expect(res.statusCode).toBe(200);
+            expect(res.headers['content-type']).toBe('application/javascript; charset=utf-8');
+            expect(res.headers['x-content-type-options']).toBe('nosniff');
+            expect(res.headers['cache-control']).toBe('public, max-age=300');
+            expect(res.headers['access-control-allow-origin']).toBe('*');
+            expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+            expect(res.body).toContain('export async function mount(el, ctx)');
+            expect(res.body).toContain('export const hydrate = mount;');
+            expect(mockRunView).not.toHaveBeenCalled();
+        });
+
+        it('names the mounted root path and whether the element bundle is built', async () => {
+            const res = await getIsland('/shop/checkout/');
+            expect(res.body).toContain('const DEFAULT_ROOT_PATH = "/shop/checkout";');
+            expect(res.body).toContain('const ELEMENT_AVAILABLE = true;');
+            process.env.CHECKOUT_ELEMENT_DIR = unbuiltElementDir;
+            try {
+                const unbuilt = await getIsland();
+                expect(unbuilt.body).toContain('const ELEMENT_AVAILABLE = false;');
+            } finally {
+                process.env.CHECKOUT_ELEMENT_DIR = builtElementDir;
+            }
+        });
+    });
+
+    describe('GET /:slug?embed=1 — the framed fallback of the MJ Pages island', () => {
+        async function getHost(query: Record<string, string | string[]>, slug = 'summit-2027'): Promise<ReturnType<typeof mockRes>> {
+            const { app, routes } = mockApp();
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: { ServiceUserEmail: 'checkout@example.com' } });
+            const res = mockRes();
+            await routes.get['/checkout/:slug'](
+                { params: { slug }, query, headers: {}, socket: { remoteAddress: '127.0.0.42' } } as unknown as Request,
+                res as unknown as Response
+            );
+            return res;
+        }
+
+        it('allows framing by this same origin only, and keeps every other protection', async () => {
+            for (const embed of ['1']) {
+                const res = await getHost({ embed });
+                expect(res.statusCode).toBe(200);
+                expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+                const csp = res.headers['content-security-policy'];
+                expect(csp).toContain("frame-ancestors 'self'");
+                expect(csp).not.toContain("frame-ancestors 'none'");
+                expect(csp).toContain("default-src 'none'");
+                expect(csp).toContain("base-uri 'none'");
+                expect(csp).toContain("form-action 'none'");
+                expect(res.headers['referrer-policy']).toBe('no-referrer');
+                expect(res.headers['cache-control']).toBe('no-store');
+                expect(res.body).toContain('<body data-embed="1">');
+                expect(res.body).toContain("window.parent.postMessage(message, origin)");
+            }
+        });
+
+        it('stamps compact only when asked, and ignores any other embed value', async () => {
+            const compact = await getHost({ embed: '1', compact: '1' });
+            expect(compact.body).toContain('<body data-embed="1" data-compact="1">');
+            const notEmbedded = await getHost({ embed: 'yes', compact: '1' });
+            expect(notEmbedded.headers['x-frame-options']).toBe('DENY');
+            expect(notEmbedded.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+            expect(notEmbedded.body).not.toMatch(/<(body|main)[^>]* data-embed=/);
+            expect(notEmbedded.body).not.toMatch(/<(body|main)[^>]* data-compact=/);
+        });
+
+        function expectFramed(res: ReturnType<typeof mockRes>, framed: boolean): void {
+            expect(res.headers['x-frame-options']).toBe(framed ? 'SAMEORIGIN' : 'DENY');
+            expect(res.headers['content-security-policy']).toContain(framed ? "frame-ancestors 'self'" : "frame-ancestors 'none'");
+        }
+
+        it.each([
+            ['embed=1', { embed: '1' }, true],
+            ['embed=true', { embed: 'true' }, false],
+            ['embed omitted', {}, false],
+            ['embed repeated', { embed: ['1', '1'] }, false],
+        ] as Array<[string, Record<string, string | string[]>, boolean]>)('treats %s as framed=%s on the success page', async (_label, query, framed) => {
+            const res = await getHost(query);
+            expect(res.statusCode).toBe(200);
+            expectFramed(res, framed);
+            if (framed) {
+                expect(res.body).toContain('<body data-embed="1">');
+            } else {
+                expect(res.body).not.toMatch(/<(body|main)[^>]* data-embed=/);
+                expect(res.body).not.toContain('postMessage');
+            }
+        });
+
+        it.each([
+            ['embed=1', { embed: '1' }, true],
+            ['embed=true', { embed: 'true' }, false],
+            ['embed omitted', {}, false],
+            ['embed repeated', { embed: ['1', '1'] }, false],
+        ] as Array<[string, Record<string, string | string[]>, boolean]>)('treats %s as framed=%s on the error pages', async (_label, query, framed) => {
+            const invalid = await getHost(query, 'renew');
+            expect(invalid.statusCode).toBe(404);
+            expectFramed(invalid, framed);
+            mockRunView.mockResolvedValueOnce({ Success: true, Results: [] });
+            const missing = await getHost(query, 'missing-event');
+            expect(missing.statusCode).toBe(404);
+            expectFramed(missing, framed);
+        });
+
+        it('reads compact only as exactly 1, and only with embed', async () => {
+            for (const compact of ['true', 'yes', ['1', '1']] as Array<string | string[]>) {
+                const res = await getHost({ embed: '1', compact });
+                expect(res.body).toContain('<body data-embed="1">');
+                expect(res.body).not.toMatch(/<(body|main)[^>]* data-compact=/);
+                expect(res.body).not.toMatch(/<mj-orders-checkout [^>]*compact=/);
+            }
+            const res = await getHost({ embed: '1', compact: '1' });
+            expect(res.body).toContain('<mj-orders-checkout slug="summit-2027" api-root="/checkout"');
+            expect(res.body).toMatch(/<mj-orders-checkout [^>]* compact="true">/);
+        });
+
+        it('lets the island frame show its error page too, rather than a refused frame', async () => {
+            mockRunView.mockResolvedValueOnce({ Success: true, Results: [] });
+            const res = await getHost({ embed: '1' }, 'missing-event');
+            expect(res.statusCode).toBe(404);
+            expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+            expect(res.headers['content-security-policy']).toContain("frame-ancestors 'self'");
+        });
+
+        it('stays unframeable without the flag', async () => {
+            const res = await getHost({});
+            expect(res.headers['x-frame-options']).toBe('DENY');
+            expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+            expect(res.body).not.toContain('postMessage');
+        });
+    });
+
     it('warns at startup when Turnstile is not configured, naming the missing setting', async () => {
         const { app } = mockApp();
-        await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
+        await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: { ServiceUserEmail: 'checkout@example.com' } });
         const lines = vi.mocked(LogStatus).mock.calls.map(([line]) => String(line));
         expect(lines.some((line) => line.includes('Turnstile is not configured (Settings.TurnstileSecretEnvVar unset)'))).toBe(true);
     });
@@ -234,7 +387,7 @@ describe('CheckoutServerExtension', () => {
                 Enabled: true,
                 DriverClass: 'OrdersCheckoutEdge',
                 RootPath: '/checkout',
-                Settings: { TurnstileSecretEnvVar: 'CHECKOUT_TURNSTILE_SECRET_STARTUP', TurnstileSiteKey: 'site-key-1' },
+                Settings: { ServiceUserEmail: 'checkout@example.com', TurnstileSecretEnvVar: 'CHECKOUT_TURNSTILE_SECRET_STARTUP', TurnstileSiteKey: 'site-key-1' },
             });
             const lines = vi.mocked(LogStatus).mock.calls.map(([line]) => String(line));
             expect(lines.some((line) => line.includes('Turnstile'))).toBe(false);
@@ -247,7 +400,7 @@ describe('CheckoutServerExtension', () => {
         const init = async () => {
             const { app, routes } = mockApp();
             const ext = new CheckoutServerExtension();
-            await ext.Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
+            await ext.Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: { ServiceUserEmail: 'checkout@example.com' } });
             return { ext, routes };
         };
         const get = async (routes: RouteMap, token: string) => {
@@ -300,7 +453,7 @@ describe('CheckoutServerExtension', () => {
     it('passes the buyer’s promotion codes through to the draft, unmodified', async () => {
         const { app } = mockApp();
         const ext = new CheckoutServerExtension();
-        await ext.Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
+        await ext.Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: { ServiceUserEmail: 'checkout@example.com' } });
         vi.mocked(CheckoutSessionService.UpdateDraft).mockResolvedValue({ Success: true } as never);
         const res = mockRes();
         const body = { sessionId: 's-1', clientSessionKey: 'k', email: 'a@b.com', lines: [], promotionCodes: ['SAVE10'] };
@@ -328,8 +481,8 @@ describe('CheckoutServerExtension', () => {
 
         it('registers no element route and serves the fallback page', async () => {
             const { app, routes } = mockApp();
-            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
-            expect(Object.keys(routes.get).sort()).toEqual(['/checkout/:slug', '/checkout/renew/:token'].sort());
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: { ServiceUserEmail: 'checkout@example.com' } });
+            expect(Object.keys(routes.get).sort()).toEqual(['/checkout/:slug', '/checkout/page-island.js', '/checkout/renew/:token'].sort());
             const res = mockRes();
             await routes.get['/checkout/:slug'](
                 { params: { slug: 'summit-2027' }, headers: {}, socket: { remoteAddress: '127.0.0.1' } } as unknown as Request,
@@ -341,7 +494,7 @@ describe('CheckoutServerExtension', () => {
 
         it('answers an update-card link with 503, since only the element hosts pay-renewal mode', async () => {
             const { app, routes } = mockApp();
-            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: {} });
+            await new CheckoutServerExtension().Initialize(app, { Enabled: true, DriverClass: 'OrdersCheckoutEdge', RootPath: '/checkout', Settings: { ServiceUserEmail: 'checkout@example.com' } });
             renewalEdge.verify.mockResolvedValueOnce({ Valid: true, OrderID: 'aaaaaaaa-0000-4000-8000-000000000001', SubscriptionID: 's', ExpiresAt: new Date() });
             const res = mockRes();
             await routes.get['/checkout/renew/:token'](
@@ -359,7 +512,7 @@ describe('CheckoutServerExtension', () => {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout',
-            Settings: { ServeElementSourceMap: true },
+            Settings: { ServeElementSourceMap: true, ServiceUserEmail: 'checkout@example.com' },
         });
         for (const route of ['/checkout/element/main.js', '/checkout/element/main.js.map']) {
             const res = Object.assign(mockRes(), {
@@ -379,7 +532,7 @@ describe('CheckoutServerExtension', () => {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout',
-            Settings: {},
+            Settings: { ServiceUserEmail: 'checkout@example.com' },
         });
         const res = mockRes();
         await routes.get['/checkout/:slug'](
@@ -398,7 +551,7 @@ describe('CheckoutServerExtension', () => {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout',
-            Settings: {},
+            Settings: { ServiceUserEmail: 'checkout@example.com' },
         });
         const res = mockRes();
         await routes.get['/checkout/:slug'](
@@ -434,7 +587,7 @@ describe('CheckoutServerExtension', () => {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout/',
-            Settings: {},
+            Settings: { ServiceUserEmail: 'checkout@example.com' },
         });
         const res = mockRes();
         await routes.get['/checkout/:slug'](
@@ -466,7 +619,7 @@ describe('CheckoutServerExtension', () => {
                 Enabled: true,
                 DriverClass: 'OrdersCheckoutEdge',
                 RootPath: '/checkout',
-                Settings: {},
+                Settings: { ServiceUserEmail: 'checkout@example.com' },
             });
             const req = { params: { slug: 'summit-2027' }, headers: {}, socket: { remoteAddress: '127.0.0.1' } } as unknown as Request;
             await routes.get['/checkout/:slug'](req, mockRes() as unknown as Response);
@@ -486,7 +639,7 @@ describe('CheckoutServerExtension', () => {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout',
-            Settings: {},
+            Settings: { ServiceUserEmail: 'checkout@example.com' },
         });
         const res = mockRes();
         // Passes the URL-safe pattern but still contains a quote if we ever loosen it —
@@ -511,7 +664,7 @@ describe('CheckoutServerExtension', () => {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout',
-            Settings: {},
+            Settings: { ServiceUserEmail: 'checkout@example.com' },
         });
         const handler = routes.post['/checkout/draft'][1] as (req: Request, res: Response, next: () => void) => void;
         const post = async (body: Record<string, unknown>) => {
@@ -536,7 +689,8 @@ describe('CheckoutServerExtension', () => {
 
     it('passes the billing location from the draft body to UpdateDraft, and nothing when it is not an object', async () => {
         vi.mocked(CheckoutSessionService.UpdateDraft).mockResolvedValue({ Success: true } as Awaited<ReturnType<typeof CheckoutSessionService.UpdateDraft>>);
-        const ext = new CheckoutServerExtension() as unknown as { handleDraft(req: Request, res: Response): Promise<void> };
+        const ext = new CheckoutServerExtension() as unknown as { settings: Record<string, unknown>; handleDraft(req: Request, res: Response): Promise<void> };
+        ext.settings = { ServiceUserEmail: 'checkout@example.com' };
         const draft = (billingAddress: unknown) =>
             ext.handleDraft(
                 { body: { sessionId: 's', clientSessionKey: 'k', email: 'a@b.com', lines: [], billingAddress } } as unknown as Request,
@@ -556,11 +710,12 @@ describe('CheckoutServerExtension', () => {
     it('does not key rate limits on a spoofed leftmost X-Forwarded-For (default TrustedProxyHops=0)', async () => {
         const { app, routes } = mockApp();
         const ext = new CheckoutServerExtension();
+        (ext as unknown as { settings: Record<string, unknown> }).settings = { ServiceUserEmail: 'checkout@example.com' };
         await ext.Initialize(app, {
             Enabled: true,
             DriverClass: 'OrdersCheckoutEdge',
             RootPath: '/checkout',
-            Settings: { RateLimitMax: 2, RateLimitMaxGlobal: 2, RateLimitWindowMs: 60_000 },
+            Settings: { RateLimitMax: 2, RateLimitMaxGlobal: 2, RateLimitWindowMs: 60_000, ServiceUserEmail: 'checkout@example.com' },
         });
         const hit = async (xff: string) => {
             const res = mockRes();
@@ -688,7 +843,8 @@ describe('CheckoutServerExtension', () => {
             mockGetSystemUser.mockReturnValue({ ID: 'svc-1', Email: 'svc@example.com' });
             vi.mocked(CheckoutSessionService.CompleteCheckout).mockResolvedValue(result as never);
             vi.mocked(DispatchOutboundDeliveries).mockClear();
-            const ext = new CheckoutServerExtension() as unknown as { handleComplete(req: Request, res: Response): Promise<void> };
+            const ext = new CheckoutServerExtension() as unknown as { settings: Record<string, unknown>; handleComplete(req: Request, res: Response): Promise<void> };
+            ext.settings = { ServiceUserEmail: 'checkout@example.com' };
             const res = mockRes();
             await ext.handleComplete({ body: { sessionId: 'sess-1', clientSessionKey: 'k' } } as unknown as Request, res as unknown as Response);
             return res;
@@ -709,12 +865,13 @@ describe('CheckoutServerExtension', () => {
                 settings: Record<string, unknown>;
                 handleComplete(req: Request, res: Response): Promise<void>;
             };
+            ext.settings = { ServiceUserEmail: 'checkout@example.com' };
             const req = { body: { sessionId: 'sess-1', clientSessionKey: 'k' }, headers: { 'cf-ipcountry': 'SE' } } as unknown as Request;
 
             await ext.handleComplete(req, mockRes() as unknown as Response);
             expect(completeMock.mock.calls[0][3]).toEqual({ IPCountry: undefined });
 
-            ext.settings = { IPCountryHeader: 'CF-IPCountry' };
+            ext.settings = { ServiceUserEmail: 'checkout@example.com', IPCountryHeader: 'CF-IPCountry' };
             await ext.handleComplete(req, mockRes() as unknown as Response);
             expect(completeMock.mock.calls[1][3]).toEqual({ IPCountry: 'SE' });
         });
@@ -732,12 +889,13 @@ describe('CheckoutServerExtension', () => {
     });
 
     it('passes the draft body attribution through to UpdateDraft', async () => {
-        const user = { ID: 'svc-1', Email: 'svc@example.com' };
-        mockGetSystemUser.mockReturnValue(user);
+        const user = { ID: 'svc-1', Email: 'checkout@example.com', IsActive: true };
+        (UserCache.Instance as unknown as { Users: unknown[] }).Users = [user];
         vi.mocked(CheckoutSessionService.UpdateDraft).mockResolvedValue({
             Success: true, SessionID: 'sess-1', Subtotal: 0, Tax: 0, Adjustments: 0, TotalGross: 0, RequiresPayment: false, Lines: [],
         });
         const ext = new CheckoutServerExtension();
+        (ext as unknown as { settings: Record<string, unknown> }).settings = { ServiceUserEmail: 'checkout@example.com' };
         const res = mockRes();
         const attribution = { source: 'voice_agent', reference: 'conv-9' };
         await (ext as unknown as { handleDraft(req: Request, res: Response): Promise<void> }).handleDraft(
@@ -747,13 +905,31 @@ describe('CheckoutServerExtension', () => {
         expect(CheckoutSessionService.UpdateDraft).toHaveBeenCalledWith('sess-1', 'k', 'a@b.com', [], null, user, { Attribution: attribution, Answers: undefined });
     });
 
-    it('passes the buyer answers from the draft body to UpdateDraft (#322)', async () => {
-        const user = { ID: 'svc-1', Email: 'svc@example.com' };
-        mockGetSystemUser.mockReturnValue(user);
+    it('passes the draft body tracking through to UpdateDraft', async () => {
+        const user = { ID: 'svc-1', Email: 'checkout@example.com', IsActive: true };
+        (UserCache.Instance as unknown as { Users: unknown[] }).Users = [user];
         vi.mocked(CheckoutSessionService.UpdateDraft).mockResolvedValue({
             Success: true, SessionID: 'sess-1', Subtotal: 0, Tax: 0, Adjustments: 0, TotalGross: 0, RequiresPayment: false, Lines: [],
         });
         const ext = new CheckoutServerExtension();
+        (ext as unknown as { settings: Record<string, unknown> }).settings = { ServiceUserEmail: 'checkout@example.com' };
+        const res = mockRes();
+        const tracking = { pageUrl: 'https://example.com/pricing', cookies: { visitor: 'abc' } };
+        await (ext as unknown as { handleDraft(req: Request, res: Response): Promise<void> }).handleDraft(
+            { body: { sessionId: 'sess-1', clientSessionKey: 'k', email: 'a@b.com', lines: [], tracking } } as unknown as Request,
+            res as unknown as Response
+        );
+        expect(CheckoutSessionService.UpdateDraft).toHaveBeenCalledWith('sess-1', 'k', 'a@b.com', [], null, user, expect.objectContaining({ Tracking: tracking }));
+    });
+
+    it('passes the buyer answers from the draft body to UpdateDraft (#322)', async () => {
+        const user = { ID: 'svc-1', Email: 'checkout@example.com', IsActive: true };
+        (UserCache.Instance as unknown as { Users: unknown[] }).Users = [user];
+        vi.mocked(CheckoutSessionService.UpdateDraft).mockResolvedValue({
+            Success: true, SessionID: 'sess-1', Subtotal: 0, Tax: 0, Adjustments: 0, TotalGross: 0, RequiresPayment: false, Lines: [],
+        });
+        const ext = new CheckoutServerExtension();
+        (ext as unknown as { settings: Record<string, unknown> }).settings = { ServiceUserEmail: 'checkout@example.com' };
         const answers = { source: { Value: 'Other', OtherText: 'A podcast' } };
         const res = mockRes();
         await (ext as unknown as { handleDraft(req: Request, res: Response): Promise<void> }).handleDraft(
@@ -769,12 +945,13 @@ describe('CheckoutServerExtension', () => {
     });
 
     it('passes the buyer choices from the draft body to UpdateDraft (#291)', async () => {
-        const user = { ID: 'svc-1', Email: 'svc@example.com' };
-        mockGetSystemUser.mockReturnValue(user);
+        const user = { ID: 'svc-1', Email: 'checkout@example.com', IsActive: true };
+        (UserCache.Instance as unknown as { Users: unknown[] }).Users = [user];
         vi.mocked(CheckoutSessionService.UpdateDraft).mockResolvedValue({
             Success: true, SessionID: 'sess-1', Subtotal: 0, Tax: 0, Adjustments: 0, TotalGross: 0, RequiresPayment: false, Lines: [],
         });
         const ext = new CheckoutServerExtension();
+        (ext as unknown as { settings: Record<string, unknown> }).settings = { ServiceUserEmail: 'checkout@example.com' };
         const choices = { department: ['marketing', 'finance'] };
         const res = mockRes();
         await (ext as unknown as { handleDraft(req: Request, res: Response): Promise<void> }).handleDraft(
@@ -793,7 +970,8 @@ describe('CheckoutServerExtension', () => {
         type Handler = (req: Request, res: Response) => Promise<void>;
         const call = async (name: 'handleComplete' | 'handleAccount' | 'handleAccountPassword', body: Record<string, unknown>) => {
             mockGetSystemUser.mockReturnValue({ ID: 'svc-1', Email: 'svc@example.com' });
-            const ext = new CheckoutServerExtension() as unknown as Record<string, Handler>;
+            const ext = new CheckoutServerExtension() as unknown as Record<string, Handler> & { settings: Record<string, unknown> };
+            ext.settings = { ServiceUserEmail: 'checkout@example.com' };
             const res = mockRes();
             await ext[name].call(ext, { body } as unknown as Request, res as unknown as Response);
             return res;
@@ -845,5 +1023,85 @@ describe('CheckoutServerExtension', () => {
             const res = await call('handleAccountPassword', { sessionId: 'sess-1', clientSessionKey: 'k', password: 'pw' });
             expect(res.statusCode).toBe(400);
         });
+    });
+
+    describe('ORD-01: fail-closed ServiceUserEmail enforcement', () => {
+        const postEndpoints: Array<[string, Record<string, unknown>]> = [
+            ['/checkout/initialize', { slug: 'summit-2027', clientSessionKey: 'k' }],
+            ['/checkout/draft', { sessionId: '00000000-0000-0000-0000-000000000001', clientSessionKey: 'k', email: 'buyer@example.com', lines: [] }],
+            ['/checkout/payment-intent', { sessionId: '00000000-0000-0000-0000-000000000001', clientSessionKey: 'k' }],
+            ['/checkout/complete', { sessionId: '00000000-0000-0000-0000-000000000001', clientSessionKey: 'k' }],
+            ['/checkout/account', { sessionId: '00000000-0000-0000-0000-000000000001', clientSessionKey: 'k' }],
+            ['/checkout/account/password', { sessionId: '00000000-0000-0000-0000-000000000001', clientSessionKey: 'k', password: 'pw' }],
+            ['/checkout/access-status', { sessionId: '00000000-0000-0000-0000-000000000001', clientSessionKey: 'k' }],
+        ];
+
+        async function runRouteHandlers(handlers: unknown[], req: Request, res: Response): Promise<void> {
+            let idx = 0;
+            const next = async () => {
+                const fn = handlers[idx++] as ((r: Request, s: Response, n: () => Promise<void>) => Promise<void> | void) | undefined;
+                if (fn) await fn(req, res, next);
+            };
+            await next();
+        }
+
+        function assertZeroDbActivity() {
+            expect(mockRunView).not.toHaveBeenCalled();
+            expect(CheckoutSessionService.InitializeSession).not.toHaveBeenCalled();
+            expect(CheckoutSessionService.InitializeRenewalPaymentSession).not.toHaveBeenCalled();
+            expect(CheckoutSessionService.UpdateDraft).not.toHaveBeenCalled();
+            expect(CheckoutSessionService.OpenPaymentIntentForSession).not.toHaveBeenCalled();
+            expect(CheckoutSessionService.CompleteCheckout).not.toHaveBeenCalled();
+            expect(EnsureCheckoutAccount).not.toHaveBeenCalled();
+            expect(SetCheckoutAccountPassword).not.toHaveBeenCalled();
+            expect(GetCheckoutAccessStatus).not.toHaveBeenCalled();
+        }
+
+        for (const [label, settings] of [
+            ['ServiceUserEmail omitted', {}],
+            ['ServiceUserEmail blank whitespace', { ServiceUserEmail: '   ' }],
+            ['ServiceUserEmail unresolved', { ServiceUserEmail: 'unknown-service@example.com' }],
+            ['ServiceUserEmail resolves to inactive user', { ServiceUserEmail: 'inactive@example.com' }],
+        ] as const) {
+            it(`fails closed with HTTP 503 and 0 DB calls when ${label} even though GetSystemUser() is available`, async () => {
+                // System/Owner user IS available — ORD-01 requires NEVER falling back to it.
+                mockGetSystemUser.mockReturnValue({ ID: 'sys', Email: 'system@local', IsActive: true });
+                const { app, routes } = mockApp();
+                const ext = new CheckoutServerExtension();
+                await ext.Initialize(app, {
+                    Enabled: true,
+                    DriverClass: 'OrdersCheckoutEdge',
+                    RootPath: '/checkout',
+                    Settings: { ...settings },
+                });
+
+                const health = await ext.HealthCheck();
+                expect(health.Healthy).toBe(false);
+
+                const getRes = mockRes();
+                await routes.get['/checkout/:slug'](
+                    { params: { slug: 'summit-2027' }, headers: {}, socket: { remoteAddress: '127.0.0.1' } } as unknown as Request,
+                    getRes as unknown as Response
+                );
+                expect(getRes.statusCode).toBe(503);
+
+                for (const [routePath, body] of postEndpoints) {
+                    const postRes = mockRes();
+                    const req = {
+                        path: routePath,
+                        body,
+                        headers: {},
+                        socket: { remoteAddress: '127.0.0.1' },
+                    } as unknown as Request;
+                    // Skip body-parser middleware (index 0) and invoke the extension's guard+handler directly.
+                    const handlers = routes.post[routePath].slice(1);
+                    await runRouteHandlers(handlers, req, postRes as unknown as Response);
+                    expect(postRes.statusCode, `Expected HTTP 503 on POST ${routePath} when ${label}`).toBe(503);
+                    expect(JSON.parse(postRes.body).Success).toBe(false);
+                }
+
+                assertZeroDbActivity();
+            });
+        }
     });
 });

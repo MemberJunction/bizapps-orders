@@ -32,6 +32,7 @@ import {
     CompositeKey,
     DatabaseProviderBase,
     EntityDeleteOptions,
+    EntityPermissionType,
     EntitySaveOptions,
     IMetadataProvider,
     IRunViewProvider,
@@ -45,9 +46,11 @@ import {
     ValidationResult,
 } from '@memberjunction/core';
 import { MJGlobal, RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { RunViewsBatch } from './run-views-batch.js';
 import {
     ADDRESS_SNAPSHOT_FIELDS,
     BuildAddressSnapshot,
+    IsFreeOrderFlag,
     OrderHeaderEntity,
     OrderLineEntity,
     mjBizAppsOrdersEventOrderLineEntity,
@@ -71,9 +74,18 @@ import {
     HostOrderLineEditVeto,
     ResolveOrderLineEditRefusal,
     RunAlongsideRefusal,
+    IsProductReplacedWithoutPriceEdit,
+    MarkLinePriceStated,
     InitialPaymentDay,
     registerOrderLifecyclePolicy,
     registerOrdersDocumentNumberingPolicies,
+    ExplainInstalmentsBeforeMovedTerms,
+    ExplainUnansweredHeldLines,
+    FindInstalmentsBeforeMovedTerms,
+    FindUnansweredHeldLines,
+    IsSystemOrderOrigin,
+    anyFieldIsDirty,
+    type MovedTermLine,
 } from '@mj-biz-apps/orders-entities';
 import { CalendarDayOrToday } from './calendar-day.js';
 import { PaymentHeaderEntityServer } from './PaymentHeaderEntityServer.js';
@@ -81,6 +93,13 @@ import { ResolveLineParty } from './LineParty.js';
 import { GLAccountResolver } from './GLAccountResolver.js';
 import { BuildGLAccountResolver, EntityIDFor, LoadAccountingEngine, ResolveAccountingOperation, ResolverEntities } from './AccountingBridge.js';
 import { MarkAsOrdersOwnWrite, OrderLineEntityServer } from './OrderLineEntityServer.js';
+import { ExtractEntityErrorMessage } from './entity-error-message.js';
+import {
+    DEPENDENT_ROW_CAP,
+    DeleteOrderLineDependents,
+    DraftCleanupUser,
+    MarkDependentsCleared,
+} from './OrderLineDependents.js';
 import { InstalmentsToCancel, RefuseCancellingPaidInstalments, RefuseEarlierThanPriorReversal, RefuseEarnedNotBilled } from './ContractBalance.js';
 import { InheritedTerms, MirroredTaxCharges, RefreshedDiscountAmount, ValidateReversal, type MirroredTaxCharge } from './ReversalBehavior.js';
 import { IsWholeOrderReversed, LoadOriginTaxCharges, LoadReversalContext, type ReversalContext } from './ReversalResolver.js';
@@ -94,19 +113,22 @@ import { IssueGiftCards } from './GiftCardEngine.js';
 import { ExpandBundleLines, type ExpandableLine } from './BundleEngine.js';
 import { OrdersSettings } from './OrdersSettings.js';
 import { OrderJournalEntryFactory, type CreditMemoForLine, type OrderLineDraft } from './OrderJournalEntryFactory.js';
-import { RequireUUID, RequireUUIDs } from './sql-guards.js';
+import { EscapeSQLString, RequireUUID, RequireUUIDs } from './sql-guards.js';
 import { ExplainMissingAttendees, LoadLinesWithAttendee, LoadProductsRequiringAttendees } from './AttendeeRequirement.js';
-import { FindUnapprovedConcessions, type ConcessionLineFacts } from './ConcessionGate.js';
+import { AssessConcessionGate, type ConcessionGateReport, type ConcessionLineFacts } from './ConcessionGate.js';
+import { AsEditedLine, CONCESSION_VALUE_FIELDS, FindOutdatedLineConcessions, WithdrawOutdatedConcessions, type EditedLine } from './LineConcessionWithdrawal.js';
 import { RaisePriceBelowEngineExceptions } from './PriceBelowEngineExceptions.js';
-import { CheckOrderReviewAtConfirm, CheckOrderReviewOnChange, type ReviewOrderInput } from './OrderReview.js';
+import { CheckNoDealConfirm, CheckOrderReviewAtConfirm, CheckOrderReviewOnChange, type ReviewOrderInput } from './OrderReview.js';
 import { IsSystemOriginWrite, OriginWriteRefusal } from './SystemOrderOrigin.js';
+import { FreeOrderGate } from './FreeOrderAuthority.js';
+import { CancelOrderShipments, PlanShipmentsOnConfirm } from './ShipmentService.js';
 import { RaiseTermLengthExceptions, type StatedLengthLine } from './TermLengthExceptions.js';
 import { DimensionDefaultResolver } from './DimensionDefaultResolver.js';
 import { DeriveLineDimensions, type DimensionVocabulary } from './LineDimensionRules.js';
 import { MergeDerivedTags, MergeLineDimensions, type LineDimensionTag } from './LineDimensionMerge.js';
 import type { mjBizAppsOrdersOrderLineDimensionEntity } from '@mj-biz-apps/orders-entities';
 import type { DisplacedTermStartEventData } from '@mj-biz-apps/orders-entities';
-import { ChildLinesFirst, DescendantLines } from '@mj-biz-apps/orders-entities';
+import { ChildLinesFirst, DescendantLines, RevenueBandMessage, RevenueBandRequiredError } from '@mj-biz-apps/orders-entities';
 import { DisplacedStartEventData } from './displaced-start-event.js';
 import { ORDER_LINE_DIMENSION_ENTITY } from './entity-names.js';
 import {
@@ -115,12 +137,15 @@ import {
     type OrderRollups,
     type ResolvedOrderRollups,
 } from './OrderRollupBehavior.js';
-import { ResolveDueDate, type CustomerTermsFacts } from './PaymentTermsBehavior.js';
+import { AddDays } from './PaymentTermsBehavior.js';
+import { ResolveOrderPaymentTerms, type OrderTermsFacts } from './OrderPaymentTerms.js';
 import { PaymentTermsChangeGranted } from './PaymentTermsSanction.js';
-import { ExplainShortfalls, ScheduleCoverage, ScheduleShortfalls, type ScheduleTimingFacts } from './PaymentScheduleBehavior.js';
+import { ExplainShortfalls, InstalmentsToIssueAtConfirm, ScheduleCoverage, ScheduleShortfalls, type ScheduleTimingFacts } from './PaymentScheduleBehavior.js';
 import { LowerInstalments } from './AmountChange.js';
 import { PlanReduction } from './AmountChangePlan.js';
 import { OrderStillToBill, ReturnScheduleReduction } from './ReversalScheduleReduction.js';
+import { ReadInstalmentLineBillings } from './InstalmentBilledSoFar.js';
+import { AllocationLinesOf, AllocationProblems, OpenAllocationRefusal, ReadInstalmentBillingFacts } from './InstalmentAllocation.js';
 import { IssueInstalment } from './IssueInstalmentInvoiceOperation.js';
 import {
     ORDER_CONCESSION_ENTITY,
@@ -132,8 +157,6 @@ import type { OrderHeaderPaymentScheduleEntityServer } from './OrderHeaderPaymen
 import { CheckOrderBillToName, LoadBillToName } from './RailCustomerNameLimit.js';
 import { Today, AllocateProRata, AuthorizeManualDiscount, DeletePromotionAdjustments, DeleteTaxCharges, LineGross, LoadOrdersEngine, NetAfterDiscount, OrderPricingService, OrdersEngine, ReadStandingDiscounts, ReadStatedTaxCharges, ResolvePrice, ResolveTax, ResolveTaxability, RunCharges, RunPromotions, SplitChargesByLine, WriteAdjustments, WriteCharges, type ComputeChargesResult, type ManualDiscountRequest, type PromotableLine, type PromotionRunResult, type RequestedCharge, type ResolvedPrice, type ResolvedTaxability, type StackingMode, type TaxAddress, type TaxabilityCategoryLevel } from '@mj-biz-apps/orders-entities';
 
-const CUSTOMER_PAYMENT_TERMS_ENTITY = 'MJ_BizApps_Orders: Customer Payment Terms';
-const ORDER_COMPANY_POLICY_ENTITY = 'MJ_BizApps_Orders: Order Company Policies';
 import {
     SubscriptionBehavior,
     ResolveSubscriptionTypeID,
@@ -202,21 +225,6 @@ const SUBSCRIPTION_TERM_ENTITY = 'MJ_BizApps_Orders: Subscription Terms';
 /** Statuses at or beyond the booking lock (plan D8/D9). */
 const BOOKED_STATUSES = new Set(['Confirmed']);
 
-/**
- * What has to come out before a removed DRAFT line can be deleted — child before parent, because
- * an allocation points at its adjustment. See `deleteLineDependents` for why the list stops here.
- */
-const REMOVED_LINE_DEPENDENT_ENTITIES = [
-    'MJ_BizApps_Orders: Order Concessions',
-    'MJ_BizApps_Orders: Order Line Price Components',
-    'MJ_BizApps_Orders: Order Charge Allocations',
-    'MJ_BizApps_Orders: Order Adjustment Allocations',
-    'MJ_BizApps_Orders: Order Adjustments',
-    'MJ_BizApps_Orders: Order Line Dimensions',
-] as const;
-
-/** Per-table ceiling on one removed line's dependent rows. Reaching it is a refusal, not a page. */
-const DEPENDENT_ROW_CAP = 1000;
 
 /**
  * The subset of `AccountingEngineBase` this class uses. Declared structurally so the accounting
@@ -312,6 +320,13 @@ interface CreateJournalEntriesResult {
     Errors?: Array<{ Code: string; Message: string; DraftIndex?: number; LineIndex?: number }>;
 }
 
+/** One confirmation-stamp field's value and baseline, captured before a booking save. */
+interface ConfirmationStampState {
+    Name: string;
+    Value: unknown;
+    OldValue: unknown;
+}
+
 @RegisterClass(BaseEntity, ORDER_ENTITY)
 export class OrderEntityServer extends OrderHeaderEntity {
     /** An approved Terms concession, applied by ./PaymentTermsChange.ts, is the only change to a confirmed order's terms. */
@@ -335,6 +350,66 @@ export class OrderEntityServer extends OrderHeaderEntity {
      */
     public MarkRenewalPriced(line: mjBizAppsOrdersOrderLineEntity): void {
         this._renewalPricedLines.set(line, Number(line.UnitPrice));
+        MarkLinePriceStated(line);
+    }
+
+    /**
+     * When `Orders.SpawnRenewals` places a renewal as of a specific day, it records that day here so
+     * `issueDueInstalments` measures the renewal lead window from the pass's as-of day.
+     */
+    private _renewalAsOfDay: string | null = null;
+
+    public SetRenewalAsOfDay(day: string | null): void {
+        this._renewalAsOfDay = day;
+    }
+
+    /** Whether the marks the renewal pass persisted for this order have been read into the map above. */
+    private _persistedRenewalMarksLoaded = false;
+
+    /**
+     * Read back the marks for a renewal order saved by an EARLIER object: the pass leaves a draft for a
+     * person to confirm from the order form, and that confirm runs in a fresh entity whose map is
+     * empty. Without this, the pass's own price reads as a typed one and the concession gate refuses
+     * the confirm the pass would have made without question (golive #304 would have come back).
+     *
+     * The persisted record is the `RenewalOrderSpawned` event the pass writes per renewed subscription
+     * in the same transaction as the order, carrying the unit price it placed. A line that renews that
+     * subscription at that price is the pass's line, unedited. A read that fails leaves the line
+     * unmarked, which is the cautious side: the gate then judges it as a stated price.
+     */
+    private async loadPersistedRenewalMarks(): Promise<void> {
+        if (this._persistedRenewalMarksLoaded || !this.IsSaved) return;
+        this._persistedRenewalMarksLoaded = true;
+        const lines = this.Lines.Items.filter((line) => !!line.RenewsSubscriptionID && !this._renewalPricedLines.has(line));
+        if (!lines.length) return;
+        try {
+            const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
+            const result = await rv.RunView<{ SubscriptionID: string; EventData: string | null }>(
+                {
+                    EntityName: SUBSCRIPTION_EVENT_ENTITY,
+                    ExtraFilter: `RelatedOrderHeaderID='${RequireUUID(String(this.ID), 'OrderHeaderID')}' AND EventType='RenewalOrderSpawned'`,
+                    Fields: ['SubscriptionID', 'EventData'],
+                    ResultType: 'simple',
+                },
+                this.ContextCurrentUser,
+            );
+            if (!result.Success) throw new Error(result.ErrorMessage || 'the renewal events could not be read');
+            const placed = new Map<string, number>();
+            for (const row of result.Results) {
+                try {
+                    const data = JSON.parse(row.EventData ?? '{}') as { UnitPrice?: number };
+                    if (data.UnitPrice != null && Number.isFinite(Number(data.UnitPrice))) placed.set(String(row.SubscriptionID).toLowerCase(), Number(data.UnitPrice));
+                } catch {
+                    /* an event without readable data marks nothing */
+                }
+            }
+            for (const line of lines) {
+                const price = placed.get(String(line.RenewsSubscriptionID).toLowerCase());
+                if (price != null) this._renewalPricedLines.set(line, price);
+            }
+        } catch (err) {
+            LogError(`Order ${this.OrderNumber ?? this.ID}: the renewal pass's price marks could not be read: ${err instanceof Error ? err.message : String(err)}`);
+        }
     }
 
     /** True for a line the renewal pass priced whose price is unchanged; matched by entity or saved ID. */
@@ -382,6 +457,13 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * run dates the instalment entry on the day the schedule row's due date was counted from.
      */
     public InstalmentInvoiceDay: string | null = null;
+
+    /**
+     * Set by `Orders.SpawnRenewals` on a renewal it places confirmed: this confirm issues the
+     * renewal's one schedule row whatever its due date (golive #477). Left false, a renewal issues
+     * only the rows due inside its lead window (#963). See `InstalmentsToIssueAtConfirm`.
+     */
+    public IssueRenewalScheduleAtConfirm = false;
 
     /**
      * Promotion and charge decisions made by `prepareLines` and consumed by `savePendingLines`.
@@ -639,6 +721,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 OrderHeaderID: this.ID,
                 FromStatus: String(this.GetFieldByName('Status')?.OldValue ?? this.Status ?? ''),
                 ContextUser: this.ContextCurrentUser ?? null,
+                Provider: this.ProviderToUse as unknown as IRunViewProvider,
             },
             `Order ${this.OrderNumber ?? ''} was not confirmed.`,
         );
@@ -677,6 +760,12 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // review exempts the system origins (golive #320 §5), so a writable Origin was a way round it.
         if (!this.passesOriginGuard()) return false;
 
+        // CONFIRMEDAT AND CONFIRMEDBYUSERID ARE WRITTEN ONLY BY THE BOOKING SAVE (#915, #969).
+        if (!this.passesConfirmationStampGuard()) return false;
+
+        // FREE ORDER REQUIRES BOTH A NON-EMPTY REASON AND THE FREE-ORDER PERMISSION (OR SYSTEM WORKFLOW).
+        if (!(await this.passesFreeOrderGate())) return false;
+
         // A CHANGE THAT SENDS THE ORDER TO REVIEW (golive #320 §5) is read before the party defaults
         // below fill anything in, so it sees only what the caller changed. It raises the review before
         // the write: a spare task for a save that then fails is the safe side of the trade.
@@ -686,15 +775,41 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
         const booking = this.willBookOnThisSave();
 
+        // A form that saved the draft and then confirmed reloads the HEADER only. Booking needs the
+        // collection before the gates below, which read the lines (a renewal-only order is exempt from
+        // review and the no-deal check), and before it decides subscriptions. Toggling IsFreeOrder on
+        // a saved draft also needs the lines so every line's billed total updates in step with the flag.
+        const freeOrderToggled = this.IsSaved && this.safeFieldDirty('IsFreeOrder');
+        if ((booking || freeOrderToggled) && this.IsSaved && !this.Lines.IsLoaded) await this.Lines.Load();
+        // F-19: When IsFreeOrder is unchecked (true -> false) on an editable order, clear the 100%
+        // giveaway discount that free-order mode stamped onto lines so they re-price cleanly instead
+        // of remaining stuck at 100% off / unapproved concession!
+        const freeOrderUnmarked = freeOrderToggled && !IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder);
+        if (freeOrderUnmarked && !this.IsBookedOrder) {
+            for (const line of this.Lines.Items) {
+                if (Number(line.DiscountPct ?? 0) >= 1 && !line.JournalEntryID) {
+                    line.DiscountPct = 0;
+                    line.DiscountAmount = 0;
+                }
+            }
+        }
+        // A renewal draft the pass left: its price marks live in the event it wrote, not in this object.
+        if (booking && this.IsSaved) await this.loadPersistedRenewalMarks();
+
         // NO CONFIRM AHEAD OF A CONCESSION'S APPROVAL. Checked before anything is priced or booked,
         // for the same reason as the status move above: a refused confirm must change nothing.
         if (booking && !(await this.passesConcessionGate())) return false;
 
         // A REMOVAL ANOTHER APP REFUSES FAILS THE SAVE, before anything is written (#799).
         if (!booking && !(await this.passesRemovalVeto())) return false;
+        // AND ONE THE PERSON MAY NOT MAKE, before the cleanup runs as the system user (golive #461).
+        if (!this.passesCleanupRight('remove lines from', EntityPermissionType.Update)) return false;
 
         // NO CONFIRM AHEAD OF AN ORDER REVIEW (golive #320 §5), once concessions are decided, so the
         // reviewer sees the order as it will book. Off until a host switches a trigger on.
+        // ONLY THE ROLES THE NoDealConfirmRoles SETTING NAMES CONFIRM AN ORDER NO DEAL CREATED (golive
+        // #390), ahead of the review so a confirm the user may not make raises no review. Off by default.
+        if (booking && !(await this.passesNoDealConfirmGate())) return false;
         if (booking && !(await this.passesOrderReviewGate())) return false;
 
         // ORDINARY PATH — no booking, and no line work to do.
@@ -720,7 +835,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // A STAGED CHARGE OR DISCOUNT IS LINE WORK THAT THE LINES DO NOT SHOW. It is requested on a
         // collection, so it dirties no line, and without this clause the shortcut skipped the drain
         // and the whole pricing walk with it — see `hasStagedPricingRequests`.
-        if (!booking && !this.Lines.Dirty && this.IsSaved && !this.hasStagedPricingRequests()) {
+        if (!booking && !this.Lines.Dirty && this.IsSaved && !this.hasStagedPricingRequests() && !freeOrderToggled) {
             // A HEADER-ONLY UPDATE MUST NOT CARRY THE CALLER'S IDEA OF THE ROLLUPS.
             //
             // This is the path a browser takes to change Notes or a payer, and it is where the
@@ -754,6 +869,18 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // The values land on `this`, so they are persisted by the same `super.Save()` as everything
         // else and remain atomic with the booking.
         if (booking) await this.resolveDueDate();
+        // A LINE FOR A PRODUCT THE CUSTOMER ALREADY HOLDS MUST SAY WHAT IT IS (golive #467). Reads
+        // only, so outside the transaction like the due date above. A refusal reads like every other
+        // confirm refusal: `false`, with the reason on `LatestResult`, not a throw.
+        if (booking) {
+            try {
+                await this.refuseUnansweredHeldLines();
+            } catch (err) {
+                LogError(`OrderEntityServer.Save refused order ${this.OrderNumber ?? this.ID}: ${err}`);
+                this.RegisterResultHistoryEntry(this.buildFailureResult(err));
+                return false;
+            }
+        }
 
         const dbProvider = this.ProviderToUse as unknown as DatabaseProviderBase;
 
@@ -762,6 +889,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // entity object can be re-saved, and a stale latch would make a later ordinary update
         // re-run the booking-only rules. See `bookingInFlight`.
         this.bookingInFlight = booking;
+        const priorConfirmationStamp = this.captureConfirmationStamp();
 
         try {
             await dbProvider.BeginTransaction();
@@ -779,7 +907,8 @@ export class OrderEntityServer extends OrderHeaderEntity {
             //
             // It runs HERE rather than inside `savePendingLines` for two reasons: `expandBundles`
             // renumbers the survivors just below, so the numbers must already be free; and a
-            // successful `super.Save()` can call `AcceptChanges()` on the collection, which empties
+            // successful `super.Save()` can call `AcceptChanges()` on the collection (when an embed
+            // makes it a graph save; otherwise the commit below does it), which empties
             // `Removed` — by the time the line writers run there may be nothing left to read.
             // AND THE ROW'S TOTALS NOW WIN, because the delete just moved them.
             //
@@ -837,12 +966,6 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // lines, subscription decisions settle the quantities, and each line is priced. None of
             // it writes a row, and none of it needs the header's key — the collection stamps the
             // foreign key itself.
-            // A form that saved the draft and then confirmed reloads the HEADER only.
-            // Booking is the only caller that MUST have the collection before it decides subscriptions.
-            if (booking && this.IsSaved && !this.Lines.IsLoaded) {
-                await this.Lines.Load();
-            }
-
             await this.expandBundles();
             // EVERY LINE'S PRODUCT IN THE CATALOG CACHE, reloaded once if any is missing (golive #301).
             // Subscription decisions, the company stamp, dimension tags and booking all read the
@@ -942,6 +1065,9 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 // whole confirm back: no journal entries, no subscription, no sequence number spent.
                 // An order with no schedule rows has nothing to check and books exactly as before.
                 const scheduleRows = await this.verifyScheduleTies(lines);
+                // AND IT MUST NOT FALL DUE BEFORE A TERM THE CONFIRM MOVED (golive #467). Before
+                // `issueDueInstalments`, which would otherwise invoice those rows today.
+                this.refuseInstalmentsBeforeMovedTerms(lines, decisions, scheduleRows);
 
                 // Subscriptions before booking: a term must exist so recognition entries can anchor
                 // to it (D46) and use its anchored/prorated window rather than raw line dates.
@@ -998,6 +1124,19 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 // rolls the confirm back rather than being logged. Handles both directions: an
                 // ordinary line issues, a reversal line voids what the origin issued.
                 await this.issueGiftCards(lines, options);
+
+                // SHIPPING ENGINE AUTO-PLAN (v1 A-3.1): inside the confirm transaction, creates
+                // Pending OrderShipments with zero carrier API calls when ShippingAutoPlanOnConfirm
+                // is enabled and the company has an eligible active ShippingProviderAccount.
+                if (this.OrderType === 'Sale' && this.ContextCurrentUser) {
+                    await PlanShipmentsOnConfirm(
+                        this,
+                        lines,
+                        this.ProviderToUse as unknown as IMetadataProvider,
+                        this.ContextCurrentUser,
+                        options,
+                    );
+                }
             }
 
             // LAST WRITE WINS, AND THE DATABASE DID THE LAST WRITE.
@@ -1028,6 +1167,33 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // charge again and booking credited it twice. Cleared only once committed, so a save
             // that rolls back can be retried with the same requests.
             this._charges = [];
+            // A REMOVED LINE IS CONSUMED BY THE SAVE THAT DELETED IT. `deleteRemovedLines` issued the
+            // deletes itself, and the header save skips collections, so MJ clears `Lines.Removed` only
+            // when an embed happens to turn that save into a graph save. Left in place, the removal
+            // kept `Lines.Dirty` true: every later save of this object took the full line walk, and a
+            // confirm on a collection that was built rather than loaded asked `Lines.Load()` to
+            // discard it, which MJ refuses (#1045). Cleared only once committed, so a save that rolls
+            // back can be retried with the same removals.
+            this.Lines.AcceptChanges();
+
+            // POST-COMMIT SHIPPING CANCELLATION (v1 A-3.3): Confirmed Cancellation orders cancel
+            // Pending shipments and void untendered LabelCreated labels on the origin order after commit.
+            if (this.ContextCurrentUser && booking && this.OrderType === 'Cancellation' && this.ReversesOrderHeaderID) {
+                const shipProvider = this.ProviderToUse as unknown as IMetadataProvider;
+                const reversedLineIDs = (this.Lines?.Items ?? [])
+                    .map((l) => l.ReversesOrderLineID)
+                    .filter((id): id is string => Boolean(id));
+                CancelOrderShipments(
+                    this.ReversesOrderHeaderID,
+                    reversedLineIDs.length ? reversedLineIDs : null,
+                    `Cancelled by order ${this.OrderNumber}`,
+                    shipProvider,
+                    this.ContextCurrentUser,
+                ).catch((e: unknown) =>
+                    LogError(`[Shipping] Post-cancellation shipment void failed for origin order ${this.ReversesOrderHeaderID}: ${e}`),
+                );
+            }
+
             return true;
         } catch (err) {
             LogError(`OrderEntityServer.Save failed for order ${this.OrderNumber ?? this.ID}: ${err}`);
@@ -1040,10 +1206,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // holds the header's SUCCESSFUL save — so a subscription rule rejection or an
             // unresolvable GL account reads as "it just didn't work". The UI, the API and the
             // integration suite all need the reason; the log is not a return value.
+            if (booking) {
+                this.restoreConfirmationStamp(priorConfirmationStamp);
+            }
             this.RegisterResultHistoryEntry(this.buildFailureResult(err));
             return false;
         } finally {
             this.bookingInFlight = false;
+            this.confirmationStamped = false;
             this.addressSnapshotsStamped = false;
         }
     }
@@ -1081,42 +1251,25 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * already moved in the ledger; refusing it because a lookup could not be read would be a far
      * worse outcome than an order that falls back to due-on-receipt and says so in the log.
      *
-     * Public so `Orders.SpawnRenewals` can settle the terms on its draft before writing the renewal's
-     * schedule row, which is due on the invoice day plus these same terms (#305).
+     * Public so `Orders.SpawnRenewals` can settle the terms on its order before it states the renewal's
+     * due date, the day before the new term starts (golive #477). A renewal DRAFT
+     * passes the terms of the order it renews (`PriorPaymentTermsTypeID`), which answer only when
+     * the customer has no terms of their own (golive #477).
      */
-    public async resolveDueDate(): Promise<void> {
-        const provider = this.ProviderToUse as unknown as IMetadataProvider;
-        const user = this.ContextCurrentUser as UserInfo;
+    public async resolveDueDate(options: { PriorPaymentTermsTypeID?: string | null } = {}): Promise<void> {
         const orderDate = this.OrderDate ? new Date(this.OrderDate).toISOString().slice(0, 10) : null;
         if (!orderDate) return;
 
         try {
-            await LoadOrdersEngine(provider, user);
-            const terms = new Map(
-                OrdersEngine.Instance.PaymentTermsTypes.map((t) => [
-                    String(t.ID).toLowerCase(),
-                    { PaymentTermsTypeID: String(t.ID), NetDays: t.NetDays ?? null },
-                ]),
+            const resolution = await ResolveOrderPaymentTerms(
+                {
+                    ...this.termsFacts(),
+                    PriorPaymentTermsTypeID: options.PriorPaymentTermsTypeID ?? null,
+                },
+                this.ProviderToUse as unknown as IMetadataProvider,
+                this.ContextCurrentUser as UserInfo,
             );
-
-            const [customerTerms, companyDefault] = await Promise.all([
-                this.customerPaymentTerms(provider, user),
-                this.companyDefaultTerms(provider, user, terms),
-            ]);
-
-            const resolution = ResolveDueDate({
-                // `OldValue` is what is on disk. On the confirm save the caller may have set a date
-                // moments ago, so the CURRENT value is what "stated" means here.
-                StatedDueDate: this.DueDate ? new Date(this.DueDate).toISOString().slice(0, 10) : null,
-                StatedPaymentTermsTypeID: this.PaymentTermsTypeID ?? null,
-                OrderDate: orderDate,
-                CompanyID: this.CompanyID ?? null,
-                CustomerTerms: customerTerms,
-                CompanyDefault: companyDefault,
-                TermsByID: terms,
-            });
-
-            if (resolution.WasStated) return;
+            if (!resolution || resolution.WasStated) return;
             if (resolution.DueDate) this.DueDate = new Date(resolution.DueDate);
             if (resolution.PaymentTermsTypeID) {
                 this.PaymentTermsTypeID = resolution.PaymentTermsTypeID;
@@ -1131,85 +1284,18 @@ export class OrderEntityServer extends OrderHeaderEntity {
         }
     }
 
-    /** This buyer's negotiated terms, joined to their net days. */
-    private async customerPaymentTerms(provider: IMetadataProvider, user: UserInfo): Promise<CustomerTermsFacts[]> {
-        const orgID = this.BillToOrganizationID;
-        const personID = this.BillToPersonID;
-        if (!orgID && !personID) return [];
-
-        const clause = orgID
-            ? `OrganizationID = '${RequireUUID(orgID, 'BillToOrganizationID')}'`
-            : `PersonID = '${RequireUUID(personID as string, 'BillToPersonID')}'`;
-
-        const rv = new RunView(provider as unknown as IRunViewProvider);
-        const result = await rv.RunView<{
-            PaymentTermsTypeID: string;
-            CompanyID: string | null;
-            StartedAt: string | null;
-            EndedAt: string | null;
-            Status: string;
-        }>(
-            {
-                EntityName: CUSTOMER_PAYMENT_TERMS_ENTITY,
-                ExtraFilter: `${clause} AND Status = 'Active'`,
-                // ORDER IS PART OF THE CONTRACT, not a convenience. `BestCustomerTerms` picks the
-                // most recently started row, and without an ORDER BY the rows arrive in whatever
-                // order the engine chooses — so a bug that simply kept the FIRST row would give the
-                // right answer or the wrong one depending on the plan, and a test could pass twice
-                // and fail on the third run. Oldest first makes "keep the first" always wrong, which
-                // is what makes the guard against it meaningful.
-                OrderBy: 'StartedAt',
-                ResultType: 'simple',
-            },
-            user,
-        );
-        if (!result?.Success) return [];
-
-        const byID = new Map(OrdersEngine.Instance.PaymentTermsTypes.map((t) => [String(t.ID).toLowerCase(), t]));
-        return (result.Results ?? []).map((row) => ({
-            PaymentTermsTypeID: row.PaymentTermsTypeID,
-            NetDays: byID.get(String(row.PaymentTermsTypeID).toLowerCase())?.NetDays ?? null,
-            CompanyID: row.CompanyID ?? null,
-            StartedAt: row.StartedAt ? new Date(row.StartedAt).toISOString() : null,
-            EndedAt: row.EndedAt ? new Date(row.EndedAt).toISOString() : null,
-            Status: row.Status,
-        }));
-    }
-
-    /**
-     * The selling company's default terms — the last step of the due-date walk before "due on
-     * receipt" (D83).
-     *
-     * Reads `OrderCompanyPolicy`, NOT accounting's `AccountingCompanyProfile`.
-     *
-     * It used to read the latter, and accounting removed that column (their issue #22) on grounds
-     * this codebase agrees with: accounting records what was owed and when, but deciding WHEN AN
-     * ORDER IS DUE is a selling decision, so the default belongs to the app that makes it. Orders
-     * kept reading the removed column, so every order whose customer had no negotiated terms failed
-     * the walk with `Invalid column name 'DefaultPaymentTermsTypeID'` — six integration checks, and
-     * in production the entire company-default step.
-     *
-     * `OrderCompanyPolicy` is the right home and needed no new table: it is already the per-company
-     * orders policy row, IS-A `__mj.Company` so its ID *is* the company ID, and a company with no
-     * row simply takes the defaults — which here means falling through to due on receipt.
-     */
-    private async companyDefaultTerms(
-        provider: IMetadataProvider,
-        user: UserInfo,
-        terms: Map<string, { PaymentTermsTypeID: string; NetDays: number | null }>,
-    ): Promise<{ PaymentTermsTypeID: string; NetDays: number | null } | null> {
-        if (!this.CompanyID) return null;
-        const rv = new RunView(provider as unknown as IRunViewProvider);
-        const result = await rv.RunView<{ DefaultPaymentTermsTypeID: string | null }>(
-            {
-                EntityName: ORDER_COMPANY_POLICY_ENTITY,
-                ExtraFilter: `ID = '${RequireUUID(this.CompanyID, 'CompanyID')}'`,
-                ResultType: 'simple',
-            },
-            user,
-        );
-        const id = result?.Results?.[0]?.DefaultPaymentTermsTypeID;
-        return id ? (terms.get(String(id).toLowerCase()) ?? null) : null;
+    /** The fields the terms walk reads, as this order holds them now. */
+    private termsFacts(): OrderTermsFacts {
+        return {
+            // `OldValue` is what is on disk. On the confirm save the caller may have set a date
+            // moments ago, so the CURRENT values are what "stated" means here.
+            OrderDate: this.OrderDate ?? null,
+            CompanyID: this.CompanyID ?? null,
+            BillToOrganizationID: this.BillToOrganizationID ?? null,
+            BillToPersonID: this.BillToPersonID ?? null,
+            DueDate: this.DueDate ?? null,
+            PaymentTermsTypeID: this.PaymentTermsTypeID ?? null,
+        };
     }
 
     /**
@@ -1252,7 +1338,16 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * the move to Confirmed waits, so the work is kept and the concession stays visible as a queue.
      */
     private async passesConcessionGate(): Promise<boolean> {
-        const problems = await this.concessionGateProblems();
+        let problems: string[];
+        try {
+            problems = await this.concessionGateProblems();
+        } catch (err) {
+            // A line with no revenue band cannot be valued, so the gate cannot run. Refuse the confirm
+            // in the words the form already uses for it, naming the line, instead of the resolver's own.
+            if (!(err instanceof RevenueBandRequiredError)) throw err;
+            this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(RevenueBandMessage(this.Lines.Items, err.ProductID))));
+            return false;
+        }
         if (problems.length === 0) return true;
 
         this.RegisterResultHistoryEntry(
@@ -1294,6 +1389,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                     OrderLineID: line.ID,
                     Kind: 'delete',
                     ContextUser: this.ContextCurrentUser ?? null,
+                    Provider: this.ProviderToUse as unknown as IRunViewProvider,
                 },
                 'Nothing was deleted.',
             );
@@ -1311,21 +1407,132 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * order is judged on the lines confirm would book. `Orders.ConfirmReadiness` answers with this.
      */
     public async PreviewConcessionProblems(): Promise<string[]> {
+        return (await this.PreviewConcessionReadiness()).Problems;
+    }
+
+    /**
+     * {@link PreviewConcessionProblems}, with the gate's notes alongside: what it let through on the order
+     * as a whole, such as lines priced above their engine price making up for one below (golive #499).
+     */
+    public async PreviewConcessionReadiness(): Promise<ConcessionGateReport> {
         if (this.IsSaved && !this.Lines.IsLoaded) await this.Lines.Load();
-        return this.concessionGateProblems();
+        // The same marks confirm reads: a draft the renewal pass left is judged on the pass's own
+        // prices here too, or the form's Confirm stays disabled on an order the save would book.
+        await this.loadPersistedRenewalMarks();
+        return this.concessionGateReport();
     }
 
     /** The gate's problems, one clause each as `FindUnapprovedConcessions` words them. None without a context user. */
     private async concessionGateProblems(): Promise<string[]> {
+        return (await this.concessionGateReport()).Problems;
+    }
+
+    /** The gate's problems and notes for this order; the same question for the preview and for confirm. */
+    private async concessionGateReport(): Promise<ConcessionGateReport> {
         const user = this.ContextCurrentUser;
-        if (!user) return [];
-        return FindUnapprovedConcessions(
+        if (!user) return { Problems: [], Notes: [] };
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const freeFacts = this.safeFreeOrderFacts();
+        if (IsFreeOrderFlag(freeFacts.IsFreeOrder)) {
+            const freeOrderRefusal = FreeOrderGate(this, provider, user);
+            if (freeOrderRefusal) {
+                return { Problems: [freeOrderRefusal], Notes: [] };
+            }
+        }
+        return AssessConcessionGate(
             this.IsSaved ? this.ID : null,
             this.concessionLineFacts(),
             true,
-            this.ProviderToUse as unknown as IMetadataProvider,
+            provider,
             user,
+            // The terms and free-order fields as held: with none stated, check 5 judges the terms
+            // `resolveDueDate` stamps later in this save; a valid free order bypasses concession checks.
+            IsFreeOrderFlag(freeFacts.IsFreeOrder)
+                ? {
+                      ...this.termsFacts(),
+                      IsFreeOrder: true,
+                      FreeOrderReason: freeFacts.FreeOrderReason ?? null,
+                  }
+                : this.termsFacts(),
         );
+    }
+
+    /**
+     * Refuse creating, toggling, editing reason on, or confirming a free order when the reason is
+     * missing, the user lacks `MJ.BizApps.Orders.Order.FreeOrder` (unless created via an approved
+     * server-side system workflow in `FreeOrderAuthority`), or the order already has payments,
+     * active payment-schedule rows, or active/approved concessions. Unrelated post-confirm updates
+     * (such as fulfillment or notes) on an already-booked free order do not re-trigger this gate.
+     */
+    private async passesFreeOrderGate(): Promise<boolean> {
+        const freeFacts = this.safeFreeOrderFacts();
+        if (!IsFreeOrderFlag(freeFacts.IsFreeOrder)) return true;
+        const touchingFreeOrder =
+            !this.IsSaved ||
+            this.willBookOnThisSave() ||
+            this.safeFieldDirty('IsFreeOrder') ||
+            this.safeFieldDirty('FreeOrderReason');
+        if (!touchingFreeOrder) return true;
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const user = this.ContextCurrentUser;
+        const refusal = FreeOrderGate(this, provider, user);
+        if (refusal) {
+            this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(refusal)));
+            return false;
+        }
+        const paidInMemory = Number(this.AmountPaid ?? 0);
+        if (paidInMemory > 0) {
+            this.RegisterResultHistoryEntry(
+                this.buildFailureResult(
+                    new Error('A free order is billed at $0 and cannot be set on an order that already has payments applied.'),
+                ),
+            );
+            return false;
+        }
+        if (this.IsSaved && this.ID && user && provider && (typeof (provider as unknown as IRunViewProvider).RunViews === 'function' || typeof (provider as unknown as IRunViewProvider).RunView === 'function')) {
+            const orderID = RequireUUID(this.ID, 'OrderHeader.ID');
+            const [schedules, concessions] = await RunViewsBatch(
+                provider as unknown as IRunViewProvider,
+                [
+                    {
+                        EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+                        ExtraFilter: `OrderHeaderID = '${orderID}' AND Status <> 'Canceled'`,
+                        Fields: ['ID'],
+                        MaxRows: 1,
+                        ResultType: 'simple',
+                    },
+                    {
+                        EntityName: ORDER_CONCESSION_ENTITY,
+                        ExtraFilter: `OrderHeaderID = '${orderID}' AND Status IN ('Pending','Approved')`,
+                        Fields: ['ID'],
+                        MaxRows: 1,
+                        ResultType: 'simple',
+                    },
+                ],
+                user,
+            );
+            if (schedules?.Success && (schedules.Results?.length ?? 0) > 0) {
+                this.RegisterResultHistoryEntry(
+                    this.buildFailureResult(
+                        new Error(
+                            'This order has an active payment schedule. Cancel or remove its scheduled installments before marking it as a free order.',
+                        ),
+                    ),
+                );
+                return false;
+            }
+            if (concessions?.Success && (concessions.Results?.length ?? 0) > 0) {
+                this.RegisterResultHistoryEntry(
+                    this.buildFailureResult(
+                        new Error(
+                            'This order has pending or approved concessions. Withdraw them before marking it as a free order.',
+                        ),
+                    ),
+                );
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1346,6 +1553,40 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     /**
+     * Refuse caller writes to `ConfirmedAt` or `ConfirmedByUserID` before any booking or review work runs (#915, #969).
+     * On a booking save, `ConfirmedByUserID` sent by a graph payload is overwritten by `stampConfirmation()`,
+     * whereas `ConfirmedAt` set by a caller is always refused.
+     */
+    private passesConfirmationStampGuard(): boolean {
+        if (this.confirmationStamped) return true;
+        const booking = this.willBookOnThisSave();
+        for (const name of ['ConfirmedAt', 'ConfirmedByUserID'] as const) {
+            if (name === 'ConfirmedByUserID' && (booking || this.MoneyLocked)) continue;
+            if (this.safeFieldDirty(name)) {
+                this.RegisterResultHistoryEntry(
+                    this.buildFailureResult(
+                        new Error(`${name} is stamped by the server when the order is confirmed and cannot be set directly.`),
+                    ),
+                );
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private safeFieldDirty(name: string): boolean {
+        if (Array.isArray((this as { Fields?: unknown }).Fields)) {
+            const found = this.Fields.find((f) => f.Name === name);
+            if (found) return found.Dirty === true;
+        }
+        try {
+            return this.GetFieldByName(name)?.Dirty === true;
+        } catch {
+            return false;
+        }
+    }
+
+    /**
      * Refuse the confirm while the order's review is outstanding, and send an order that hit a review
      * trigger with no review to one (golive #320 §5). Like the concession gate, a refusal refuses the
      * whole save, not only the move to Confirmed: nothing else the save carried is written either. A
@@ -1356,6 +1597,19 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const user = this.ContextCurrentUser;
         if (!user) return true;
         const refusal = await CheckOrderReviewAtConfirm(this.reviewOrderInput(), {
+            Provider: this.ProviderToUse as unknown as IMetadataProvider,
+            User: user,
+        });
+        if (!refusal) return true;
+        this.RegisterResultHistoryEntry(this.buildFailureResult(new Error(refusal)));
+        return false;
+    }
+
+    /** Refuse a confirm of an order with no deal by a user outside the NoDealConfirmRoles setting (golive #390). */
+    private async passesNoDealConfirmGate(): Promise<boolean> {
+        const user = this.ContextCurrentUser;
+        if (!user) return true;
+        const refusal = await CheckNoDealConfirm(this.reviewOrderInput(), {
             Provider: this.ProviderToUse as unknown as IMetadataProvider,
             User: user,
         });
@@ -1437,9 +1691,12 @@ export class OrderEntityServer extends OrderHeaderEntity {
             ProductPriceID: line.ProductPriceID,
             DiscountPct: line.DiscountPct,
             RenewsSubscriptionID: line.RenewsSubscriptionID ?? null,
+            ServicePeriodStart: line.ServicePeriodStart ?? null,
             // A renewal line's price is the renewal pass's own decision (golive #304), not a stated one.
+            // A saved line whose product changed without a price edit is about to be re-priced (#907).
             PriceStated:
                 !this.isUneditedRenewalPrice(line) &&
+                !IsProductReplacedWithoutPriceEdit(line) &&
                 (line.IsSaved || line.GetFieldByName('UnitPrice')?.Dirty === true || (line.UnitPrice ?? 0) > 0),
             LineTotalNet: line.IsRollupParent ? 0 : this.pendingLineNet(line),
         }));
@@ -1456,12 +1713,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * save itself is not what it saw. This runs on the lines and header as booked.
      */
     private async raisePriceBelowEngineExceptions(lines: mjBizAppsOrdersOrderLineEntity[]): Promise<void> {
+        if (IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder)) return;
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
         const user = this.ContextCurrentUser ?? null;
         await RaisePriceBelowEngineExceptions(
             {
                 OrderHeaderID: this.ID,
                 OrderNumber: this.OrderNumber ?? null,
+                IsFreeOrder: false,
                 Lines: lines.map((line) => ({
                     ID: line.ID,
                     LineNumber: line.LineNumber ?? null,
@@ -1556,8 +1815,29 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * (ORDER_HEADER_MONEY_FIELDS) and by trigger 51017.
      */
     protected stampConfirmation(): void {
+        this.confirmationStamped = true;
         this.ConfirmedAt = new Date();
         this.ConfirmedByUserID = this.ContextCurrentUser?.ID ?? null;
+    }
+
+    /** Restore pre-stamp confirmation fields if the booking save throws and rolls back (#969). */
+    private restoreConfirmationStamp(prior: ConfirmationStampState[]): void {
+        // Value AND OldValue: the booking save may have re-baselined OldValue before it threw, and a
+        // restored field left dirty would make a retry on this object fail the caller-stamp guard.
+        for (const state of prior) {
+            const field = this.Fields.find((f) => f.Name === state.Name);
+            if (!field) continue;
+            field.Value = state.Value;
+            field.RestoreOldValue(state.OldValue);
+        }
+    }
+
+    /** The two stamp fields as they stand before the booking save, for {@link restoreConfirmationStamp}. */
+    private captureConfirmationStamp(): ConfirmationStampState[] {
+        const fields = Array.isArray((this as { Fields?: unknown }).Fields) ? this.Fields : [];
+        return fields
+            .filter((f) => f.Name === 'ConfirmedAt' || f.Name === 'ConfirmedByUserID')
+            .map((f) => ({ Name: f.Name, Value: f.Value, OldValue: f.OldValue }));
     }
 
     /**
@@ -1624,6 +1904,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // Normally done inside `OrderLineEntityServer.Save()`; hoisted here for the same reason
             // the rest of this method is, so the line is complete before companion validation sees
             // it. Idempotent, so its own `Save()` re-deriving them below changes nothing.
+            this.setLineParentFreeOrder(line, IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder));
             const serverLine = line as unknown as { PrepareForSave?: () => Promise<void> };
             if (typeof serverLine.PrepareForSave === 'function') {
                 await serverLine.PrepareForSave();
@@ -1663,9 +1944,19 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 Charges: restatedTax.length ? [...this._charges, ...restatedTax] : this._charges,
                 SettledTax: this._settledTax,
                 StandingDiscounts: standingDiscounts,
+                IsFreeOrder: IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder),
             },
             settledFromOrigin,
         );
+
+        // On a free order, re-zero the in-memory line totals after catalog UnitPrice resolution so
+        // companion validation and subscription sizing see $0 billed while UnitPrice stays intact.
+        if (IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder)) {
+            for (const line of this.Lines.Items) {
+                line.LineTotalNet = 0;
+                line.LineTotalGross = 0;
+            }
+        }
 
         this._unusableCodes = pricing.UnusableCodes;
         this._taxReasons = pricing.TaxReasons;
@@ -1756,6 +2047,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /** Net for a line that has not been saved yet — mirrors OrderLineEntityServer's own formula. */
     private pendingLineNet(line: mjBizAppsOrdersOrderLineEntity): number {
+        if (IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder)) return 0;
         // Via LineGross for the same reason the other two sites do: a subscription sold
         // on a Flat rule must price its TERM at the flat amount, not at a re-multiplied
         // unit rate, or the term, the line and the journal entry disagree by pennies and
@@ -1816,6 +2108,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             return false;
         }
         if (!this.IsSaved) return super.Delete(options);
+        if (!this.passesCleanupRight('delete', EntityPermissionType.Delete)) return false;
 
         const dbProvider = this.ProviderToUse as unknown as DatabaseProviderBase;
         try {
@@ -1854,7 +2147,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const lines = await this.loadRowsForDelete<mjBizAppsOrdersOrderLineEntity>('MJ_BizApps_Orders: Order Lines', byOrder);
         for (const line of ChildLinesFirst(lines)) {
             await this.deleteLineDependents(line);
-            if (!(await line.Delete())) {
+            if (!(await this.deleteAsCleanupUser(line))) {
                 throw new Error(`Failed to delete order line ${line.LineNumber}: ${ExtractEntityErrorMessage(line)}`);
             }
         }
@@ -1880,13 +2173,30 @@ export class OrderEntityServer extends OrderHeaderEntity {
         }
         await this.deleteRowsForDelete('MJ_BizApps_Orders: Order Checkout Answers', byOrder);
         await this.deleteRowsForDelete('MJ_BizApps_Orders: Order Header Payment Schedules', byOrder);
+
+        // F-5: Detach any StandingOrderFulfillment rows pointing at this draft order (FK_SOF_OrderHeader)
+        const sofs = await this.loadRowsForDelete<
+            BaseEntity & { Status: string; OrderHeaderID: string | null; OrderLineID: string | null }
+        >('MJ_BizApps_Orders: Standing Order Fulfillments', byOrder);
+        for (const sof of sofs) {
+            sof.OrderLineID = null;
+            sof.OrderHeaderID = null;
+            if (sof.Status === 'Ordered') {
+                sof.Status = 'Cancelled';
+            }
+            if (!(await sof.Save())) {
+                throw new Error(
+                    `Failed to detach Standing Order Fulfillment for order ${this.OrderNumber ?? ''}: ${ExtractEntityErrorMessage(sof)}`,
+                );
+            }
+        }
     }
 
     private async loadRowsForDelete<T extends BaseEntity>(entityName: string, filter: string): Promise<T[]> {
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
         const result = await rv.RunView<T>(
             { EntityName: entityName, ExtraFilter: filter, ResultType: 'entity_object', MaxRows: DEPENDENT_ROW_CAP },
-            this.ContextCurrentUser,
+            this.cleanupUser(),
         );
         if (!result?.Success) {
             throw new Error(`Failed to read ${entityName} for order ${this.OrderNumber ?? ''}: ${result?.ErrorMessage ?? 'unknown error'}`);
@@ -1916,6 +2226,50 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 );
             }
         }
+    }
+
+    /**
+     * The user a draft's cleanup reads and deletes as, once {@link passesCleanupRight} has passed.
+     *
+     * The rows a removed draft line or a deleted draft order leaves behind — the line itself, its
+     * price components, dimensions, concessions, adjustments and allocations — are written by
+     * Orders' own saves and never edited by hand, so the business roles hold Create and Update on
+     * them and not Delete. Deleting them as the signed-in user refused every line removal for those
+     * roles (golive #461). The person's right is checked once, at the order, and the deletes that
+     * follow are Orders' own. The change log names the system user as the deleter; the order's own
+     * save names the person.
+     */
+    private cleanupUser(): UserInfo {
+        return DraftCleanupUser();
+    }
+
+    /** Delete `row` as {@link cleanupUser}, then give it back its own user. */
+    private async deleteAsCleanupUser(row: BaseEntity): Promise<boolean> {
+        const own = row.ContextCurrentUser;
+        row.ContextCurrentUser = this.cleanupUser();
+        try {
+            return await row.Delete();
+        } finally {
+            row.ContextCurrentUser = own;
+        }
+    }
+
+    /**
+     * Whether the signed-in user may make this change at all, asked before the cleanup runs as the
+     * system user. Removing a line needs Update on the order and on its lines; deleting a draft
+     * order needs Delete on the order. A save with no saved line removed asks nothing.
+     */
+    private passesCleanupRight(verb: string, onOrder: EntityPermissionType): boolean {
+        const removing = onOrder === EntityPermissionType.Update;
+        if (removing && !this.Lines.Removed.some((line) => line.IsSaved)) return true;
+        const user = this.ContextCurrentUser;
+        const lineRight = () =>
+            !!(this.ProviderToUse as unknown as IMetadataProvider).EntityByName(ORDER_LINE_ENTITY)?.GetUserPermisions(user!).CanUpdate;
+        const allowed = !!user && this.CheckPermissions(onOrder, false) && (!removing || lineRight());
+        if (allowed) return true;
+        const message = `You do not have permission to ${verb} order ${this.OrderNumber ?? ''}. Nothing was changed.`;
+        this.RegisterResultHistoryEntry(removing ? this.buildFailureResult(new Error(message)) : this.buildDeleteFailure(message));
+        return false;
     }
 
     /**
@@ -1958,7 +2312,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
              */
             const serverLine = line as unknown as { BypassExternalEditVeto?: boolean };
             serverLine.BypassExternalEditVeto = this.bookingInFlight;
-            if (!(await line.Delete())) {
+            if (!(await this.deleteAsCleanupUser(line))) {
                 throw new Error(
                     `Failed to delete removed order line ${line.LineNumber}: ${ExtractEntityErrorMessage(line)}`,
                 );
@@ -1968,58 +2322,15 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     /**
-     * Clear the rows that point at a removed draft line, so its own delete is not refused.
-     *
-     * `spDeleteOrderLine` is a bare `DELETE ... WHERE ID = @ID` and not one of the thirteen foreign
-     * keys into `OrderLine` cascades, so a line that has been saved even once — which means it has
-     * price components — cannot be deleted until these come out first.
-     *
-     * The list is only what a DRAFT line's own save path writes, child before parent. Subscriptions,
-     * terms, entitlement grants, payment lines and gift-card accounts are all written at BOOKING,
-     * and a booked order refuses removals outright, so they cannot be reached from here. An
-     * `EventOrderLine` is an IS-A child rather than a dependent row, and `BaseEntity.Delete()`
-     * already walks that chain itself.
-     *
-     * Deletes go through the entity so row-level security and the change log see them; the repo has
-     * no raw-DELETE precedent and this is not the place to start one.
+     * Clear the rows that point at a draft line this order is about to delete, so the line's own
+     * delete is not refused. The list and the reasoning live in `OrderLineDependents.ts`, which the
+     * line's own `Delete()` uses too. As the system user — see {@link cleanupUser}.
      */
     private async deleteLineDependents(line: mjBizAppsOrdersOrderLineEntity): Promise<void> {
-        const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
-        const filter = `OrderLineID='${RequireUUID(line.ID, 'OrderLineID')}'`;
-
-        for (const entityName of REMOVED_LINE_DEPENDENT_ENTITIES) {
-            const result = await rv.RunView<BaseEntity>(
-                {
-                    EntityName: entityName,
-                    ExtraFilter: filter,
-                    ResultType: 'entity_object',
-                    MaxRows: DEPENDENT_ROW_CAP,
-                },
-                this.ContextCurrentUser,
-            );
-            const rows = result?.Results ?? [];
-            // The cap is a guard, not a page size: silently deleting the first thousand and leaving
-            // the rest would fail the line's own delete with an opaque FK error a row later.
-            if (rows.length >= DEPENDENT_ROW_CAP) {
-                throw new Error(
-                    `Order line ${line.LineNumber} has ${DEPENDENT_ROW_CAP} or more ${entityName} rows; ` +
-                        `refusing to delete it rather than clearing only part of them.`,
-                );
-            }
-            for (const row of rows) {
-                // A concession on a draft line goes with the line, decided or not: the line it priced
-                // no longer exists, and the order has committed no customer to it.
-                if ('WithdrawWithDraftLine' in row) row.WithdrawWithDraftLine = true;
-                // An adjustment refuses a direct delete; it goes with the line it discounted.
-                if ('RemovedByOrderSave' in row) row.RemovedByOrderSave = true;
-                if (!(await row.Delete())) {
-                    throw new Error(
-                        `Failed to delete ${entityName} for removed order line ${line.LineNumber}: ` +
-                            `${ExtractEntityErrorMessage(row)}`,
-                    );
-                }
-            }
-        }
+        await DeleteOrderLineDependents(line, this.ProviderToUse as unknown as IRunViewProvider, this.cleanupUser());
+        // Its own Delete() would otherwise read all eight tables again, and this order already knows
+        // it is a draft.
+        MarkDependentsCleared(line);
     }
 
     private async savePendingLines(
@@ -2030,6 +2341,9 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const charges = this._pendingCharges;
 
         const persisted: mjBizAppsOrdersOrderLineEntity[] = [];
+        // Read before the saves below clear the dirty state. None while confirming: the gate has already
+        // judged the concessions, and this write carries the quantities confirm prorated (golive #511).
+        const valueEdited = this.bookingInFlight ? [] : this.linesWithEditedValue();
         for (const line of this.Lines.Items) {
             const serverLine = line as unknown as { BypassBookedCheck?: boolean; BypassExternalEditVeto?: boolean };
             serverLine.BypassBookedCheck = true;
@@ -2051,7 +2365,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
              * external veto, so outside booking this loop has to let the line be asked.
              */
             serverLine.BypassExternalEditVeto = this.bookingInFlight;
-            const saved = await line.Save(options);
+            this.setLineParentFreeOrder(line, IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder));
+            let saved: boolean;
+            this.markConcessionsCheckedHere(line, true);
+            try {
+                saved = await line.Save(options);
+            } finally {
+                this.markConcessionsCheckedHere(line, false);
+            }
             if (!saved) {
                 throw new Error(
                     `Failed to save order line ${line.LineNumber}: ${ExtractEntityErrorMessage(line)}`,
@@ -2074,6 +2395,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // lines `standingDiscountsForRePricing` named, whose discount the walk restated without the
         // old promotion; manual discount rows stay.
         await this.deletePromotionRecords();
+        if (IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder) && this.IsSaved && !this.MoneyLocked && persisted.length > 0) {
+            await DeletePromotionAdjustments(
+                this.ID,
+                persisted.map((line) => line.ID),
+                this.ProviderToUse as unknown as IMetadataProvider,
+                this.ContextCurrentUser as UserInfo,
+            );
+        }
         if (pending) await this.writePromotionRecords(pending, persisted);
         // EXCEPT TAX, which this walk re-resolved for every line. A saved draft already holds the tax
         // rows its own save wrote; adding this walk's beside them credits the tax twice at booking
@@ -2082,9 +2411,55 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // to an exempt address owes none. Never on an order whose money is already frozen.
         if (!this.MoneyLocked) await this.deleteTaxRecords(persisted);
         if (charges) await this.writeChargeRecords(charges, persisted);
+        // Last, because a manual discount held for approval is part of what a line gives away, and its row
+        // was only just written. A throw rolls the order's save back.
+        await this.withdrawOutdatedConcessions(valueEdited);
     }
 
+    /**
+     * The saved lines this save changes the value of, on an order that is still a draft or a quote: one with a
+     * value field edited, or given a manual discount. A discount can leave the line's `DiscountAmount` as it was
+     * (one that takes the place of a promotion's) and still raise what is held for approval. It is found in the
+     * pricing pass's result, by the line's position: `Adjustments` was emptied into that pass
+     * ({@link drainStagedPricingRequests}).
+     */
+    private linesWithEditedValue(): EditedLine[] {
+        if (!IsEditable(this.Status)) return [];
+        const discounted = new Set(
+            (this._pendingPromotions?.Applications ?? [])
+                .filter((a) => !a.PromotionID && a.OrderLineID != null)
+                .map((a) => Number(a.OrderLineID)),
+        );
+        return this.Lines.Items.filter(
+            (line, position) =>
+                line.IsSaved && !line.JournalEntryID && (discounted.has(position) || anyFieldIsDirty(line, CONCESSION_VALUE_FIELDS)),
+        ) as unknown as EditedLine[];
+    }
 
+    /** Withdraw each concession an edited line has put out of date (./LineConcessionWithdrawal.ts). */
+    private async withdrawOutdatedConcessions(lines: readonly EditedLine[]): Promise<void> {
+        const user = this.ContextCurrentUser;
+        if (lines.length === 0 || !user) return;
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const outdated = await FindOutdatedLineConcessions(this.ID, lines.map(AsEditedLine), provider, user);
+        await WithdrawOutdatedConcessions(outdated, provider, user);
+    }
+
+    /** Tell the line, and every parent leg of an IS-A line, that this save checks the concessions itself. */
+    private markConcessionsCheckedHere(line: BaseEntity, checked: boolean): void {
+        for (let leg: BaseEntity | null = line; leg; leg = leg.ISAParent) {
+            (leg as unknown as { ConcessionsCheckedByOrder?: boolean }).ConcessionsCheckedByOrder = checked;
+        }
+    }
+
+    /** Tell the line, and every parent leg of an IS-A line, whether the parent order is a free order. */
+    private setLineParentFreeOrder(line: BaseEntity, isFreeOrder: boolean): void {
+        for (let leg: BaseEntity | null = line; leg; leg = leg.ISAParent) {
+            if (leg instanceof OrderLineEntityServer) {
+                leg.ParentIsFreeOrder = isFreeOrder;
+            }
+        }
+    }
 
 
 
@@ -2307,7 +2682,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const res = await rv.RunView<{ ID: string; Code: string }>(
             {
                 EntityName: CHARGE_TYPE_ENTITY,
-                ExtraFilter: `ID IN (${unique.map((id) => `'${id.replace(/'/g, "''")}'`).join(',')})`,
+                ExtraFilter: `ID IN (${unique.map((id) => `'${EscapeSQLString(id)}'`).join(',')})`,
                 ResultType: 'simple',
             },
             this.ContextCurrentUser as UserInfo,
@@ -2776,11 +3151,16 @@ export class OrderEntityServer extends OrderHeaderEntity {
             }));
 
             if (!(await IsWholeOrderReversed(originOrder, provider, user))) {
+                // The spread below goes by instalment amount, not by line (golive #505).
+                if (reductions.some((r) => Math.round(r.gross * 100) > 0)) {
+                    const refusal = await OpenAllocationRefusal(originOrder, 'return', provider, user);
+                    if (refusal) throw new Error(refusal);
+                }
                 await this.lowerOriginInstalments(originOrder, reductions, ctx, options);
             }
 
             for (const { line, gross } of reductions) {
-                await this.stampReturnLine(line.ID, lines, (l) => (l.ScheduleReduction = gross), "what it took off its origin's instalments", provider, options);
+                await this.stampReturnLine(line.ID, lines, (l) => (l.ScheduleReduction = gross), "what it took off its origin's installments", provider, options);
             }
         }
     }
@@ -2797,13 +3177,10 @@ export class OrderEntityServer extends OrderHeaderEntity {
         ctx: { Provider: IMetadataProvider; User: UserInfo },
         options?: EntitySaveOptions,
     ): Promise<void> {
-        const rv = new RunView(ctx.Provider as unknown as IRunViewProvider);
-        const [order, rows] = await Promise.all([
-            rv.RunView<{ OrderNumber: string | null; CompanyID: string }>(
+        const [order, rows] = await RunViewsBatch(
+            ctx.Provider as unknown as IRunViewProvider,
+            [
                 { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID = '${RequireUUID(originOrder, 'OrderHeaderID')}'`, Fields: ['OrderNumber', 'CompanyID'], ResultType: 'simple' },
-                ctx.User,
-            ),
-            rv.RunView<{ ID: string; CompanyID: string; InstallmentNumber: number; DueDate: Date | string; Amount: number; AmountPaid: number | null; Balance: number | null; Status: string; DocumentNumber: string | null }>(
                 {
                     EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                     ExtraFilter: `OrderHeaderID = '${RequireUUID(originOrder, 'OrderHeaderID')}'`,
@@ -2812,14 +3189,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
                     ResultType: 'simple',
                     BypassCache: true,
                 },
-                ctx.User,
-            ),
-        ]);
-        const origin = order.Results?.[0];
-        if (!order.Success || !rows.Success || !origin) {
-            throw new Error(`The order a return takes back from (${originOrder}) could not be read to lower its instalments.`);
+            ],
+            ctx.User,
+        );
+        const origin = (order?.Results as Array<{ OrderNumber: string | null; CompanyID: string }> | undefined)?.[0];
+        if (!order?.Success || !rows?.Success || !origin) {
+            throw new Error(`The order a return takes back from (${originOrder}) could not be read to lower its installments.`);
         }
-        const schedule = rows.Results ?? [];
+        const schedule = (rows.Results as Array<{ ID: string; CompanyID: string; InstallmentNumber: number; DueDate: Date | string; Amount: number; AmountPaid: number | null; Balance: number | null; Status: string; DocumentNumber: string | null }> | undefined) ?? [];
         const coverage = ScheduleCoverage(
             schedule.map((r) => ({ CompanyID: r.CompanyID, Amount: Number(r.Amount), Status: r.Status })),
             reductions.map((r) => r.originCompanyID),
@@ -2848,10 +3225,10 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 OrderBalance: 0,
             });
             const label = `order ${origin.OrderNumber ?? originOrder}`;
-            if (typeof plan === 'string') throw new Error(`The instalments of ${label} could not be lowered for the return: ${plan}`);
+            if (typeof plan === 'string') throw new Error(`The installments of ${label} could not be lowered for the return: ${plan}`);
             if (plan.CreditMemo > 0) {
                 throw new Error(
-                    `The return takes ${gross.toFixed(2)} off the instalments of ${label}, but they bill only ` +
+                    `The return takes ${gross.toFixed(2)} off the installments of ${label}, but they bill only ` +
                         `${(gross - plan.CreditMemo).toFixed(2)} not yet invoiced. The rest needs a credit memo this return cannot issue.`,
                 );
             }
@@ -2859,7 +3236,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 const paid = Number(instalments.find((r) => r.ID === change.ID)?.AmountPaid ?? 0);
                 if (change.NewAmount < paid) {
                     throw new Error(
-                        `Instalment ${change.InstallmentNumber} of ${label} has ${paid.toFixed(2)} paid on it and the return would ` +
+                        `Installment ${change.InstallmentNumber} of ${label} has ${paid.toFixed(2)} paid on it and the return would ` +
                             `lower it to ${change.NewAmount.toFixed(2)}. Giving back money already paid needs a credit memo this return cannot issue.`,
                     );
                 }
@@ -2909,7 +3286,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                     user,
                 );
                 if (!(await row.Load(scheduleID))) {
-                    throw new Error(`Instalment ${scheduleID} could not be loaded to cancel it for the reversal.`);
+                    throw new Error(`Installment ${scheduleID} could not be loaded to cancel it for the reversal.`);
                 }
                 toCancel.push(row);
             }
@@ -2926,7 +3303,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 if (!(await row.Save(options))) {
                     throw new Error(
                         row.LatestResult?.CompleteMessage ??
-                            `Instalment ${scheduleID} could not be cancelled for the reversal of order ${this.OrderNumber ?? this.ID}.`,
+                            `Installment ${scheduleID} could not be cancelled for the reversal of order ${this.OrderNumber ?? this.ID}.`,
                     );
                 }
             }
@@ -3112,45 +3489,60 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
         // Inherit the origin's terms, unless the caller stated their own. Same rule as pricing: a
         // stated value is a decision, and resolution only ever fills a blank.
+        // EXCEPTION: when the origin order was a free order ($0 billed, $0 revenue, $0 AR), the
+        // return MUST always credit $0 regardless of any price a caller copied from the origin line,
+        // so returning complimentary goods can never generate a credit memo or AR credit.
         const terms = InheritedTerms(context.Origin, Number(line.Quantity ?? 0), context.AlreadyReversed + siblingsBefore);
-        const priceField = line.GetFieldByName('UnitPrice');
-        if (!(priceField?.Dirty === true || (line.UnitPrice ?? 0) > 0)) {
-            line.UnitPrice = terms.UnitPrice;
+        if (context.Origin.IsFreeOrder) {
+            // Reversing a free order keeps the origin's catalog UnitPrice with a forced 100%
+            // discount so the customer/AR credit is strictly $0.00 (never crediting catalog value
+            // to AR), while the GL cleanly unwinds Dr Sales / Cr Sales Discounts.
+            if (!this.MoneyLocked) {
+                line.UnitPrice = terms.UnitPrice;
+                line.ExtendedAmount = terms.ExtendedAmount;
+                line.DiscountPct = 1;
+                line.DiscountAmount = 0;
+            }
+        } else {
+            const priceField = line.GetFieldByName('UnitPrice');
+            if (!(priceField?.Dirty === true || (line.UnitPrice ?? 0) > 0)) {
+                line.UnitPrice = terms.UnitPrice;
+            }
+            // THE ORIGIN'S EXACT AMOUNT, while the line is at the origin's unit price (#651). Without it
+            // a Flat 100.00 line at quantity 3 is returned as 3 × 33.33 = 99.99. A unit price the caller
+            // set differently is a negotiated settlement and is priced as stated; so is an amount the
+            // caller set. Recomputed on every save until booking, so a changed quantity or a return
+            // confirmed meanwhile is reflected; never after, when the line's money is frozen.
+            const exactField = line.GetFieldByName('ExtendedAmount');
+            if (!this.MoneyLocked && exactField?.Dirty !== true && Number(line.UnitPrice) === Number(terms.UnitPrice)) {
+                line.ExtendedAmount = terms.ExtendedAmount;
+            }
+            const discountField = line.GetFieldByName('DiscountPct');
+            if (!(discountField?.Dirty === true || (line.DiscountPct ?? 0) > 0)) {
+                line.DiscountPct = terms.DiscountPct;
+            }
+            // THE ALLOCATED DISCOUNT, PROPORTIONALLY. Without this a line that sold 4 x 100 less a 50
+            // order-level promotion — 350 actually paid — refunds 400, and the difference is simply given
+            // away against a perfectly balanced journal entry. `DiscountPct` was carried through from the
+            // start and this was not, which is why RT7 passed while the defect was live.
+            //
+            // Recomputed on each save until booking, so a draft return whose quantity changes carries
+            // the new quantity's share, while a discount the caller set is kept (#668) — see
+            // `RefreshedDiscountAmount`.
+            const amountField = line.GetFieldByName('DiscountAmount');
+            const previousQuantity = line.GetFieldByName('Quantity')?.OldValue;
+            const discount = RefreshedDiscountAmount({
+                Stored: line.DiscountAmount,
+                SetThisSave: amountField?.Dirty === true,
+                MoneyLocked: this.MoneyLocked,
+                PreviousShare:
+                    previousQuantity === null || previousQuantity === undefined
+                        ? null
+                        : InheritedTerms(context.Origin, Number(previousQuantity), context.AlreadyReversed + siblingsBefore).DiscountAmount,
+                CurrentShare: terms.DiscountAmount,
+            });
+            if (discount !== line.DiscountAmount) line.DiscountAmount = discount as number;
         }
-        // THE ORIGIN'S EXACT AMOUNT, while the line is at the origin's unit price (#651). Without it
-        // a Flat 100.00 line at quantity 3 is returned as 3 × 33.33 = 99.99. A unit price the caller
-        // set differently is a negotiated settlement and is priced as stated; so is an amount the
-        // caller set. Recomputed on every save until booking, so a changed quantity or a return
-        // confirmed meanwhile is reflected; never after, when the line's money is frozen.
-        const exactField = line.GetFieldByName('ExtendedAmount');
-        if (!this.MoneyLocked && exactField?.Dirty !== true && Number(line.UnitPrice) === Number(terms.UnitPrice)) {
-            line.ExtendedAmount = terms.ExtendedAmount;
-        }
-        const discountField = line.GetFieldByName('DiscountPct');
-        if (!(discountField?.Dirty === true || (line.DiscountPct ?? 0) > 0)) {
-            line.DiscountPct = terms.DiscountPct;
-        }
-        // THE ALLOCATED DISCOUNT, PROPORTIONALLY. Without this a line that sold 4 x 100 less a 50
-        // order-level promotion — 350 actually paid — refunds 400, and the difference is simply given
-        // away against a perfectly balanced journal entry. `DiscountPct` was carried through from the
-        // start and this was not, which is why RT7 passed while the defect was live.
-        //
-        // Recomputed on each save until booking, so a draft return whose quantity changes carries
-        // the new quantity's share, while a discount the caller set is kept (#668) — see
-        // `RefreshedDiscountAmount`.
-        const amountField = line.GetFieldByName('DiscountAmount');
-        const previousQuantity = line.GetFieldByName('Quantity')?.OldValue;
-        const discount = RefreshedDiscountAmount({
-            Stored: line.DiscountAmount,
-            SetThisSave: amountField?.Dirty === true,
-            MoneyLocked: this.MoneyLocked,
-            PreviousShare:
-                previousQuantity === null || previousQuantity === undefined
-                    ? null
-                    : InheritedTerms(context.Origin, Number(previousQuantity), context.AlreadyReversed + siblingsBefore).DiscountAmount,
-            CurrentShare: terms.DiscountAmount,
-        });
-        if (discount !== line.DiscountAmount) line.DiscountAmount = discount as number;
 
         // THE COVERAGE WINDOW, for the same reason as the price: only the origin knows it.
         //
@@ -3182,11 +3574,11 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // Payable for tax that was never invoiced. The empty entry keeps the line from being
         // resolved from the address instead. `OriginScheduled` is the same fact the credit memo
         // reads, so the tax refund and the memo cannot disagree about a line.
-        const byInstalment = context.OriginScheduled;
-        const originTax = byInstalment ? [] : await LoadOriginTaxCharges(context.Origin.ID, provider, user);
+        const skipOriginTax = context.OriginScheduled || Boolean(context.Origin.IsFreeOrder);
+        const originTax = skipOriginTax ? [] : await LoadOriginTaxCharges(context.Origin.ID, provider, user);
         this._settledTax.set(
             line,
-            byInstalment
+            skipOriginTax
                 ? []
                 : MirroredTaxCharges(context.Origin, originTax, context.AlreadyReversed + siblingsBefore, Number(line.Quantity ?? 0)),
         );
@@ -3247,8 +3639,6 @@ export class OrderEntityServer extends OrderHeaderEntity {
             this.recordInheritedAddress(this, 'ShipToAddressSnapshot', origin.ShipToAddressID, origin.ShipToAddressSnapshot);
         }
     }
-
-
 
 
 
@@ -3438,11 +3828,14 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // tomorrow's tags.
         const asOf = await CalendarDayOrToday(this.OrderDate, provider, user);
 
-        const existing = await this.loadLineDimensionRows(lines.map((l) => l.ID));
+        const reversedIDs = lines
+            .map((l) => l.ReversesOrderLineID)
+            .filter((id): id is string => !!id);
+        const existing = await this.loadLineDimensionRows([...lines.map((l) => l.ID), ...reversedIDs]);
 
         for (const line of lines) {
             const product = productByID.get(uuidKey(line.ProductID));
-            const derived = MergeDerivedTags(
+            const baseDerived = MergeDerivedTags(
                 await resolver.Resolve(
                     line.ProductID,
                     product?.ProductCategoryID ?? null,
@@ -3458,6 +3851,17 @@ export class OrderEntityServer extends OrderHeaderEntity {
                     engine as unknown as DimensionVocabulary,
                 ),
             );
+            // A reversal line carries no SubscriptionAction of its own, so DeriveLineDimensions cannot
+            // compute its ARR-Type (or any other tag the original line was booked with). Carry the
+            // reversed line's stored tags forward so the booking reversal and unrecognize entries net
+            // to zero on every dimension axis — especially ARR-Type — in Business Central (golive #566).
+            const reversedTags: LineDimensionTag[] = line.ReversesOrderLineID
+                ? (existing.get(uuidKey(line.ReversesOrderLineID)) ?? []).map((row) => ({
+                      DimensionID: row.DimensionID,
+                      DimensionValueID: row.DimensionValueID,
+                  }))
+                : [];
+            const derived = reversedTags.length ? MergeDerivedTags(baseDerived, reversedTags) : baseDerived;
 
             await this.reconcileLineDimensions(line, derived, existing.get(uuidKey(line.ID)) ?? [], options);
         }
@@ -3583,8 +3987,6 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
 
-
-
     /**
      * Stamp an event line's service period from the EVENT's own dates (D-EVENT).
      *
@@ -3659,6 +4061,8 @@ export class OrderEntityServer extends OrderHeaderEntity {
         scheduleRows?: ScheduleTimingFacts[],
         reversals: Map<string, ReversalContext> = new Map(),
     ): Promise<void> {
+        // Free orders keep engine catalog pricing with DiscountPct = 1 (100% discount) so
+        // OrderJournalEntryFactory books Dr Sales Discounts / Cr Sales with $0 AR.
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
         const user = this.ContextCurrentUser as UserInfo;
 
@@ -3899,8 +4303,6 @@ export class OrderEntityServer extends OrderHeaderEntity {
         }
         return current as mjBizAppsOrdersOrderLineEntity;
     }
-
-
 
     // ─── Subscriptions (D45/D46) ───────────────────────────────────────────────
 
@@ -4475,7 +4877,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         if (types.length === 0) return null;
 
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
-        const quoted = types.map((t) => `'${t.replace(/'/g, "''")}'`).join(',');
+        const quoted = types.map((t) => `'${EscapeSQLString(t)}'`).join(',');
         const date = asOf.toISOString().slice(0, 10);
 
         const result = await rv.RunView<{ ToOrganizationID: string; StartDate: string }>(
@@ -4499,8 +4901,6 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
         return result?.Results?.[0]?.ToOrganizationID ?? null;
     }
-
-
 
     /** Lines whose product carries a subscription type, joined to their rules. */
     private async subscriptionLines(
@@ -4868,11 +5268,11 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const sub = rows[0];
         if (!sub) return null;
 
-        const terms = await rv.RunView<{ EndDate: string; TermNumber: number }>(
+        const terms = await rv.RunView<{ EndDate: string; TermNumber: number; Status?: string | null }>(
             {
                 EntityName: SUBSCRIPTION_TERM_ENTITY,
                 ExtraFilter: `SubscriptionID='${sub.ID}'`,
-                Fields: ['EndDate', 'TermNumber'],
+                Fields: ['EndDate', 'TermNumber', 'Status'],
                 OrderBy: 'TermNumber DESC',
                 MaxRows: 1,
                 ResultType: 'simple',
@@ -4887,6 +5287,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             HolderOrganizationID: sub.HolderOrganizationID,
             BeneficiaryPersonID: sub.BeneficiaryPersonID,
             LatestTermEnd: latest?.EndDate ? new Date(latest.EndDate) : null,
+            LatestTermCanceled: latest?.Status === 'Canceled',
             LatestTermNumber: latest?.TermNumber ?? 0,
             ProviderSubscriptionID: sub.ProviderSubscriptionID,
             SubscriptionNumber: sub.SubscriptionNumber,
@@ -5115,15 +5516,23 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * table, and SQL Server forbids a bare OUTPUT clause on a table that has triggers.
      */
     private async nextSequence(table: 'OrderSequence' | 'PaymentSequence' | 'SubscriptionSequence'): Promise<number> {
-        const provider = this.ProviderToUse as unknown as { ExecuteSQL: (sql: string, params?: unknown[]) => Promise<unknown> };
-        const rows = (await provider.ExecuteSQL(
-            `DECLARE @seq TABLE (Seq INT);
-             UPDATE __mj_BizAppsOrders.${table} WITH (UPDLOCK, HOLDLOCK)
-             SET NextSequenceNumber = NextSequenceNumber + 1
-             OUTPUT deleted.NextSequenceNumber INTO @seq(Seq)
-             WHERE ID = 1;
-             SELECT Seq FROM @seq;`,
-        )) as Array<{ Seq: number }>;
+        const provider = this.ProviderToUse as unknown as {
+            PlatformKey?: string;
+            ExecuteSQL: (sql: string, params?: unknown[]) => Promise<unknown>;
+        };
+        const isPostgres = String(provider?.PlatformKey ?? '').toLowerCase() === 'postgresql';
+        const sql = isPostgres
+            ? `UPDATE __mj_bizappsorders."${table}"
+               SET "NextSequenceNumber" = "NextSequenceNumber" + 1
+               WHERE "ID" = 1
+               RETURNING ("NextSequenceNumber" - 1) AS "Seq";`
+            : `DECLARE @seq TABLE (Seq INT);
+               UPDATE __mj_BizAppsOrders.${table} WITH (UPDLOCK, HOLDLOCK)
+               SET NextSequenceNumber = NextSequenceNumber + 1
+               OUTPUT deleted.NextSequenceNumber INTO @seq(Seq)
+               WHERE ID = 1;
+               SELECT Seq FROM @seq;`;
+        const rows = (await provider.ExecuteSQL(sql)) as Array<{ Seq: number }>;
 
         const seq = rows?.[0]?.Seq;
         if (!seq) {
@@ -5180,6 +5589,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     private async createInitialPayment(options?: EntitySaveOptions): Promise<void> {
+        if (IsFreeOrderFlag(this.safeFreeOrderFacts().IsFreeOrder)) return;
         const amount = this.InitialPaymentAmount ?? 0;
         if (!this.InitialPaymentTypeID || amount <= 0) return;
 
@@ -5333,7 +5743,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             {
                 EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                 ExtraFilter: `OrderHeaderID='${RequireUUID(this.ID, 'ID')}'`,
-                Fields: ['ID', 'CompanyID', 'Company', 'Amount', 'Status', 'DueDate', 'InstallmentNumber'],
+                Fields: ['ID', 'CompanyID', 'Company', 'Amount', 'Status', 'DueDate', 'InstallmentNumber', 'DocumentNumber'],
                 ResultType: 'simple',
                 BypassCache: true,
             },
@@ -5347,13 +5757,135 @@ export class OrderEntityServer extends OrderHeaderEntity {
             lines.map((l) => ({ CompanyID: String(l.CompanyID), LineTotalGross: Number(l.LineTotalGross ?? 0) })),
             String(this.CompanyID ?? ''),
         );
-        if (!shortfalls.length) return rows.Results ?? [];
-        const names = new Map((rows.Results ?? []).map((r) => [String(r.CompanyID).toLowerCase(), r.Company ?? r.CompanyID]));
-        throw new Error(ExplainShortfalls(this.OrderNumber ?? '', shortfalls, (id) => String(names.get(id) ?? id)));
+        if (shortfalls.length) {
+            const names = new Map((rows.Results ?? []).map((r) => [String(r.CompanyID).toLowerCase(), r.Company ?? r.CompanyID]));
+            throw new Error(ExplainShortfalls(this.OrderNumber ?? '', shortfalls, (id) => String(names.get(id) ?? id)));
+        }
+        // AND WHERE INSTALMENTS ARE ALLOCATED TO LINES, THE ALLOCATIONS MUST HOLD (golive #505): each
+        // allocated instalment adds up to its amount and no line is allocated more than it carries. Lines
+        // change freely on a draft without touching the schedule, so this is where a stale allocation stops.
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const user = this.ContextCurrentUser as UserInfo;
+        const { Allocations: allocations, Recorded: recorded } = await ReadInstalmentBillingFacts(this.ID, provider, user);
+        if (allocations.length) {
+            const problems = AllocationProblems({
+                Rows: (rows.Results ?? []).map((r) => ({
+                    ID: String((r as { ID?: string }).ID),
+                    CompanyID: String(r.CompanyID),
+                    InstallmentNumber: Number(r.InstallmentNumber),
+                    Amount: Number(r.Amount),
+                    Status: r.Status,
+                    DocumentNumber: (r as { DocumentNumber?: string | null }).DocumentNumber ?? null,
+                })),
+                Lines: AllocationLinesOf(
+                    lines.map((l) => ({ ID: String(l.ID), CompanyID: String(l.CompanyID), LineNumber: l.LineNumber ?? null, LineTotalGross: Number(l.LineTotalGross ?? 0) })),
+                    [],
+                ),
+                Allocations: allocations,
+                Recorded: recorded,
+                OrderCompanyID: String(this.CompanyID ?? ''),
+            });
+            if (problems.length) {
+                throw new Error(`Order ${this.OrderNumber ?? ''} cannot be confirmed until its installments' line allocations are corrected. ${problems.join(' ')}`);
+            }
+        }
+        return rows.Results ?? [];
     }
 
     /**
-     * Bill every instalment already due on the order's effective date (D92).
+     * Refuse the confirm while a subscription line for a product its subscriber already holds has
+     * not said whether it extends that subscription or starts a new one (golive #467).
+     *
+     * Without an answer the type's `ConcurrencyMode` decides, and under `ExtendExisting` the line
+     * becomes the next term and starts the day after current coverage ends, a year or more after the
+     * dates entered. The order screen asks the question; until now confirm let it go unanswered, so
+     * the move happened with nothing said. The test is `FindUnansweredHeldLines`, the one the order
+     * screen and the deal screen ask with, so the three cannot disagree about which lines need it.
+     *
+     * Direct orders only. A checkout (`Widget`) or a provider-payment import has no person who could
+     * answer, and keeps the type's rule. A reversal returns what was sold, and a renewal names the
+     * subscription it continues, so neither is asked.
+     */
+    private async refuseUnansweredHeldLines(): Promise<void> {
+        if (IsSystemOrderOrigin(this.Origin) || this.ReversesOrderHeaderID) return;
+        const lines = this.Lines.Items.filter((l) => !l.ReversesOrderLineID && Number(l.Quantity ?? 0) > 0);
+        if (lines.length === 0) return;
+        const unanswered = await FindUnansweredHeldLines(
+            this,
+            lines,
+            this.ProviderToUse as unknown as IRunViewProvider,
+            this.ContextCurrentUser as UserInfo,
+        );
+        if (unanswered.length === 0) return;
+        throw new Error(
+            ExplainUnansweredHeldLines(this.OrderNumber ?? null, unanswered, (id) => OrdersEngine.Instance.ProductByID(id)?.Name ?? null),
+        );
+    }
+
+    /**
+     * Refuse the confirm when a line's stated start moved to the next term and the payment schedule
+     * still falls due before that term starts (golive #467).
+     *
+     * The schedule is the order's, so the confirm does not move it: on an order with several lines
+     * there is no single shift that is right, and changing money dates unseen is the defect. The test
+     * is `FindInstalmentsBeforeMovedTerms`, which the order screen also runs to warn before confirm.
+     * An order with no schedule rows, or no moved start, passes untouched, and so does a system-origin
+     * order or a reversal.
+     */
+    private refuseInstalmentsBeforeMovedTerms(
+        lines: mjBizAppsOrdersOrderLineEntity[],
+        decisions: Map<mjBizAppsOrdersOrderLineEntity, SubscriptionDecisionForLine>,
+        scheduleRows: ScheduleTimingFacts[],
+    ): void {
+        // A checkout or provider-payment order has no person who could choose a new subscription on
+        // the line, which is what the refusal asks for; such orders keep the type's rule, as in
+        // `refuseUnansweredHeldLines`.
+        if (IsSystemOrderOrigin(this.Origin) || this.ReversesOrderHeaderID) return;
+        if (!scheduleRows.length || !decisions.size) return;
+        const byLineID = new Map<string, SubscriptionDecisionForLine>();
+        for (const [pending, decided] of decisions) {
+            if (pending.ID) byLineID.set(uuidKey(pending.ID), decided);
+        }
+
+        const moved: MovedTermLine[] = [];
+        for (const line of lines) {
+            const decided = byLineID.get(uuidKey(line.ID));
+            const decision = decided?.Decision;
+            if (!decided || !decision?.StartOverrideIgnored || !decision.Term || !decided.RequestedStart) continue;
+            const statedStart = ToISODate(decided.RequestedStart);
+            const settledStart = ToISODate(decision.Term.StartDate);
+            if (!statedStart || !settledStart) continue;
+            moved.push({
+                LineNumber: line.LineNumber ?? null,
+                Product: decided.Product.Name ?? null,
+                LineTotalGross: Number(line.LineTotalGross ?? 0),
+                StatedStart: statedStart,
+                StatedEnd: ToISODate(decided.RequestedEnd),
+                SettledStart: settledStart,
+                SettledEnd: ToISODate(CoverageEndOf(decision)),
+            });
+        }
+        if (moved.length === 0) return;
+
+        const orderGross = lines.reduce((sum, l) => sum + Number(l.LineTotalGross ?? 0), 0);
+        const found = FindInstalmentsBeforeMovedTerms(
+            scheduleRows.map((r) => ({
+                InstallmentNumber: r.InstallmentNumber ?? null,
+                DueDate: r.DueDate,
+                Amount: Number(r.Amount ?? 0),
+                Status: r.Status,
+            })),
+            moved,
+            orderGross,
+        );
+        if (found.length === 0) return;
+        throw new Error(ExplainInstalmentsBeforeMovedTerms(this.OrderNumber ?? null, found));
+    }
+
+    /**
+     * Bill the instalments this confirm invoices (D92): those already due on the order's effective
+     * date, or for a renewal inside its lead window (`instalmentIssueCutoffDate`), and every row of a
+     * renewal `Orders.SpawnRenewals` placed confirmed (`IssueRenewalScheduleAtConfirm`).
      *
      * ORDER MATTERS AND IS STABLE: rows are issued in `InstallmentNumber` order, so a company with
      * two instalments due on day one numbers them the way a person would and the slices are taken
@@ -5365,33 +5897,78 @@ export class OrderEntityServer extends OrderHeaderEntity {
      */
     private async issueDueInstalments(scheduleRows: ScheduleTimingFacts[]): Promise<void> {
         if (!scheduleRows.length) return;
-        // The order's own day, or today's BUSINESS day (#209). This decides which instalments are
-        // due — it is compared against `DueDate`, a `date` column — and `toISOString()` reads the
-        // UTC day, so an evening confirm would bill tomorrow's instalment a day early.
-        const effectiveDate = ToISODate(
-            await CalendarDayOrToday(
-                this.OrderDate,
-                this.ProviderToUse as unknown as IMetadataProvider,
-                this.ContextCurrentUser as UserInfo,
-            ),
-        ) as string;
-
-        const due = scheduleRows
-            .filter((r) => r.Status === 'Scheduled' && ToISODate(r.DueDate) !== null && ToISODate(r.DueDate)! <= effectiveDate)
-            .sort((a, b) => Number(a.InstallmentNumber ?? 0) - Number(b.InstallmentNumber ?? 0));
-        if (!due.length) return;
-
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
         const user = this.ContextCurrentUser as UserInfo;
+        const cutoffDate = await this.instalmentIssueCutoffDate(provider, user);
+
+        // Read once and cleared: the instruction belongs to this confirm, not to a later save of the object.
+        const issueEveryRow = this.IssueRenewalScheduleAtConfirm;
+        this.IssueRenewalScheduleAtConfirm = false;
+        const due = InstalmentsToIssueAtConfirm(scheduleRows, cutoffDate, issueEveryRow);
+        if (!due.length) return;
+
         for (const row of due) {
             const outcome = await IssueInstalment(String(row.ID), provider, user, this.InstalmentInvoiceDay);
             if (!outcome.Success) {
                 throw new Error(
-                    `Order ${this.OrderNumber} could not issue instalment ${row.InstallmentNumber}, which is ` +
-                        `due on or before the order date: ${outcome.Message}`,
+                    `Order ${this.OrderNumber} could not issue installment ${row.InstallmentNumber}, which this ` +
+                        `confirm invoices (due ${ToISODate(row.DueDate)}, cutoff ${cutoffDate}): ${outcome.Message}`,
                 );
             }
         }
+    }
+
+    /**
+     * Latest `DueDate` (`YYYY-MM-DD`) that confirm issues immediately (#963).
+     *
+     * For a renewal order, `OrderDate` is the next term's start date — often months in the future —
+     * so comparing against `OrderDate` issued instalments long before their due window. Instead, a
+     * renewal issues instalments due on or before today (or the renewal pass's as-of day) plus the
+     * subscription's renewal lead days (`Subscription.RenewalLeadDays ?? SubscriptionType.RenewalLeadDays ?? 0`).
+     * For a non-renewal order, `OrderDate` (capped at today when forward-dated) is the cutoff with 0 lead days.
+     */
+    private async instalmentIssueCutoffDate(provider: IMetadataProvider, user: UserInfo): Promise<string> {
+        const today = await BusinessDay(provider, user);
+        const orderDay = ToISODate(await CalendarDayOrToday(this.OrderDate, provider, user)) as string;
+        const renewalSubIDs = [
+            ...new Set(
+                this.Lines.Items.map((l) => l.RenewsSubscriptionID).filter((id): id is string => !!id),
+            ),
+        ];
+        if (renewalSubIDs.length === 0) {
+            return orderDay <= today ? orderDay : today;
+        }
+        const baseDay = this._renewalAsOfDay ?? today;
+        const leadDays = await this.renewalLeadDaysFor(renewalSubIDs, provider, user);
+        return AddDays(baseDay, leadDays) ?? baseDay;
+    }
+
+    private async renewalLeadDaysFor(
+        subscriptionIDs: string[],
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<number> {
+        const ids = RequireUUIDs(subscriptionIDs, 'RenewsSubscriptionID');
+        if (!ids.length) return 0;
+        await LoadOrdersEngine(provider, user);
+        const rv = new RunView(provider as unknown as IRunViewProvider);
+        const res = await rv.RunView<{ ID: string; SubscriptionTypeID: string; RenewalLeadDays: number | null }>(
+            {
+                EntityName: SUBSCRIPTION_ENTITY,
+                ExtraFilter: `ID IN (${ids.map((id) => `'${id}'`).join(',')})`,
+                Fields: ['ID', 'SubscriptionTypeID', 'RenewalLeadDays'],
+                ResultType: 'simple',
+            },
+            user,
+        );
+        if (!res?.Success) return 0;
+        let maxLead = 0;
+        for (const sub of res.Results ?? []) {
+            const typeLead = OrdersEngine.Instance.SubscriptionTypeByID(sub.SubscriptionTypeID)?.RenewalLeadDays ?? 0;
+            const effective = Math.max(0, Number(sub.RenewalLeadDays ?? typeLead ?? 0));
+            if (effective > maxLead) maxLead = effective;
+        }
+        return maxLead;
     }
 
     /** The `OrderConfirmed` outbound event: the order as consumers need it, lines included. */
@@ -5506,68 +6083,6 @@ export class OrderEntityServer extends OrderHeaderEntity {
         );
         return result?.Results?.length ?? 0;
     }
-}
-
-/**
- * Extract human-readable error messages from an entity, including its leaf/root chain,
- * LatestResult, ResultHistory, and synchronous validation.
- */
-function ExtractEntityErrorMessage(entity: BaseEntity | null | undefined): string {
-    if (!entity) return 'unknown error (null entity)';
-    const candidateEntities = [entity, entity.LeafEntity, entity.RootEntity].filter(Boolean);
-    const messages: string[] = [];
-
-    for (const ent of candidateEntities) {
-        const latest = ent.LatestResult;
-        if (latest) {
-            if (latest.Message && latest.Message.trim().length > 0) {
-                const trimmed = latest.Message.trim();
-                if (!messages.includes(trimmed)) messages.push(trimmed);
-            }
-            if (latest.Error) {
-                const errStr = typeof latest.Error === 'string' ? latest.Error : (latest.Error as Error).message || JSON.stringify(latest.Error);
-                if (errStr && !messages.includes(errStr)) messages.push(errStr);
-            }
-            if (latest.Errors && latest.Errors.length > 0) {
-                for (const err of latest.Errors) {
-                    const field = (err as ValidationErrorInfo).Source ?? (err as any).FieldName ?? '';
-                    const msg = (err as ValidationErrorInfo).Message ?? (err as any).message ?? JSON.stringify(err);
-                    const formatted = field ? `${field}: ${msg}` : msg;
-                    if (formatted && !messages.includes(formatted)) messages.push(formatted);
-                }
-            }
-        }
-        for (const res of ent.ResultHistory ?? []) {
-            if (!res.Success) {
-                if (res.Message && res.Message.trim().length > 0 && !messages.includes(res.Message.trim())) {
-                    messages.push(res.Message.trim());
-                }
-                if (res.Errors && res.Errors.length > 0) {
-                    for (const err of res.Errors) {
-                        const field = (err as ValidationErrorInfo).Source ?? (err as any).FieldName ?? '';
-                        const msg = (err as ValidationErrorInfo).Message ?? (err as any).message ?? JSON.stringify(err);
-                        const formatted = field ? `${field}: ${msg}` : msg;
-                        if (formatted && !messages.includes(formatted)) messages.push(formatted);
-                    }
-                }
-            }
-        }
-    }
-
-    // Also check synchronous validation directly if no messages found
-    if (messages.length === 0) {
-        const val = entity.Validate();
-        if (!val.Success && val.Errors.length > 0) {
-            for (const err of val.Errors) {
-                const field = err.Source ?? '';
-                const msg = err.Message ?? JSON.stringify(err);
-                const formatted = field ? `${field}: ${msg}` : msg;
-                if (formatted && !messages.includes(formatted)) messages.push(formatted);
-            }
-        }
-    }
-
-    return messages.length > 0 ? messages.join('; ') : (entity.LatestResult?.CompleteMessage ?? 'unknown error');
 }
 
 registerOrderLifecyclePolicy();

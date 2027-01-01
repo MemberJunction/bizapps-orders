@@ -197,7 +197,12 @@ async function floorTierHeldByRequester(ctx: IntegrationCheckContext) {
                          WHERE p.LinkedUserID = ur.UserID AND p.Status = 'Active') AS PersonID
        FROM __mj.UserRole ur JOIN __mj.[User] u ON u.ID = ur.UserID AND u.IsActive = 1
       WHERE ur.RoleID = '${held.RoleID}'`);
-  if (!others.some((h) => h.PersonID)) {
+  // TS3 makes the finance holder the requester and escalates to this tier, so ensure the
+  // check's user (an active non-requester holder of held.RoleID) has an active Person record.
+  const selfHolder = others.find((h) => h.UserID.toLowerCase() === ctx.User.ID.toLowerCase());
+  if (selfHolder && !selfHolder.PersonID) {
+    await createViaEntity(ctx, PERSON_ENTITY, { FirstName: "Concession", LastName: "Approver", LinkedUserID: selfHolder.UserID, Status: "Active" });
+  } else if (!others.some((h) => h.PersonID)) {
     await createViaEntity(ctx, PERSON_ENTITY, { FirstName: "Concession", LastName: "Approver", LinkedUserID: others[0].UserID, Status: "Active" });
   }
   await TxQuery(ctx, `UPDATE ${ORDERS_SCHEMA}.SalesRule SET IsActive = 0 WHERE RuleType = 'ConcessionLimit'`);
@@ -366,7 +371,7 @@ export const TermShiftChecks: NamedCheck[] = [
   },
   {
     Id: "term-shift.TS6",
-    Name: "TS6: instalments not yet invoiced move with the term",
+    Name: "TS6: installments not yet invoiced move with the term",
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {
@@ -398,7 +403,7 @@ export const TermShiftChecks: NamedCheck[] = [
         Assert(c.Saved && c.Entity.Status === "Approved", `the shift did not apply: ${c.Message}`);
         const rows = await TxQuery<{ DueDate: Date }>(ctx,
           `SELECT DueDate FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}' ORDER BY InstallmentNumber`);
-        AssertSame(rows.map((r) => iso(r.DueDate)), dues.map((d) => iso(addDays(d, 15))), "each instalment not yet invoiced moved 15 days");
+        AssertSame(rows.map((r) => iso(r.DueDate)), dues.map((d) => iso(addDays(d, 15))), "each installment not yet invoiced moved 15 days");
       }),
   },
   {

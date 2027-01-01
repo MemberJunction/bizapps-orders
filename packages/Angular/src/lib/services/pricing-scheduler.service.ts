@@ -217,6 +217,13 @@ export class MJOPricingScheduler {
         }
 
         const issued = ++this.sequence;
+        // A booked/locked order displays the prices and totals it was confirmed with, never
+        // re-evaluating today's catalog — retiring a product must not blank past orders (golive #524).
+        if (order.MoneyLocked) {
+            this.applied = issued;
+            onState({ Result: this.summarizeBookedOrder(order), Loading: false, Error: null });
+            return;
+        }
         try {
             const local = await this.priceLocally(order, issued, onState);
             if (local) return;
@@ -321,7 +328,11 @@ export class MJOPricingScheduler {
             // A STATED price — being edited, or saved as an override — PINS the line; an absent one
             // is what tells the engine to resolve. Assigning 0 would read as a deliberate free line.
             const stated = StatedLineUnitPrice(source);
-            if (stated != null) line.UnitPrice = stated;
+            if (stated != null) {
+                line.UnitPrice = stated;
+                // The rule the pinned price was picked from travels with it (golive #470).
+                if (source.ProductPriceID) line.ProductPriceID = source.ProductPriceID;
+            }
             line.DiscountPct = Number(source.DiscountPct ?? 0);
             // The discount the line ALREADY carries comes across too. Without it a saved order
             // reopened on screen priced as though its concessions had never been granted, and a new
@@ -356,6 +367,11 @@ export class MJOPricingScheduler {
             Charges: (await StagedCharges(order)).map((c) => ({ Code: c.Code, Amount: c.Amount, Rate: c.Rate })),
             // The editor needs the rules' answer for a pinned line too — see `MJOLinePrice.Default`.
             IncludeDefaultsForStatedLines: true,
+            // A band still to pick on one line leaves that line unpriced, not the order (golive #470).
+            LeaveUndecidedBandsUnpriced: true,
+            // A discontinued product on a draft/quote warns on that line without blanking the order (golive #524).
+            RecordSellabilityAsLineError: true,
+            IsFreeOrder: !!order.IsFreeOrder,
         });
 
         if (issued <= this.applied) return true; // overtaken, but it WAS handled
@@ -368,14 +384,15 @@ export class MJOPricingScheduler {
             // that the local walk and the remote one are the same walk. This copy once wrote the
             // arithmetic out by hand, dropped `DiscountPct`, and never read the charge and tax the
             // walk had stamped, so its gross was the net and the header Total left out tax (#405).
-            ...ReadPricedLineAmounts(line),
+            ...ReadPricedLineAmounts(line, { IsFreeOrder: !!order.IsFreeOrder }),
             Components: result.PriceComponents.get(line)?.Components?.map((c) => ({
                 Kind: String((c as { ComponentType?: string }).ComponentType ?? ''),
                 Label: String((c as { Label?: string }).Label ?? ''),
                 Amount: Number((c as { Amount?: number }).Amount ?? 0),
             })),
             TaxExemptReason: result.TaxReasons.get(i) ?? null,
-            ProductPriceID: result.PriceComponents.get(line)?.ProductPriceID ?? null,
+            ProductPriceID: result.PriceComponents.get(line)?.ProductPriceID ?? line.ProductPriceID ?? null,
+            Error: result.LineErrors?.get(line) ?? null,
             Default: engineDefault(result.EngineDefaults.get(line)),
         }));
         const sum = (pick: (l: (typeof priced)[number]) => number) =>
@@ -397,6 +414,28 @@ export class MJOPricingScheduler {
     }
 
     /**
+     * Build a pricing summary directly from a booked order's stored line amounts and totals,
+     * without consulting today's catalog (golive #524).
+     */
+    private summarizeBookedOrder(order: OrderHeaderEntity): MJOPricingResult {
+        const priced = order.Lines.Items.map((line) => ({
+            ...ReadPricedLineAmounts(line, { IsFreeOrder: !!order.IsFreeOrder }),
+            ProductPriceID: line.ProductPriceID ?? null,
+            Error: null,
+        }));
+        const sum = (pick: (l: (typeof priced)[number]) => number) =>
+            round(priced.reduce((t, l) => t + pick(l), 0));
+        return this.summarize(order, {
+            Lines: priced,
+            Totals: {
+                Net: sum((l) => l.LineTotalNet),
+                Discount: sum((l) => l.DiscountAmount),
+                Gross: sum((l) => l.LineTotalGross),
+            },
+        });
+    }
+
+    /**
      * Turn the engine's answer into what the strip renders.
      *
      * Totals come from the SERVER's figures rather than being re-added here. Summing on the client
@@ -411,11 +450,13 @@ export class MJOPricingScheduler {
                 Components?: Array<{ Kind: string; Label: string; Amount: number }>;
                 TaxExemptReason?: string | null;
                 ProductPriceID?: string | null;
+                Error?: string | null;
                 Default?: MJOEngineDefault | null;
             }>;
             Totals: { Net: number; Discount: number; Gross: number };
         },
     ): MJOPricingResult {
+        const isFreeOrder = !!order.IsFreeOrder;
         const lines: MJOLinePrice[] = out.Lines.map((priced, i) => {
             const line = order.Lines.Items[i];
             // The same test that decided whether the engine was told to hold the price.
@@ -430,11 +471,11 @@ export class MJOPricingScheduler {
                 // Positional: an unsaved line has no id, and the engine answers by position.
                 ClientKey: line?.ID ?? String(i),
                 ExtendedAmount: extended,
-                DiscountAmount: Number(priced.DiscountAmount ?? 0),
+                DiscountAmount: isFreeOrder ? extended : Number(priced.DiscountAmount ?? 0),
                 UnitPrice: Number(priced.UnitPrice),
-                NetAmount: Number(priced.LineTotalNet),
+                NetAmount: isFreeOrder ? 0 : Number(priced.LineTotalNet),
                 PriceListName: null,
-                Error: null,
+                Error: priced.Error ?? null,
                 // Null means "priced and found nothing", which the badge renders as *no price rule*.
                 // A resolved price with no list is base pricing, and must not read as unpriced.
                 PriceSource: priced.UnitPrice > 0 ? (overridden ? 'stated' : rule) : null,
@@ -445,15 +486,19 @@ export class MJOPricingScheduler {
             };
         });
 
+        const freeOrderListSubtotal = isFreeOrder
+            ? round(lines.reduce((t, l) => t + Number(l.ExtendedAmount ?? 0), 0))
+            : round(out.Totals.Net + out.Totals.Discount);
+
         return {
             Lines: lines,
             Totals: {
-                ListSubtotal: round(out.Totals.Net + out.Totals.Discount),
-                DiscountTotal: round(out.Totals.Discount),
-                NetTotal: round(out.Totals.Net),
-                GrossTotal: round(out.Totals.Gross),
+                ListSubtotal: freeOrderListSubtotal,
+                DiscountTotal: isFreeOrder ? freeOrderListSubtotal : round(out.Totals.Discount),
+                NetTotal: isFreeOrder ? 0 : round(out.Totals.Net),
+                GrossTotal: isFreeOrder ? 0 : round(out.Totals.Gross),
             },
-            HasUnpricedLines: lines.some((l) => l.UnitPrice === null || l.UnitPrice === 0),
+            HasUnpricedLines: isFreeOrder ? false : lines.some((l) => l.UnitPrice === null || l.UnitPrice === 0),
         };
     }
 

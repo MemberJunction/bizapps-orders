@@ -69,6 +69,15 @@ const checks: NamedCheck[] = [
             const priceList = await FindId(ctx, PRICE_LIST_ENTITY, `Code = 'BCP-STD'`);
             Assert(!!priceList, 'BCP-STD price list missing');
 
+            // Omnibus IT World assertions: ShippingProviderAccounts, Multi-Edition Chain & StandingOrders (all 3 payment modes)
+            Assert(!!world.ShippingProviderAccounts.Manual, 'ORD-WORLD Manual ShippingProviderAccount missing');
+            Assert(!!world.ShippingProviderAccounts.FedExSandbox, 'ORD-WORLD FedExSandbox ShippingProviderAccount missing');
+            Assert(world.EditionChains.StandardsManual.every(Boolean), 'ORD-WORLD Edition 1 -> Edition 2 -> Edition 3 chain missing');
+            Assert(world.EditionChains.LabCompendium.every(Boolean), 'ORD-WORLD Lab Compendium edition chain missing');
+            Assert(!!world.StandingOrders.Free, 'ORD-WORLD Free StandingOrder fixture missing');
+            Assert(!!world.StandingOrders.InvoiceTerms, 'ORD-WORLD InvoiceTerms StandingOrder fixture missing');
+            Assert(!!world.StandingOrders.PaymentTermsNet30ID, 'ORD-WORLD Net 30 PaymentTermsType missing');
+
             // Capture so later bundles in the same process can Fx() without reloading.
             World();
         },

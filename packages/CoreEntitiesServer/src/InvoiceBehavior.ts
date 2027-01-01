@@ -73,6 +73,9 @@ export interface InvoiceOrderFacts {
     /** Net days from the terms record, used only when the header carries no due date. */
     PaymentTermsName: string | null;
     PaymentTermsNetDays: number | null;
+    /** True when the order was booked as a free / complimentary order ($0 billed, catalog unit prices preserved). */
+    IsFreeOrder?: boolean;
+    FreeOrderReason?: string | null;
 }
 
 /** One order line. Amounts are the engine's, already discounted and already taxed. */
@@ -83,6 +86,8 @@ export interface InvoiceLineFacts {
     ProductName: string;
     ProductSKU: string | null;
     Description: string | null;
+    /** The line's invoice text. Printed exactly, in place of the name, description and service period, when present. */
+    InvoiceText?: string | null;
     CompanyID: string;
     CompanyName: string;
     Quantity: number;
@@ -176,6 +181,8 @@ export interface InvoiceRow {
     ProductName: string;
     ProductSKU: string | null;
     Description: string | null;
+    /** The line's invoice text. A renderer prints it alone, in place of the name, SKU, description and service period. */
+    InvoiceText?: string | null;
     Quantity: number;
     UnitPrice: number;
     DiscountAmount: number;
@@ -202,6 +209,15 @@ export interface LadderRow {
     Kind: 'Subtotal' | 'Discount' | 'Charge' | 'Tax' | 'Total' | 'Instalment' | 'Payment' | 'Due';
 }
 
+/** One order line an instalment is explicitly allocated to bill (golive #505, #510). */
+export interface InvoiceInstalmentAllocationFacts {
+    OrderLineID: string;
+    /** Gross amount this instalment bills of the order line, tax and charges included. */
+    Amount: number;
+    /** Optional per-allocation invoice text; falls back to OrderLine.InvoiceText, then the product name. */
+    InvoiceText?: string | null;
+}
+
 /**
  * The instalment a document demands (plan §6, D87).
  *
@@ -220,6 +236,13 @@ export interface InvoiceInstalmentFacts {
     AmountPaid: number;
     /** Frozen at invoicing; null while Scheduled, when the number is derived from position instead. */
     DocumentNumber: string | null;
+    /** The schedule's invoice text for this instalment. Printed in place of "Installment 2 of 4" when unallocated, or as the document description/memo when itemized by allocations. */
+    InvoiceText?: string | null;
+    /**
+     * Explicit order-line allocations for this instalment (golive #505, #510). When non-empty on a
+     * multi-instalment schedule, the document itemizes one row per allocated order line in line-number order.
+     */
+    Allocations?: InvoiceInstalmentAllocationFacts[];
     /**
      * What credit memos took off this instalment (#684). The instalment keeps its amount, since the customer
      * holds that invoice, and what is due falls by the credit.
@@ -300,11 +323,82 @@ export interface InvoiceDocument {
     Payments: Array<{ PaymentNumber: string; PaymentDate: string; TypeName: string | null; Amount: number }>;
 
     /**
+     * Changes approved after the order was booked that moved its dates or terms and not what is owed,
+     * oldest first (golive #221). The document keeps its number; these say it is a revision and what
+     * changed. Empty on a document never revised.
+     */
+    Revisions?: InvoiceRevision[];
+
+    /**
      * Anything the reader had to decide rather than read. Money that could not be attributed to a
      * line, a discount breakdown that did not reconcile — surfaced so it can be asserted against,
      * because each of these produces a document that looks perfectly ordinary.
      */
     Notes: string[];
+}
+
+// ── Revisions (golive #221) ──────────────────────────────────────────────────────────────────────
+
+/**
+ * An approved concession that changed a booked order's dates or payment terms and not the amount due:
+ * a free extension (`Duration`), a moved term (`Shift`), a shortened one (`Shorten`) or new payment
+ * terms (`Terms`). Dates are `YYYY-MM-DD`.
+ */
+export interface InvoiceRevisionFacts {
+    DeliveryForm: string;
+    /** When it was approved: the revision's date. */
+    DecidedAt: string;
+    PriorStartDate: string | null;
+    PriorEndDate: string | null;
+    NewStartDate: string | null;
+    NewEndDate: string | null;
+    PriorPaymentTerms: string | null;
+    NewPaymentTerms: string | null;
+}
+
+/** One line of a document's "Revised" section. */
+export interface InvoiceRevision {
+    /** `YYYY-MM-DD`, the day it was approved. */
+    Date: string;
+    Text: string;
+}
+
+/** Said of every revision: none of them changes what the customer owes. */
+export const NO_CHANGE_TO_AMOUNT_DUE = 'No change to amount due.';
+
+/** A calendar day for a sentence, read from its own parts so the host's timezone cannot move it. */
+function revisionDay(iso: string | null): string {
+    if (!iso) return 'an unrecorded date';
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * The "Revised" section of a document (golive #221, finance's rule: a free extension or a due-date fix
+ * is a same-number revision, marked as changing no amount). Oldest first. An instalment's document
+ * leaves out payment terms changes, which do not move an instalment's due date.
+ */
+export function DescribeRevisions(facts: readonly InvoiceRevisionFacts[], forInstalment: boolean): InvoiceRevision[] {
+    const out: InvoiceRevision[] = [];
+    for (const f of [...facts].sort((a, b) => a.DecidedAt.localeCompare(b.DecidedAt))) {
+        let text: string | null = null;
+        switch (f.DeliveryForm) {
+            case 'Duration':
+                text = `Service period extended to ${revisionDay(f.NewEndDate)} at no charge.`;
+                break;
+            case 'Shift':
+                text = `Service period moved to ${revisionDay(f.NewStartDate)} – ${revisionDay(f.NewEndDate)}.`;
+                break;
+            case 'Shorten':
+                text = `Service period shortened to ${revisionDay(f.NewStartDate ?? f.PriorStartDate)} – ${revisionDay(f.NewEndDate ?? f.PriorEndDate)}.`;
+                break;
+            case 'Terms':
+                if (!forInstalment) text = `Payment terms changed from ${f.PriorPaymentTerms ?? 'the previous terms'} to ${f.NewPaymentTerms ?? 'new terms'}.`;
+                break;
+        }
+        if (text) out.push({ Date: f.DecidedAt.slice(0, 10), Text: `${text} ${NO_CHANGE_TO_AMOUNT_DUE}` });
+    }
+    return out;
 }
 
 // ── Decisions ────────────────────────────────────────────────────────────────────────────────────
@@ -548,6 +642,7 @@ export function BuildRows(lines: InvoiceLineFacts[]): InvoiceRow[] {
             ProductName: line.ProductName,
             ProductSKU: line.ProductSKU,
             Description: line.Description,
+            InvoiceText: line.InvoiceText?.trim() || null,
             Quantity: Number(line.Quantity),
             UnitPrice: Money(line.UnitPrice),
             DiscountAmount: LineDiscountOf(line),
@@ -634,7 +729,7 @@ export function BuildLadder(input: {
     AmountDue: number;
     DueLabel: string;
     /** Printed only when it is one of several. */
-    Instalment?: Pick<InvoiceInstalmentFacts, 'InstallmentNumber' | 'InstallmentCount' | 'Amount' | 'DueDate'> | null;
+    Instalment?: Pick<InvoiceInstalmentFacts, 'InstallmentNumber' | 'InstallmentCount' | 'Amount' | 'DueDate' | 'InvoiceText'> | null;
 }): LadderRow[] {
     const rows: LadderRow[] = [{ Label: 'Subtotal', Note: null, Amount: input.ListSubtotal, Kind: 'Subtotal' }];
 
@@ -664,9 +759,12 @@ export function BuildLadder(input: {
     // The instalment demanded, when the document is one of several. A single instalment IS the
     // total and would print the same figure twice.
     if (input.Instalment && input.Instalment.InstallmentCount > 1) {
+        // Invoice text on the schedule is the whole label: the user wrote what the customer should read,
+        // so neither the position nor the due date is added to it.
+        const text = input.Instalment.InvoiceText?.trim();
         rows.push({
-            Label: `Instalment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
-            Note: input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
+            Label: text || `Installment ${input.Instalment.InstallmentNumber} of ${input.Instalment.InstallmentCount}`,
+            Note: text ? null : input.Instalment.DueDate ? `due ${input.Instalment.DueDate}` : null,
             Amount: Money(input.Instalment.Amount),
             Kind: 'Instalment',
         });
@@ -717,6 +815,8 @@ export function BuildDocuments(input: {
      * an instalment's own credits come with the instalment instead.
      */
     Credits?: InvoiceCreditFacts[];
+    /** Approved changes to the order's dates or terms that left the amount due alone (golive #221). */
+    Revisions?: InvoiceRevisionFacts[];
 }): InvoiceDocument[] {
     const { Order: order, Charges: charges, Adjustments: adjustments, Payments: payments } = input;
 
@@ -731,6 +831,7 @@ export function BuildDocuments(input: {
 
     const kind = DeriveDocumentKind(order);
     const dueDate = DueDateFor(order);
+    const revisions = DescribeRevisions(input.Revisions ?? [], !!input.Instalment);
     const terms = TermsLabel(order);
 
     const lineCompany = new Map(lines.map((l) => [l.ID, l.CompanyID]));
@@ -800,9 +901,12 @@ export function BuildDocuments(input: {
 
     companyIDs.forEach((companyID, index) => {
         const myLines = lines.filter((l) => l.CompanyID === companyID);
+        // On a free order, lines keep engine catalog UnitPrice with a 100% discount (DiscountPct = 1),
+        // so ListSubtotal shows the catalog value, DiscountTotal offsets 100% of it, and Net/Due = $0.
+        const isFreeOrder = !!order.IsFreeOrder;
         const listSubtotal = ListSubtotalOf(myLines);
-        const discountTotal = DiscountTotalOf(myLines);
-        const netTotal = Money(myLines.reduce((s, l) => s + Number(l.LineTotalNet ?? 0), 0));
+        const discountTotal = isFreeOrder ? listSubtotal : DiscountTotalOf(myLines);
+        const netTotal = isFreeOrder ? 0 : Money(myLines.reduce((s, l) => s + Number(l.LineTotalNet ?? 0), 0));
 
         // A zero FEE is noise and drops out. A zero TAX row is kept ONLY when this document has no
         // tax to show otherwise: "Sales tax 0.00" tells a customer their exemption was applied, or
@@ -888,41 +992,119 @@ export function BuildDocuments(input: {
             }
         }
 
-        const ladder = BuildLadder({
-            ListSubtotal: listSubtotal,
-            Discounts: myAdjustments.map(({ Adjustment, Amount }) => {
-                const label = Adjustment.PromotionName ?? Adjustment.Reason ?? 'Discount';
-                return {
-                    Label: label,
-                    // The code is shown BESIDE the promotion's name, not repeated after it. Many
-                    // promotions are named after their code, and "SPRING10 (SPRING10)" reads as a
-                    // rendering fault rather than as the reference it is meant to be.
-                    Note: Adjustment.PromotionCode && Adjustment.PromotionCode !== label ? Adjustment.PromotionCode : null,
-                    Amount,
-                };
-            }),
-            DiscountTotal: discountTotal,
-            Charges: [...ladderCharges, ...taxRows],
-            Gross: gross,
-            Payments: instalment.Payments,
-            AmountDue: amountDue,
-            DueLabel: kind === 'Credit Memo' ? 'Credit due you' : 'Amount due',
-            Instalment: instalment,
-        });
+        const instalmentAllocations =
+            instalment.InstallmentCount > 1 && (instalment.Allocations?.length ?? 0) > 0
+                ? instalment.Allocations!
+                : [];
+        const isItemizedInstalment = kind !== 'Credit Memo' && instalmentAllocations.length > 0;
 
-        // The one invariant worth stating on the document itself: the ladder must reach the total.
-        const laddered = Money(
-            listSubtotal -
-                discountTotal +
-                chargeTotal +
-                taxTotal,
-        );
-        if (laddered !== gross) {
-            note(
-                companyID,
-                `Ladder reaches ${laddered.toFixed(2)} but the lines total ${gross.toFixed(2)} — this document does not add up.`,
+        let rows: InvoiceRow[];
+        let ladder: LadderRow[];
+        if (isItemizedInstalment) {
+            const matched: Array<{ line: InvoiceLineFacts; alloc: InvoiceInstalmentAllocationFacts }> = [];
+            for (const alloc of instalmentAllocations) {
+                const line = myLines.find((l) => UUIDsEqual(l.ID, alloc.OrderLineID));
+                if (!line) {
+                    note(companyID, `Installment ${instalment.InstallmentNumber} allocates line ${alloc.OrderLineID}, which is not on this document.`);
+                    continue;
+                }
+                matched.push({ line, alloc });
+            }
+            matched.sort((a, b) => a.line.LineNumber - b.line.LineNumber);
+            rows = matched.map(({ line, alloc }) => {
+                const amount = Money(alloc.Amount);
+                return {
+                    LineID: line.ID,
+                    LineNumber: line.LineNumber,
+                    ProductName: line.ProductName,
+                    ProductSKU: line.ProductSKU,
+                    Description: line.Description,
+                    InvoiceText: alloc.InvoiceText?.trim() || line.InvoiceText?.trim() || null,
+                    Quantity: 1,
+                    UnitPrice: amount,
+                    DiscountAmount: 0,
+                    Amount: amount,
+                    IncludedInParent: false,
+                    ServicePeriodStart: line.ServicePeriodStart,
+                    ServicePeriodEnd: line.ServicePeriodEnd,
+                    ReversesOrderLineID: line.ReversesOrderLineID,
+                    Children: [],
+                };
+            });
+            const allocatedTotal = Money(rows.reduce((s, r) => s + r.Amount, 0));
+            const instalmentAmount = Money(instalment.Amount);
+            if (allocatedTotal !== instalmentAmount) {
+                note(
+                    companyID,
+                    `Allocated lines total ${allocatedTotal.toFixed(2)} but installment ${instalment.InstallmentNumber} is ${instalmentAmount.toFixed(2)} — this document does not add up.`,
+                );
+            }
+            ladder = [
+                {
+                    Label: `Installment ${instalment.InstallmentNumber} of ${instalment.InstallmentCount}`,
+                    Note: instalment.DueDate ? `due ${instalment.DueDate}` : null,
+                    Amount: instalmentAmount,
+                    Kind: 'Total',
+                },
+                ...instalment.Payments.filter((p) => Money(p.Amount) !== 0).map((p) => ({
+                    Label: p.Label,
+                    Note: null as string | null,
+                    Amount: -Money(p.Amount),
+                    Kind: 'Payment' as const,
+                })),
+                {
+                    Label: 'Amount due',
+                    Note: null,
+                    Amount: amountDue,
+                    Kind: 'Due',
+                },
+            ];
+        } else {
+            ladder = BuildLadder({
+                ListSubtotal: listSubtotal,
+                Discounts: myAdjustments.map(({ Adjustment, Amount }) => {
+                    const label = Adjustment.PromotionName ?? Adjustment.Reason ?? 'Discount';
+                    return {
+                        Label: label,
+                        // The code is shown BESIDE the promotion's name, not repeated after it. Many
+                        // promotions are named after their code, and "SPRING10 (SPRING10)" reads as a
+                        // rendering fault rather than as the reference it is meant to be.
+                        Note: Adjustment.PromotionCode && Adjustment.PromotionCode !== label ? Adjustment.PromotionCode : null,
+                        Amount,
+                    };
+                }),
+                DiscountTotal: discountTotal,
+                Charges: [...ladderCharges, ...taxRows],
+                Gross: gross,
+                Payments: instalment.Payments,
+                AmountDue: amountDue,
+                DueLabel: kind === 'Credit Memo' ? 'Credit due you' : 'Amount due',
+                Instalment: instalment,
+            });
+
+            // The one invariant worth stating on the document itself: the ladder must reach the total.
+            const laddered = Money(
+                listSubtotal -
+                    discountTotal +
+                    chargeTotal +
+                    taxTotal,
             );
+            if (laddered !== gross) {
+                note(
+                    companyID,
+                    `Ladder reaches ${laddered.toFixed(2)} but the lines total ${gross.toFixed(2)} — this document does not add up.`,
+                );
+            }
+
+            // On an unallocated multi-installment order each installment carries its own invoice
+            // text, and the order form locks the lines' text for that reason, so a line's text is not
+            // printed on an installment's document. Its rows read as the product, as they would with none.
+            rows = BuildRows(instalment.InstallmentCount > 1 ? myLines.map((line) => ({ ...line, InvoiceText: null })) : myLines);
         }
+
+        const documentDescription = isItemizedInstalment
+            ? instalment.InvoiceText?.trim() || order.Description
+            : order.Description;
 
         documents.push({
             Kind: kind,
@@ -937,7 +1119,7 @@ export function BuildDocuments(input: {
             DueDate: instalment.DueDate,
             DaysUntilDue: instalment.DueDate && amountDue > 0 ? DaysBetween(input.AsOf, instalment.DueDate) : null,
             Status: order.Status,
-            PaymentStatusLabel: PaymentStatusLabel(instalment.Amount, Money(instalment.AmountPaid + credited)),
+            PaymentStatusLabel: isFreeOrder ? 'Free' : PaymentStatusLabel(instalment.Amount, Money(instalment.AmountPaid + credited)),
 
             CompanyID: companyID,
             CompanyName: companyName(companyID),
@@ -959,9 +1141,10 @@ export function BuildDocuments(input: {
             ExternalDocumentNumber: order.ExternalDocumentNumber,
             ReversesOrderNumber: order.ReversesOrderNumber,
             ReversalReason: order.ReversalReason,
-            Description: order.Description,
+            Description: documentDescription,
+            Revisions: revisions,
 
-            Rows: BuildRows(myLines),
+            Rows: rows,
             Ladder: ladder,
 
             ListSubtotal: listSubtotal,
@@ -1084,6 +1267,8 @@ export function BuildAmountChangeCreditMemo(orderDocument: InvoiceDocument, memo
         ReversesOrderNumber: null,
         ReversalReason: null,
         Description: description,
+        // The memo is its own document; the order's revisions are the order's.
+        Revisions: [],
         Rows: [
             {
                 LineID: `${memo.DocumentNumber}-1`,
