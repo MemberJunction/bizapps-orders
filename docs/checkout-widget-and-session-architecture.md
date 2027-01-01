@@ -711,7 +711,7 @@ Either way it is not an Explorer route. The element bundle itself is public stat
 
 The Angular `<mj-checkout-widget>` remains the embeddable control for sites that already host Angular. A wrapper route inside Explorer would require login and is the wrong guest surface.
 
-When Orders is installed as an Open App (`dynamicPackages.server[]` includes `@mj-biz-apps/orders-server`), MJ auto-loads `OrdersCheckoutEdge` from the package's `MJ_SERVER_EXTENSIONS` export — the host `mj.config.cjs` does not need to copy the extension block. Host `serverExtensions[]` is still the override layer (`Enabled`, `RootPath`, `Settings` such as `ServiceUserEmail`).
+When Orders is installed as an Open App (`dynamicPackages.server[]` includes `@mj-biz-apps/orders-server`), MJ auto-loads `OrdersCheckoutEdge` from the package's `MJ_SERVER_EXTENSIONS` export — the host `mj.config.cjs` does not need to copy the extension block. Host `serverExtensions[]` is still the configuration layer (`Enabled`, `RootPath`, and `Settings`, including the **required** `ServiceUserEmail` principal).
 
 ### DOM events for the host page
 
@@ -841,7 +841,7 @@ The app ships its own public REST edge: **`CheckoutServerExtension`** (`@mj-biz-
 
 When the element bundle was built, the edge also serves it at `GET /checkout/element/main.js`.
 
-The edge enforces, in order and fail-closed: a body-size cap, per-IP(+slug) fixed-window rate limiting (`access-status`, which the success screen polls, counts in a window of its own), the widget's `Configuration.allowedOrigins` allowlist (with CORS grants only for allowed origins), and — when the widget sets `requireTurnstile` — Cloudflare Turnstile verification against the secret named by the extension's `Settings.TurnstileSecretEnvVar`. Writes run as the principal named by `Settings.ServiceUserEmail`, falling back to MJ's system user. **No request body carries an amount, a price, a product resolution, or a payment provider** — those all resolve server-side.
+The edge enforces, in order and fail-closed: a body-size cap, per-IP(+slug) fixed-window rate limiting (`access-status`, which the success screen polls, counts in a window of its own), the widget's `Configuration.allowedOrigins` allowlist (with CORS grants only for allowed origins), and — when the widget sets `requireTurnstile` — Cloudflare Turnstile verification against the secret named by the extension's `Settings.TurnstileSecretEnvVar`. Writes run strictly as the active user named by `Settings.ServiceUserEmail`; when `ServiceUserEmail` is missing, blank, unresolved, or inactive, every public checkout route answers HTTP `503` and touches no data (`ORD-01`). There is no system-user fallback. **No request body carries an amount, a price, a product resolution, or a payment provider** — those all resolve server-side.
 
 #### Turnstile
 

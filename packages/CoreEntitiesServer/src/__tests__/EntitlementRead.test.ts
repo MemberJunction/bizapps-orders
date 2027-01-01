@@ -594,7 +594,7 @@ describe('ListPersonEntitlements', () => {
                     ProductEntitlementID: TEMPLATE,
                     Status: 'Active',
                     ValidFrom: new Date('2026-01-01T00:00:00Z'),
-                    ValidTo: new Date('2026-12-31T00:00:00Z'),
+                    ValidTo: new Date(Date.now() + 86_400_000 * 365),
                     Quantity: 1,
                     SubscriptionID: null,
                     SubscriptionTermID: null,

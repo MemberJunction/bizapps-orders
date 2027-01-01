@@ -229,7 +229,8 @@ module.exports = {
        * origin allowlist (`Configuration.allowedOrigins`), and optional Cloudflare Turnstile
        * (`Configuration.requireTurnstile` + the secret named by TurnstileSecretEnvVar and its TurnstileSiteKey).
        * Settings:
-       *   ServiceUserEmail      — named checkout principal for writes (falls back to system user)
+       *   ServiceUserEmail      — REQUIRED — named, active checkout principal; checkout returns
+       *                           HTTP 503 with zero DB calls without it (no system-user fallback, ORD-01)
        *   TurnstileSecretEnvVar — env var holding the Turnstile secret (e.g. 'CHECKOUT_TURNSTILE_SECRET')
        *   TurnstileSiteKey      — public Turnstile site key paired with that secret; sent to the
        *                           checkout clients so they can render the challenge
@@ -238,7 +239,9 @@ module.exports = {
       Enabled: true,
       DriverClass: 'OrdersCheckoutEdge',
       RootPath: '/checkout',
-      Settings: {},
+      Settings: {
+        ServiceUserEmail: process.env.ORDERS_CHECKOUT_SERVICE_USER_EMAIL || '',
+      },
     },
     {
       /**

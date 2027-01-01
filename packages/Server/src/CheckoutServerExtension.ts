@@ -47,9 +47,10 @@
  * widget's Configuration). Anything else in a request body is ignored.
  *
  * ═══ THE ACTING USER ═══
- * Writes run as the service principal named by `Settings.ServiceUserEmail` when configured —
- * a named checkout principal is auditable and permission-scopeable — falling back to MJ's
- * system user (with a logged warning) so a bare install still works. Resolved per request,
+ * Writes run strictly as the active service principal named by `Settings.ServiceUserEmail` —
+ * a named checkout principal is auditable and permission-scopeable. When `ServiceUserEmail` is
+ * missing, blank, unresolved, or inactive, checkout fails closed with HTTP 503 and zero database
+ * reads/writes — never falling back to MJ's system/owner user (ORD-01). Resolved per request,
  * same reasoning as the payment webhook: the user cache may not be ready at Initialize time.
  *
  * CONNECTS TO:
@@ -247,7 +248,7 @@ interface WidgetEdgePolicy {
 export class CheckoutServerExtension extends BaseServerExtension {
     private settings: CheckoutEdgeSettings = {};
     private rateWindows = new Map<string, { windowStart: number; count: number }>();
-    private warnedSystemUserFallback = false;
+    private warnedMissingServiceUser = false;
     private rootPath = '/checkout';
     private lastReapAt = 0;
 
@@ -329,7 +330,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
             : {
                   Healthy: false,
                   Name: 'OrdersCheckoutEdge',
-                  Details: { Reason: 'Neither the configured service user nor the system user resolves; every checkout call will be refused.' },
+                  Details: { Reason: 'Settings.ServiceUserEmail is not configured or does not resolve to an active user; checkout fails closed with HTTP 503.' },
               };
     }
 
@@ -736,7 +737,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
     private async handleInitialize(req: Request, res: Response): Promise<void> {
         const user = this.resolveActingUser();
         if (!user) {
-            res.status(500).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
+            res.status(503).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
             return;
         }
         const slug = typeof req.body?.slug === 'string' ? req.body.slug : '';
@@ -754,7 +755,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
     private async handleDraft(req: Request, res: Response): Promise<void> {
         const user = this.resolveActingUser();
         if (!user) {
-            res.status(500).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
+            res.status(503).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
             return;
         }
         const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
@@ -786,7 +787,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
     private async handlePaymentIntent(req: Request, res: Response): Promise<void> {
         const user = this.resolveActingUser();
         if (!user) {
-            res.status(500).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
+            res.status(503).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
             return;
         }
         const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
@@ -800,7 +801,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
     private async handleComplete(req: Request, res: Response): Promise<void> {
         const user = this.resolveActingUser();
         if (!user) {
-            res.status(500).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
+            res.status(503).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
             return;
         }
         const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
@@ -829,7 +830,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
     private async handleAccount(req: Request, res: Response): Promise<void> {
         const user = this.resolveActingUser();
         if (!user) {
-            res.status(500).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
+            res.status(503).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
             return;
         }
         const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
@@ -842,7 +843,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
     private async handleAccountPassword(req: Request, res: Response): Promise<void> {
         const user = this.resolveActingUser();
         if (!user) {
-            res.status(500).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
+            res.status(503).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
             return;
         }
         const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
@@ -855,7 +856,7 @@ export class CheckoutServerExtension extends BaseServerExtension {
     private async handleAccessStatus(req: Request, res: Response): Promise<void> {
         const user = this.resolveActingUser();
         if (!user) {
-            res.status(500).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
+            res.status(503).json({ Success: false, ErrorMessage: 'Checkout is not ready — the service principal is unavailable.' });
             return;
         }
         const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
@@ -894,24 +895,29 @@ export class CheckoutServerExtension extends BaseServerExtension {
     }
 
     /**
-     * The acting principal for checkout writes: the configured service user when present,
-     * else MJ's system user (warned once). Resolved per request — the user cache may not be
-     * populated when the extension initializes.
+     * The acting principal for checkout writes: strictly the active user named by
+     * `Settings.ServiceUserEmail`. Fails closed (`undefined` -> HTTP 503, zero DB writes)
+     * whenever `ServiceUserEmail` is missing, blank, unresolved, or inactive — never falling
+     * back to the system/owner user (ORD-01).
      */
     private resolveActingUser(): UserInfo | undefined {
         try {
             const email = this.settings.ServiceUserEmail?.trim().toLowerCase();
-            if (email) {
-                const named = UserCache.Instance.Users?.find((u) => u.Email?.trim().toLowerCase() === email);
-                if (named) {
-                    return named;
+            if (!email) {
+                if (!this.warnedMissingServiceUser) {
+                    this.warnedMissingServiceUser = true;
+                    LogError('[OrdersCheckoutEdge] Settings.ServiceUserEmail is not configured — checkout fails closed with HTTP 503.');
                 }
-                LogError(`[OrdersCheckoutEdge] Configured ServiceUserEmail '${email}' does not resolve to a user — falling back to the system user.`);
-            } else if (!this.warnedSystemUserFallback) {
-                this.warnedSystemUserFallback = true;
-                LogStatus('[OrdersCheckoutEdge] No ServiceUserEmail configured — checkout writes run as the system user. Configure a named checkout principal for auditability.');
+                return undefined;
             }
-            return UserCache.Instance.GetSystemUser() ?? undefined;
+            const named = UserCache.Instance.Users?.find(
+                (u) => u.Email?.trim().toLowerCase() === email && u.IsActive !== false
+            );
+            if (!named) {
+                LogError(`[OrdersCheckoutEdge] Configured ServiceUserEmail '${email}' does not resolve to an active user — checkout fails closed with HTTP 503.`);
+                return undefined;
+            }
+            return named;
         } catch {
             return undefined;
         }
