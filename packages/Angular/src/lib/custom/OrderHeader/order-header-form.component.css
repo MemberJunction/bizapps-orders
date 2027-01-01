@@ -244,20 +244,26 @@
 
 .mjo-oh-free {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--mj-space-2) var(--mj-space-4);
-    margin-top: var(--mj-space-3);
-    padding: var(--mj-space-3);
+    flex-direction: column;
+    gap: var(--mj-space-2);
+    margin: 0 0 var(--mj-space-3);
+    padding: var(--mj-space-3) var(--mj-space-4);
     border: 1px solid var(--mj-border-subtle);
     border-radius: var(--mj-radius-md);
     background: var(--mj-bg-surface-sunken);
 }
 
 .mjo-oh-free.is-active {
-    align-items: flex-start;
     border-color: var(--mj-status-info-border);
     background: var(--mj-status-info-bg);
+}
+
+.mjo-oh-free__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mj-space-3);
+    flex-wrap: wrap;
 }
 
 .mjo-oh-free__toggle {
@@ -265,7 +271,6 @@
     align-items: center;
     gap: var(--mj-space-2);
     cursor: pointer;
-    padding-top: var(--mj-space-1);
     color: var(--mj-text-primary);
     font-size: var(--mj-text-sm);
     font-weight: var(--mj-font-semibold);
@@ -282,7 +287,6 @@
 
 .mjo-oh-free__reason {
     display: flex;
-    flex: 1 1 20rem;
     flex-direction: column;
     gap: var(--mj-space-1);
     min-width: 0;
@@ -299,6 +303,7 @@
 .mjo-oh-free__input {
     width: 100%;
     box-sizing: border-box;
+    background: var(--mj-bg-surface);
 }
 
 .mjo-oh-free__hint {

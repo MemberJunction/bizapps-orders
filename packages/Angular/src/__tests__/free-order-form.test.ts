@@ -88,7 +88,7 @@ describe('BizAppsOrderHeaderFormComponent — Free order UI controls', () => {
         expect(form.CanEditFreeOrder).toBe(false);
     });
 
-    it('includes the Free order checkbox, reason input, and badge in the order header template', () => {
+    it('keeps only the subtle Free order badge in the top header and places the toggle + reason inside the Details tab', () => {
         const html = readFileSync(
             join(here, '../lib/custom/OrderHeader/order-header-form.component.html'),
             'utf8',
@@ -98,6 +98,20 @@ describe('BizAppsOrderHeaderFormComponent — Free order UI controls', () => {
         expect(html).toContain('data-testid="free-order-badge"');
         expect(html).toContain('@if (ShowFreeOrderSection)');
         expect(html).toContain('[disabled]="!CanEditFreeOrder"');
+
+        const badgeIdx = html.indexOf('data-testid="free-order-badge"');
+        const partiesIdx = html.indexOf('class="mjo-oh-parties"');
+        const detailsTabIdx = html.indexOf("@if (ActiveTab === 'details')");
+        const chargesTabIdx = html.indexOf("@if (ActiveTab === 'charges'");
+        const sectionIdx = html.indexOf('data-testid="free-order-section"');
+
+        // Compact badge stays in the top Order Header title strip (only when IsFreeOrder === true)
+        expect(badgeIdx).toBeGreaterThan(-1);
+        expect(badgeIdx).toBeLessThan(partiesIdx);
+
+        // Bulky toggle + reason section is NOT in the top header strip; it lives inside the Details tab
+        expect(sectionIdx).toBeGreaterThan(detailsTabIdx);
+        expect(sectionIdx).toBeLessThan(chargesTabIdx);
     });
 });
 

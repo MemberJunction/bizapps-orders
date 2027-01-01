@@ -90,7 +90,12 @@ export { BizAppsOrderShipmentFormComponent } from './lib/custom/OrderShipment/or
 export { BizAppsShippingProviderAccountFormComponent } from './lib/custom/ShippingProviderAccount/shipping-provider-account-form.component';
 export {
     BizAppsStandingOrderFormComponent,
+    HumanizeStandingOrderHoldReason,
+    HumanizeStandingOrderPauseSource,
+    HumanizeStandingOrderPaymentMode,
+    HumanizeStandingOrderSkipReason,
     type StandingOrderFormPaymentMode,
+    type StandingOrderFormTab,
 } from './lib/custom/StandingOrder/standing-order-form.component';
 export { MJOStandingOrdersPageComponent } from './lib/pages/subscriptions/standing-orders.page';
 

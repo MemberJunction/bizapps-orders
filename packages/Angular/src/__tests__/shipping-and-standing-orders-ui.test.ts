@@ -3,6 +3,8 @@
  * carrier/label counters, Shipping Provider Account form, and Standing Order form.
  */
 import '@angular/compiler';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -33,7 +35,13 @@ import {
     type ShippingQueueShipmentRow,
 } from '../lib/widgets';
 import { BizAppsShippingProviderAccountFormComponent } from '../lib/custom/ShippingProviderAccount/shipping-provider-account-form.component';
-import { BizAppsStandingOrderFormComponent } from '../lib/custom/StandingOrder/standing-order-form.component';
+import {
+    BizAppsStandingOrderFormComponent,
+    HumanizeStandingOrderHoldReason,
+    HumanizeStandingOrderPauseSource,
+    HumanizeStandingOrderPaymentMode,
+    HumanizeStandingOrderSkipReason,
+} from '../lib/custom/StandingOrder/standing-order-form.component';
 
 const mockCdr = { markForCheck: vi.fn(), detectChanges: vi.fn() } as unknown as ChangeDetectorRef;
 
@@ -759,5 +767,81 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
         expect(form.PreviewOutput?.ProposedOrders).toHaveLength(1);
         expect(form.PreviewOutput?.ProposedOrders[0].Skipped[0].Reason).toBe('SupersededByNewerEdition');
         expect(form.ProductNameByID('ed3')).toBe('Artisan Manual Ed 3');
+        form.ClearPreview();
+        expect(form.PreviewOutput).toBeNull();
+    });
+
+    it('StandingOrderForm humanizes all payment mode, pause source, hold reason, and skip reason enums', () => {
+        expect(HumanizeStandingOrderPaymentMode('Free')).toBe('Free Order (100% Giveaway)');
+        expect(HumanizeStandingOrderPaymentMode('SavedCard')).toBe('Saved Card / ACH');
+        expect(HumanizeStandingOrderPaymentMode('InvoiceTerms')).toBe('Invoice Terms (Net 30)');
+        expect(HumanizeStandingOrderPaymentMode('InvoiceTerms', 'Net 30 Days')).toBe('Invoice Terms (Net 30 Days)');
+
+        expect(HumanizeStandingOrderPauseSource('PaymentFailure')).toBe('Payment Failure');
+        expect(HumanizeStandingOrderPauseSource('CRMSignal')).toBe('CRM Signal');
+        expect(HumanizeStandingOrderPauseSource('Customer')).toBe('Customer Request');
+        expect(HumanizeStandingOrderPauseSource('Manual')).toBe('Manual');
+
+        expect(HumanizeStandingOrderHoldReason('PaymentDeclined')).toBe('Payment Declined');
+        expect(HumanizeStandingOrderHoldReason('PriceCapExceeded')).toBe('Price Cap Exceeded');
+        expect(HumanizeStandingOrderHoldReason('PaymentOutcomeUnknown')).toBe('Payment Outcome Unknown');
+
+        expect(HumanizeStandingOrderSkipReason('SupersededByNewerEdition')).toBe('Superseded by Newer Edition');
+        expect(HumanizeStandingOrderSkipReason('MaxEditionsReached')).toBe('Max Editions Reached');
+        expect(HumanizeStandingOrderSkipReason('ManualSkip')).toBe('Manually Skipped');
+    });
+
+    it('StandingOrderForm computes KPI counters and 4 tabs with live badge counts', () => {
+        const form = Object.create(BizAppsStandingOrderFormComponent.prototype) as BizAppsStandingOrderFormComponent;
+        Object.assign(form, {
+            cdr: mockCdr,
+            ActiveTab: 'overview',
+            record: { Status: 'Active', StandingOrderNumber: 'SO-001', Company: 'ICF HQ', BillToOrganization: 'Alpine Co-op' },
+            Lines: [
+                { ID: 'l1', Status: null },
+                { ID: 'l2', Status: 'Paused' },
+            ],
+            FulfillmentHistory: [
+                { ID: 'f1', Status: 'Ordered' },
+                { ID: 'f2', Status: 'Ordered' },
+                { ID: 'f3', Status: 'Held', HoldReason: 'PaymentDeclined' },
+            ],
+            HeldFulfillments: [{ ID: 'f3', Status: 'Held', HoldReason: 'PaymentDeclined' }],
+        });
+
+        expect(form.ActiveSeriesCount).toBe(1);
+        expect(form.FulfilledCount).toBe(2);
+        const tabs = form.StandingOrderTabs;
+        expect(tabs.map((t) => t.key)).toEqual(['overview', 'series', 'holds', 'history']);
+        expect(tabs[1].badge).toBe(2);
+        expect(tabs[2].badge).toBe(1);
+        expect(tabs[2].badgeVariant).toBe('warning');
+        expect(tabs[3].badge).toBe(3);
+
+        form.SelectTab('holds');
+        expect(form.ActiveTab).toBe('holds');
+    });
+
+    it('StandingOrderForm template enforces true Read Mode, styled segmented payment modes, and clean business labels', () => {
+        const html = readFileSync(
+            join(import.meta.dirname, '../lib/custom/StandingOrder/standing-order-form.component.html'),
+            'utf8',
+        );
+        // Zero ugly native browser radio inputs
+        expect(html).not.toContain('type="radio"');
+        // Zero raw DB foreign-key labels
+        expect(html).not.toContain('Company ID');
+        expect(html).not.toContain('Bill To Organization ID');
+        expect(html).not.toContain('Bill To Person ID');
+        expect(html).not.toContain('Ship To Address ID');
+        // Clean tabbed layout & segmented payment modes
+        expect(html).toContain('<mj-tab-nav');
+        expect(html).toContain('[Tabs]="StandingOrderTabs"');
+        expect(html).toContain('data-testid="standing-order-payment-modes"');
+        expect(html).toContain('Free Order (100% Giveaway)');
+        expect(html).toContain('Saved Card / ACH');
+        expect(html).toContain('Invoice Terms (Net 30)');
+        // True Read Mode vs Edit Mode separation
+        expect(html).toContain('@if (!EditMode)');
     });
 });
