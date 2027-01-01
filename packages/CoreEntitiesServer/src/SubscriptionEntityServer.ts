@@ -69,7 +69,7 @@ export class SubscriptionEntityServer extends SubscriptionEntity {
             const res = await rv.RunView<{ DefaultRetainPaymentScheduleOnRenewal?: boolean | number | null }>(
                 {
                     EntityName: ORDER_COMPANY_POLICY_ENTITY,
-                    ExtraFilter: `CompanyID = '${RequireUUID(this.CompanyID, 'CompanyID')}'`,
+                    ExtraFilter: `ID = '${RequireUUID(this.CompanyID, 'CompanyID')}'`,
                     Fields: ['DefaultRetainPaymentScheduleOnRenewal'],
                     MaxRows: 1,
                     ResultType: 'simple',

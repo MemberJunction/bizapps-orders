@@ -38,6 +38,7 @@
  * `CreateOrderFromGatewayCharge` with the charge supplied.
  */
 import { randomUUID } from "crypto";
+import { UserInfo, UserRoleInfo } from "@memberjunction/core";
 import { DerivePaymentStatus, Today } from "@mj-biz-apps/orders-entities";
 import {
   Assert,
@@ -364,6 +365,18 @@ function bookWith(ctx: IntegrationCheckContext, charge: GatewayCharge): BookExce
 const exceptionRow = (ctx: IntegrationCheckContext, id: string) =>
   TxOne<{ Status: string; ReviewNote: string | null; ReviewedByUserID: string | null }>(ctx,
     `SELECT Status, ReviewNote, ReviewedByUserID FROM ${ACCT_SCHEMA}.FinanceException WHERE ID='${id}'`);
+
+/** Context user with the Finance role attached in-memory so ResolveChargeException authorizes it. */
+function asFinanceUser(ctx: IntegrationCheckContext): UserInfo {
+  const financeRole = ctx.Provider.Roles.find((r) => r.Name === "Finance");
+  Assert(financeRole != null, "role 'Finance' is not in metadata — run mj sync push for this app");
+  const existing = ctx.User.UserRoles ?? [];
+  if (existing.some((ur) => ur.Role === "Finance" || ur.RoleID?.toLowerCase() === financeRole!.ID.toLowerCase())) {
+    return ctx.User;
+  }
+  const roleInfo = new UserRoleInfo({ UserID: ctx.User.ID, RoleID: financeRole!.ID, Role: financeRole!.Name });
+  return new UserInfo(ctx.Provider, { ...ctx.User, UserRoles: [...existing, roleInfo] });
+}
 
 export const PaymentProvidersChecks: NamedCheck[] = [
   {
@@ -896,11 +909,12 @@ export const PaymentProvidersChecks: NamedCheck[] = [
         const charge = unmatchedCharge(300);
         const exceptionID = await raiseChargeException(ctx, "ChargeWithoutPayment", charge, { Entity: PAYMENT_PROVIDER_ENTITY, ID: providerID });
 
+        const financeUser = asFinanceUser(ctx);
         const out = await ResolveChargeException(
           { FinanceExceptionID: exceptionID, ProductID: f.Products.WidgetA, BillToPersonID: f.Customers.PersonID },
           bookWith(ctx, charge),
           ctx.Provider,
-          ctx.User,
+          financeUser,
         );
         Assert(out.Success, `the order is booked and the exception cleared: ${out.Code} ${out.Message}`);
         AssertEqual(out.Cleared, true, "it says the exception is cleared");
@@ -921,7 +935,7 @@ export const PaymentProvidersChecks: NamedCheck[] = [
           { FinanceExceptionID: exceptionID, ProductID: f.Products.WidgetA, BillToPersonID: f.Customers.PersonID },
           bookWith(ctx, charge),
           ctx.Provider,
-          ctx.User,
+          financeUser,
         );
         AssertEqual(again.Code, "NotOpen", `a cleared exception is not resolved twice: ${again.Message}`);
         AssertEqual(Number((await rowsForIntent(ctx, charge.ProviderIntentID!)).Orders), 1, "one order for the charge");
@@ -938,22 +952,23 @@ export const PaymentProvidersChecks: NamedCheck[] = [
         const providerID = await makeProvider(ctx, "Stripe");
         const input = (id: string) => ({ FinanceExceptionID: id, ProductID: f.Products.WidgetA, BillToPersonID: f.Customers.PersonID });
 
+        const financeUser = asFinanceUser(ctx);
         const refunded = unmatchedCharge(300);
         const r1ID = await raiseChargeException(ctx, "RefundNotBooked", refunded, { Entity: PAYMENT_PROVIDER_ENTITY, ID: providerID });
-        const r1 = await ResolveChargeException(input(r1ID), bookWith(ctx, refunded), ctx.Provider, ctx.User);
+        const r1 = await ResolveChargeException(input(r1ID), bookWith(ctx, refunded), ctx.Provider, financeUser);
         AssertEqual(r1.Code, "WrongKind", `a refund mismatch is not booked as an order: ${r1.Message}`);
         AssertEqual((await exceptionRow(ctx, r1ID)).Status, "Open", "and stays open");
 
         const opened = await makeIntent(ctx, providerID, 300);
         const ours = unmatchedCharge(300, { ProviderIntentID: opened.ProviderIntentID });
         const r2ID = await raiseChargeException(ctx, "ChargeWithoutPayment", ours, { Entity: PAYMENT_INTENT_ENTITY, ID: opened.ID });
-        const r2 = await ResolveChargeException(input(r2ID), bookWith(ctx, ours), ctx.Provider, ctx.User);
+        const r2 = await ResolveChargeException(input(r2ID), bookWith(ctx, ours), ctx.Provider, financeUser);
         AssertEqual(r2.Code, "OpenedByOrders", `a charge on an Orders intent is refused: ${r2.Message}`);
         AssertEqual(Number((await rowsForIntent(ctx, opened.ProviderIntentID)).Orders), 0, "no order is created for it");
 
         const cheap = unmatchedCharge(250);
         const r3ID = await raiseChargeException(ctx, "ChargeWithoutPayment", cheap, { Entity: PAYMENT_PROVIDER_ENTITY, ID: providerID });
-        const r3 = await ResolveChargeException(input(r3ID), bookWith(ctx, cheap), ctx.Provider, ctx.User);
+        const r3 = await ResolveChargeException(input(r3ID), bookWith(ctx, cheap), ctx.Provider, financeUser);
         AssertEqual(r3.Code, "ConfirmRefused", `a booking the concession gate refuses is reported: ${r3.Message}`);
         AssertEqual(r3.Cleared, false, "nothing is cleared");
         AssertEqual((await exceptionRow(ctx, r3ID)).Status, "Open", "the exception stays open");

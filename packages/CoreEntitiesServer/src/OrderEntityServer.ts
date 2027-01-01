@@ -5266,11 +5266,11 @@ export class OrderEntityServer extends OrderHeaderEntity {
         const sub = rows[0];
         if (!sub) return null;
 
-        const terms = await rv.RunView<{ EndDate: string; TermNumber: number }>(
+        const terms = await rv.RunView<{ EndDate: string; TermNumber: number; Status?: string | null }>(
             {
                 EntityName: SUBSCRIPTION_TERM_ENTITY,
                 ExtraFilter: `SubscriptionID='${sub.ID}'`,
-                Fields: ['EndDate', 'TermNumber'],
+                Fields: ['EndDate', 'TermNumber', 'Status'],
                 OrderBy: 'TermNumber DESC',
                 MaxRows: 1,
                 ResultType: 'simple',
@@ -5285,6 +5285,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             HolderOrganizationID: sub.HolderOrganizationID,
             BeneficiaryPersonID: sub.BeneficiaryPersonID,
             LatestTermEnd: latest?.EndDate ? new Date(latest.EndDate) : null,
+            LatestTermCanceled: latest?.Status === 'Canceled',
             LatestTermNumber: latest?.TermNumber ?? 0,
             ProviderSubscriptionID: sub.ProviderSubscriptionID,
             SubscriptionNumber: sub.SubscriptionNumber,
