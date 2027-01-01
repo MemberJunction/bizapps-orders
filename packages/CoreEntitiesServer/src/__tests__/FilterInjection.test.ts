@@ -117,10 +117,13 @@ describe('sql guards', () => {
     });
 
     it('keeps hand-rolled quote doubling out of CoreEntitiesServer source', () => {
+        // Match SQL single-quote doubling (e.g. `.replace(/'/g, "''")` or `.replaceAll("'", "''")`)
+        // without false-positiving on HTML entity escaping like `.replace(/'/g, '&#39;')`.
+        const handRolledQuoteDoubling = /\.replace\(\s*\/'\/g\s*,\s*(?:"''"|`''`)\s*\)|\.replaceAll\(\s*"'"\s*,\s*"''"\s*\)/;
         const offenders = readdirSync(SRC, { recursive: true })
             .map(String)
             .filter((f) => f.endsWith('.ts') && !f.includes('__tests__'))
-            .filter((f) => readFileSync(join(SRC, f), 'utf8').includes(`.replace(/'/g`));
+            .filter((f) => handRolledQuoteDoubling.test(readFileSync(join(SRC, f), 'utf8')));
         expect(offenders).toEqual([]);
     });
 });
