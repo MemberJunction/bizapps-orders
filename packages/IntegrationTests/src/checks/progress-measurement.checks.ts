@@ -89,7 +89,7 @@ import {
 } from '../fixture.js';
 import { RegisterOrderLineEditVeto, Today } from '@mj-biz-apps/orders-entities';
 import { ConfirmOrder } from '../order-builder.js';
-import { ORDER_HEADER_ENTITY, ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
+import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY, ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
 import { issue, scheduledOrder, type Instalment } from './payment-schedule.checks.js';
 
 const SALES = '40100';
@@ -179,26 +179,33 @@ async function bookedProjectLine(ctx: IntegrationCheckContext, productID = Fx().
     } as Parameters<typeof ConfirmOrder>[1]);
     Assert(result.Saved, `confirm failed: ${result.Message}`);
     const orderID = result.Order.ID as string;
+    const lineID = result.Lines[0].ID as string;
     const headerEntity = ctx.Provider.EntityByName(ORDER_HEADER_ENTITY);
-    if (headerEntity?.ID) {
+    const lineEntity = ctx.Provider.EntityByName(ORDER_LINE_ENTITY);
+    for (const [ent, recID] of [
+        [headerEntity, orderID],
+        [lineEntity, lineID],
+    ] as const) {
+        if (!ent?.ID) continue;
         // Grant read visibility inside the rolled-back check transaction so Engagement Lead /
-        // Orders Revenue Supervisor test personas satisfy RecordAccess RLS on GetProgressWorklist.
-        const key = orderID.toLowerCase();
+        // Orders Revenue Supervisor test personas satisfy RecordAccess RLS on Order Headers,
+        // Order Lines, and Order Line Progress Measurements in GetProgressWorklist.
+        const key = recID.toLowerCase();
         await TxQuery(
             ctx,
             `IF NOT EXISTS (
                  SELECT 1 FROM __mj.RecordAccessGrant
-                 WHERE EntityID = '${headerEntity.ID}' AND RecordUUID = '${orderID}' AND PrincipalType = N'Everyone'
+                 WHERE EntityID = '${ent.ID}' AND RecordUUID = '${recID}' AND PrincipalType = N'Everyone'
              )
              INSERT INTO __mj.RecordAccessGrant
                  (EntityID, RecordUUID, RecordKey, PrincipalType, PrincipalID, CanRead, CanUpdate, CanDelete, CanShare,
                   MaxVisibilityTier, InheritUpHierarchy, PropagatesToLinked, SourceKind, SourceEntityID, SourceRecordKey)
              VALUES
-                 ('${headerEntity.ID}', '${orderID}', '${key}', N'Everyone', NULL, 1, 0, 0, 0,
-                  1, 0, 1, N'Owner', '${headerEntity.ID}', '${key}')`,
+                 ('${ent.ID}', '${recID}', '${key}', N'Everyone', NULL, 1, 0, 0, 0,
+                  1, 0, 1, N'Owner', '${ent.ID}', '${key}')`,
         );
     }
-    return { orderID, lineID: result.Lines[0].ID as string };
+    return { orderID, lineID };
 }
 
 /** Every recognition entry on the line as a SIGNED amount: + when Sales is credited, − when debited. */

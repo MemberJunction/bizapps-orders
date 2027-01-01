@@ -1276,6 +1276,9 @@ UPDATE ${O}.OrderLine SET SubscriptionID = NULL, ParentOrderLineID = NULL, Rever
 DELETE FROM ${O}.SubscriptionTerm WHERE ID IN (${ids('@terms')});
 UPDATE ${O}.Subscription SET MigratesFromSubscriptionID = NULL, MigratesToSubscriptionID = NULL WHERE ID IN (${ids('@subs')});
 DELETE FROM ${O}.Subscription WHERE ID IN (${ids('@subs')});
+DELETE FROM ${O}.OrderShipmentEvent WHERE OrderShipmentID IN (SELECT ID FROM ${O}.OrderShipment WHERE OrderHeaderID IN (${ids('@orders')}));
+DELETE FROM ${O}.OrderShipmentLine WHERE OrderLineID IN (${ids('@lines')}) OR OrderShipmentID IN (SELECT ID FROM ${O}.OrderShipment WHERE OrderHeaderID IN (${ids('@orders')}));
+DELETE FROM ${O}.OrderShipment WHERE OrderHeaderID IN (${ids('@orders')});
 DELETE FROM ${O}.EventOrderLine WHERE ID IN (${ids('@lines')});
 DELETE FROM ${O}.OrderLine WHERE ID IN (${ids('@lines')});
 UPDATE ${O}.OrderHeader SET ReversesOrderHeaderID = NULL WHERE ID IN (${ids('@orders')});
