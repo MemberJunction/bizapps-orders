@@ -1,0 +1,24 @@
+[
+  {
+    "fields": {
+      "Name": "Orders — Run Standing Orders (weekly)",
+      "Description": "Evaluates active standing orders on Mondays at 14:00 UTC (respects StandingOrderRunIntervalDays for biweekly cadence). Ships Disabled with Preview=true.",
+      "JobTypeID": "3B94DD43-E961-4D85-B7F4-B6783D748766",
+      "CronExpression": "0 0 14 * * 1",
+      "Timezone": "UTC",
+      "Status": "Disabled",
+      "ConcurrencyMode": "Skip",
+      "MissedRunPolicy": "RunOnce",
+      "RunImmediatelyIfNeverRun": false,
+      "MaxRuntimeMinutes": 30,
+      "NotifyOnSuccess": false,
+      "NotifyOnFailure": true,
+      "NotifyViaEmail": false,
+      "NotifyViaInApp": true,
+      "Configuration": "{\"ActionID\":\"6156C99E-42A4-444A-8CE0-D4A0BB68BCDD\",\"Params\":[{\"ActionParamID\":\"DC6F4F44-2773-40BC-82DE-7CCD66F22157\",\"ValueType\":\"Static\",\"Value\":\"true\"},{\"ActionParamID\":\"417A834B-0192-4146-8DB7-75C18EDE3FD7\",\"ValueType\":\"Static\",\"Value\":\"50\"}]}"
+    },
+    "primaryKey": {
+      "ID": "17AC3545-74AD-4C72-877D-F7B7B044A662"
+    }
+  }
+]

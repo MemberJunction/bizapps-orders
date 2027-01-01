@@ -31,7 +31,7 @@ const quarterly: MovedTermScheduleRow[] = [
 ];
 
 describe('FindInstalmentsBeforeMovedTerms', () => {
-    it('reports every instalment due before the new start when the order has only the moved line', () => {
+    it('reports every installment due before the new start when the order has only the moved line', () => {
         const found = FindInstalmentsBeforeMovedTerms(quarterly, [moved], 24000);
         expect(found).toHaveLength(1);
         expect(found[0].Rows.map((r) => r.InstallmentNumber)).toEqual([1, 2, 3, 4]);
@@ -47,7 +47,7 @@ describe('FindInstalmentsBeforeMovedTerms', () => {
         expect(FindInstalmentsBeforeMovedTerms(quarterly, [kept], 24000)).toEqual([]);
     });
 
-    it('lets early instalments pay for the other lines of the order', () => {
+    it('lets early installments pay for the other lines of the order', () => {
         const rows: MovedTermScheduleRow[] = [
             { InstallmentNumber: 1, DueDate: '2026-12-01', Amount: 5000, Status: 'Scheduled' },
             { InstallmentNumber: 2, DueDate: '2027-11-03', Amount: 24000, Status: 'Scheduled' },
@@ -59,7 +59,7 @@ describe('FindInstalmentsBeforeMovedTerms', () => {
         expect(FindInstalmentsBeforeMovedTerms(more, [moved], 29000)).toHaveLength(1);
     });
 
-    it('ignores cancelled instalments', () => {
+    it('ignores cancelled installments', () => {
         const rows = quarterly.map((r) => ({ ...r, Status: 'Canceled' }));
         expect(FindInstalmentsBeforeMovedTerms(rows, [moved], 24000)).toEqual([]);
     });
@@ -124,34 +124,34 @@ describe('FindInstalmentsBeforeMovedTerms boundaries', () => {
         expect(found.map((f) => f.Line.LineNumber)).toEqual([2]);
     });
 
-    it('lists the instalments in instalment order, whatever order they arrive in', () => {
+    it('lists the installments in installment order, whatever order they arrive in', () => {
         const shuffled = [quarterly[2], quarterly[0], quarterly[3], quarterly[1]];
         const [found] = FindInstalmentsBeforeMovedTerms(shuffled, [moved], 24000);
         expect(found.Rows.map((r) => r.InstallmentNumber)).toEqual([1, 2, 3, 4]);
     });
 
-    it('names an unnumbered instalment with a question mark, first', () => {
+    it('names an unnumbered installment with a question mark, first', () => {
         const rows = [quarterly[1], { ...quarterly[0], InstallmentNumber: null }];
         const [found] = FindInstalmentsBeforeMovedTerms(rows, [moved], 24000);
-        expect(DescribeInstalmentsBeforeMovedTerm(found)).toContain('Instalments ? and 2 (due 2026-12-01 to 2027-03-01)');
+        expect(DescribeInstalmentsBeforeMovedTerm(found)).toContain('Installments ? and 2 (due 2026-12-01 to 2027-03-01)');
     });
 });
 
 describe('ExplainInstalmentsBeforeMovedTerms', () => {
-    it('names the line, both periods, the instalments and the two ways out', () => {
+    it('names the line, both periods, the installments and the two ways out', () => {
         const found = FindInstalmentsBeforeMovedTerms(quarterly, [moved], 24000);
         expect(ExplainInstalmentsBeforeMovedTerms('ORD-1', found)).toBe(
             'Order ORD-1 was not confirmed. Line 1 (Care Plus) becomes the next term of a subscription the customer ' +
                 'already holds, so it runs 2027-11-03 to 2028-11-02, not 2026-12-01 to 2027-11-30 as entered. ' +
-                'Instalments 1, 2, 3 and 4 (due 2026-12-01 to 2027-09-01) fall due before that term starts. ' +
-                'Move those instalments into the new term, or choose "Create new subscription" on the line to keep the dates entered.',
+                'Installments 1, 2, 3 and 4 (due 2026-12-01 to 2027-09-01) fall due before that term starts. ' +
+                'Move those installments into the new term, or choose "Create new subscription" on the line to keep the dates entered.',
         );
     });
 
-    it('says one instalment in the singular', () => {
+    it('says one installment in the singular', () => {
         const found = FindInstalmentsBeforeMovedTerms([quarterly[0]], [{ ...moved, StatedEnd: null }], 6000);
         expect(DescribeInstalmentsBeforeMovedTerm(found[0])).toContain(
-            'not from 2026-12-01 as entered. Instalment 1 (due 2026-12-01) falls due before that term starts.',
+            'not from 2026-12-01 as entered. Installment 1 (due 2026-12-01) falls due before that term starts.',
         );
     });
 });

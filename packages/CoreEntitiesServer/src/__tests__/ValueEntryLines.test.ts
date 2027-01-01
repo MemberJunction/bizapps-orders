@@ -79,7 +79,7 @@ describe('BuildValueEntryLines', () => {
     });
 });
 
-describe('an instalment slice sums back to the whole line (gross is DERIVED, never sliced)', () => {
+describe('an installment slice sums back to the whole line (gross is DERIVED, never sliced)', () => {
     // THE PROPERTY THAT MATTERS UNDER D92: invoicing every instalment must post, per account,
     // exactly what a non-scheduled order would have posted at confirm — to the penny.
     const line: ValueEntryAmounts = { Net: 1000.01, Tax: 80.02, Charges: 33.33, Discount: 111.11, Gross: 1111.12 };
@@ -87,7 +87,7 @@ describe('an instalment slice sums back to the whole line (gross is DERIVED, nev
 
     const sliceAll = (field: keyof ValueEntryAmounts): number[] => SplitExactly(line[field], instalments);
 
-    it('each amount splits exactly across the instalments', () => {
+    it('each amount splits exactly across the installments', () => {
         for (const field of ['Net', 'Tax', 'Charges', 'Discount', 'Gross'] as const) {
             const parts = sliceAll(field);
             expect(money(parts.reduce((s, p) => s + p, 0))).toBe(money(line[field]));
@@ -101,7 +101,7 @@ describe('an instalment slice sums back to the whole line (gross is DERIVED, nev
         { GLAccountID: 'acct-ship', Amount: amounts.Charges, Label: 'Shipping' },
     ];
 
-    it('1000.01 net / 111.11 discount over three instalments: each slice balances and they sum to the whole', () => {
+    it('1000.01 net / 111.11 discount over three installments: each slice balances and they sum to the whole', () => {
         // THE COUNTER-EXAMPLE THAT FORCED gross TO BE DERIVED. Slicing all five amounts
         // independently gives slice 1 net 333.35 + discount 37.04 = 370.39 against a sliced gross
         // of 370.38 — a one-cent imbalance accounting refuses. Deriving gross from the net and

@@ -1,0 +1,95 @@
+[
+  {
+    "_comments": [
+      "Places GiftMessage and GiftCardSignature in a dedicated Gift Note section across OrderHeader, OrderLine, EventOrderLine, StandingOrder, and StandingOrderLine generated forms so they never land in the generic Details panel."
+    ],
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=GiftMessage"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=GiftCardSignature"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines&Name=GiftMessage"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Lines&Name=GiftCardSignature"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Event Order Lines&Name=GiftMessage"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Event Order Lines&Name=GiftCardSignature"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Standing Orders&Name=GiftMessage"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Standing Orders&Name=GiftCardSignature"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Standing Order Lines&Name=GiftMessage"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Gift Note",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Standing Order Lines&Name=GiftCardSignature"
+    }
+  }
+]

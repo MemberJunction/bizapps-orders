@@ -31,6 +31,7 @@ import {
 import { EXTERNAL_INVOICE_ENTITY, ORDER_HEADER_ENTITY, PAYMENT_LINE_ENTITY } from './entity-names.js';
 import { DecideCancel, money } from './ExternalInvoiceBehavior.js';
 import { ResolveInvoiceRail } from './InvoiceRailResolver.js';
+import { CheckRailCallerPermissions } from './RailCallerPermission.js';
 import { PaidOnBillingUnit, updateExternalInvoice, type ExternalInvoiceRow } from './IssueExternalInvoiceOperation.js';
 import { EscapeText, RequireUUID } from './sql-guards.js';
 
@@ -50,6 +51,11 @@ export class CancelExternalInvoiceOperation extends OrdersCancelExternalInvoiceO
             const rows = await rv.RunView<ExternalInvoiceRow>({ EntityName: EXTERNAL_INVOICE_ENTITY, ExtraFilter: `ID = '${id}'`, ResultType: 'simple' }, user);
             const row = rows.Results?.[0];
             if (!row) return { Success: false, ResultCode: 'ERROR', Message: `No external invoice with ID ${id}.` };
+
+            const denied = CheckRailCallerPermissions(provider, user, [
+                { EntityName: EXTERNAL_INVOICE_ENTITY, Action: 'Update' },
+            ]);
+            if (denied) return { Success: false, ResultCode: 'ERROR', Message: denied, ExternalInvoiceID: row.ID };
 
             const rail = await ResolveInvoiceRail(String(row.PaymentProviderID), provider, user);
 
@@ -94,7 +100,7 @@ export class CancelExternalInvoiceOperation extends OrdersCancelExternalInvoiceO
                 Success: true,
                 ResultCode: 'CANCELED',
                 Message: instalment
-                    ? `${row.DocumentNumber} was archived on ${rail.Config.Name}. The instalment keeps this number as history — instalments are never re-issued; cancel the instalment to raise a credit memo and a replacement row with the next number.`
+                    ? `${row.DocumentNumber} was archived on ${rail.Config.Name}. The installment keeps this number as history — installments are never re-issued; cancel the installment to raise a credit memo and a replacement row with the next number.`
                     : `${row.DocumentNumber} was archived on ${rail.Config.Name}. The unit reads as unsent.`,
                 ExternalInvoiceID: row.ID,
                 CanceledAt: canceledAt.toISOString(),

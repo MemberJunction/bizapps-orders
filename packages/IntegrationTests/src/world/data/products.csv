@@ -23,3 +23,8 @@ MEM-TIER-STD,Tiered Membership — Standard,BCP,MEM-INDIV,Membership,EvenOverTim
 MEM-TIER-PRE,Tiered Membership — Premium,BCP,MEM-INDIV,Membership,EvenOverTime,AnnualRolling,SubTierPremium,MEM-TIER
 MEM-TIER-BAS,Tiered Membership — Basic,BCP,MEM-INDIV,Membership,EvenOverTime,CalendarYear,SubTierBasic,MEM-TIER
 UNPAIRED-SKU,Unpaired Service,UNPAIRED,MISC,Service,UpFront,,WidgetD,
+PUB-GUIDE-ED1,Publishing Standards Manual — 1st Ed.,BCP,HANDBOOKS,PhysicalGood,UpFront,,Edition1,
+PUB-GUIDE-ED2,Publishing Standards Manual — 2nd Ed.,BCP,HANDBOOKS,PhysicalGood,UpFront,,Edition2,
+PUB-GUIDE-ED3,Publishing Standards Manual — 3rd Ed.,BCP,HANDBOOKS,PhysicalGood,UpFront,,Edition3,
+LAB-COMP-ED1,Editorial Lab Compendium — 1st Ed.,BCP,HANDBOOKS,PhysicalGood,UpFront,,EditionSeriesB1,
+LAB-COMP-ED2,Editorial Lab Compendium — 2nd Ed.,BCP,HANDBOOKS,PhysicalGood,UpFront,,EditionSeriesB2,

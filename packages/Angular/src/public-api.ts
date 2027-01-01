@@ -38,6 +38,19 @@ import {
     ReceivablesSectionResource,
     SubscriptionsSectionResource,
 } from './lib/sections/orders-sections.component';
+import {
+    LoadOrdersExternalInvoicingQueueWidget,
+    LoadOrdersFulfillmentExceptionsWidget,
+    LoadOrdersPaymentsSummaryWidget,
+    LoadOrdersRecentOrdersWidget,
+    LoadOrdersRevenuePipelineWidget,
+    LoadOrdersReviewQueueWidget,
+    LoadOrdersShippingQueueWidget,
+} from './lib/widgets';
+// The MJ Pages / Web Studio Page Composer config driver for the `mj-orders-checkout` Page Widget Type.
+import { LoadOrdersCheckoutPageWidgetConfig } from './lib/page-widgets';
+// Unified Inbox approval card detail plugin (Wave 4): Order Concessions, Refund Requests, Access Overrides.
+import { LoadOrdersApprovalDetailPlugin } from './lib/notifications/orders-approval-detail.plugin';
 
 // Re-export for consumers
 export { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest';
@@ -51,11 +64,19 @@ export {
 } from './lib/custom/Product/product-save-guard-form.component';
 export { BizAppsProductPricingWidgetComponent } from './lib/custom/Product/widgets/product-pricing-widget.component';
 export { MJOCurrencyInputDirective, ParseCurrencyInput } from './lib/custom/currency-input.directive';
+// The payment schedule editor, with the lines each installment bills; the sales app's deal form embeds it (golive #505, #507).
+export { MJOPaymentScheduleEditorComponent } from './lib/custom/OrderHeader/payment-schedule-editor.component';
 export { BizAppsProductPromotionsWidgetComponent } from './lib/custom/Product/widgets/product-promotions-widget.component';
 export { BizAppsProductAccountingWidgetComponent } from './lib/custom/Product/widgets/product-accounting-widget.component';
 export { BizAppsProductFulfillmentWidgetComponent } from './lib/custom/Product/widgets/product-fulfillment-widget.component';
 export { BizAppsProductSubscriptionWidgetComponent } from './lib/custom/Product/widgets/product-subscription-widget.component';
 export { BizAppsOrderHeaderFormComponent } from './lib/custom/OrderHeader/order-header-form.component';
+export {
+    MJOConcessionRequestDialogComponent,
+    type ConcessionDialogTarget,
+} from './lib/custom/OrderHeader/concession-request-dialog.component';
+export { MJOOrderConcessionsPanelComponent } from './lib/custom/OrderHeader/order-concessions-panel.component';
+export { BizAppsOrderConcessionFormComponent } from './lib/custom/OrderConcession/order-concession-form.component';
 /**
  * The order lines editor, for other apps that edit an order's lines inside their own form (golive #331:
  * the sales deal form). Standalone: bind `Order`, `EditMode` and optionally `Provider`; it prices the
@@ -67,6 +88,18 @@ export {
     type MJODiscountMode,
 } from './lib/custom/OrderHeader/order-lines-editor.component';
 export { BizAppsPaymentHeaderFormComponent } from './lib/custom/PaymentHeader/payment-header-form.component';
+export { BizAppsOrderShipmentFormComponent } from './lib/custom/OrderShipment/order-shipment-form.component';
+export { BizAppsShippingProviderAccountFormComponent } from './lib/custom/ShippingProviderAccount/shipping-provider-account-form.component';
+export {
+    BizAppsStandingOrderFormComponent,
+    HumanizeStandingOrderHoldReason,
+    HumanizeStandingOrderPauseSource,
+    HumanizeStandingOrderPaymentMode,
+    HumanizeStandingOrderSkipReason,
+    type StandingOrderFormPaymentMode,
+    type StandingOrderFormTab,
+} from './lib/custom/StandingOrder/standing-order-form.component';
+export { MJOStandingOrdersPageComponent } from './lib/pages/subscriptions/standing-orders.page';
 
 export { OrdersPartyHeadersModule } from './lib/form-panels/party-headers.module';
 export { OrdersStaffContributor, BuildStaffOrderContribution, QuotedStaffIDs, type StaffOrderRow, type StaffSubscriptionRow } from './lib/form-panels/organization-staff-orders.contributor';
@@ -78,6 +111,7 @@ export {
     MJCheckoutWidgetComponent,
     type CheckoutWidgetConfig,
     type CheckoutWidgetTheme,
+    type CheckoutThemeStyles,
     type CheckoutAttendee,
     type CheckoutSubmissionEvent,
 } from './lib/checkout-widget/checkout-widget.component';
@@ -103,6 +137,8 @@ export { MJOSectionShellComponent } from './lib/sections/section-shell.component
 export * from './lib/panels';
 export * from './lib/panels/worklist-table.component';
 export * from './lib/panels/multi-select.component';
+export * from './lib/panels/worklist-bar.component';
+export * from './lib/panels/side-panel.component';
 export * from './lib/panels/stat-tile.component';
 export * from './lib/panels/summary-strip.component';
 export * from './lib/panels/day-bars.component';
@@ -115,6 +151,7 @@ export * from './lib/data/entity-names';
 export * from './lib/data/orders-queries';
 
 /** Screens. */
+export * from './lib/pages/workspace-requests';
 export * from './lib/pages/orders/orders-list.page';
 export * from './lib/pages/orders/orders-dashboard.page';
 export * from './lib/pages/orders/fulfillment.page';
@@ -136,6 +173,15 @@ export * from './lib/pages/subscriptions/renewals-page.model';
 export * from './lib/pages/catalog/products.page';
 export * from './lib/pages/catalog/pricing.page';
 export * from './lib/pages/orders/return.page';
+
+/** Pluggable compiled Angular dashboard widgets. */
+export * from './lib/widgets';
+
+/** MJ Pages / Web Studio Page Widget config drivers. */
+export * from './lib/page-widgets';
+
+/** Unified Inbox approval card detail plugin for Order Concessions, Refund Requests, and Access Overrides. */
+export * from './lib/notifications/orders-approval-detail.plugin';
 
 /** The information architecture, as data — testable, and injectable for badges. */
 export {
@@ -160,4 +206,13 @@ export function LoadBizAppsOrdersClient(): void {
     void [OrdersSectionResource, PaymentsSectionResource, ReceivablesSectionResource, SubscriptionsSectionResource, CatalogSectionResource];
     void CLASS_REGISTRATIONS;
     LoadCustomForms();
+    LoadOrdersRevenuePipelineWidget();
+    LoadOrdersFulfillmentExceptionsWidget();
+    LoadOrdersReviewQueueWidget();
+    LoadOrdersPaymentsSummaryWidget();
+    LoadOrdersExternalInvoicingQueueWidget();
+    LoadOrdersRecentOrdersWidget();
+    LoadOrdersShippingQueueWidget();
+    LoadOrdersCheckoutPageWidgetConfig();
+    LoadOrdersApprovalDetailPlugin();
 }

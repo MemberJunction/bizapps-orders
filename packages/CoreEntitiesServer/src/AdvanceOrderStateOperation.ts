@@ -212,12 +212,23 @@ export class AdvanceOrderStateOperation extends OrdersAdvanceOrderStateOperation
         orderID: string,
         provider: IMetadataProvider,
     ): Promise<{ EntryCount: number; AllBalanced: boolean }> {
-        const rows =
-            (await (
-                provider as unknown as {
-                    ExecuteSQL(sql: string): Promise<Array<{ EntryID: string; D: number; C: number }>>;
-                }
-            ).ExecuteSQL(`
+        const db = provider as unknown as {
+            PlatformKey?: string;
+            ExecuteSQL(sql: string): Promise<Array<{ EntryID: string; D: number; C: number }>>;
+        };
+        const isPostgres = String(db?.PlatformKey ?? '').toLowerCase() === 'postgresql';
+        const sql = isPostgres
+            ? `
+              SELECT je."ID" AS "EntryID",
+                     SUM(COALESCE(jel."DebitAmount", 0)) AS "D",
+                     SUM(COALESCE(jel."CreditAmount", 0)) AS "C"
+                FROM __mj_bizappsaccounting."JournalEntry" je
+                JOIN __mj_bizappsaccounting."JournalEntryLine" jel ON jel."JournalEntryID" = je."ID"
+               WHERE je."LinkedRecordID" IN (
+                     SELECT ol."ID"::text FROM __mj_bizappsorders."OrderLine" ol
+                      WHERE ol."OrderHeaderID" = '${orderID}')
+               GROUP BY je."ID"`
+            : `
               SELECT je.ID AS EntryID,
                      SUM(ISNULL(jel.DebitAmount, 0)) AS D,
                      SUM(ISNULL(jel.CreditAmount, 0)) AS C
@@ -226,7 +237,8 @@ export class AdvanceOrderStateOperation extends OrdersAdvanceOrderStateOperation
                WHERE je.LinkedRecordID IN (
                      SELECT CAST(ol.ID AS NVARCHAR(400)) FROM __mj_BizAppsOrders.OrderLine ol
                       WHERE ol.OrderHeaderID = '${orderID}')
-               GROUP BY je.ID`)) ?? [];
+               GROUP BY je.ID`;
+        const rows = (await db.ExecuteSQL(sql)) ?? [];
 
         return {
             EntryCount: rows.length,

@@ -122,10 +122,10 @@ describe('term end on a subscription line', () => {
             LatestTermEnd: d('2027-09-30'),
         } as MJOExistingHolding;
         expect(editor().HoldingExtendLineText(line('p-member', '2026-10-01'), holding)).toEqual({
-            Choice: 'Renew SUB-0001 (2027-10-01 to 2028-09-30)',
+            Choice: 'Renew SUB-0001 (10/01/2027 to 09/30/2028)',
             Hint:
-                "Confirm adds this line to SUB-0001 as its next term, at this line's price. It will run 2027-10-01 to " +
-                '2028-09-30, not 2026-10-01 to 2027-09-30 as entered, because a new term starts the day after the current one ends.',
+                "Confirm adds this line to SUB-0001 as its next term, at this line's price. It will run 10/01/2027 to " +
+                '09/30/2028, not 10/01/2026 to 09/30/2027 as entered, because a new term starts the day after the current one ends.',
         });
     });
 
@@ -137,7 +137,7 @@ describe('term end on a subscription line', () => {
             LatestTermEnd: d('2027-09-30'),
         } as MJOExistingHolding;
         expect(editor().HoldingExtendLineText(line('p-member', '2027-10-01'), holding)).toEqual({
-            Choice: 'Renew SUB-0001 (2027-10-01 to 2028-09-30)',
+            Choice: 'Renew SUB-0001 (10/01/2027 to 09/30/2028)',
             Hint: "Confirm adds this line to SUB-0001 as its next term, at this line's price.",
         });
     });
@@ -152,18 +152,18 @@ describe('term end on a subscription line', () => {
         const c = editor('2026-10-20');
         // The two choices still show their different dates; only the sentence about entered dates is left out.
         expect(c.HoldingExtendLineText(line('p-member'), holding)).toEqual({
-            Choice: 'Renew SUB-0001 (2027-10-01 to 2028-09-30)',
+            Choice: 'Renew SUB-0001 (10/01/2027 to 09/30/2028)',
             Hint: "Confirm adds this line to SUB-0001 as its next term, at this line's price.",
         });
-        expect(c.HoldingNewSubscriptionText(line('p-member'))).toBe('Create new subscription (2026-10-20 to 2027-10-19)');
+        expect(c.HoldingNewSubscriptionText(line('p-member'))).toBe('Create new subscription (10/20/2026 to 10/19/2027)');
     });
 
     it('shows the line\'s own dates on the "Create new subscription" choice', () => {
         expect(editor().HoldingNewSubscriptionText(line('p-member', '2026-10-01'))).toBe(
-            'Create new subscription (2026-10-01 to 2027-09-30)',
+            'Create new subscription (10/01/2026 to 09/30/2027)',
         );
         expect(editor().HoldingNewSubscriptionText(line('p-member', '2026-10-01', '2027-03-31'))).toBe(
-            'Create new subscription (2026-10-01 to 2027-03-31)',
+            'Create new subscription (10/01/2026 to 03/31/2027)',
         );
     });
 
@@ -200,5 +200,46 @@ describe('term start on a bundle line (u623.1)', () => {
         expect(c.IsSubscriptionBundleLine(l)).toBe(true);
         expect(c.IsSubscriptionLine(l)).toBe(false);
         expect(c.TermStartIsDictated(l)).toBe(false);
+    });
+});
+
+describe('term start on a renewal line (golive #528)', () => {
+    const renewal = (start: string | null, end: string | null) => line('p-member', start, end, { RenewsSubscriptionID: 's1' });
+
+    it('forecasts the start from the subscription while the order is a draft', () => {
+        const c = editor('2026-12-14');
+        // The subscription's coverage ends 12/31, so the renewal starts 1/1.
+        (c as unknown as { continuationStarts: Map<string, Date | null> }).continuationStarts.set('s1', d('2027-01-01'));
+        const l = renewal(null, null);
+        expect(c.TermStartIsDictated(l)).toBe(true);
+        expect(c.ContinuationStartValue(l)).toBe('2027-01-01');
+    });
+
+    it("shows the line's own period once the order is booked, not the day after the term it created", () => {
+        const c = editor('2026-12-14');
+        (c as unknown as { _order: { MoneyLocked: boolean } })._order.MoneyLocked = true;
+        // Confirm created the 1/1 - 12/31 term, so the subscription now reads as ending 12/31/2027 and
+        // the forecast would be 1/1/2028: a start after the term end shown beside it.
+        (c as unknown as { continuationStarts: Map<string, Date | null> }).continuationStarts.set('s1', d('2028-01-01'));
+        const l = renewal('2027-01-01', '2027-12-31');
+        expect(c.TermStartIsDictated(l)).toBe(true);
+        expect(c.ContinuationStartValue(l)).toBe('2027-01-01');
+        expect(c.TermEndValue(l)).toBe('2027-12-31');
+        expect(c.TermEndBeforeStart(l)).toBe(false);
+    });
+
+    it('reads nothing from the subscription for a booked line', () => {
+        const c = editor('2026-12-14');
+        (c as unknown as { _order: { MoneyLocked: boolean } })._order.MoneyLocked = true;
+        const l = renewal('2027-01-01', '2027-01-31');
+        c.ContinuationStartFor(l);
+        expect((c as unknown as { loadingContinuations: Set<string> }).loadingContinuations.size).toBe(0);
+        expect((c as unknown as { continuationStarts: Map<string, Date | null> }).continuationStarts.has('s1')).toBe(false);
+    });
+
+    it('falls back to the ordinary display for a booked renewal line that carries no period', () => {
+        const c = editor('2026-12-14');
+        (c as unknown as { _order: { MoneyLocked: boolean } })._order.MoneyLocked = true;
+        expect(c.TermStartIsDictated(renewal(null, null))).toBe(false);
     });
 });

@@ -21,6 +21,7 @@ export class mjBizAppsOrdersOrderLineFormComponent extends BaseFormComponent {
             { sectionKey: 'pricingAndFinancials', sectionName: 'Pricing and Financials', isExpanded: true },
             { sectionKey: 'shippingDetails', sectionName: 'Shipping Details', isExpanded: true },
             { sectionKey: 'subscriptionDetails', sectionName: 'Subscription Details', isExpanded: true },
+            { sectionKey: 'giftNote', sectionName: 'Gift Note', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersOrderLinePriceComponents', sectionName: 'Order Line Price Components', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersEntitlementGrants', sectionName: 'Entitlement Grants', isExpanded: false },
@@ -37,7 +38,10 @@ export class mjBizAppsOrdersOrderLineFormComponent extends BaseFormComponent {
             { sectionKey: 'mJBizAppsOrdersOrderConcessions', sectionName: 'Order Concessions', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersOrderLineProgressMeasurements', sectionName: 'Order Line Progress Measurements', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersOrderLineChoices', sectionName: 'Order Line Choices', isExpanded: false },
-            { sectionKey: 'mJBizAppsOrdersInstalmentLineBillings', sectionName: 'Instalment Line Billings', isExpanded: false }
+            { sectionKey: 'mJBizAppsOrdersInstalmentLineBillings', sectionName: 'Instalment Line Billings', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersInstalmentLineAllocations', sectionName: 'Instalment Line Allocations', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersOrderShipmentLines', sectionName: 'Order Shipment Lines', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersStandingOrderFulfillments', sectionName: 'Standing Order Fulfillments', isExpanded: false }
         ]);
     }
 }

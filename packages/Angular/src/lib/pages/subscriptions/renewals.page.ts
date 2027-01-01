@@ -7,11 +7,13 @@ import {
     MJDialogComponent,
     MJDropdownComponent,
 } from '@memberjunction/ng-ui-components';
-import { RunView } from '@memberjunction/core';
+import { Metadata } from '@memberjunction/core';
 import { OverlayModule, type ConnectedPosition } from '@angular/cdk/overlay';
 import { ExportService } from '@memberjunction/ng-export-service';
 import {
+    LoadOrdersEngine,
     OrdersChangeSubscriptionProductOperation,
+    OrdersEngine,
     OrdersGetRenewalWorklistOperation,
     OrdersSetRenewalSettingsOperation,
     OrdersSpawnRenewalsOperation,
@@ -22,6 +24,7 @@ import { MJOStatedValueComponent } from '../../panels/chips.component';
 import { MJOMultiSelectComponent } from '../../panels/multi-select.component';
 import { MJOWorklistTableComponent, type MJOColumn, type MJOPreset } from '../../panels/worklist-table.component';
 import { FormatDate, FormatMoney } from '../../panels/money-format';
+import { GetUserSettingStorage } from '../receivables/worklist-view.model';
 import {
     AppliedFacets,
     BuildRenewalsExport,
@@ -894,7 +897,7 @@ export class MJORenewalsPageComponent implements OnInit {
         // The Explorer's refresh re-creates the page, so what a person set comes back from storage:
         // the window, the company and product picks, and the quick filter. Picks no longer in the
         // window are dropped once the rows are in.
-        const saved = ReadPageState(globalThis.localStorage);
+        const saved = ReadPageState(GetUserSettingStorage());
         if (saved) {
             this.WindowDays = saved.WindowDays;
             this.Facets = { Companies: saved.Companies, Products: saved.Products };
@@ -905,7 +908,7 @@ export class MJORenewalsPageComponent implements OnInit {
     }
 
     private remember(): void {
-        WritePageState(globalThis.localStorage, { WindowDays: this.WindowDays, Companies: this.Facets.Companies, Products: this.Facets.Products, Preset: this.Preset });
+        WritePageState(GetUserSettingStorage(), { WindowDays: this.WindowDays, Companies: this.Facets.Companies, Products: this.Facets.Products, Preset: this.Preset });
     }
 
     /* ── Tiles ──────────────────────────────────────────────────────────── */
@@ -1216,15 +1219,17 @@ export class MJORenewalsPageComponent implements OnInit {
             this.ProductChoicesLoading = true;
             this.cdr.detectChanges();
             try {
-                const result = await new RunView().RunView<{ ID: string; Name: string; CompanyID: string; Company: string }>({
-                    EntityName: 'MJ_BizApps_Orders: Products',
-                    ExtraFilter: "Status = 'Active' AND SubscriptionTypeID IS NOT NULL",
-                    Fields: ['ID', 'Name', 'CompanyID', 'Company'],
-                    OrderBy: 'Name',
-                    ResultType: 'simple',
-                });
-                this.productCatalog = result.Results ?? [];
-                if (!result.Success) this.ProductError = result.ErrorMessage || 'The product list could not be loaded.';
+                const md = new Metadata();
+                await LoadOrdersEngine(Metadata.Provider, md.CurrentUser);
+                this.productCatalog = OrdersEngine.Instance.Products
+                    .filter((p) => p.Status === 'Active' && Boolean(p.SubscriptionTypeID))
+                    .sort((a, b) => (a.Name ?? '').localeCompare(b.Name ?? ''))
+                    .map((p) => ({
+                        ID: p.ID,
+                        Name: p.Name ?? '',
+                        CompanyID: p.CompanyID ?? '',
+                        Company: p.Company ?? '',
+                    }));
             } catch (err) {
                 this.ProductError = `The product list could not be loaded: ${err instanceof Error ? err.message : String(err)}`;
             } finally {

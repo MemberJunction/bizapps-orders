@@ -99,7 +99,7 @@ added to `INVOICE_RAIL_TYPE_CODES` and the two Angular copies (`RAIL_TYPE_CODES`
 | The six operations | `packages/CoreEntitiesServer/src/*External*Operation.ts` |
 | Scheduler Actions, webhook route | [`send-external-invoices.action.ts`](../packages/Server/src/custom/send-external-invoices.action.ts), [`poll-external-payments.action.ts`](../packages/Server/src/custom/poll-external-payments.action.ts), [`BillComWebhookExtension.ts`](../packages/Server/src/BillComWebhookExtension.ts) |
 | Native email refusal (`EXTERNALLY_INVOICED`) | [`DeliveryBehavior.ts`](../packages/CoreEntitiesServer/src/DeliveryBehavior.ts), `DeliveryRecipientResolver.ts`, `packages/Server/src/custom/send-document.action.ts` |
-| Order form panel, Invoicing queue, Send/Cancel rules, Billing worklist "Then sends via" column | [`external-invoices.panel.ts`](../packages/Angular/src/lib/form-panels/external-invoices.panel.ts), [`external-invoicing-queue.page.ts`](../packages/Angular/src/lib/pages/receivables/external-invoicing-queue.page.ts), `panels/external-invoice-view.ts`, `pages/receivables/billing.page.ts` |
+| Order form panel, Invoicing queue, Send/Cancel rules, Billing worklist "Sent through" column | [`external-invoices.panel.ts`](../packages/Angular/src/lib/form-panels/external-invoices.panel.ts), [`external-invoicing-queue.page.ts`](../packages/Angular/src/lib/pages/receivables/external-invoicing-queue.page.ts), `panels/external-invoice-view.ts`, `pages/receivables/billing.page.ts` |
 
 Screens take their labels from `PaymentProvider.Name`. Unit tests sit in the `__tests__` folders beside
 this code. The `billcom-rail` integration bundle
@@ -115,7 +115,7 @@ needs `orders:read`, the others `orders:write`.
 
 | Operation | What it does |
 |---|---|
-| `Orders.IssueExternalInvoice` | Sends one unit. Finds the BILL customer by the party's `ExternalCustomer` row, else by an active BILL customer whose `accountNumber` is the party's account number or id (more than one is refused as ambiguous); creates one only when `BillComCreateCustomerOnSend` is on (BILL requires an email). Then writes a `Sending` row before asking BILL for the invoice, so a second send fails on `UQ_ExternalInvoice_LiveUnit`; reads the invoice back and archives it if the total does not tie. A transient failure leaves the row `Sending` (`UNCERTAIN`) instead of retrying. Once sent, raises a "review and send" task for holders of `BillComInvoiceReadyNotifyRole` and posts to `BillComInvoiceReadyWebhookURL` (10-second timeout), each when set; a failed notice is logged and never undoes the send. `Preview` writes nothing. |
+| `Orders.IssueExternalInvoice` | Sends one unit. Finds the BILL customer by the party's `ExternalCustomer` row, else by an active BILL customer whose `accountNumber` is the party's account number or id (more than one is refused as ambiguous); creates one only when `BillComCreateCustomerOnSend` is on (BILL requires an email). Then writes a `Sending` row before asking BILL for the invoice, so a second send fails on `UQ_ExternalInvoice_LiveUnit`; reads the invoice back and archives it if the total does not tie. A transient failure leaves the row `Sending` (`UNCERTAIN`) instead of retrying. Once sent, raises a "review and send" task for holders of `BillComInvoiceReadyNotifyRole` and posts to `BillComInvoiceReadyWebhookURL` (10-second timeout), each when set, with the invoice's BILL address when `BillComInvoiceUrlPattern` is set; a failed notice is logged and never undoes the send. `Preview` writes nothing. |
 | `Orders.CancelExternalInvoice` | Archives a `Sent` invoice. Refused when money is applied to the unit in Orders (`HAS_PAYMENT`) or BILL shows money not yet polled (`PAYMENT_PENDING_ON_RAIL`). Books nothing. |
 | `Orders.AdoptExternalInvoice` | Resolves a `Sending` row by recording the invoice BILL already holds, if it is not archived, carries the unit's number and ties. |
 | `Orders.GetExternalInvoicingWorklist` | Units invoiceable and not yet sent, computed per request; `IncludeFailed` adds failed and in-flight units. |
@@ -147,7 +147,7 @@ announced again.
 - [`metadata/scheduled-jobs/.orders-billcom-scheduled-jobs.json`](../metadata/scheduled-jobs/.orders-billcom-scheduled-jobs.json)
   runs the send at `0 */30 13-23 * * 1-5` UTC (`MaxCount` 25) and the poll at `0 15 * * * *` UTC
   (`MaxCount` 100). Both ship `Disabled` with `Preview` true: enable a job, read one preview run, then
-  set `Preview` to false. The Invoicing queue page runs the send with `Preview` false, whatever its state.
+  set `Preview` to false. The Invoicing queue page runs the send with `Preview` false, whatever its state, with `MaxCount` 25 and, when a company is chosen in the page's Company filter, `CompanyIDs` set to that choice.
 - **The poll job is the switch for recording cash, whoever runs the poll.** `Orders.PollExternalPayments`
   reads the installed poll jobs before a run that would write, and gates each provider by the jobs
   governing it: the jobs whose `PaymentProviderID` names that provider, or, when none does, the jobs
@@ -172,7 +172,7 @@ Added by migrations `V202609291000` to `V202609291002`:
 |---|---|
 | `ExternalInvoice` | One row per attempt to put a unit on a rail (`Sending`, `Sent`, `Canceled`, `Failed`), with BILL's invoice and customer ids, BILL's last-seen total, due amount and status, and the last error. `UQ_ExternalInvoice_LiveUnit` allows one `Sending` or `Sent` row per provider and unit. Payments are matched on this table, never on `OrderHeader.ExternalDocumentNumber`. |
 | `ExternalCustomer` | A bill-to organisation or person and its BILL customer id, per provider. Our party id goes to BILL as the account number. `scripts/load-billcom-customer-map.mjs` loads these rows for customers already in BILL (dry run unless `--apply`). |
-| `ExternalPayment` | Every payment the poll has seen: `Disposition` (`Captured`, `Held`, `Unmatched`, `Refused`, `Ignored`, `Reapplied`, `ReversalNeeded`), the reason, the `PaymentHeader` it created, BILL's record as JSON. A person closes a `Held`, `Unmatched` or `Refused` row with **Set aside** on the invoicing queue's payment exceptions tab: it becomes `Ignored` with their reason, and is never captured afterwards. A set-aside of several rows leaves out `Unmatched` rows not dated before the chosen "paid before" day, since those may be waiting for an invoice still to be loaded. |
+| `ExternalPayment` | Every payment the poll has seen: `Disposition` (`Captured`, `Held`, `Unmatched`, `Refused`, `Ignored`, `Reapplied`, `ReversalNeeded`), the reason, the `PaymentHeader` it created, BILL's record as JSON. A person closes a `Held`, `Unmatched` or `Refused` row with **Set aside** on the invoicing queue's payment exceptions tab: it becomes `Ignored` with their reason, and is never captured afterwards. The Set aside dialog asks for the reason and, for several rows, a "dated before" day: a set-aside of several rows leaves out `Unmatched` rows not dated before that day, since those may be waiting for an invoice still to be loaded. `Held` and `Refused` rows are set aside whatever their date. The dialog names the rows it will set aside and the rows it leaves out before anything is written. |
 | `PaymentProviderSyncState` | The watermark per provider and BILL object, with the last run's times and error. |
 
 `PaymentProvider.CompanyIntegrationID` points a provider row at its `MJ: Company Integrations` row. A
@@ -197,6 +197,21 @@ Nothing runs until a host sets it up; the 5.20.0 release notes list the steps.
    `https://<host>/webhooks/billcom/<PaymentProviderID>`, and store the `securityKey` under the
    provider row's `CredentialsRef` (the default secret resolver reads `<CredentialsRef>_WEBHOOK_SECRET`
    from the environment). Without it every delivery is refused; the hourly poll still runs.
+5. **Links to the provider's site (optional).** The Orders application setting
+   `BillComInvoiceUrlPattern` holds the address that opens an invoice in BILL, with `{ref}` where
+   the invoice reference goes; it ships as `https://app02.us.bill.com/neo/invoice/{ref}`. The order
+   form's External invoicing section shows each reference as a link built from it, opening in a new
+   tab, and the invoice-ready task and webhook (`ExternalInvoiceUrl`) carry the same address.
+   `BillComPaymentUrlPattern` does the same for a payment's reference in the queue's Payments side
+   panel; it ships as `https://app02.us.bill.com/neo/advanced-payments-in/{ref}`.
+   `BillComCustomerUrlPattern` (`https://app02.us.bill.com/neo/frame/customers/{ref}`) links the
+   bill-to party's BILL customer, which the order form's External invoicing section shows above the
+   invoices once the party has an `ExternalCustomer` row, and the customer reference in a payment's
+   side panel. The setting is found from the provider type's code,
+   `<Code>InvoiceUrlPattern`, `<Code>PaymentUrlPattern` and `<Code>CustomerUrlPattern`, so another provider type gets links by
+   adding its own setting row. With no setting, an empty one, or one that is not an http(s) address
+   containing `{ref}`, the reference shows as plain text. The patterns are the production site's, so a provider row that
+   is not in live mode (`IsLiveMode` off) is never linked.
 
 ## Known limits
 

@@ -12,7 +12,20 @@
       "ExecutionCostRank": 3,
       "UsesTemplate": true
     },
-    "relatedEntities": {},
+    "relatedEntities": {
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/overlapping-subscriptions.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "96BC2D9D-9C00-4B05-B1D5-A5F688FE8E80"
+          }
+        }
+      ]
+    },
     "primaryKey": {
       "ID": "8DF27980-FE2C-4555-A481-27DD1C3285D3"
     },

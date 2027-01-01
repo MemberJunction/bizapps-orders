@@ -36,7 +36,7 @@ export const RENEWAL_LINK_BODY_TEMPLATE = 'Orders: Renewal Payment Link';
 export const RENEWAL_LINK_SUBJECT_TEMPLATE = 'Orders: Renewal Payment Link Subject';
 
 /** The data both templates are rendered with. */
-export interface RenewalLinkTemplateData {
+export type RenewalLinkTemplateData = {
     FirstName: string;
     OrderNumber: string;
     SubscriptionNumber: string;
@@ -50,7 +50,7 @@ export interface RenewalLinkTemplateData {
     NextAttemptDay: string;
     /** True when the bank asked for the buyer to authenticate, rather than declining. */
     AuthenticationRequired: boolean;
-}
+};
 
 /** Send the update-card link for a renewal order's first failed charge. Never throws. */
 export async function SendRenewalPaymentLink(
@@ -121,9 +121,10 @@ export async function renderLinkEmail(
     const subjectContent = subject.GetHighestPriorityContent('Text') ?? subject.GetHighestPriorityContent();
     if (!bodyContent || !subjectContent) return { Error: 'a renewal link template has no content' };
 
-    const html = await engine.RenderTemplate(body, bodyContent, data, true, true);
+    const templateData: Record<string, unknown> = { ...data };
+    const html = await engine.RenderTemplate(body, bodyContent, templateData, true, true);
     if (!html.Success) return { Error: `the e-mail body did not render: ${html.Message ?? 'unknown template error'}` };
-    const line = await engine.RenderTemplate(subject, subjectContent, data, true, true);
+    const line = await engine.RenderTemplate(subject, subjectContent, templateData, true, true);
     if (!line.Success) return { Error: `the e-mail subject did not render: ${line.Message ?? 'unknown template error'}` };
     return { Subject: (line.Output ?? '').replace(/\s+/g, ' ').trim(), Html: html.Output ?? '' };
 }

@@ -122,17 +122,17 @@ export class GetRenewalWorklistOperation extends OrdersGetRenewalWorklistOperati
         const lookbackDays = Math.max(0, Math.floor(Number(input?.LookbackDays ?? 30)));
         const windowStart = AddDays(asOf, -lookbackDays);
         const windowEnd = AddDays(asOf, windowDays);
-        const maxCount = Math.max(1, Math.floor(Number(input?.MaxCount ?? 500)));
+        const maxCount = input?.MaxCount != null ? Math.max(1, Math.floor(Number(input.MaxCount))) : null;
         const companyIDs = input?.CompanyIDs?.length ? RequireUUIDs(input.CompanyIDs, 'CompanyIDs') : [];
         const project = input?.Project !== false;
 
         let subjects: SubjectRow[];
         try {
-            subjects = await this.findSubjects(provider, asOf, windowStart, windowEnd, companyIDs, maxCount + 1);
+            subjects = await this.findSubjects(provider, asOf, windowStart, windowEnd, companyIDs, maxCount != null ? maxCount + 1 : null);
         } catch (err) {
             return this.empty(`Could not read the subscriptions ending in the window: ${err instanceof Error ? err.message : String(err)}`, asOf, windowStart, windowEnd);
         }
-        const truncated = subjects.length > maxCount;
+        const truncated = maxCount != null && subjects.length > maxCount;
         if (truncated) subjects = subjects.slice(0, maxCount);
         const pass = await LoadRenewalPass(provider, user);
         if (!subjects.length) return { Success: true, Rows: [], RowCount: 0, Truncated: false, AsOfDate: asOf, WindowStart: windowStart, WindowEnd: windowEnd, PassMode: pass.Mode, PassNextRunAt: pass.NextRunAt };
@@ -313,16 +313,21 @@ export class GetRenewalWorklistOperation extends OrdersGetRenewalWorklistOperati
      * `vwSubscriptions`, the same view the subscription list reads.
      */
     private async findSubjects(provider: IMetadataProvider, asOf: string,
-        windowStart: string, windowEnd: string, companyIDs: string[], top: number): Promise<SubjectRow[]> {
+        windowStart: string, windowEnd: string, companyIDs: string[], top: number | null): Promise<SubjectRow[]> {
         const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
         const companies = companyIDs.length ? `AND s.CompanyID IN (${companyIDs.map((id) => `'${id}'`).join(',')})` : '';
+        const subEntity = typeof provider?.EntityByName === 'function'
+            ? provider.EntityByName('MJ_BizApps_Orders: Subscriptions')
+            : (provider?.Entities ?? []).find((e) => e.Name === 'MJ_BizApps_Orders: Subscriptions');
+        const hasCancelAtPeriodEnd = (subEntity?.Fields ?? []).some((f) => f.Name === 'CancelAtPeriodEnd');
+        const topClause = top != null ? `TOP ${top}` : '';
         const rows = (await db.ExecuteSQL(`
             WITH ranked AS (
                 SELECT st.ID, st.SubscriptionID, st.TermNumber, st.StartDate, st.EndDate, st.Status, st.OrderLineID, st.Quantity,
                        ROW_NUMBER() OVER (PARTITION BY st.SubscriptionID ORDER BY st.TermNumber DESC) AS rn
                 FROM __mj_BizAppsOrders.SubscriptionTerm st
             )
-            SELECT TOP ${top}
+            SELECT ${topClause}
                 s.ID                     AS SubscriptionID,
                 s.SubscriptionNumber,
                 s.Status                 AS SubscriptionStatus,
@@ -372,6 +377,7 @@ export class GetRenewalWorklistOperation extends OrdersGetRenewalWorklistOperati
                     -- terms that ended without renewing.
                     OR (p.EndDate BETWEEN '${asOf}' AND '${windowEnd}' AND l.StartDate >= p.EndDate)
                   )
+              ${hasCancelAtPeriodEnd ? 'AND s.CancelAtPeriodEnd = 0' : ''}
               ${companies}
             ORDER BY CASE WHEN l.EndDate BETWEEN '${windowStart}' AND '${windowEnd}' THEN l.EndDate ELSE p.EndDate END, s.SubscriptionNumber
         `)) as SubjectRow[];

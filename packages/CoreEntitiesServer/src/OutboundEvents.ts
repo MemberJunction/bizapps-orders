@@ -28,7 +28,7 @@ import { AlertSweepDue, AssignUnassignedAlertTasks } from './AlertTaskAssignment
 export const OUTBOUND_EVENT_ENTITY = 'MJ_BizApps_Orders: Outbound Events';
 export const OUTBOUND_DELIVERY_ENTITY = 'MJ_BizApps_Orders: Outbound Deliveries';
 
-export type OutboundEventType = 'OrderConfirmed' | 'GrantStatusChanged';
+export type OutboundEventType = 'OrderConfirmed' | 'GrantStatusChanged' | 'ShipmentStatusChanged';
 
 /** How long a delivery is retried before it is dead-lettered. */
 export const OUTBOUND_DELIVERY_DEADLINE_MS = 24 * 60 * 60 * 1000;
@@ -50,6 +50,7 @@ export interface OutboundEventEnvelope {
     OccurredAt: string;
     OrderHeaderID: string | null;
     EntitlementGrantID: string | null;
+    OrderShipmentID: string | null;
     Payload: Record<string, unknown>;
 }
 
@@ -116,6 +117,7 @@ export interface RecordOutboundEventInput {
     EventType: OutboundEventType;
     OrderHeaderID: string | null;
     EntitlementGrantID?: string | null;
+    OrderShipmentID?: string | null;
     Payload: Record<string, unknown>;
 }
 
@@ -140,6 +142,7 @@ export async function RecordOutboundEvent(
     event.EventType = input.EventType;
     event.OrderHeaderID = input.OrderHeaderID;
     event.EntitlementGrantID = input.EntitlementGrantID ?? null;
+    event.OrderShipmentID = input.OrderShipmentID ?? null;
     event.PayloadJSON = JSON.stringify(input.Payload);
     event.OccurredAt = new Date();
     if (!(await event.Save(options))) {
@@ -369,6 +372,7 @@ export function EnvelopeFor(event: mjBizAppsOrdersOutboundEventEntity): Outbound
         OccurredAt: new Date(event.OccurredAt).toISOString(),
         OrderHeaderID: event.OrderHeaderID ?? null,
         EntitlementGrantID: event.EntitlementGrantID ?? null,
+        OrderShipmentID: event.OrderShipmentID ?? null,
         Payload: payload,
     };
 }

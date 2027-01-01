@@ -42,6 +42,8 @@ export interface BookedLineFacts extends ConcessionLineFacts {
 export interface PriceBelowEngineBooking {
     OrderHeaderID: string;
     OrderNumber: string | null;
+    /** True when the order was booked as a free order — free orders never raise price-below-engine exceptions. */
+    IsFreeOrder?: boolean;
     /** The order's lines as the booking save wrote them. */
     Lines: readonly BookedLineFacts[];
     /** The business day of the confirm, `YYYY-MM-DD`. Asked only when there is a line to raise. */
@@ -71,6 +73,7 @@ export async function RaisePriceBelowEngineExceptions(
     provider: IMetadataProvider,
     user: UserInfo | null,
 ): Promise<PriceBelowEngineOutcome> {
+    if (booking.IsFreeOrder) return { Uncovered: 0, Created: 0 };
     // The booking walk passes its context user on the same terms: downstream reads accept what the
     // entity was given.
     const actingUser = user as UserInfo;

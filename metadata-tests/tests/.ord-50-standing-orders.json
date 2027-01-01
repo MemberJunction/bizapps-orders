@@ -1,0 +1,24 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "ORD-50 - Standing Orders",
+    "Description": "Standing Orders against a real database (SO1-SO9): idempotent single-order placement per edition (UQ_StandingOrderFulfillment_Line_Product), newest-only permanent skip of older qualifying editions, header/line pause precedence, price cap hold drops only the over-cap line, free standing order books $0 order, preview writes nothing, CRM signal pause is idempotent, hold resolution Skip marks Skipped permanently, and Skip on a Draft with a Failed PaymentIntent voids instead of deleting to avoid FK_PaymentIntent_OrderHeader violation.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "SO1-SO9 verify standing order edition qualification, concurrency idempotency, precedence, price cap holds, free mode, preview, CRM signal pause, hold resolution, and FK-safe voiding of Draft orders with Failed PaymentIntents."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "checks": [
+        {
+          "type": "standing-orders"
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "F0500001-1B2C-4D3E-8F4A-5B6C7D8E9F03"
+  }
+}

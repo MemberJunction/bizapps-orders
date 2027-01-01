@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { Metadata } from '@memberjunction/core';
 import type { IntegrationCheckContext } from '@memberjunction/testing-integration';
 import { AccountingEngineBase } from '@mj-biz-apps/accounting-engine-base';
-import { OrderHeaderEntity, mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
+import { CustomerPaymentMethodEntity, OrderHeaderEntity, OrdersEngine, mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
 import { Assert } from '@memberjunction/testing-integration';
 import { ReadCsv } from './csv.js';
 import { FindId, FindRows, Quote, Upsert } from './entity-io.js';
@@ -18,8 +18,15 @@ import {
     ADDRESS_ENTITY,
     COMPANY_ENTITY,
     COMPANY_PROFILE_ENTITY,
+    CREDENTIAL_ENTITY,
+    CUSTOMER_PAYMENT_METHOD_ENTITY,
     ORDER_HEADER_ENTITY,
     ORDER_LINE_ENTITY,
+    PAYMENT_DETAIL_ENTITY,
+    PAYMENT_PROVIDER_ENTITY,
+    PAYMENT_PROVIDER_TYPE_ENTITY,
+    PAYMENT_TERMS_TYPE_ENTITY,
+    PAYMENT_TYPE_ENTITY,
     PRICE_LIST_ASSIGNMENT_ENTITY,
     PRICE_LIST_ENTITY,
     COMPANY_TAX_NEXUS_ENTITY,
@@ -37,6 +44,10 @@ import {
     PRODUCT_ENTITLEMENT_ENTITY,
     PRODUCT_PRICE_ENTITY,
     PRODUCT_TYPE_ENTITY,
+    SHIPPING_PROVIDER_ACCOUNT_ENTITY,
+    SHIPPING_PROVIDER_ENTITY,
+    STANDING_ORDER_ENTITY,
+    STANDING_ORDER_LINE_ENTITY,
     SUBSCRIPTION_FAMILY_ENTITY,
     RELATIONSHIP_ENTITY,
     RELATIONSHIP_TYPE_ENTITY,
@@ -89,6 +100,18 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         PaymentTypeIDs: await codeMap(ctx, 'MJ_BizApps_Orders: Payment Types'),
         ProductTypeIDs: await productTypeMap(ctx),
         Event: { StartsAt: new Date('2027-04-15T09:00:00Z'), EndsAt: new Date('2027-04-17T17:00:00Z') },
+        ShippingProviderAccounts: {},
+        EditionChains: {
+            StandardsManual: ['', '', ''],
+            LabCompendium: ['', ''],
+        },
+        StandingOrders: {
+            Free: '',
+            SavedCard: '',
+            InvoiceTerms: '',
+            PaymentTermsNet30ID: '',
+            SavedCardMethodID: '',
+        },
     };
 
     Assert(world.RevRecTypeIDs.size >= 3, 'revenue recognition types missing — push orders metadata');
@@ -117,11 +140,15 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         ProductEntityID: productEntity?.ID,
     });
     await loadPrices(ctx, world);
+    await loadProductEditionChains(ctx, world);
     await loadBundles(ctx, world);
     await loadEntitlements(ctx, world);
+    await loadShippingAccounts(ctx, world);
+    await loadStandingOrderFixtures(ctx, world);
     await loadOperationalSituations(ctx, world);
 
     await AccountingEngineBase.Instance.Config(true, ctx.User, ctx.Provider);
+    await OrdersEngine.Instance.Config(true, ctx.User, ctx.Provider);
     return world;
 }
 
@@ -146,14 +173,26 @@ async function productTypeMap(ctx: IntegrationCheckContext): Promise<Record<stri
 
 const SYSTEM_EMAILS = new Set(['not.set@nowhere.com', 'anonymous@magic-link.local']);
 
-/** Batching assigns the approval Task to ApprovalCFOUserID. Prefer a real Explorer user over the System API-key principal. */
+/** Batching assigns the approval Task to ApprovalCFOUserID. Prefer a real Explorer user over the System API-key principal; seed a deterministic IT CFO user on fresh databases. */
 async function resolveCFOUserID(ctx: IntegrationCheckContext): Promise<string> {
     const email = (ctx.User?.Email ?? '').toLowerCase();
     if (ctx.User?.ID && email && !SYSTEM_EMAILS.has(email)) return ctx.User.ID;
     const users = await FindRows<{ ID: string; Email: string }>(ctx, 'MJ: Users', `Email IS NOT NULL`, ['ID', 'Email']);
     const human = users.find((u) => u.Email && !SYSTEM_EMAILS.has(u.Email.toLowerCase()));
-    Assert(!!human?.ID, 'no human MJ: User to stamp as ApprovalCFOUserID');
-    return human!.ID;
+    if (human?.ID) return human.ID;
+    return Upsert(
+        ctx,
+        'MJ: Users',
+        `Email = 'cfo@ord-world.example'`,
+        {
+            Name: 'ORD-WORLD CFO',
+            FirstName: 'World',
+            LastName: 'CFO',
+            Email: 'cfo@ord-world.example',
+            Type: 'Owner',
+            IsActive: true,
+        },
+    );
 }
 
 async function loadCompanies(ctx: IntegrationCheckContext, world: WorldState, currencyCode: string, cfoUserId: string): Promise<void> {
@@ -725,6 +764,373 @@ async function loadOperationalSituations(ctx: IntegrationCheckContext, world: Wo
         orgID: riv,
         productID: handbook,
     });
+}
+
+/**
+ * Link the committed multi-edition product chains (`PUB-GUIDE-ED1 -> ED2 -> ED3` and
+ * `LAB-COMP-ED1 -> ED2`) in reverse order so `ValidateProductEditionChain` always sees
+ * strictly increasing `EditionNumber` along `SuccessorProductID`.
+ */
+async function loadProductEditionChains(ctx: IntegrationCheckContext, world: WorldState): Promise<void> {
+    const ed1 = world.Products['PUB-GUIDE-ED1'];
+    const ed2 = world.Products['PUB-GUIDE-ED2'];
+    const ed3 = world.Products['PUB-GUIDE-ED3'];
+    const lab1 = world.Products['LAB-COMP-ED1'];
+    const lab2 = world.Products['LAB-COMP-ED2'];
+    Assert(!!ed1 && !!ed2 && !!ed3, 'ORD-WORLD multi-edition Standards Manual chain products missing');
+    Assert(!!lab1 && !!lab2, 'ORD-WORLD multi-edition Lab Compendium chain products missing');
+
+    // Link head first (Edition 3 -> null), then Ed 2 -> Ed 3, then Ed 1 -> Ed 2
+    await Upsert(ctx, PRODUCT_ENTITY, `ID = '${ed3}'`, {
+        EditionNumber: 3,
+        SuccessorProductID: null,
+        AvailableFrom: '2025-01-01',
+    });
+    await Upsert(ctx, PRODUCT_ENTITY, `ID = '${ed2}'`, {
+        EditionNumber: 2,
+        SuccessorProductID: ed3,
+        AvailableFrom: '2025-01-01',
+    });
+    await Upsert(ctx, PRODUCT_ENTITY, `ID = '${ed1}'`, {
+        EditionNumber: 1,
+        SuccessorProductID: ed2,
+        AvailableFrom: '2025-01-01',
+    });
+
+    await Upsert(ctx, PRODUCT_ENTITY, `ID = '${lab2}'`, {
+        EditionNumber: 2,
+        SuccessorProductID: null,
+        AvailableFrom: '2025-01-01',
+    });
+    await Upsert(ctx, PRODUCT_ENTITY, `ID = '${lab1}'`, {
+        EditionNumber: 1,
+        SuccessorProductID: lab2,
+        AvailableFrom: '2025-01-01',
+    });
+
+    world.EditionChains = {
+        StandardsManual: [ed1, ed2, ed3],
+        LabCompendium: [lab1, lab2],
+    };
+}
+
+/**
+ * Seed mock ShippingProviderAccount rows for BCP:
+ *  - `Manual` (no credentials required)
+ *  - `FedExSandbox` (backed by a test `MJ: Credentials` row when FedEx declares CredentialTypeID)
+ */
+async function loadShippingAccounts(ctx: IntegrationCheckContext, world: WorldState): Promise<void> {
+    const bcp = world.Companies.BCP?.ID;
+    const shipFromAddr = world.Addresses.Riverside ?? world.Addresses.SantaClara;
+    if (!bcp) return;
+
+    const providers = await FindRows<{ ID: string; Code: string; CredentialTypeID: string | null }>(
+        ctx,
+        SHIPPING_PROVIDER_ENTITY,
+        `IsActive = 1`,
+        ['ID', 'Code', 'CredentialTypeID'],
+    );
+    const byCode = new Map(providers.map((p) => [p.Code, p]));
+
+    let manualProv = byCode.get('Manual');
+    if (!manualProv) {
+        const id = await Upsert(ctx, SHIPPING_PROVIDER_ENTITY, `Code = 'Manual'`, {
+            Code: 'Manual',
+            Name: 'Manual / Local Courier',
+            IsActive: true,
+            SupportsLabels: false,
+            SupportsVoid: true,
+            SupportsWebhooks: false,
+            SupportsAddressValidation: false,
+            Sequence: 6,
+        });
+        manualProv = { ID: id, Code: 'Manual', CredentialTypeID: null };
+    }
+
+    let fedexProv = byCode.get('FedEx');
+    if (!fedexProv) {
+        const id = await Upsert(ctx, SHIPPING_PROVIDER_ENTITY, `Code = 'FedEx'`, {
+            Code: 'FedEx',
+            Name: 'FedEx',
+            IsActive: true,
+            SupportsLabels: true,
+            SupportsVoid: true,
+            SupportsWebhooks: true,
+            SupportsAddressValidation: true,
+            Sequence: 1,
+        });
+        fedexProv = { ID: id, Code: 'FedEx', CredentialTypeID: null };
+    }
+
+    await OrdersEngine.Instance.Config(true, ctx.User, ctx.Provider);
+
+    const shipFromConfig = JSON.stringify({
+        shipFrom: {
+            AddressID: shipFromAddr ?? '',
+            Line1: '100 River Walk',
+            Line2: null,
+            Line3: null,
+            City: 'Riverside',
+            StateProvince: 'CA',
+            PostalCode: '92501',
+            Country: 'US',
+            RecipientName: 'Blue Cypress Press Warehouse',
+            Phone: '555-0100',
+        },
+    });
+
+    const manualAcctId = await Upsert(
+        ctx,
+        SHIPPING_PROVIDER_ACCOUNT_ENTITY,
+        `CompanyID = '${bcp}' AND Name = 'ORD-WORLD Manual Shipping'`,
+        {
+            ShippingProviderID: manualProv.ID,
+            CompanyID: bcp,
+            Name: 'ORD-WORLD Manual Shipping',
+            CredentialID: null,
+            ShipFromAddressID: shipFromAddr ?? null,
+            IsLiveMode: false,
+            Status: 'Active',
+            Priority: 50,
+            IsDefault: false,
+            WeeklyLabelLimit: null,
+            DefaultServiceLevel: 'LOCAL_COURIER',
+            LabelFormat: 'PDF',
+            ConfigJSON: shipFromConfig,
+            Comments: `${WORLD_TAG} manual carrier fixture`,
+        },
+    );
+
+    let fedexCredId: string | null = null;
+    if (fedexProv.CredentialTypeID) {
+        fedexCredId = await Upsert(
+            ctx,
+            CREDENTIAL_ENTITY,
+            `Name = 'ORD-WORLD FedEx Sandbox Credential'`,
+            {
+                Name: 'ORD-WORLD FedEx Sandbox Credential',
+                CredentialTypeID: fedexProv.CredentialTypeID,
+                IsActive: true,
+                Values: JSON.stringify({
+                    clientId: 'ord-world-fedex-client',
+                    clientSecret: 'ord-world-fedex-secret',
+                    environment: 'sandbox',
+                    webhookSecurityToken: 'ord-world-fedex-wh-secret',
+                }),
+            },
+        );
+    }
+
+    const fedexAcctId = await Upsert(
+        ctx,
+        SHIPPING_PROVIDER_ACCOUNT_ENTITY,
+        `CompanyID = '${bcp}' AND Name = 'ORD-WORLD FedEx Sandbox'`,
+        {
+            ShippingProviderID: fedexProv.ID,
+            CompanyID: bcp,
+            Name: 'ORD-WORLD FedEx Sandbox',
+            CredentialID: fedexCredId,
+            CarrierAccountNumber: '740561073',
+            ShipFromAddressID: shipFromAddr ?? null,
+            IsLiveMode: false,
+            Status: 'Active',
+            Priority: 10,
+            IsDefault: true,
+            WeeklyLabelLimit: 25,
+            DefaultServiceLevel: 'FEDEX_GROUND',
+            LabelFormat: 'PDF',
+            ConfigJSON: shipFromConfig,
+            Comments: `${WORLD_TAG} sandbox FedEx carrier fixture`,
+        },
+    );
+
+    world.ShippingProviderAccounts = {
+        Manual: manualAcctId,
+        FedExSandbox: fedexAcctId,
+    };
+}
+
+/**
+ * Seed StandingOrder fixtures across all 3 mutually exclusive payment modes (`Free`, `SavedCard`,
+ * `InvoiceTerms`) + `StandingOrderLine` overrides (`MaxEditions`, `MaxUnitPrice`, `Paused`, date window).
+ */
+async function loadStandingOrderFixtures(ctx: IntegrationCheckContext, world: WorldState): Promise<void> {
+    const bcp = world.Companies.BCP?.ID;
+    const riv = world.Organizations.RIV;
+    const ngs = world.Organizations.NGS;
+    const addrId = world.Addresses.Riverside ?? world.Addresses.SantaClara;
+    const [ed1] = world.EditionChains.StandardsManual;
+    const [lab1] = world.EditionChains.LabCompendium;
+    if (!bcp || !riv || !ngs || !addrId || !ed1 || !lab1) return;
+
+    // 1. Ensure NET30 PaymentTermsType
+    const net30Id = await Upsert(ctx, PAYMENT_TERMS_TYPE_ENTITY, `Code = 'ORD-WORLD-NET30'`, {
+        Code: 'ORD-WORLD-NET30',
+        Name: 'ORD-WORLD Net 30',
+        NetDays: 30,
+        IsActive: true,
+    });
+
+    // 2. Ensure a test PaymentProvider + PaymentDetail + CustomerPaymentMethod for SavedCard mode
+    const existingProviders = await FindRows<{ ID: string }>(ctx, PAYMENT_PROVIDER_ENTITY, `IsActive = 1`, ['ID']);
+    let paymentProviderId = existingProviders[0]?.ID ?? null;
+    if (!paymentProviderId) {
+        const providerTypes = await FindRows<{ ID: string }>(ctx, PAYMENT_PROVIDER_TYPE_ENTITY, `IsActive = 1`, ['ID']);
+        if (providerTypes[0]?.ID) {
+            paymentProviderId = await Upsert(
+                ctx,
+                PAYMENT_PROVIDER_ENTITY,
+                `CompanyID = '${bcp}' AND Name = 'ORD-WORLD Test Payment Provider'`,
+                {
+                    CompanyID: bcp,
+                    PaymentProviderTypeID: providerTypes[0].ID,
+                    Name: 'ORD-WORLD Test Payment Provider',
+                    IsActive: true,
+                },
+            );
+        }
+    }
+
+    let savedCardId = '';
+    if (paymentProviderId) {
+        const existingCpmId = await FindId(
+            ctx,
+            CUSTOMER_PAYMENT_METHOD_ENTITY,
+            `OwnerOrganizationID = '${riv}' AND Nickname = 'Visa 4242 (ORD-WORLD)'`,
+        );
+        if (existingCpmId) {
+            savedCardId = existingCpmId;
+        } else {
+            const cardTypes = await FindRows<{ ID: string; Code: string }>(
+                ctx,
+                PAYMENT_TYPE_ENTITY,
+                `Code IN ('CreditCard', 'Card', 'Cash')`,
+                ['ID', 'Code'],
+            );
+            const paymentTypeId =
+                cardTypes.find((t) => t.Code === 'CreditCard' || t.Code === 'Card')?.ID ?? cardTypes[0]?.ID ?? null;
+            if (paymentTypeId) {
+                const method = await ctx.Provider.GetEntityObject<CustomerPaymentMethodEntity>(
+                    CUSTOMER_PAYMENT_METHOD_ENTITY,
+                    ctx.User,
+                );
+                method.NewRecord();
+                method.OwnerOrganizationID = riv;
+                method.Nickname = 'Visa 4242 (ORD-WORLD)';
+                method.IsDefault = true;
+                method.IsActive = true;
+                const detail = method.PaymentDetailID_Object;
+                Assert(detail != null, 'ORD-WORLD CustomerPaymentMethod missing embedded PaymentDetailID_Object');
+                detail!.CompanyID = bcp;
+                detail!.PaymentTypeID = paymentTypeId;
+                detail!.PaymentProviderID = paymentProviderId;
+                detail!.ProviderCustomerRef = 'cus_ord_world_riv';
+                detail!.ProviderInstrumentRef = 'pm_ord_world_visa_4242';
+                detail!.Brand = 'Visa';
+                detail!.Last4 = '4242';
+                detail!.Notes = 'ORD-WORLD saved card fixture';
+                const ok = await method.Save();
+                Assert(ok, `Could not save ORD-WORLD CustomerPaymentMethod: ${method.LatestResult?.CompleteMessage ?? 'unknown'}`);
+                savedCardId = method.ID;
+            }
+        }
+    }
+
+    // Mode 1: Free Standing Order
+    const soFreeId = await Upsert(ctx, STANDING_ORDER_ENTITY, `StandingOrderNumber = 'ORD-WORLD-SO-FREE'`, {
+        StandingOrderNumber: 'ORD-WORLD-SO-FREE',
+        CompanyID: bcp,
+        BillToOrganizationID: riv,
+        ShipToAddressID: addrId,
+        IsFreeOrder: true,
+        FreeOrderReason: 'ORD-WORLD complimentary member standing order',
+        CustomerPaymentMethodID: null,
+        PaymentTermsTypeID: null,
+        Status: 'Active',
+        StartDate: '2025-01-01',
+        MaxEditions: 5,
+    });
+    await Upsert(ctx, STANDING_ORDER_LINE_ENTITY, `StandingOrderID = '${soFreeId}' AND LineNumber = 1`, {
+        StandingOrderID: soFreeId,
+        LineNumber: 1,
+        TrackedProductID: ed1,
+        Quantity: 1,
+        IncludeCurrentEdition: false,
+        MaxEditions: 5,
+    });
+
+    // Mode 2: Saved Card Standing Order (with line-level MaxUnitPrice & Paused sibling override)
+    let soCardId = '';
+    if (savedCardId) {
+        soCardId = await Upsert(ctx, STANDING_ORDER_ENTITY, `StandingOrderNumber = 'ORD-WORLD-SO-CARD'`, {
+            StandingOrderNumber: 'ORD-WORLD-SO-CARD',
+            CompanyID: bcp,
+            BillToOrganizationID: riv,
+            ShipToAddressID: addrId,
+            IsFreeOrder: false,
+            FreeOrderReason: null,
+            CustomerPaymentMethodID: savedCardId,
+            PaymentTermsTypeID: null,
+            Status: 'Active',
+            StartDate: '2025-01-01',
+            MaxEditions: 6,
+        });
+        await Upsert(ctx, STANDING_ORDER_LINE_ENTITY, `StandingOrderID = '${soCardId}' AND LineNumber = 1`, {
+            StandingOrderID: soCardId,
+            LineNumber: 1,
+            TrackedProductID: ed1,
+            Quantity: 2,
+            MaxUnitPrice: 100,
+            IncludeCurrentEdition: false,
+        });
+        await Upsert(ctx, STANDING_ORDER_LINE_ENTITY, `StandingOrderID = '${soCardId}' AND LineNumber = 2`, {
+            StandingOrderID: soCardId,
+            LineNumber: 2,
+            TrackedProductID: lab1,
+            Quantity: 1,
+            MaxUnitPrice: 100,
+            Status: 'Paused',
+            PauseReason: 'ORD-WORLD seasonal override',
+            PauseSource: 'Manual',
+            PausedAt: new Date('2025-06-01T00:00:00Z'),
+            IncludeCurrentEdition: false,
+        });
+    }
+
+    // Mode 3: Invoice Terms (Net 30) Standing Order (with narrowed window & MaxUnitPrice override)
+    const soTermsId = await Upsert(ctx, STANDING_ORDER_ENTITY, `StandingOrderNumber = 'ORD-WORLD-SO-TERMS'`, {
+        StandingOrderNumber: 'ORD-WORLD-SO-TERMS',
+        CompanyID: bcp,
+        BillToOrganizationID: ngs,
+        ShipToAddressID: addrId,
+        IsFreeOrder: false,
+        FreeOrderReason: null,
+        CustomerPaymentMethodID: null,
+        PaymentTermsTypeID: net30Id,
+        Status: 'Active',
+        StartDate: '2025-01-01',
+        EndDate: '2029-12-31',
+        MaxEditions: 6,
+    });
+    await Upsert(ctx, STANDING_ORDER_LINE_ENTITY, `StandingOrderID = '${soTermsId}' AND LineNumber = 1`, {
+        StandingOrderID: soTermsId,
+        LineNumber: 1,
+        TrackedProductID: ed1,
+        Quantity: 1,
+        MaxUnitPrice: 120,
+        StartDate: '2025-01-01',
+        EndDate: '2028-12-31',
+        MaxEditions: 4,
+        IncludeCurrentEdition: false,
+    });
+
+    world.StandingOrders = {
+        Free: soFreeId,
+        SavedCard: soCardId,
+        InvoiceTerms: soTermsId,
+        PaymentTermsNet30ID: net30Id,
+        SavedCardMethodID: savedCardId,
+    };
 }
 
 async function ensureWorldOrder(

@@ -25,10 +25,44 @@ import { fileURLToPath } from 'node:url';
 
 export const RECORD_PATH = 'release-lines.json';
 const LINE_KEY = /^(\d+)\.(\d+)$/;
-const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 const MIGRATION_FILE = /^V\d{12}__[^/]+\.sql$/;
 const STATUSES = new Set(['open', 'lts']);
 const ROUTES = new Set(['main', 'branch']);
+
+/** -1 / 0 / 1. A prerelease sorts before its release (SemVer 2.0.0 precedence). */
+export function CompareSemver(a, b) {
+  const pa = SEMVER.exec(a);
+  const pb = SEMVER.exec(b);
+  for (let i = 1; i <= 3; i++) {
+    const d = Number(pa[i]) - Number(pb[i]);
+    if (d !== 0) {
+      return Math.sign(d);
+    }
+  }
+  if (pa[4] && !pb[4]) return -1;
+  if (!pa[4] && pb[4]) return 1;
+  if (pa[4] && pb[4]) {
+    const ia = pa[4].slice(1).split('.');
+    const ib = pb[4].slice(1).split('.');
+    for (let i = 0; i < Math.max(ia.length, ib.length); i++) {
+      if (i >= ia.length) return -1;
+      if (i >= ib.length) return 1;
+      const na = /^\d+$/.test(ia[i]) ? Number(ia[i]) : null;
+      const nb = /^\d+$/.test(ib[i]) ? Number(ib[i]) : null;
+      if (na !== null && nb !== null) {
+        if (na !== nb) return Math.sign(na - nb);
+      } else if (na !== null) {
+        return -1;
+      } else if (nb !== null) {
+        return 1;
+      } else if (ia[i] !== ib[i]) {
+        return ia[i] < ib[i] ? -1 : 1;
+      }
+    }
+  }
+  return 0;
+}
 
 /** Parses the record from a working-tree file. */
 export function LoadRecordFromFile(file = RECORD_PATH) {
@@ -109,8 +143,9 @@ export function ValidateRecord(record) {
       problems.push(`${where}: the key must be the MJ major.minor, e.g. "6.2"`);
       continue;
     }
-    if (line.branch !== `lts/${line.key}`) {
-      problems.push(`${where}: branch must be "lts/${line.key}" (got "${line.branch}")`);
+    const validBranch = line.branch === `lts/${line.key}` || (line.releasesThrough === 'main' && line.branch === 'next');
+    if (!validBranch) {
+      problems.push(`${where}: branch must be "lts/${line.key}"${line.releasesThrough === 'main' ? ' or "next"' : ''} (got "${line.branch}")`);
     }
     if (!STATUSES.has(line.status)) {
       problems.push(`${where}: status must be "open" or "lts" (got "${line.status}")`);
@@ -148,10 +183,28 @@ export function ValidateTransition(base, head) {
     if (!was) {
       continue; // a new line: a cut
     }
-    for (const field of ['branch', 'mjVersion', 'appMajor']) {
-      if (was[field] !== line[field]) {
-        problems.push(`lines["${line.key}"].${field} changed from "${was[field]}" to "${line[field]}": a line's ${field} is fixed when it is cut`);
+    if (was.branch !== line.branch) {
+      const directCut = was.branch === 'next' && line.branch === `lts/${line.key}`;
+      if (!directCut) {
+        problems.push(`lines["${line.key}"].branch changed from "${was.branch}" to "${line.branch}": a line's branch is fixed when it is cut (only one-way graduation from "next" to "lts/${line.key}" is allowed)`);
       }
+    }
+    if (was.mjVersion !== line.mjVersion) {
+      const key = LINE_KEY.exec(line.key);
+      const oldMj = SEMVER.exec(was.mjVersion ?? '');
+      const newMj = SEMVER.exec(line.mjVersion ?? '');
+      const sameMinor = Boolean(
+        key && oldMj && newMj
+        && oldMj[1] === key[1] && oldMj[2] === key[2]
+        && newMj[1] === key[1] && newMj[2] === key[2],
+      );
+      const forwardOnNext = was.branch === 'next' && sameMinor && CompareSemver(line.mjVersion, was.mjVersion) > 0;
+      if (!forwardOnNext) {
+        problems.push(`lines["${line.key}"].mjVersion changed from "${was.mjVersion}" to "${line.mjVersion}": a line's mjVersion is fixed when it is cut (only strictly forward graduation within ${line.key}.x is allowed while on "next")`);
+      }
+    }
+    if (was.appMajor !== line.appMajor) {
+      problems.push(`lines["${line.key}"].appMajor changed from "${was.appMajor}" to "${line.appMajor}": a line's appMajor is fixed when it is cut`);
     }
     if (was.status === 'lts' && line.status !== 'lts') {
       problems.push(`lines["${line.key}"] goes from lts back to ${line.status}: an LTS line never reopens, because hosts on it may already be behind a newer line's migrations`);

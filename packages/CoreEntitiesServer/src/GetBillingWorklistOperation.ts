@@ -11,7 +11,7 @@
  * SQL `date` column, and stringifying one of those is how the overdue worklist once reported an
  * order 46,264 days late.
  */
-import { BaseRemotableOperation, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { BaseRemotableOperation, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
     OrdersGetBillingWorklistOperation as OrdersGetBillingWorklistOperationBase,
@@ -23,6 +23,7 @@ import {
 
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
+import { RunViewsBatch } from './run-views-batch.js';
 import { RequireDate, RequireUUID } from './sql-guards.js';
 
 const money = (v: number): number => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
@@ -79,7 +80,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
         const asOf = RequireDate(input?.AsOfDate ?? BusinessTimeZoneEngine.Instance.Today(), 'AsOfDate');
         const windowDays = Math.max(0, Math.floor(Number(input?.WindowDays ?? 30)));
         const windowEnd = addDays(asOf, windowDays);
-        const maxCount = input?.MaxCount ?? 500;
+        const maxCount = input?.MaxCount != null ? Math.max(1, Math.floor(Number(input.MaxCount))) : null;
 
         // ONLY CONFIRMED ORDERS ARE BILLED (golive #469). A Draft order carries schedule rows too, and
         // `Orders.IssueInstalmentInvoice` refuses them, so listing one offered an invoice that could
@@ -100,9 +101,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
                 EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                 ExtraFilter: filters.join(' AND '),
                 OrderBy: 'DueDate, InstallmentNumber',
-                // One more than the cap, so truncation is reported rather than a partial list
-                // presented as complete.
-                MaxRows: maxCount + 1,
+                ...(maxCount != null ? { MaxRows: maxCount + 1 } : { IgnoreMaxRows: true }),
                 ResultType: 'simple',
             },
             user,
@@ -110,40 +109,40 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
         if (!due.Success) return this.empty(`Could not read the payment schedule: ${due.ErrorMessage ?? 'unknown error'}`, asOf, windowEnd);
 
         let rows = due.Results ?? [];
-        const truncated = rows.length > maxCount;
+        const truncated = maxCount != null && rows.length > maxCount;
         if (truncated) rows = rows.slice(0, maxCount);
         if (!rows.length) return { ...this.empty('', asOf, windowEnd), Success: true, Message: undefined };
 
         const orderIDs = [...new Set(rows.map((r) => `'${RequireUUID(r.OrderHeaderID, 'OrderHeaderID')}'`))].join(',');
-        const [orders, siblings] = await Promise.all([
-            rv.RunView<OrderShape>(
+        const [orders, siblings] = await RunViewsBatch(
+            provider as unknown as IRunViewProvider,
+            [
                 {
                     EntityName: ORDER_HEADER_ENTITY,
                     ExtraFilter: `ID IN (${orderIDs})`,
                     Fields: ['ID', 'OrderNumber', 'Status', 'BillToOrganizationID', 'BillToPersonID', 'BillToOrganization', 'BillToPerson'],
+                    IgnoreMaxRows: true,
                     ResultType: 'simple',
                 },
-                user,
-            ),
-            // Every live instalment on those orders, so "2 of 4" can be said.
-            rv.RunView<ScheduleShape>(
+                // Every live instalment on those orders, so "2 of 4" can be said.
                 {
                     EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
                     ExtraFilter: `OrderHeaderID IN (${orderIDs}) AND Status <> 'Canceled'`,
                     Fields: ['ID', 'OrderHeaderID', 'CompanyID'],
+                    IgnoreMaxRows: true,
                     ResultType: 'simple',
                 },
-                user,
-            ),
-        ]);
-        if (!orders.Success || !siblings.Success) {
-            return this.empty(`Could not read the orders behind the schedule: ${orders.ErrorMessage ?? siblings.ErrorMessage ?? 'unknown error'}`, asOf, windowEnd);
+            ],
+            user,
+        );
+        if (!orders?.Success || !siblings?.Success) {
+            return this.empty(`Could not read the orders behind the schedule: ${orders?.ErrorMessage ?? siblings?.ErrorMessage ?? 'unknown error'}`, asOf, windowEnd);
         }
 
-        const orderByID = new Map((orders.Results ?? []).map((o) => [String(o.ID).toLowerCase(), o]));
+        const orderByID = new Map(((orders.Results as OrderShape[] | undefined) ?? []).map((o) => [String(o.ID).toLowerCase(), o]));
         const countKey = (orderID: string, companyID: string): string => `${String(orderID).toLowerCase()}|${String(companyID).toLowerCase()}`;
         const counts = new Map<string, number>();
-        for (const s of siblings.Results ?? []) {
+        for (const s of (siblings.Results as ScheduleShape[] | undefined) ?? []) {
             const k = countKey(s.OrderHeaderID, s.CompanyID);
             counts.set(k, (counts.get(k) ?? 0) + 1);
         }

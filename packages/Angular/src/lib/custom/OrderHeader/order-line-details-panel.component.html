@@ -174,12 +174,76 @@
                     }
                 }
             </section>
+
+            <section class="mjo-ldp__section mjo-ldp__section--divided" data-testid="order-line-gift-note-section">
+                <h3 class="mjo-ldp__section-title">Gift Note</h3>
+                <p class="mjo-ldp__section-hint">
+                    Optional per-line override printed on the packing slip. Leave blank to inherit the order-level default.
+                </p>
+
+                @if (EditMode) {
+                    <div class="mjo-ldp__field">
+                        <label class="mjo-ldp__label" for="mjo-ldp-gift-message">Gift Message</label>
+                        <textarea
+                            id="mjo-ldp-gift-message"
+                            class="mjo-ldp__textarea"
+                            rows="3"
+                            [attr.maxlength]="GiftMessageMaxLength"
+                            [ngModel]="LineGiftMessage"
+                            (ngModelChange)="SetGiftMessage($event)"
+                            [placeholder]="OrderGiftMessagePlaceholder"
+                            data-testid="order-line-gift-message-input"></textarea>
+                    </div>
+                    <div class="mjo-ldp__field">
+                        <label class="mjo-ldp__label" for="mjo-ldp-gift-signature">Gift Card Signature</label>
+                        <input
+                            id="mjo-ldp-gift-signature"
+                            type="text"
+                            class="mjo-ldp__input"
+                            [attr.maxlength]="GiftCardSignatureMaxLength"
+                            [ngModel]="LineGiftCardSignature"
+                            (ngModelChange)="SetGiftCardSignature($event)"
+                            [placeholder]="OrderGiftCardSignaturePlaceholder"
+                            data-testid="order-line-gift-signature-input" />
+                    </div>
+                    @if (HasLineGiftOverride) {
+                        <button type="button" class="mjo-ldp__clear" (click)="ClearGiftNoteOverride()" data-testid="order-line-gift-clear-btn">
+                            Clear line gift override
+                        </button>
+                    }
+                } @else {
+                    @if (EffectiveGiftNote; as note) {
+                        <div class="mjo-ldp__field">
+                            <span class="mjo-ldp__label">
+                                Gift Message
+                                @if (note.GiftMessage) {
+                                    · {{ note.IsMessageFromLine ? 'Line override' : 'Inherited from order' }}
+                                }
+                            </span>
+                            <span class="mjo-ldp__value mjo-ldp__value--multiline" [class.is-empty]="!note.GiftMessage">
+                                {{ note.GiftMessage || '— none —' }}
+                            </span>
+                        </div>
+                        <div class="mjo-ldp__field">
+                            <span class="mjo-ldp__label">
+                                Gift Card Signature
+                                @if (note.GiftCardSignature) {
+                                    · {{ note.IsSignatureFromLine ? 'Line override' : 'Inherited from order' }}
+                                }
+                            </span>
+                            <span class="mjo-ldp__value" [class.is-empty]="!note.GiftCardSignature">
+                                {{ note.GiftCardSignature || '— none —' }}
+                            </span>
+                        </div>
+                    }
+                }
+            </section>
         </div>
 
         <footer class="mjo-ldp__foot">
             <span class="mjo-ldp__foot-hint">
                 @if (NeedsValue) {
-                    Needs a value before the order can save.
+                    A value is required before the order can be saved.
                 } @else if (CanEdit) {
                     Changes save with the order.
                 }

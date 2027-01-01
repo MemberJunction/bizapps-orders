@@ -34,15 +34,20 @@ import {
     type OrdersGetFulfillmentQueueOutput,
     type FulfillmentQueueLine,
     type FulfillmentQueueOrder,
+    type FulfillmentQueueShipmentRef,
+    type FulfillmentQueueShipmentSummary,
 } from '@mj-biz-apps/orders-entities';
 
 import { GroupForQueue, type FulfillableLine } from './FulfillmentBehavior.js';
+import { RunViewsBatch } from './run-views-batch.js';
+import { SummarizeLineShipmentQuantities } from './ShippingBehavior.js';
+import { ORDER_SHIPMENT_ENTITY, ORDER_SHIPMENT_LINE_ENTITY } from './ShippingEntityServers.js';
 import { RequireUUID } from './sql-guards.js';
 
 const ORDER_HEADER_ENTITY = 'MJ_BizApps_Orders: Order Headers';
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
 
-const DEFAULT_MAX = 500;
+const ORDER_ID_CHUNK_SIZE = 500;
 const key = (id: string | null | undefined): string => (id ?? '').toLowerCase();
 const quote = (ids: string[]): string => [...new Set(ids.map((i) => `'${RequireUUID(i, 'id')}'`))].join(',');
 
@@ -74,7 +79,7 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
         user: UserInfo,
     ): Promise<OrdersGetFulfillmentQueueOutput> {
         const rv = new RunView(provider as unknown as IRunViewProvider);
-        const max = Math.max(1, Number(input?.MaxCount ?? DEFAULT_MAX));
+        const max = input?.MaxCount != null ? Math.max(1, Number(input.MaxCount)) : Number.MAX_SAFE_INTEGER;
 
         // Validated even though it is only ever compared in JS, never interpolated into SQL. The
         // guard test enforces "every caller-supplied id is checked" without exception, and that is
@@ -119,6 +124,7 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
                 EntityName: ORDER_HEADER_ENTITY,
                 ExtraFilter: filters.join(' AND '),
                 OrderBy: 'OrderDate ASC, OrderNumber ASC',
+                IgnoreMaxRows: true,
                 ResultType: 'simple',
             },
             user,
@@ -128,7 +134,7 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
         if (!orderRows.length) return this.empty();
 
         // ── their LINES, and the product types that decide what needs shipping ──
-        const lines = await rv.RunView<{
+        type LineRow = {
             ID: string;
             OrderHeaderID: string;
             LineNumber: number;
@@ -144,18 +150,97 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
             ShipToPersonID: string | null;
             ShipToOrganization: string | null;
             ShipToPerson: string | null;
-        }>(
-            {
-                EntityName: ORDER_LINE_ENTITY,
-                ExtraFilter: `OrderHeaderID IN (${quote(orderRows.map((o) => o.ID))})`,
-                OrderBy: 'LineNumber ASC',
-                ResultType: 'simple',
-            },
-            user,
-        );
-        if (!lines.Success) throw new Error(`Could not read the order lines: ${lines.ErrorMessage}`);
-        const lineRows = lines.Results ?? [];
+        };
+        const lineRows: LineRow[] = [];
+        type ShipmentRow = {
+            ID: string;
+            OrderHeaderID: string;
+            PackageSequence: number;
+            Status: string;
+            TrackingNumber: string | null;
+            CarrierCode: string | null;
+            CarrierAcceptedAt: Date | string | null;
+            LastErrorCode: string | null;
+            LastError: string | null;
+        };
+        const shipmentRows: ShipmentRow[] = [];
+        const orderIDs = orderRows.map((o) => o.ID);
+        for (let i = 0; i < orderIDs.length; i += ORDER_ID_CHUNK_SIZE) {
+            const chunk = orderIDs.slice(i, i + ORDER_ID_CHUNK_SIZE);
+            const quotedChunk = quote(chunk);
+            // Single batched RunViews per chunk (Rule 3): order lines + order shipments together.
+            const [linesRes, shipsRes] = await RunViewsBatch(
+                provider as unknown as IRunViewProvider,
+                [
+                    {
+                        EntityName: ORDER_LINE_ENTITY,
+                        ExtraFilter: `OrderHeaderID IN (${quotedChunk})`,
+                        OrderBy: 'LineNumber ASC',
+                        IgnoreMaxRows: true,
+                        ResultType: 'simple',
+                    },
+                    {
+                        EntityName: ORDER_SHIPMENT_ENTITY,
+                        ExtraFilter: `OrderHeaderID IN (${quotedChunk})`,
+                        Fields: [
+                            'ID',
+                            'OrderHeaderID',
+                            'PackageSequence',
+                            'Status',
+                            'TrackingNumber',
+                            'CarrierCode',
+                            'CarrierAcceptedAt',
+                            'LastErrorCode',
+                            'LastError',
+                        ],
+                        IgnoreMaxRows: true,
+                        ResultType: 'simple',
+                    },
+                ],
+                user,
+            );
+            if (!linesRes?.Success) throw new Error(`Could not read the order lines: ${linesRes?.ErrorMessage}`);
+            lineRows.push(...((linesRes.Results ?? []) as LineRow[]));
+            if (shipsRes?.Success) {
+                shipmentRows.push(...((shipsRes.Results ?? []) as ShipmentRow[]));
+            }
+        }
         if (!lineRows.length) return this.empty();
+
+        // Read OrderShipmentLines in one chunked read for any shipments present
+        type ShipmentLineRow = { OrderShipmentID: string; OrderLineID: string; Quantity: number };
+        const shipmentLineRows: ShipmentLineRow[] = [];
+        const shipIDs = shipmentRows.map((s) => s.ID);
+        for (let i = 0; i < shipIDs.length; i += ORDER_ID_CHUNK_SIZE) {
+            const chunk = shipIDs.slice(i, i + ORDER_ID_CHUNK_SIZE);
+            const slRes = await rv.RunView<ShipmentLineRow>(
+                {
+                    EntityName: ORDER_SHIPMENT_LINE_ENTITY,
+                    ExtraFilter: `OrderShipmentID IN (${quote(chunk)})`,
+                    Fields: ['OrderShipmentID', 'OrderLineID', 'Quantity'],
+                    IgnoreMaxRows: true,
+                    ResultType: 'simple',
+                },
+                user,
+            );
+            if (slRes.Success) shipmentLineRows.push(...(slRes.Results ?? []));
+        }
+
+        const shipmentByID = new Map(shipmentRows.map((s) => [key(s.ID), s]));
+        const shipmentsByOrder = new Map<string, ShipmentRow[]>();
+        for (const s of shipmentRows) {
+            const ok = key(s.OrderHeaderID);
+            const bucket = shipmentsByOrder.get(ok) ?? [];
+            bucket.push(s);
+            shipmentsByOrder.set(ok, bucket);
+        }
+        const shipmentLinesByOrderLine = new Map<string, ShipmentLineRow[]>();
+        for (const sl of shipmentLineRows) {
+            const lk = key(sl.OrderLineID);
+            const bucket = shipmentLinesByOrderLine.get(lk) ?? [];
+            bucket.push(sl);
+            shipmentLinesByOrderLine.set(lk, bucket);
+        }
 
         await LoadOrdersEngine(provider, user);
         const productByID = new Map(
@@ -216,6 +301,23 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
                 })
                 .map((l) => {
                     const product = productByID.get(key(l.ProductID));
+                    const lineShipRows = shipmentLinesByOrderLine.get(key(l.ID)) ?? [];
+                    const qtySummary = SummarizeLineShipmentQuantities(l.ID, lineShipRows, shipmentsByOrder.get(k) ?? []);
+                    const openShipments: FulfillmentQueueShipmentRef[] = [];
+                    for (const sl of lineShipRows) {
+                        const sh = shipmentByID.get(key(sl.OrderShipmentID));
+                        if (!sh || sh.Status === 'Cancelled') continue;
+                        openShipments.push({
+                            OrderShipmentID: sh.ID,
+                            PackageSequence: sh.PackageSequence,
+                            Status: sh.Status,
+                            TrackingNumber: sh.TrackingNumber,
+                            CarrierCode: sh.CarrierCode,
+                            Quantity: Number(sl.Quantity ?? 0),
+                            LastErrorCode: sh.LastErrorCode,
+                            LastError: sh.LastError,
+                        });
+                    }
                     return {
                         OrderLineID: l.ID,
                         LineNumber: l.LineNumber,
@@ -224,6 +326,9 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
                         SKU: product?.SKU ?? null,
                         Quantity: Number(l.Quantity ?? 0),
                         FulfillmentStatus: l.FulfillmentStatus ?? 'Pending',
+                        ShippedQuantity: qtySummary.ShippedQuantity,
+                        PlannedQuantity: qtySummary.PlannedQuantity,
+                        OpenShipments: openShipments,
                         ShipToAddressID: l.ShipToAddressID,
                         ShipToOrganizationID: l.ShipToOrganizationID,
                         ShipToPersonID: l.ShipToPersonID,
@@ -239,6 +344,17 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
             if (!queueLines.length) continue;
             awaitingLineCount += queueLines.filter((l) => l.FulfillmentStatus === 'Pending').length;
 
+            const orderShipments = (shipmentsByOrder.get(k) ?? []).filter((s) => s.Status !== 'Cancelled');
+            const shipmentSummary: FulfillmentQueueShipmentSummary = {
+                TotalShipments: orderShipments.length,
+                PendingCount: orderShipments.filter((s) => s.Status === 'Pending').length,
+                LabelCreatedCount: orderShipments.filter((s) => s.Status === 'LabelCreated').length,
+                LabelFailedCount: orderShipments.filter((s) => s.Status === 'LabelFailed').length,
+                InTransitCount: orderShipments.filter((s) => s.Status === 'InTransit' || s.Status === 'OutForDelivery').length,
+                DeliveredCount: orderShipments.filter((s) => s.Status === 'Delivered').length,
+                ExceptionCount: orderShipments.filter((s) => s.Status === 'Exception').length,
+            };
+
             out.push({
                 OrderHeaderID: order.ID,
                 OrderNumber: order.OrderNumber,
@@ -251,6 +367,7 @@ export class GetFulfillmentQueueOperation extends OrdersGetFulfillmentQueueOpera
                 BillToOrganizationID: order.BillToOrganizationID,
                 BillToPersonID: order.BillToPersonID,
                 FulfillableCount: fulfillableCount,
+                ShipmentSummary: shipmentSummary,
                 Lines: queueLines,
             });
         }

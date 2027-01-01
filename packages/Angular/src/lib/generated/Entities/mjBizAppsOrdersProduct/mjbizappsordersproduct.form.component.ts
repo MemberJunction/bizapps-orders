@@ -22,7 +22,6 @@ export class mjBizAppsOrdersProductFormComponent extends BaseFormComponent {
             { sectionKey: 'catalogLifecycle', sectionName: 'Catalog Lifecycle', isExpanded: true },
             { sectionKey: 'subscriptionAndEntitlements', sectionName: 'Subscription and Entitlements', isExpanded: true },
             { sectionKey: 'pricingAndOrdering', sectionName: 'Pricing and Ordering', isExpanded: true },
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersProductEntitlements', sectionName: 'Entitlements', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersProductBundleItemsComponentProductID', sectionName: 'Product Bundle Items (Component Product ID)', isExpanded: false },
@@ -33,7 +32,9 @@ export class mjBizAppsOrdersProductFormComponent extends BaseFormComponent {
             { sectionKey: 'mJBizAppsOrdersSubscriptions', sectionName: 'Subscriptions', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersProductPrices', sectionName: 'Product Prices', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersPromotionTargets', sectionName: 'Promotion Targets', isExpanded: false },
-            { sectionKey: 'mJBizAppsOrdersPaymentProviderPrices', sectionName: 'Payment Provider Prices', isExpanded: false }
+            { sectionKey: 'mJBizAppsOrdersPaymentProviderPrices', sectionName: 'Payment Provider Prices', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersStandingOrderLines', sectionName: 'Standing Order Lines', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersStandingOrderFulfillments', sectionName: 'Standing Order Fulfillments', isExpanded: false }
         ]);
     }
 }

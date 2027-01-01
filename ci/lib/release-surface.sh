@@ -10,10 +10,12 @@
 
 # metadata/ is serialized by the sync tool, which rewrites a `sync` bookkeeping block on every
 # run. Comparing raw bytes therefore fires on commits that changed nothing a consumer sees, so
-# both sides compare the JSON with that block stripped and the keys sorted.
+# both sides compare the JSON with that block stripped and the keys sorted. `_comments` is
+# stripped too: it documents a record in the file, and `mj sync push` writes only `fields`, so a
+# comment edit never reaches a database.
 normalize_metadata_json() {
   jq -S 'def strip:
-           if   type == "object" then with_entries(select(.key != "sync")) | map_values(strip)
+           if   type == "object" then with_entries(select(.key != "sync" and .key != "_comments")) | map_values(strip)
            elif type == "array"  then map(strip)
            else . end;
          strip'

@@ -30,4 +30,10 @@ export const MJ_SERVER_EXTENSIONS: ServerExtensionConfig[] = [
         RootPath: '/webhooks/billcom',
         Settings: {},
     },
+    {
+        Enabled: true,
+        DriverClass: 'OrdersShippingWebhook',
+        RootPath: '/webhooks/shipping',
+        Settings: {},
+    },
 ];

@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "UPS API Credentials",
+  "type": "object",
+  "required": [
+    "clientId",
+    "clientSecret",
+    "environment"
+  ],
+  "properties": {
+    "clientId": {
+      "type": "string",
+      "title": "Client ID",
+      "description": "UPS OAuth2 client ID."
+    },
+    "clientSecret": {
+      "type": "string",
+      "title": "Client Secret",
+      "x-secret": true,
+      "description": "UPS OAuth2 client secret."
+    },
+    "trackAlertCredential": {
+      "type": "string",
+      "title": "Track Alert Credential",
+      "x-secret": true,
+      "description": "Shared secret echoed in UPS Track Alert webhook header."
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "sandbox",
+        "production"
+      ],
+      "title": "Environment",
+      "description": "Target UPS API environment; must match ShippingProviderAccount.IsLiveMode."
+    }
+  },
+  "additionalProperties": false
+}
