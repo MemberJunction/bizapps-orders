@@ -539,6 +539,7 @@ export const PricingChecks: NamedCheck[] = [
         const rule = await md.GetEntityObject<mjBizAppsOrdersProductPriceEntity>(PRODUCT_PRICE_ENTITY, ctx.User);
         rule.NewRecord();
         rule.ProductID = f.Products.WidgetA;
+        rule.Name = "second";
         rule.PricingModel = "PerUnit";
         rule.FeeType = "Standard";
         rule.Amount = 30;

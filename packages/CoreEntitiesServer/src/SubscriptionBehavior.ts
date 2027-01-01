@@ -88,6 +88,8 @@ export interface ExistingSubscription {
     BeneficiaryPersonID?: string | null;
     /** End of the latest term, if any. */
     LatestTermEnd?: Date | null;
+    /** True when the latest term was immediately canceled (cut short rather than running to EndDate). */
+    LatestTermCanceled?: boolean;
     LatestTermNumber?: number | null;
     /** The gateway's id when a payment gateway bills it (E2b): another order must not change it unseen. */
     ProviderSubscriptionID?: string | null;
@@ -883,7 +885,7 @@ export class SubscriptionBehavior {
      */
     protected CanceledCoverageRunning(ctx: SubscriptionPurchaseContext): boolean {
         const existing = ctx.Existing;
-        if (!existing || existing.Status !== 'Canceled' || !existing.LatestTermEnd) return false;
+        if (!existing || existing.Status !== 'Canceled' || !existing.LatestTermEnd || existing.LatestTermCanceled) return false;
         return utcDay(existing.LatestTermEnd).getTime() >= ctx.PurchaseDate.getTime();
     }
 

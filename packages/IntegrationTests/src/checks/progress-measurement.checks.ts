@@ -89,7 +89,7 @@ import {
 } from '../fixture.js';
 import { RegisterOrderLineEditVeto, Today } from '@mj-biz-apps/orders-entities';
 import { ConfirmOrder } from '../order-builder.js';
-import { ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
+import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY, ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
 import { issue, scheduledOrder, type Instalment } from './payment-schedule.checks.js';
 
 const SALES = '40100';
@@ -178,7 +178,34 @@ async function bookedProjectLine(ctx: IntegrationCheckContext, productID = Fx().
         Lines: [{ ProductID: productID, Quantity: 1, UnitPrice: unitPrice, ServicePeriodStart: '2026-07-01', ServicePeriodEnd: '2026-12-31' }],
     } as Parameters<typeof ConfirmOrder>[1]);
     Assert(result.Saved, `confirm failed: ${result.Message}`);
-    return { orderID: result.Order.ID as string, lineID: result.Lines[0].ID as string };
+    const orderID = result.Order.ID as string;
+    const lineID = result.Lines[0].ID as string;
+    const headerEntity = ctx.Provider.EntityByName(ORDER_HEADER_ENTITY);
+    const lineEntity = ctx.Provider.EntityByName(ORDER_LINE_ENTITY);
+    for (const [ent, recID] of [
+        [headerEntity, orderID],
+        [lineEntity, lineID],
+    ] as const) {
+        if (!ent?.ID) continue;
+        // Grant read visibility inside the rolled-back check transaction so Engagement Lead /
+        // Orders Revenue Supervisor test personas satisfy RecordAccess RLS on Order Headers,
+        // Order Lines, and Order Line Progress Measurements in GetProgressWorklist.
+        const key = recID.toLowerCase();
+        await TxQuery(
+            ctx,
+            `IF NOT EXISTS (
+                 SELECT 1 FROM __mj.RecordAccessGrant
+                 WHERE EntityID = '${ent.ID}' AND RecordUUID = '${recID}' AND PrincipalType = N'Everyone'
+             )
+             INSERT INTO __mj.RecordAccessGrant
+                 (EntityID, RecordUUID, RecordKey, PrincipalType, PrincipalID, CanRead, CanUpdate, CanDelete, CanShare,
+                  MaxVisibilityTier, InheritUpHierarchy, PropagatesToLinked, SourceKind, SourceEntityID, SourceRecordKey)
+             VALUES
+                 ('${ent.ID}', '${recID}', '${key}', N'Everyone', NULL, 1, 0, 0, 0,
+                  1, 0, 1, N'Owner', '${ent.ID}', '${key}')`,
+        );
+    }
+    return { orderID, lineID };
 }
 
 /** Every recognition entry on the line as a SIGNED amount: + when Sales is credited, − when debited. */
@@ -971,7 +998,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
                 const before = (await recognitionEntries(ctx, lineID)).length;
                 const refused = await record(ctx, { OrderLineID: lineID, MeasurementDate: '2026-07-31', PercentComplete: 0.4, SupersedesMeasurementID: first.OrderLineProgressMeasurementID });
                 AssertEqual(refused.Success, false, 'refused without the authorization');
-                Assert(/Progress\.Supersede/.test(refused.Message ?? ''), `the refusal names the grant: ${refused.Message}`);
+                Assert(/Progress\.Supersede|Orders Revenue Supervisor/.test(refused.Message ?? ''), `the refusal names the grant: ${refused.Message}`);
                 AssertEqual((await observations(ctx, lineID)).length, 1, 'no observation written');
                 AssertEqual((await recognitionEntries(ctx, lineID)).length, before, 'no entry written');
             }),

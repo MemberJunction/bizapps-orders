@@ -54,15 +54,15 @@ const log = readFileSync(logPath, 'utf8');
 const expected = expectedCounts();
 const expectedTotal = [...expected.values()].reduce((a, b) => a + b, 0);
 
-// The runner prints one ✔/✖ per check and a final tally.
+// The runner prints one ✔/✖ per check and one or more final tallies (when multi-shard logs are merged).
 const ran = (log.match(/^\s*[✔✖]\s/gm) ?? []).length;
-const tally = log.match(/(\d+)\s+passed,\s+(\d+)\s+failed/);
-const passed = tally ? Number(tally[1]) : 0;
-const failed = tally ? Number(tally[2]) : 0;
+const tallies = [...log.matchAll(/(\d+)\s+passed,\s+(\d+)\s+failed/g)];
+const passed = tallies.reduce((sum, m) => sum + Number(m[1]), 0);
+const failed = tallies.reduce((sum, m) => sum + Number(m[2]), 0);
 
 const problems = [];
 
-if (!tally) {
+if (tallies.length === 0) {
     problems.push('the run produced no final tally — it did not finish');
 }
 if (ran < expectedTotal) {

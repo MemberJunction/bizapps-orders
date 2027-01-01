@@ -24,6 +24,7 @@ metadata-tests/sql_logging/
 .ux-harness/
 e2e/omnibus-harness/.ngc-out/
 test-harnesses/.integration.lock
+test-harnesses/.integration.*.lock
 
 # Sample documents written by test-harnesses/invoice-live.mjs so somebody can LOOK at them.
 # Rendered from whatever is in the database at the time; never a source artefact.

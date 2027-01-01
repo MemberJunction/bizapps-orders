@@ -7,16 +7,173 @@
  * one that runs in CI and records results.
  *
  * Usage:
- *   node test-harnesses/integration.mjs                 # every bundle
- *   node test-harnesses/integration.mjs subscriptions   # one or more bundles
- *   node test-harnesses/integration.mjs subscriptions.SB5   # a single check
+ *   node test-harnesses/integration.mjs                   # world + every domain bundle
+ *   node test-harnesses/integration.mjs --world-only      # prerequisite catalog-world only
+ *   node test-harnesses/integration.mjs --shard=1/3       # domain shard 1 of 3 (after --world-only)
+ *   node test-harnesses/integration.mjs --list            # print JSON plan (no DB required)
+ *   node test-harnesses/integration.mjs subscriptions     # one or more bundles
+ *   node test-harnesses/integration.mjs subscriptions.SB5 # a single check
  */
 import path from 'node:path';
-import { importAccountingPackage, importServerPeer } from './resolve-app-packages.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { openSync, closeSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import dotenv from 'dotenv';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+/** Prerequisite world bundle — must run before any sharded domain bundles. */
+export const WORLD_BUNDLES = ['catalog-world'];
+
+/**
+ * Domain bundles in dependency-free order — each owns its own fixture and partitions cleanly across
+ * shards. The three slowest bundles (`entitlements`, `volume`, `subscription-renewal`) occupy
+ * indices 0, 1, 2 so 3-way round-robin sharding (`idx % 3`) spreads them onto 3 distinct workers.
+ */
+export const DOMAIN_BUNDLES = [
+    'entitlements',
+    'volume',
+    'subscription-renewal',
+    'order-booking',
+    'revenue-recognition',
+    'subscriptions',
+    'subscription-cancellation',
+    'payments-rollups',
+    'payment-ledger',
+    'intercompany',
+    'account-credit',
+    'pricing',
+    'promotions',
+    'charges',
+    'tax',
+    'composition',
+    'returns',
+    'gift-cards',
+    'bundles',
+    'fulfillment',
+    'capture-payment',
+    'advance-order-state',
+    'invoicing',
+    'order-status',
+    'payment-terms',
+    'arithmetic-edges',
+    'concurrency',
+    'events',
+    'orders-isa',
+    'line-subscriber',
+    'entitlement-read',
+    'payment-providers',
+    'ach-settlement',
+    'embedded-payment-detail',
+    'payment-schedule',
+    'schedule-replace',
+    'payment-deposit',
+    'contract-reversal',
+    'concessions',
+    'term-extension',
+    'amount-change',
+    'term-shift',
+    'party-roster',
+    'progress-measurement',
+    'outbound-events',
+    'billcom-rail',
+    'service-period-lock',
+    'free-orders',
+    'shipping',
+    'standing-orders',
+];
+
+export const ALL_BUNDLES = [...WORLD_BUNDLES, ...DOMAIN_BUNDLES];
+
+export function ParseShardSpec(spec) {
+    if (typeof spec !== 'string' || !/^\d+\/\d+$/.test(spec.trim())) {
+        return { error: `Invalid --shard spec '${String(spec)}'. Expected K/N (1-indexed), e.g. 1/3.` };
+    }
+    const [idxStr, totalStr] = spec.trim().split('/');
+    const index = Number(idxStr);
+    const total = Number(totalStr);
+    if (!Number.isInteger(index) || !Number.isInteger(total) || total < 1 || index < 1 || index > total) {
+        return { error: `Invalid --shard bounds '${spec}': index must satisfy 1 <= index <= total.` };
+    }
+    return { index, total };
+}
+
+export function PartitionBundles(bundles, shard) {
+    if (!shard) return [...bundles];
+    return bundles.filter((_, idx) => idx % shard.total === shard.index - 1);
+}
+
+function parseCliArgs(argv) {
+    const only = [];
+    let listOnly = false;
+    let worldOnly = false;
+    let shard = null;
+
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        if (arg === '--list') {
+            listOnly = true;
+        } else if (arg === '--world-only') {
+            worldOnly = true;
+        } else if (arg === '--shard') {
+            const val = argv[i + 1];
+            if (!val || val.startsWith('-')) {
+                console.error('--shard requires a K/N value (e.g. --shard 1/3).');
+                process.exit(2);
+            }
+            const parsed = ParseShardSpec(val);
+            if (parsed.error) {
+                console.error(parsed.error);
+                process.exit(2);
+            }
+            shard = parsed;
+            i++;
+        } else if (arg.startsWith('--shard=')) {
+            const parsed = ParseShardSpec(arg.slice('--shard='.length));
+            if (parsed.error) {
+                console.error(parsed.error);
+                process.exit(2);
+            }
+            shard = parsed;
+        } else if (arg.startsWith('-')) {
+            console.error(`Unknown option: ${arg}`);
+            process.exit(2);
+        } else {
+            only.push(arg);
+        }
+    }
+
+    if (worldOnly && shard) {
+        console.error('--world-only cannot be combined with --shard.');
+        process.exit(2);
+    }
+
+    return { only, listOnly, worldOnly, shard };
+}
+
+const { only, listOnly, worldOnly, shard } = parseCliArgs(process.argv.slice(2));
+const requested = only.length
+    ? only
+    : worldOnly
+        ? WORLD_BUNDLES
+        : shard
+            ? PartitionBundles(DOMAIN_BUNDLES, shard)
+            : ALL_BUNDLES;
+
+if (listOnly) {
+    console.log(JSON.stringify({
+        worldBundles: WORLD_BUNDLES,
+        domainBundles: DOMAIN_BUNDLES,
+        shard: shard ? `${shard.index}/${shard.total}` : null,
+        worldOnly,
+        selected: requested,
+    }, null, 2));
+    process.exit(0);
+}
+
+const dotenv = await import('dotenv');
+dotenv.default.config({ path: path.resolve(here, '..', '.env'), quiet: true });
+
+const { importAccountingPackage, importServerPeer } = await import('./resolve-app-packages.mjs');
 
 // Resolve `mssql` from `@memberjunction/sqlserver-dataprovider` so `pool` and
 // `setupSQLServerClient(pool)` always share the exact same `mssql`/`tedious` major
@@ -24,23 +181,16 @@ import dotenv from 'dotenv';
 const requireFromSqlProvider = createRequire(import.meta.resolve('@memberjunction/sqlserver-dataprovider'));
 const sql = requireFromSqlProvider('mssql');
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(here, '..', '.env'), quiet: true });
-
 /**
- * ONE RUN AT A TIME, ENFORCED.
+ * ONE RUN PER DATABASE AT A TIME, ENFORCED.
  *
- * Two concurrent runs fight over `OrderSequence`, which every confirm takes under
- * UPDLOCK/HOLDLOCK to mint a gap-free order number. The loser times out at 15s and the failure
- * surfaces as `Error executing SQL` on confirm — which reads exactly like a broken engine. It cost
- * an hour of chasing nine phantom defects that were really one lock.
- *
- * The lock is CORRECT; the contention proves it works. What is wrong is finding out this way, so a
- * second run is refused up front with the reason rather than allowed to produce a misleading
- * result. A stale lock from a killed run is detected by checking whether the recorded pid is still
- * alive, so a crash does not require manual cleanup.
+ * Two concurrent runs against the SAME database fight over `OrderSequence`, which every confirm
+ * takes under UPDLOCK/HOLDLOCK to mint a gap-free order number. Scoping the lock file by database
+ * name keeps that protection intact locally while letting CI execute shards in parallel against
+ * separate cloned databases (e.g. `orders_s1`, `orders_s2`, `orders_s3`).
  */
-const LOCK = path.resolve(here, '.integration.lock');
+const lockDbSuffix = (process.env.DB_DATABASE || 'default').replace(/[^A-Za-z0-9_.-]/g, '_');
+const LOCK = path.resolve(here, `.integration.${lockDbSuffix}.lock`);
 
 function acquireLock() {
     try {
@@ -92,66 +242,6 @@ process.on('exit', releaseLock);
 for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => { releaseLock(); process.exit(130); });
 }
-
-/** Bundles in dependency-free order — each owns its own fixture, so order is presentational. */
-const ALL_BUNDLES = [
-    'catalog-world',
-    'order-booking',
-    'revenue-recognition',
-    'subscriptions',
-    'subscription-cancellation',
-    'subscription-renewal',
-    'payments-rollups',
-    'payment-ledger',
-    'intercompany',
-    'account-credit',
-    'pricing',
-    'promotions',
-    'charges',
-    'tax',
-    'composition',
-    'returns',
-    'gift-cards',
-    'bundles',
-    'fulfillment',
-    'capture-payment',
-    'advance-order-state',
-    'invoicing',
-    'order-status',
-    'payment-terms',
-    'arithmetic-edges',
-    'concurrency',
-    'events',
-    'orders-isa',
-    'line-subscriber',
-    // Last on purpose: it is the slowest bundle by an order of magnitude (hundreds of confirms), so
-    // a failure anywhere else surfaces before the run settles in to build populations.
-    'entitlements',
-    'entitlement-read',
-    'payment-providers',
-    'ach-settlement',
-    'embedded-payment-detail',
-    'payment-schedule',
-    'schedule-replace',
-    'payment-deposit',
-    'contract-reversal',
-    'concessions',
-    'term-extension',
-    'amount-change',
-    'term-shift',
-    'party-roster',
-    'progress-measurement',
-    'outbound-events',
-    'billcom-rail',
-    'service-period-lock',
-    'free-orders',
-    'shipping',
-    'standing-orders',
-    'volume',
-];
-
-const args = process.argv.slice(2);
-const only = args.filter((a) => !a.startsWith('-'));
 
 const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_PLATFORM } = process.env;
 const isPostgres = (DB_PLATFORM ?? '').trim().toLowerCase() === 'postgresql';
@@ -271,7 +361,6 @@ const baseContext = {
     Storage: undefined,
 };
 
-const requested = only.length ? only : ALL_BUNDLES;
 let pass = 0;
 let fail = 0;
 const failures = [];
@@ -346,6 +435,10 @@ if (failures.length && process.env.IT_VERBOSE) {
     for (const f of failures) console.log(`\n--- ${f.Id} ---\n${f.stack}`);
 }
 
-console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} passed, ${fail} failed\n`);
+console.log(`\n${fail === 0 && pass > 0 ? '✅' : '❌'} ${pass} passed, ${fail} failed\n`);
 await closePool();
+if (pass === 0 && fail === 0) {
+    console.error('ERROR: 0 integration checks executed (vacuous pass prevented).');
+    process.exit(1);
+}
 process.exit(fail === 0 ? 0 : 1);
