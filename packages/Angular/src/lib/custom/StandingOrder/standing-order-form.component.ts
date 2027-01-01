@@ -15,11 +15,16 @@ import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { NavigationService } from '@memberjunction/ng-shared';
 import type { TabConfig } from '@memberjunction/ng-ui-components';
 import {
+    GIFT_CARD_SIGNATURE_MAX_LENGTH,
+    GIFT_MESSAGE_MAX_LENGTH,
     LoadOrdersEngine,
+    NormalizeGiftText,
     OrdersEngine,
     OrdersResolveStandingOrderHoldOperation,
     OrdersRunStandingOrdersOperation,
     RequireUUID,
+    ResolveEffectiveGiftNote,
+    type EffectiveGiftNote,
     type OrdersRunStandingOrdersOutput,
     type mjBizAppsOrdersPaymentTermsTypeEntity,
     type mjBizAppsOrdersProductEntity,
@@ -133,6 +138,8 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
     public NewLineMaxEditions: number | null = null;
     public EditingLineID: string | null = null;
     public SavingLine = false;
+    public readonly GiftMessageMaxLength = GIFT_MESSAGE_MAX_LENGTH;
+    public readonly GiftCardSignatureMaxLength = GIFT_CARD_SIGNATURE_MAX_LENGTH;
     public CustomerPaymentMethods: Array<{ ID: string; DisplayLabel: string | null }> = [];
     public RetryPaymentMethodID = '';
     /** F-2 (Cycle 4): Per-hold operator confirmation that no gateway charge exists before Skip/Cancel on PaymentOutcomeUnknown. */
@@ -517,6 +524,39 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         return line.Status ?? this.record?.Status ?? 'Active';
     }
 
+    public EffectiveGiftNoteForLine(line: mjBizAppsOrdersStandingOrderLineEntity): EffectiveGiftNote {
+        return ResolveEffectiveGiftNote(line, this.record);
+    }
+
+    public HasLineGiftOverride(line: mjBizAppsOrdersStandingOrderLineEntity): boolean {
+        return NormalizeGiftText(line.GiftMessage) !== null || NormalizeGiftText(line.GiftCardSignature) !== null;
+    }
+
+    public SetHeaderGiftField(field: 'GiftMessage' | 'GiftCardSignature', value: string): void {
+        if (!this.record) return;
+        this.record[field] = NormalizeGiftText(value);
+        this.cdr.markForCheck();
+    }
+
+    public SetLineGiftField(
+        line: mjBizAppsOrdersStandingOrderLineEntity,
+        field: 'GiftMessage' | 'GiftCardSignature',
+        value: string,
+    ): void {
+        line[field] = NormalizeGiftText(value);
+        this.cdr.markForCheck();
+    }
+
+    public get LineGiftMessagePlaceholder(): string {
+        const inherited = NormalizeGiftText(this.record?.GiftMessage);
+        return inherited ? `Inherits header: "${inherited}"` : 'Inherit standing order default';
+    }
+
+    public get LineGiftSignaturePlaceholder(): string {
+        const inherited = NormalizeGiftText(this.record?.GiftCardSignature);
+        return inherited ? `Inherits header: ${inherited}` : 'Inherit standing order default';
+    }
+
     public FormatDateInput(val: Date | string | null | undefined): string {
         if (!val) return '';
         const d = val instanceof Date ? val : new Date(val);
@@ -568,6 +608,8 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         this.LineError = null;
         this.cdr.markForCheck();
         try {
+            line.GiftMessage = NormalizeGiftText(line.GiftMessage);
+            line.GiftCardSignature = NormalizeGiftText(line.GiftCardSignature);
             if (!(await line.Save())) {
                 throw new Error(line.LatestResult?.CompleteMessage || 'Could not save standing order line.');
             }

@@ -484,7 +484,7 @@ export class BizAppsShipmentTrackingTimelineComponent implements OnInit, OnChang
             const meta = l.OrderLineID ? orderLineInfoById.get(l.OrderLineID.toLowerCase()) : undefined;
             return {
                 ID: String(l.ID ?? ''),
-                ProductName: meta?.Product ?? String(l.OrderLine ?? l.OrderLineID ?? ''),
+                ProductName: meta?.Product ?? String(l.OrderLineID ?? ''),
                 Quantity: Number(l.Quantity ?? 0),
                 OrderLineQuantity: meta?.Quantity || Number(l.Quantity ?? 0),
                 FulfillmentStatus: meta?.FulfillmentStatus ?? (this.Shipment?.CarrierAcceptedAt ? 'Fulfilled' : 'Pending'),

@@ -1343,6 +1343,7 @@ export {
     RaiseShipmentExceptionTask,
     RecordManualShipmentEvent,
     RenderPackingSlipTemplate,
+    type PackingSlipLineView,
     RetryShipmentLabels,
     SHIPMENT_EXCEPTION_TASK_TYPE_CODE,
     UseShippingFileStorage,
@@ -1396,6 +1397,20 @@ export {
     StandingOrderEntityServer,
     StandingOrderLineEntityServer,
 } from './StandingOrderEntityServers.js';
+export {
+    GIFT_CARD_SIGNATURE_MAX_LENGTH,
+    GIFT_MESSAGE_MAX_LENGTH,
+    NormalizeGiftText,
+    PropagateStandingOrderGiftNotes,
+    ResolveEffectiveGiftNote,
+} from '@mj-biz-apps/orders-entities';
+export type {
+    EffectiveGiftNote,
+    GiftNoteFields,
+    PropagatedOrderGiftNotes,
+    StandingOrderGiftPropagationItem,
+} from '@mj-biz-apps/orders-entities';
+
 export {
     LoadStandingOrderOperations,
     PauseStandingOrdersForSignalOperation,

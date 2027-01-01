@@ -21,7 +21,8 @@ export class mjBizAppsOrdersPaymentTermsTypeFormComponent extends BaseFormCompon
             { sectionKey: 'mJBizAppsOrdersOrderHeaders', sectionName: 'Order Headers', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersCustomerPaymentTerms', sectionName: 'Customer Payment Terms', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersOrderConcessionsPriorPaymentTermsTypeID', sectionName: 'Order Concessions (Prior Payment Terms Type ID)', isExpanded: false },
-            { sectionKey: 'mJBizAppsOrdersOrderConcessionsNewPaymentTermsTypeID', sectionName: 'Order Concessions (New Payment Terms Type ID)', isExpanded: false }
+            { sectionKey: 'mJBizAppsOrdersOrderConcessionsNewPaymentTermsTypeID', sectionName: 'Order Concessions (New Payment Terms Type ID)', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersStandingOrders', sectionName: 'Standing Orders', isExpanded: false }
         ]);
     }
 }

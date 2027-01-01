@@ -414,6 +414,24 @@ export interface OrdersCancelExternalInvoiceOutput {
     CanceledAt?: string | null;
 }
 
+export interface OrdersCancelShipmentInput {
+    OrderShipmentID: string;
+    Reason?: string | null;
+    /** Explicit operator confirmation that the carrier portal was checked and no active label exists before closing a ManualReviewRequired / CancelRequested shipment. */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional operator audit note recorded alongside ConfirmNoExistingLabel. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface OrdersCancelShipmentOutput {
+    Success: boolean;
+    Message?: string;
+    OrderShipmentID: string;
+    Status: string;
+    Outcome: 'Cancelled' | 'Voided' | 'AlreadyVoided' | 'AlreadyTendered' | 'Refused';
+    ExceptionTaskID?: string | null;
+}
+
 /**
  * Input for `Orders.CancelSubscription`.
  *
@@ -991,6 +1009,48 @@ export interface OrdersCreateOrderFromProviderPaymentOutput {
     PaymentNumber?: string | null;
     /** The charge's gross amount, which the order totals and the payment records. */
     Amount?: number | null;
+}
+
+export interface OrdersCreateShipmentLabelsInput {
+    OrderShipmentIDs: string[];
+    Preview?: boolean;
+    /** Manual driver only: tracking number keyed by OrderShipmentID. */
+    ManualTrackingNumbers?: Record<string, string>;
+    /**
+     * Explicit operator attestation that they verified in the carrier portal that no label was
+     * created for a `ManualReviewRequired` shipment before authorizing a fresh purchase.
+     */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface CreatedShipmentLabelEntry {
+    OrderShipmentID: string;
+    Status: string;
+    TrackingNumber?: string | null;
+    CarrierCode?: string | null;
+    LabelFileID?: string | null;
+    LabelURL?: string | null;
+    ErrorCode?: string | null;
+    Error?: string | null;
+}
+
+export interface ThrottledShipmentEntry {
+    OrderShipmentID: string;
+    ShippingProviderAccountID: string;
+    WeeklyLimit: number;
+    UsedThisWeek: number;
+}
+
+export interface OrdersCreateShipmentLabelsOutput {
+    Success: boolean;
+    Message?: string;
+    Preview: boolean;
+    Created: CreatedShipmentLabelEntry[];
+    Failed: CreatedShipmentLabelEntry[];
+    Throttled: ThrottledShipmentEntry[];
+    RemainingWeeklyQuota?: number | null;
 }
 
 /**
@@ -1887,6 +1947,36 @@ export interface OrdersGetRenewalWorklistOutput {
     PassNextRunAt?: string | null;
 }
 
+export interface OrdersGetShipmentDocumentsInput {
+    OrderShipmentIDs: string[];
+    IncludePackingSlips?: boolean;
+}
+
+export interface ShipmentDocumentItem {
+    OrderShipmentID: string;
+    Format: 'PDF' | 'PNG' | 'ZPL';
+    LabelFileID?: string | null;
+    LabelURL?: string | null;
+    LabelContentBase64?: string | null;
+    LabelContentType?: string | null;
+    PackingSlipFileID?: string | null;
+    RawZPL?: string | null;
+    PackingSlipHTML?: string | null;
+}
+
+export interface ShipmentDocumentFailure {
+    OrderShipmentID?: string | null;
+    Error: string;
+}
+
+export interface OrdersGetShipmentDocumentsOutput {
+    Success: boolean;
+    Message?: string;
+    MergedFileID?: string | null;
+    Documents: ShipmentDocumentItem[];
+    Failures?: ShipmentDocumentFailure[];
+}
+
 /**
  * Input for `Orders.IssueExternalInvoice`.
  *
@@ -2054,6 +2144,61 @@ export interface ListEntitlementsOutput {
     Items: ListedEntitlement[];
 }
 
+export interface OrdersPauseStandingOrdersForSignalInput {
+    OrganizationID?: string | null;
+    PersonID?: string | null;
+    SignalType: string;
+    Reason: string;
+    EvidenceURL?: string | null;
+    SignalID: string;
+    SourceEntityID?: string | null;
+    SourceRecordID?: string | null;
+}
+
+export interface OrdersPauseStandingOrdersForSignalOutput {
+    Success: boolean;
+    Message?: string;
+    PausedStandingOrderIDs: string[];
+    AlreadyPausedStandingOrderIDs: string[];
+    TaskIDs: string[];
+}
+
+export interface PlannedShipmentLineInput {
+    OrderLineID: string;
+    Quantity: number;
+}
+
+export interface PlannedShipmentBoxInput {
+    OrderShipmentID?: string | null;
+    ShippingProviderAccountID?: string | null;
+    CarrierCode?: string | null;
+    ServiceLevel?: string | null;
+    WeightValue?: number | null;
+    WeightUnit?: 'LB' | 'KG' | null;
+    DimensionsJSON?: string | null;
+    Notes?: string | null;
+    Lines: PlannedShipmentLineInput[];
+}
+
+export interface OrdersPlanShipmentsInput {
+    OrderHeaderID: string;
+    Boxes: PlannedShipmentBoxInput[];
+}
+
+export interface PlannedShipmentSummary {
+    OrderShipmentID: string;
+    PackageSequence: number;
+    Status: string;
+    ShippingProviderAccountID: string;
+    LineCount: number;
+}
+
+export interface OrdersPlanShipmentsOutput {
+    Success: boolean;
+    Message?: string;
+    Shipments: PlannedShipmentSummary[];
+}
+
 /**
  * Input for `Orders.PollExternalPayments`.
  *
@@ -2111,6 +2256,23 @@ export interface OrdersPollExternalPaymentsOutput {
     Outcomes: ExternalPaymentOutcome[];
     NewWatermarks: Array<{ PaymentProviderID: string; Watermark: string | null }>;
     PreviewedOnly: boolean;
+}
+
+export interface OrdersPollShipmentTrackingInput {
+    ShippingProviderAccountID?: string | null;
+    OrderShipmentIDs?: string[];
+    MaxCount?: number;
+    Preview?: boolean;
+}
+
+export interface OrdersPollShipmentTrackingOutput {
+    Success: boolean;
+    Message?: string;
+    Preview: boolean;
+    Polled: number;
+    EventsRecorded: number;
+    StatusChanges: number;
+    Errors: Array<{ OrderShipmentID: string; Error: string }>;
 }
 
 /**
@@ -2588,6 +2750,26 @@ export interface RefundRequestDecisionOutput {
     Status?: string;
 }
 
+export interface OrdersRecordShipmentEventInput {
+    OrderShipmentID: string;
+    EventCode: 'LabelCreated' | 'DroppedOff' | 'InTransit' | 'OutForDelivery' | 'Delivered' | 'Exception' | 'Cancelled' | 'Returned';
+    EventAt?: string | null;
+    Description?: string | null;
+    LocationCity?: string | null;
+    LocationStateProvince?: string | null;
+    LocationPostalCode?: string | null;
+    LocationCountry?: string | null;
+    SignedBy?: string | null;
+}
+
+export interface OrdersRecordShipmentEventOutput {
+    Success: boolean;
+    Message?: string;
+    OrderShipmentEventID?: string | null;
+    NewStatus?: string | null;
+    FulfilledOrderLineIDs: string[];
+}
+
 /**
  * Input for `Orders.RefundPayment`.
  *
@@ -2650,6 +2832,11 @@ export interface ReplacePaymentScheduleAllocation {
     Amount: number;
     /** The percent of the line the user entered, above 0 and up to 100. Kept for display; `Amount` is what is billed. */
     Percent?: number | null;
+    /**
+     * Optional invoice text for this allocated line on this instalment, up to 500 characters (golive #510).
+     * Null or empty falls back to the order line's invoice text, then the product name.
+     */
+    InvoiceText?: string | null;
 }
 
 /**
@@ -2739,6 +2926,8 @@ export interface ReplacedPaymentScheduleAllocation {
     OrderLineID: string;
     Amount: number;
     Percent?: number | null;
+    /** Optional invoice text for this allocated line on this instalment; null falls back to the order line or product name. */
+    InvoiceText?: string | null;
 }
 
 /** One instalment of the order's schedule after the call. */
@@ -2932,6 +3121,121 @@ export interface OrdersResolveChargeExceptionOutput {
     PaymentNumber?: string | null;
     /** The charge's gross amount. */
     Amount?: number | null;
+}
+
+export interface OrdersResolveStandingOrderHoldInput {
+    StandingOrderFulfillmentIDs: string[];
+    Action: 'Retry' | 'Skip' | 'Cancel';
+    NewCustomerPaymentMethodID?: string | null;
+    Notes?: string | null;
+    /** Explicit operator confirmation that the payment gateway was checked and no charge exists for a PaymentOutcomeUnknown hold before Retry, Skip, or Cancel. */
+    ConfirmNoExistingCharge?: boolean;
+    /** Required or optional operator note recorded alongside ConfirmNoExistingCharge. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface ResolvedStandingOrderHoldEntry {
+    StandingOrderFulfillmentID: string;
+    NewStatus: string;
+    OrderHeaderID?: string | null;
+    Message?: string | null;
+}
+
+export interface OrdersResolveStandingOrderHoldOutput {
+    Success: boolean;
+    Message?: string;
+    Resolved: ResolvedStandingOrderHoldEntry[];
+    Failures: Array<{ StandingOrderFulfillmentID: string; Error: string }>;
+}
+
+export interface OrdersRetryShipmentLabelsInput {
+    OrderShipmentIDs?: string[];
+    MaxCount?: number;
+    Preview?: boolean;
+    /**
+     * Explicit operator attestation that they verified in the carrier portal that no label exists
+     * for an explicitly-named `ManualReviewRequired` shipment before retrying or finishing cancel.
+     */
+    ConfirmNoExistingLabel?: boolean;
+    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
+    OperatorConfirmationNote?: string | null;
+}
+
+export interface OrdersRetryShipmentLabelsOutput {
+    Success: boolean;
+    Message?: string;
+    Preview: boolean;
+    Attempted: number;
+    Succeeded: number;
+    Adopted: number;
+    Failed: number;
+    Throttled: number;
+}
+
+export interface OrdersRunStandingOrdersInput {
+    /** Business day YYYY-MM-DD; defaults to today in the business time zone. */
+    AsOfDate?: string;
+    /** Report proposed orders without writing orders, fulfillments, or charging cards. */
+    Preview?: boolean;
+    /** Optional targeted standing order IDs (also bypasses the biweekly interval check). */
+    StandingOrderIDs?: string[];
+    /** Safety cap on orders placed per pass. */
+    MaxCount?: number;
+}
+
+export interface ProposedStandingOrderLine {
+    StandingOrderID: string;
+    StandingOrderLineID: string;
+    ProductID: string;
+    EditionNumber?: number | null;
+    Quantity: number;
+    UnitPrice: number;
+    CapExceeded: boolean;
+}
+
+export interface ProposedStandingOrderSkipped {
+    StandingOrderLineID: string;
+    ProductID: string;
+    Reason: string;
+}
+
+export interface ProposedStandingOrderGroup {
+    GroupKey: string;
+    CompanyID: string;
+    BillToPersonID?: string | null;
+    BillToOrganizationID?: string | null;
+    ShipToAddressID: string;
+    PaymentMode: 'Free' | 'SavedCard' | 'InvoiceTerms';
+    IsFreeOrder: boolean;
+    Lines: ProposedStandingOrderLine[];
+    Skipped: ProposedStandingOrderSkipped[];
+    EstimatedTotal: number;
+}
+
+export interface PlacedStandingOrderResult {
+    OrderHeaderID: string;
+    OrderNumber: string;
+    Status: 'Confirmed' | 'Draft';
+    Charged: boolean;
+    PaymentMode: 'Free' | 'SavedCard' | 'InvoiceTerms';
+}
+
+export interface HeldStandingOrderResult {
+    StandingOrderID: string;
+    StandingOrderLineID?: string | null;
+    OrderHeaderID?: string | null;
+    Reason: string;
+    TaskID?: string | null;
+}
+
+export interface OrdersRunStandingOrdersOutput {
+    Success: boolean;
+    Message: string;
+    IntervalSkipped?: boolean;
+    ProposedOrders: ProposedStandingOrderGroup[];
+    Placed: PlacedStandingOrderResult[];
+    Held: HeldStandingOrderResult[];
+    Failures: Array<{ StandingOrderID: string; Error: string }>;
 }
 
 /**
@@ -3285,6 +3589,23 @@ export class OrdersCancelExternalInvoiceOperation extends BaseRemotableOperation
 }
 
 // ============================================================
+// Orders.CancelShipment — Cancel Shipment
+// ============================================================
+/**
+ * Cancel Shipment
+ * Cancels a Pending shipment locally or voids a LabelCreated label at the carrier; raises a linked ORDERS_SHIPMENT_EXCEPTION Task if AlreadyTendered.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.CancelShipment'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersCancelShipmentOperation extends BaseRemotableOperation<OrdersCancelShipmentInput, OrdersCancelShipmentOutput> {
+    public readonly OperationKey = "Orders.CancelShipment";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_662df76b464b9340";
+}
+
+// ============================================================
 // Orders.CancelSubscription — Cancel Subscription
 // ============================================================
 /**
@@ -3404,6 +3725,23 @@ export class OrdersCreateOrderFromProviderPaymentOperation extends BaseRemotable
 }
 
 // ============================================================
+// Orders.CreateShipmentLabels — Create Shipment Labels
+// ============================================================
+/**
+ * Create Shipment Labels
+ * Purchases shipping labels for Pending shipments with atomic leases, MJ Credentials resolution, and weekly label batch throttling.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.CreateShipmentLabels'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersCreateShipmentLabelsOperation extends BaseRemotableOperation<OrdersCreateShipmentLabelsInput, OrdersCreateShipmentLabelsOutput> {
+    public readonly OperationKey = "Orders.CreateShipmentLabels";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_825eeeb689f92595";
+}
+
+// ============================================================
 // Orders.DetectOverlappingSubscriptions — Detect Overlapping Subscriptions
 // ============================================================
 /**
@@ -3519,7 +3857,7 @@ export class OrdersGetFulfillmentQueueOperation extends BaseRemotableOperation<O
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:read";
     public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_d7aa2a7dd8eda8a4";
+    public readonly ContractFingerprint = "ro_fp_abf9886d7d6e978c";
 }
 
 // ============================================================
@@ -3591,6 +3929,23 @@ export class OrdersGetRenewalWorklistOperation extends BaseRemotableOperation<Or
 }
 
 // ============================================================
+// Orders.GetShipmentDocuments — Get Shipment Documents
+// ============================================================
+/**
+ * Get Shipment Documents
+ * Returns shipping labels and rendered packing slips (merged PDF file or raw ZPL for thermal printers).
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.GetShipmentDocuments'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersGetShipmentDocumentsOperation extends BaseRemotableOperation<OrdersGetShipmentDocumentsInput, OrdersGetShipmentDocumentsOutput> {
+    public readonly OperationKey = "Orders.GetShipmentDocuments";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:read";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_ede81082a19e8af5";
+}
+
+// ============================================================
 // Orders.IssueExternalInvoice — Issue External Invoice
 // ============================================================
 /**
@@ -3642,6 +3997,40 @@ export class OrdersListEntitlementsOperation extends BaseRemotableOperation<List
 }
 
 // ============================================================
+// Orders.PauseStandingOrdersForSignal — Pause Standing Orders For Signal
+// ============================================================
+/**
+ * Pause Standing Orders For Signal
+ * Idempotent CRM signal hook that pauses active standing orders for a party and creates linked ORDERS_STANDING_ORDER_REVIEW Tasks.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.PauseStandingOrdersForSignal'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersPauseStandingOrdersForSignalOperation extends BaseRemotableOperation<OrdersPauseStandingOrdersForSignalInput, OrdersPauseStandingOrdersForSignalOutput> {
+    public readonly OperationKey = "Orders.PauseStandingOrdersForSignal";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_4094e27f4b9c7932";
+}
+
+// ============================================================
+// Orders.PlanShipments — Plan Shipments
+// ============================================================
+/**
+ * Plan Shipments
+ * Creates or edits Pending OrderShipments and their OrderShipmentLine box splits for a confirmed order.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.PlanShipments'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersPlanShipmentsOperation extends BaseRemotableOperation<OrdersPlanShipmentsInput, OrdersPlanShipmentsOutput> {
+    public readonly OperationKey = "Orders.PlanShipments";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6be1813625a0612e";
+}
+
+// ============================================================
 // Orders.PollExternalPayments — Poll External Payments
 // ============================================================
 /**
@@ -3656,6 +4045,23 @@ export class OrdersPollExternalPaymentsOperation extends BaseRemotableOperation<
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
     public readonly ContractFingerprint = "ro_fp_b228aa7da61c351c";
+}
+
+// ============================================================
+// Orders.PollShipmentTracking — Poll Shipment Tracking
+// ============================================================
+/**
+ * Poll Shipment Tracking
+ * Polls active open shipments across carriers using LastTrackedAt watermarks and ingests deduplicated tracking events.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.PollShipmentTracking'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersPollShipmentTrackingOperation extends BaseRemotableOperation<OrdersPollShipmentTrackingInput, OrdersPollShipmentTrackingOutput> {
+    public readonly OperationKey = "Orders.PollShipmentTracking";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_3ed60f8521e5f93d";
 }
 
 // ============================================================
@@ -3761,6 +4167,23 @@ export class OrdersRecordRefundRequestDecisionOperation extends BaseRemotableOpe
 }
 
 // ============================================================
+// Orders.RecordShipmentEvent — Record Shipment Event
+// ============================================================
+/**
+ * Record Shipment Event
+ * Records a manual tracking milestone on a Manual shipment, advancing status and triggering Orders.FulfillOrderLines on carrier possession.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RecordShipmentEvent'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRecordShipmentEventOperation extends BaseRemotableOperation<OrdersRecordShipmentEventInput, OrdersRecordShipmentEventOutput> {
+    public readonly OperationKey = "Orders.RecordShipmentEvent";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_7271a0c4638fe83b";
+}
+
+// ============================================================
 // Orders.RefundPayment — Refund Payment
 // ============================================================
 /**
@@ -3791,7 +4214,7 @@ export class OrdersReplacePaymentScheduleOperation extends BaseRemotableOperatio
     public readonly ExecutionMode = 'Sync' as const;
     public readonly RequiredScope = "orders:write";
     public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_1de7c7a9217a0414";
+    public readonly ContractFingerprint = "ro_fp_26e58896bb367f0c";
 }
 
 // ============================================================
@@ -3863,6 +4286,57 @@ export class OrdersResolveChargeExceptionOperation extends BaseRemotableOperatio
 }
 
 // ============================================================
+// Orders.ResolveStandingOrderHold — Resolve Standing Order Hold
+// ============================================================
+/**
+ * Resolve Standing Order Hold
+ * Resolves Held StandingOrderFulfillment rows by retrying charge/pricing, skipping, or cancelling.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.ResolveStandingOrderHold'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersResolveStandingOrderHoldOperation extends BaseRemotableOperation<OrdersResolveStandingOrderHoldInput, OrdersResolveStandingOrderHoldOutput> {
+    public readonly OperationKey = "Orders.ResolveStandingOrderHold";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6ebe290c7fa01dec";
+}
+
+// ============================================================
+// Orders.RetryShipmentLabels — Retry Shipment Labels
+// ============================================================
+/**
+ * Retry Shipment Labels
+ * Sweeps due LabelFailed and expired LabelRequested shipments (checking carrier reference before retrying to avoid orphan labels).
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RetryShipmentLabels'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRetryShipmentLabelsOperation extends BaseRemotableOperation<OrdersRetryShipmentLabelsInput, OrdersRetryShipmentLabelsOutput> {
+    public readonly OperationKey = "Orders.RetryShipmentLabels";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_968b626d4d568487";
+}
+
+// ============================================================
+// Orders.RunStandingOrders — Run Standing Orders
+// ============================================================
+/**
+ * Run Standing Orders
+ * Evaluates active standing orders, qualifies newest unreleased editions, groups by customer/address/payment mode, prices with engine, and places or holds orders.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'Orders.RunStandingOrders'. This generated base provides the typed contract only (client-safe).
+ */
+export class OrdersRunStandingOrdersOperation extends BaseRemotableOperation<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput> {
+    public readonly OperationKey = "Orders.RunStandingOrders";
+    public readonly ExecutionMode = 'LongRunning' as const;
+    public readonly RequiredScope = "orders:write";
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_2b76f58eac91eb14";
+}
+
+// ============================================================
 // Orders.SendExternalInvoices — Send External Invoices
 // ============================================================
 /**
@@ -3930,382 +4404,3 @@ export class OrdersWithdrawRefundRequestOperation extends BaseRemotableOperation
     public readonly ContractFingerprint = "ro_fp_5804838160095c8b";
 }
 
-
-// ═══ Shipping Engine & Standing Orders Remote Operations (v2 Omnibus) ═══
-
-export interface PlannedShipmentLineInput {
-    OrderLineID: string;
-    Quantity: number;
-}
-
-export interface PlannedShipmentBoxInput {
-    OrderShipmentID?: string | null;
-    ShippingProviderAccountID?: string | null;
-    CarrierCode?: string | null;
-    ServiceLevel?: string | null;
-    WeightValue?: number | null;
-    WeightUnit?: 'LB' | 'KG' | null;
-    DimensionsJSON?: string | null;
-    Notes?: string | null;
-    Lines: PlannedShipmentLineInput[];
-}
-
-export interface OrdersPlanShipmentsInput {
-    OrderHeaderID: string;
-    Boxes: PlannedShipmentBoxInput[];
-}
-
-export interface PlannedShipmentSummary {
-    OrderShipmentID: string;
-    PackageSequence: number;
-    Status: string;
-    ShippingProviderAccountID: string;
-    LineCount: number;
-}
-
-export interface OrdersPlanShipmentsOutput {
-    Success: boolean;
-    Message?: string;
-    Shipments: PlannedShipmentSummary[];
-}
-
-export class OrdersPlanShipmentsOperation extends BaseRemotableOperation<OrdersPlanShipmentsInput, OrdersPlanShipmentsOutput> {
-    public readonly OperationKey = "Orders.PlanShipments";
-    public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_ff54df782cbd552a";
-}
-
-export interface OrdersCreateShipmentLabelsInput {
-    OrderShipmentIDs: string[];
-    Preview?: boolean;
-    /** Manual driver only: tracking number keyed by OrderShipmentID. */
-    ManualTrackingNumbers?: Record<string, string>;
-    /**
-     * Explicit operator attestation that they verified in the carrier portal that no label was
-     * created for a `ManualReviewRequired` shipment before authorizing a fresh purchase.
-     */
-    ConfirmNoExistingLabel?: boolean;
-    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
-    OperatorConfirmationNote?: string | null;
-}
-
-export interface CreatedShipmentLabelEntry {
-    OrderShipmentID: string;
-    Status: string;
-    TrackingNumber?: string | null;
-    CarrierCode?: string | null;
-    LabelFileID?: string | null;
-    LabelURL?: string | null;
-    ErrorCode?: string | null;
-    Error?: string | null;
-}
-
-export interface ThrottledShipmentEntry {
-    OrderShipmentID: string;
-    ShippingProviderAccountID: string;
-    WeeklyLimit: number;
-    UsedThisWeek: number;
-}
-
-export interface OrdersCreateShipmentLabelsOutput {
-    Success: boolean;
-    Message?: string;
-    Preview: boolean;
-    Created: CreatedShipmentLabelEntry[];
-    Failed: CreatedShipmentLabelEntry[];
-    Throttled: ThrottledShipmentEntry[];
-    RemainingWeeklyQuota?: number | null;
-}
-
-export class OrdersCreateShipmentLabelsOperation extends BaseRemotableOperation<OrdersCreateShipmentLabelsInput, OrdersCreateShipmentLabelsOutput> {
-    public readonly OperationKey = "Orders.CreateShipmentLabels";
-    public readonly ExecutionMode = 'LongRunning' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_48bf52ec88bc8767";
-}
-
-export interface OrdersGetShipmentDocumentsInput {
-    OrderShipmentIDs: string[];
-    IncludePackingSlips?: boolean;
-}
-
-export interface ShipmentDocumentItem {
-    OrderShipmentID: string;
-    Format: 'PDF' | 'PNG' | 'ZPL';
-    LabelFileID?: string | null;
-    LabelURL?: string | null;
-    LabelContentBase64?: string | null;
-    LabelContentType?: string | null;
-    PackingSlipFileID?: string | null;
-    RawZPL?: string | null;
-    PackingSlipHTML?: string | null;
-}
-
-export interface ShipmentDocumentFailure {
-    OrderShipmentID?: string | null;
-    Error: string;
-}
-
-export interface OrdersGetShipmentDocumentsOutput {
-    Success: boolean;
-    Message?: string;
-    MergedFileID?: string | null;
-    Documents: ShipmentDocumentItem[];
-    Failures?: ShipmentDocumentFailure[];
-}
-
-export class OrdersGetShipmentDocumentsOperation extends BaseRemotableOperation<OrdersGetShipmentDocumentsInput, OrdersGetShipmentDocumentsOutput> {
-    public readonly OperationKey = "Orders.GetShipmentDocuments";
-    public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:read";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_ba31cf3d39f92ffd";
-}
-
-export interface OrdersCancelShipmentInput {
-    OrderShipmentID: string;
-    Reason?: string | null;
-    /** Explicit operator confirmation that the carrier portal was checked and no active label exists before closing a ManualReviewRequired / CancelRequested shipment. */
-    ConfirmNoExistingLabel?: boolean;
-    /** Optional operator audit note recorded alongside ConfirmNoExistingLabel. */
-    OperatorConfirmationNote?: string | null;
-}
-
-export interface OrdersCancelShipmentOutput {
-    Success: boolean;
-    Message?: string;
-    OrderShipmentID: string;
-    Status: string;
-    Outcome: 'Cancelled' | 'Voided' | 'AlreadyVoided' | 'AlreadyTendered' | 'Refused';
-    ExceptionTaskID?: string | null;
-}
-
-export class OrdersCancelShipmentOperation extends BaseRemotableOperation<OrdersCancelShipmentInput, OrdersCancelShipmentOutput> {
-    public readonly OperationKey = "Orders.CancelShipment";
-    public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_152957d2105e89c2";
-}
-
-export interface OrdersRetryShipmentLabelsInput {
-    OrderShipmentIDs?: string[];
-    MaxCount?: number;
-    Preview?: boolean;
-    /**
-     * Explicit operator attestation that they verified in the carrier portal that no label exists
-     * for an explicitly-named `ManualReviewRequired` shipment before retrying or finishing cancel.
-     */
-    ConfirmNoExistingLabel?: boolean;
-    /** Optional operator audit note recorded when `ConfirmNoExistingLabel` is true. */
-    OperatorConfirmationNote?: string | null;
-}
-
-export interface OrdersRetryShipmentLabelsOutput {
-    Success: boolean;
-    Message?: string;
-    Preview: boolean;
-    Attempted: number;
-    Succeeded: number;
-    Adopted: number;
-    Failed: number;
-    Throttled: number;
-}
-
-export class OrdersRetryShipmentLabelsOperation extends BaseRemotableOperation<OrdersRetryShipmentLabelsInput, OrdersRetryShipmentLabelsOutput> {
-    public readonly OperationKey = "Orders.RetryShipmentLabels";
-    public readonly ExecutionMode = 'LongRunning' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_ed057de56a00cce6";
-}
-
-export interface OrdersRecordShipmentEventInput {
-    OrderShipmentID: string;
-    EventCode: 'LabelCreated' | 'DroppedOff' | 'InTransit' | 'OutForDelivery' | 'Delivered' | 'Exception' | 'Cancelled' | 'Returned';
-    EventAt?: string | null;
-    Description?: string | null;
-    LocationCity?: string | null;
-    LocationStateProvince?: string | null;
-    LocationPostalCode?: string | null;
-    LocationCountry?: string | null;
-    SignedBy?: string | null;
-}
-
-export interface OrdersRecordShipmentEventOutput {
-    Success: boolean;
-    Message?: string;
-    OrderShipmentEventID?: string | null;
-    NewStatus?: string | null;
-    FulfilledOrderLineIDs: string[];
-}
-
-export class OrdersRecordShipmentEventOperation extends BaseRemotableOperation<OrdersRecordShipmentEventInput, OrdersRecordShipmentEventOutput> {
-    public readonly OperationKey = "Orders.RecordShipmentEvent";
-    public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_8595892215e572eb";
-}
-
-export interface OrdersPollShipmentTrackingInput {
-    ShippingProviderAccountID?: string | null;
-    OrderShipmentIDs?: string[];
-    MaxCount?: number;
-    Preview?: boolean;
-}
-
-export interface OrdersPollShipmentTrackingOutput {
-    Success: boolean;
-    Message?: string;
-    Preview: boolean;
-    Polled: number;
-    EventsRecorded: number;
-    StatusChanges: number;
-    Errors: Array<{ OrderShipmentID: string; Error: string }>;
-}
-
-export class OrdersPollShipmentTrackingOperation extends BaseRemotableOperation<OrdersPollShipmentTrackingInput, OrdersPollShipmentTrackingOutput> {
-    public readonly OperationKey = "Orders.PollShipmentTracking";
-    public readonly ExecutionMode = 'LongRunning' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_99330a28418bb76e";
-}
-
-export interface OrdersRunStandingOrdersInput {
-    /** Business day YYYY-MM-DD; defaults to today in the business time zone. */
-    AsOfDate?: string;
-    /** Report proposed orders without writing orders, fulfillments, or charging cards. */
-    Preview?: boolean;
-    /** Optional targeted standing order IDs (also bypasses the biweekly interval check). */
-    StandingOrderIDs?: string[];
-    /** Safety cap on orders placed per pass. */
-    MaxCount?: number;
-}
-
-export interface ProposedStandingOrderLine {
-    StandingOrderID: string;
-    StandingOrderLineID: string;
-    ProductID: string;
-    EditionNumber?: number | null;
-    Quantity: number;
-    UnitPrice: number;
-    CapExceeded: boolean;
-}
-
-export interface ProposedStandingOrderSkipped {
-    StandingOrderLineID: string;
-    ProductID: string;
-    Reason: string;
-}
-
-export interface ProposedStandingOrderGroup {
-    GroupKey: string;
-    CompanyID: string;
-    BillToPersonID?: string | null;
-    BillToOrganizationID?: string | null;
-    ShipToAddressID: string;
-    PaymentMode: 'Free' | 'SavedCard' | 'InvoiceTerms';
-    IsFreeOrder: boolean;
-    Lines: ProposedStandingOrderLine[];
-    Skipped: ProposedStandingOrderSkipped[];
-    EstimatedTotal: number;
-}
-
-export interface PlacedStandingOrderResult {
-    OrderHeaderID: string;
-    OrderNumber: string;
-    Status: 'Confirmed' | 'Draft';
-    Charged: boolean;
-    PaymentMode: 'Free' | 'SavedCard' | 'InvoiceTerms';
-}
-
-export interface HeldStandingOrderResult {
-    StandingOrderID: string;
-    StandingOrderLineID?: string | null;
-    OrderHeaderID?: string | null;
-    Reason: string;
-    TaskID?: string | null;
-}
-
-export interface OrdersRunStandingOrdersOutput {
-    Success: boolean;
-    Message: string;
-    IntervalSkipped?: boolean;
-    ProposedOrders: ProposedStandingOrderGroup[];
-    Placed: PlacedStandingOrderResult[];
-    Held: HeldStandingOrderResult[];
-    Failures: Array<{ StandingOrderID: string; Error: string }>;
-}
-
-export class OrdersRunStandingOrdersOperation extends BaseRemotableOperation<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput> {
-    public readonly OperationKey = "Orders.RunStandingOrders";
-    public readonly ExecutionMode = 'LongRunning' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_4f2b1758a6cc8468";
-}
-
-export interface OrdersResolveStandingOrderHoldInput {
-    StandingOrderFulfillmentIDs: string[];
-    Action: 'Retry' | 'Skip' | 'Cancel';
-    NewCustomerPaymentMethodID?: string | null;
-    Notes?: string | null;
-    /** Explicit operator confirmation that the payment gateway was checked and no charge exists for a PaymentOutcomeUnknown hold before Retry, Skip, or Cancel. */
-    ConfirmNoExistingCharge?: boolean;
-    /** Required or optional operator note recorded alongside ConfirmNoExistingCharge. */
-    OperatorConfirmationNote?: string | null;
-}
-
-export interface ResolvedStandingOrderHoldEntry {
-    StandingOrderFulfillmentID: string;
-    NewStatus: string;
-    OrderHeaderID?: string | null;
-    Message?: string | null;
-}
-
-export interface OrdersResolveStandingOrderHoldOutput {
-    Success: boolean;
-    Message?: string;
-    Resolved: ResolvedStandingOrderHoldEntry[];
-    Failures: Array<{ StandingOrderFulfillmentID: string; Error: string }>;
-}
-
-export class OrdersResolveStandingOrderHoldOperation extends BaseRemotableOperation<OrdersResolveStandingOrderHoldInput, OrdersResolveStandingOrderHoldOutput> {
-    public readonly OperationKey = "Orders.ResolveStandingOrderHold";
-    public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_d767135ed4ea8346";
-}
-
-export interface OrdersPauseStandingOrdersForSignalInput {
-    OrganizationID?: string | null;
-    PersonID?: string | null;
-    SignalType: string;
-    Reason: string;
-    EvidenceURL?: string | null;
-    SignalID: string;
-    SourceEntityID?: string | null;
-    SourceRecordID?: string | null;
-}
-
-export interface OrdersPauseStandingOrdersForSignalOutput {
-    Success: boolean;
-    Message?: string;
-    PausedStandingOrderIDs: string[];
-    AlreadyPausedStandingOrderIDs: string[];
-    TaskIDs: string[];
-}
-
-export class OrdersPauseStandingOrdersForSignalOperation extends BaseRemotableOperation<OrdersPauseStandingOrdersForSignalInput, OrdersPauseStandingOrdersForSignalOutput> {
-    public readonly OperationKey = "Orders.PauseStandingOrdersForSignal";
-    public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:write";
-    public readonly RequiresSystemUser = false;
-    public readonly ContractFingerprint = "ro_fp_b86524d188ef7ff1";
-}

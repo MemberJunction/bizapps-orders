@@ -24,8 +24,8 @@ erDiagram
 ```
 
 - **`Product.EditionNumber`:** Positive integer validated on save (`ValidateProductEditionChain`) to be strictly increasing along `SuccessorProductID`, disallowing cycles, capping walks at 200 hops, and refusing `EditionNumber` on subscription products (`SubscriptionTypeID IS NOT NULL`).
-- **`StandingOrder`:** Customer enrollment header (`CompanyID`, payer, `ShipToAddressID`, mutually exclusive payment mode, `MaxEditions`, `Status` `Active|Paused|Ended`, `PauseReason`, `PauseSource`, `PausedAt`, `PausedByUserID`, `StartDate`, `EndDate`, `OwnerUserID`, `SalesRepUserID`, `LastRunAt`).
-- **`StandingOrderLine`:** One tracked product series (`TrackedProductID`, `Quantity`, `MaxUnitPrice`, `IncludeCurrentEdition`, plus nullable override columns `Status`, `PauseReason`, `PauseSource`, `PausedAt`, `PausedByUserID`, `StartDate`, `EndDate`, `MaxEditions`).
+- **`StandingOrder`:** Customer enrollment header (`CompanyID`, payer, `ShipToAddressID`, mutually exclusive payment mode, `MaxEditions`, `Status` `Active|Paused|Ended`, `PauseReason`, `PauseSource`, `PausedAt`, `PausedByUserID`, `StartDate`, `EndDate`, `OwnerUserID`, `SalesRepUserID`, `LastRunAt`, plus nullable `GiftMessage` and `GiftCardSignature` defaults for follow-up shipments).
+- **`StandingOrderLine`:** One tracked product series (`TrackedProductID`, `Quantity`, `MaxUnitPrice`, `IncludeCurrentEdition`, plus nullable override columns `Status`, `PauseReason`, `PauseSource`, `PausedAt`, `PausedByUserID`, `StartDate`, `EndDate`, `MaxEditions`, `GiftMessage`, and `GiftCardSignature`).
 - **`StandingOrderFulfillment`:** One row per `(StandingOrderLineID, FulfilledProductID)` with `Status` (`Ordered|Held|Skipped|Cancelled`), `HoldReason`, `SkipReason`, `OrderHeaderID`, `OrderLineID`. Enforced by **`UQ_StandingOrderFulfillment_Line_Product (StandingOrderLineID, FulfilledProductID)`** inside the order-creation transaction so concurrent or repeated runs can never send the same edition twice.
 
 ---
@@ -50,6 +50,7 @@ Enforced at both the database (`CK_StandingOrder_PaymentMode`) and server (`Vali
 4. **`MaxEditions` override:** `line.MaxEditions ?? header.MaxEditions` (counted per line as `Status = 'Ordered'` fulfillments).
 5. **Independent pause audit:** Pausing the header leaves each line's own `Status` untouched so resuming the header preserves line-level pauses.
 6. **Auto-end:** When `header.EndDate` passes or every line is effectively ended/exhausted, the runner auto-transitions the header to `Ended`.
+7. **Gift message & signature propagation (`ResolveEffectiveGiftNote` / `PropagateStandingOrderGiftNotes`):** When `Orders.RunStandingOrders` creates a follow-up order, `StandingOrder.GiftMessage` and `StandingOrder.GiftCardSignature` propagate to `OrderHeader`, and `StandingOrderLine.GiftMessage` and `StandingOrderLine.GiftCardSignature` propagate as per-line overrides on `OrderLine` (evaluated independently per field: blank/null line overrides inherit the header default). When a combined order merges lines from multiple standing orders whose header defaults differ, divergent fields remain `NULL` on `OrderHeader` and each line receives its own resolved effective gift text so defaults never leak across standing orders.
 
 ---
 

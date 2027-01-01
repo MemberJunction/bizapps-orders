@@ -35,6 +35,7 @@ import {
     type ShippingQueueShipmentRow,
 } from '../lib/widgets';
 import { BizAppsShippingProviderAccountFormComponent } from '../lib/custom/ShippingProviderAccount/shipping-provider-account-form.component';
+import { MJOOrderLineDetailsPanelComponent } from '../lib/custom/OrderHeader/order-line-details-panel.component';
 import {
     BizAppsStandingOrderFormComponent,
     HumanizeStandingOrderHoldReason,
@@ -843,5 +844,77 @@ describe('ShippingProviderAccountForm & StandingOrderForm helpers', () => {
         expect(html).toContain('Invoice Terms (Net 30)');
         // True Read Mode vs Edit Mode separation
         expect(html).toContain('@if (!EditMode)');
+        // Gift note defaults and per-line overrides exposed on StandingOrder form
+        expect(html).toContain('data-testid="standing-order-gift-note-card"');
+        expect(html).toContain('data-testid="so-gift-message-input"');
+        expect(html).toContain('data-testid="so-gift-signature-input"');
+        expect(html).toContain('data-testid="so-line-gift-message-input"');
+        expect(html).toContain('data-testid="so-line-gift-signature-input"');
+    });
+
+    it('StandingOrderForm & OrderLineDetailsPanel resolve and normalize gift note defaults and overrides', () => {
+        const soForm = Object.create(BizAppsStandingOrderFormComponent.prototype) as BizAppsStandingOrderFormComponent;
+        Object.assign(soForm, {
+            cdr: mockCdr,
+            record: { GiftMessage: 'Welcome!', GiftCardSignature: '— Team' },
+        });
+        soForm.SetHeaderGiftField('GiftMessage', '   Congrats!   ');
+        expect(soForm.record.GiftMessage).toBe('Congrats!');
+        soForm.SetHeaderGiftField('GiftCardSignature', '   ');
+        expect(soForm.record.GiftCardSignature).toBeNull();
+
+        const soLine = { GiftMessage: null, GiftCardSignature: '— Editor' } as never;
+        expect(soForm.HasLineGiftOverride(soLine)).toBe(true);
+        expect(soForm.EffectiveGiftNoteForLine(soLine)).toMatchObject({
+            GiftMessage: 'Congrats!',
+            GiftCardSignature: '— Editor',
+            IsMessageFromLine: false,
+            IsSignatureFromLine: true,
+        });
+
+        const panel = Object.create(MJOOrderLineDetailsPanelComponent.prototype) as MJOOrderLineDetailsPanelComponent;
+        Object.assign(panel, {
+            cdr: mockCdr,
+            EditMode: true,
+            OrderGiftMessage: 'Order default message',
+            OrderGiftCardSignature: '— Order Team',
+            Line: { GiftMessage: null, GiftCardSignature: null },
+        });
+        expect(panel.HasLineGiftOverride).toBe(false);
+        expect(panel.EffectiveGiftNote).toMatchObject({
+            GiftMessage: 'Order default message',
+            GiftCardSignature: '— Order Team',
+            IsMessageFromLine: false,
+            IsSignatureFromLine: false,
+        });
+
+        panel.SetGiftMessage('Line custom message');
+        expect(panel.HasLineGiftOverride).toBe(true);
+        expect(panel.EffectiveGiftNote).toMatchObject({
+            GiftMessage: 'Line custom message',
+            GiftCardSignature: '— Order Team',
+            IsMessageFromLine: true,
+            IsSignatureFromLine: false,
+        });
+
+        panel.ClearGiftNoteOverride();
+        expect(panel.HasLineGiftOverride).toBe(false);
+        expect(panel.Line?.GiftMessage).toBeNull();
+        expect(panel.Line?.GiftCardSignature).toBeNull();
+
+        const orderHeaderHtml = readFileSync(
+            join(import.meta.dirname, '../lib/custom/OrderHeader/order-header-form.component.html'),
+            'utf8',
+        );
+        expect(orderHeaderHtml).toContain('FieldName="GiftMessage"');
+        expect(orderHeaderHtml).toContain('FieldName="GiftCardSignature"');
+
+        const orderLinePanelHtml = readFileSync(
+            join(import.meta.dirname, '../lib/custom/OrderHeader/order-line-details-panel.component.html'),
+            'utf8',
+        );
+        expect(orderLinePanelHtml).toContain('data-testid="order-line-gift-note-section"');
+        expect(orderLinePanelHtml).toContain('data-testid="order-line-gift-message-input"');
+        expect(orderLinePanelHtml).toContain('data-testid="order-line-gift-signature-input"');
     });
 });

@@ -450,6 +450,32 @@
 
     </mj-collapsible-panel>
 
+    <!-- Gift Note Section -->
+    <mj-collapsible-panel
+        SectionKey="giftNote"
+        SectionName="Gift Note"
+        Icon="fa-solid fa-circle-info"
+        [Form]="this"
+        [FormContext]="formContext">
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="GiftMessage"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="GiftCardSignature"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+
+    </mj-collapsible-panel>
+
     <!-- System Metadata Section -->
     <mj-collapsible-panel
         SectionKey="systemMetadata"
@@ -901,6 +927,56 @@
                 [ShowToolbar]="true"
                 (Navigate)="OnFormNavigate($event)"
                 (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersInstalmentLineAllocations', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Order Shipment Lines Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsOrdersOrderShipmentLines"
+        SectionName="Order Shipment Lines"
+        Icon="fa-solid fa-table"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsOrdersOrderShipmentLines')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Orders: Order Shipment Lines','OrderLineID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Orders: Order Shipment Lines','OrderLineID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsOrdersOrderShipmentLines')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersOrderShipmentLines', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Standing Order Fulfillments Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsOrdersStandingOrderFulfillments"
+        SectionName="Standing Order Fulfillments"
+        Icon="fa-solid fa-tasks"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsOrdersStandingOrderFulfillments')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Orders: Standing Order Fulfillments','OrderLineID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Orders: Standing Order Fulfillments','OrderLineID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsOrdersStandingOrderFulfillments')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsOrdersStandingOrderFulfillments', $event.totalRowCount)"
                 >
             </mj-explorer-entity-data-grid>
         </div>

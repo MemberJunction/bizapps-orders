@@ -2103,4 +2103,143 @@ describe('ShipmentService orchestration (F-1, F-2, F-3, F-4, F-5, F-20, F-21, F-
         expect(out.Created).toHaveLength(0);
         expect(out.Failed[0]?.ErrorCode).toBe('OrderCancelled');
     });
+
+    it('renders order-level and per-line gift messages & signatures into packing slips with HTML escaping and single-pass SSTI defense', async () => {
+        const fs = await import('node:fs');
+        const path = await import('node:path');
+        const standardTpl = fs.readFileSync(
+            path.resolve(import.meta.dirname, '../../../../metadata/templates/packing-slip-standard.html'),
+            'utf8',
+        );
+
+        // 1. Order with no gift note omits gift-card and line-gift blocks completely
+        const noGiftHtml = RenderPackingSlipTemplate(standardTpl, {
+            OrderNumber: 'ORD-GIFT-0',
+            PackageSequence: 1,
+            PackageCount: 1,
+            CarrierName: 'FedEx',
+            TrackingNumber: '794600000001',
+            ShipToName: 'Alex Rivera',
+            ShipToAddressText: '100 Main St, Madison, WI 53703',
+            Lines: [{ LineNumber: 1, SKU: 'BK-1', ProductName: 'Handbook', Quantity: 1 }],
+        });
+        expect(noGiftHtml).not.toContain('class="gift-card"');
+        expect(noGiftHtml).not.toContain('class="line-gift"');
+
+        // 2. Order with header default + per-line override + HTML/SSTI/$-replacement payloads
+        const giftHtml = RenderPackingSlipTemplate(standardTpl, {
+            OrderNumber: 'ORD-GIFT-1',
+            PackageSequence: 1,
+            PackageCount: 1,
+            CarrierName: 'FedEx',
+            TrackingNumber: '794600000002',
+            ShipToName: 'Alex Rivera',
+            ShipToAddressText: '100 Main St, Madison, WI 53703',
+            GiftMessage: 'Welcome aboard! <script>alert(1)</script> {{ TrackingNumber }} $& \u0000PACKING_SLIP_LOOP_0\u0000',
+            GiftCardSignature: '— The Board & Staff',
+            Lines: [
+                {
+                    LineNumber: 1,
+                    SKU: 'BK-1',
+                    ProductName: 'Welcome Handbook',
+                    Quantity: 1,
+                    GiftMessage: 'Welcome aboard! <script>alert(1)</script> {{ TrackingNumber }} $& \u0000PACKING_SLIP_LOOP_0\u0000',
+                    GiftCardSignature: '— The Board & Staff',
+                    HasGiftNote: true,
+                    HasLineGiftOverride: false,
+                },
+                {
+                    LineNumber: 2,
+                    SKU: 'BK-2',
+                    ProductName: 'Reference Guide',
+                    Quantity: 1,
+                    GiftMessage: 'Special note for line 2 {% if HasGiftNote %} {{ OrderNumber }}',
+                    GiftCardSignature: '— Editorial <Team>',
+                    HasGiftNote: true,
+                    HasLineGiftOverride: true,
+                },
+            ],
+        });
+        expect(giftHtml).toContain('class="gift-card"');
+        expect(giftHtml).toContain('Welcome aboard! &lt;script&gt;alert(1)&lt;/script&gt; {{ TrackingNumber }} $&amp; PACKING_SLIP_LOOP_0');
+        expect(giftHtml).not.toContain('<script>alert(1)</script>');
+        expect(giftHtml.match(/Welcome Handbook/g)).toHaveLength(1);
+        expect(giftHtml).toContain('— The Board &amp; Staff');
+        // Line 1 inherits header without duplicating line-gift block; Line 2 renders its override with escaping & zero SSTI
+        expect(giftHtml.match(/class="line-gift"/g)).toHaveLength(1);
+        expect(giftHtml).toContain('Special note for line 2 {% if HasGiftNote %} {{ OrderNumber }}');
+        expect(giftHtml).toContain('— Editorial &lt;Team&gt;');
+
+        // 3. GetShipmentDocuments resolves OrderHeader + OrderLine gift fields via ResolveEffectiveGiftNote
+        const LINE2_ID = '55555555-5555-4555-8555-555555555556';
+        const sGift = makeShipmentEntity({ Status: 'LabelCreated', LabelFileID: 'file-lbl', PackingSlipFileID: null });
+        UseShippingFileStorage({
+            storeBase64: async () => ({ FileID: 'file-slip-gift' }),
+            readBase64: async () => btoa('%PDF-1.4 gift'),
+        });
+        const provGift = makeOrchestrationProvider(sGift);
+        const origRV = (provGift as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView;
+        (provGift as unknown as { RunView: ReturnType<typeof vi.fn> }).RunView = vi.fn().mockImplementation(
+            async (p: { EntityName: string; ExtraFilter?: string }) => {
+                if (p.EntityName === 'MJ_BizApps_Orders: Order Headers') {
+                    return {
+                        Success: true,
+                        Results: [
+                            {
+                                ID: ORDER_ID,
+                                OrderNumber: 'ORD-GIFT-DOC',
+                                GiftMessage: 'Congratulations on your new leadership role!',
+                                GiftCardSignature: '— Member Services',
+                            },
+                        ],
+                    };
+                }
+                if (p.EntityName === 'MJ_BizApps_Orders: Order Shipment Lines') {
+                    return {
+                        Success: true,
+                        Results: [
+                            { OrderShipmentID: SHIP_ID, OrderLineID: LINE_ID, Quantity: 1 },
+                            { OrderShipmentID: SHIP_ID, OrderLineID: LINE2_ID, Quantity: 1 },
+                        ],
+                    };
+                }
+                if (p.EntityName === 'MJ_BizApps_Orders: Order Lines') {
+                    return {
+                        Success: true,
+                        Results: [
+                            { ID: LINE_ID, OrderHeaderID: ORDER_ID, LineNumber: 1, ProductID: PROD_ID, GiftMessage: null, GiftCardSignature: null },
+                            {
+                                ID: LINE2_ID,
+                                OrderHeaderID: ORDER_ID,
+                                LineNumber: 2,
+                                ProductID: PROD_ID,
+                                GiftMessage: 'Enjoy this desk reference!',
+                                GiftCardSignature: null,
+                            },
+                        ],
+                    };
+                }
+                if (p.EntityName === 'MJ: Templates') {
+                    return { Success: true, Results: [{ ID: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }] };
+                }
+                if (p.EntityName === 'MJ: Template Contents') {
+                    return { Success: true, Results: [{ TemplateText: standardTpl }] };
+                }
+                return origRV(p);
+            },
+        );
+        (provGift as unknown as { RunViews: ReturnType<typeof vi.fn> }).RunViews = vi.fn().mockImplementation(
+            async (arr: Array<{ EntityName: string; ExtraFilter?: string }>) =>
+                Promise.all(arr.map((q) => (provGift as unknown as { RunView: (x: unknown) => Promise<unknown> }).RunView(q))),
+        );
+
+        const docRes = await GetShipmentDocuments({ OrderShipmentIDs: [SHIP_ID], IncludePackingSlips: true }, provGift, mockUser);
+        expect(docRes.Success).toBe(true);
+        const slip = docRes.Documents[0]?.PackingSlipHTML ?? '';
+        expect(slip).toContain('Congratulations on your new leadership role!');
+        expect(slip).toContain('— Member Services');
+        expect(slip).toContain('Enjoy this desk reference!');
+        // Line 2 overrode GiftMessage while inheriting header signature
+        expect(slip.match(/class="line-gift"/g)).toHaveLength(1);
+    });
 });

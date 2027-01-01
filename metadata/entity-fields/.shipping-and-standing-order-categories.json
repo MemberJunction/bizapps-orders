@@ -1,0 +1,302 @@
+[
+  {
+    "_comments": [
+      "Categorizes Shipping Engine and Standing Order fields that lacked Category metadata so CodeGen never places them in the generic Details panel."
+    ],
+    "fields": {
+      "Category": "Event Details",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Outbound Events&Name=OrderShipmentID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Catalog Lifecycle",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Products&Name=EditionNumber"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Shipment Line Details",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Shipment Lines&Name=OrderShipmentID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Shipment Line Details",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Shipment Lines&Name=OrderLineID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Shipment Line Details",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Shipment Lines&Name=Quantity"
+    }
+  },
+  {
+    "fields": {
+      "Category": "System Metadata",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Shipment Lines&Name=__mj_CreatedAt"
+    }
+  },
+  {
+    "fields": {
+      "Category": "System Metadata",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Shipment Lines&Name=__mj_UpdatedAt"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=Code"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=Name"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=Description"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=Sequence"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=ResultingStatus"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=IsCarrierPossession"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=IsTerminal"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=IsException"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=RaisesOutboundEvent"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Event Type Definition",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=IsActive"
+    }
+  },
+  {
+    "fields": {
+      "Category": "System Metadata",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=__mj_CreatedAt"
+    }
+  },
+  {
+    "fields": {
+      "Category": "System Metadata",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipment Event Types&Name=__mj_UpdatedAt"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=Code"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=Name"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=Description"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=CredentialTypeID"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=IsAggregator"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=SupportsLabels"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=SupportsVoid"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=SupportsWebhooks"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=SupportsAddressValidation"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=TrackingUrlTemplate"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=Sequence"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Provider Configuration",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=IsActive"
+    }
+  },
+  {
+    "fields": {
+      "Category": "System Metadata",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=__mj_CreatedAt"
+    }
+  },
+  {
+    "fields": {
+      "Category": "System Metadata",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Shipping Providers&Name=__mj_UpdatedAt"
+    }
+  }
+]

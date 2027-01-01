@@ -188,3 +188,6 @@ export * from './financial/deferred-revenue-bridge.js';
 
 // Free / complimentary order rules, authorization helpers, and giveaway value reporting.
 export * from './free-order';
+
+// Gift message & gift card signature resolution and standing-order propagation helpers.
+export * from './gift-note';

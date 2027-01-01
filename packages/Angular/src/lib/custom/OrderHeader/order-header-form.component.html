@@ -407,6 +407,19 @@
                     <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="Description" Type="textarea" [EditMode]="EditMode" [FormContext]="formContext" (Navigate)="OnFormNavigate($event)"></mj-form-field>
                     <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="Notes" Type="textarea" [EditMode]="EditMode" [FormContext]="formContext" (Navigate)="OnFormNavigate($event)"></mj-form-field>
                 </div>
+                <div class="mjo-oh-gift" data-testid="order-gift-note-section">
+                    <div class="mjo-oh-gift__head">
+                        <h3 class="mjo-oh-gift__title">
+                            <i class="fa-solid fa-gift" aria-hidden="true"></i>
+                            Gift Note Defaults
+                        </h3>
+                        <span class="mjo-oh-gift__hint">Printed on packing slips and inherited by every order line unless overridden per line.</span>
+                    </div>
+                    <div class="mjo-oh-fields">
+                        <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="GiftMessage" Type="textarea" [EditMode]="EditMode" [FormContext]="formContext" (Navigate)="OnFormNavigate($event)"></mj-form-field>
+                        <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="GiftCardSignature" Type="textbox" [EditMode]="EditMode" [FormContext]="formContext" (Navigate)="OnFormNavigate($event)"></mj-form-field>
+                    </div>
+                </div>
             </div>
         }
 

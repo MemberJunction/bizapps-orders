@@ -1263,6 +1263,14 @@ export const mjBizAppsOrdersEventOrderLineSchema = z.object({
         * * Field Name: InvoiceText
         * * Display Name: Invoice Text
         * * SQL Data Type: nvarchar(500)`),
+    GiftMessage: z.string().nullable().describe(`
+        * * Field Name: GiftMessage
+        * * Display Name: Gift Message
+        * * SQL Data Type: nvarchar(1000)`),
+    GiftCardSignature: z.string().nullable().describe(`
+        * * Field Name: GiftCardSignature
+        * * Display Name: Gift Card Signature
+        * * SQL Data Type: nvarchar(250)`),
     Person: z.string().nullable().describe(`
         * * Field Name: Person
         * * Display Name: Person
@@ -1441,6 +1449,10 @@ export const mjBizAppsOrdersEventProductSchema = z.object({
         * * Field Name: IsSellableNew
         * * Display Name: Is Sellable New
         * * SQL Data Type: bit`),
+    EditionNumber: z.number().nullable().describe(`
+        * * Field Name: EditionNumber
+        * * Display Name: Edition Number
+        * * SQL Data Type: int`),
     VenueAddress: z.string().nullable().describe(`
         * * Field Name: VenueAddress
         * * Display Name: Venue Address Details
@@ -3004,6 +3016,16 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
         * * Display Name: Free Order Reason
         * * SQL Data Type: nvarchar(500)
         * * Description: Required explanation when IsFreeOrder is true (for example, CEO welcome box or partner giveaway). Recorded for audit and giveaway value reporting.`),
+    GiftMessage: z.string().nullable().describe(`
+        * * Field Name: GiftMessage
+        * * Display Name: Gift Message
+        * * SQL Data Type: nvarchar(1000)
+        * * Description: Optional order-level default gift message printed on the packing slip or gift card unless overridden on an individual OrderLine.`),
+    GiftCardSignature: z.string().nullable().describe(`
+        * * Field Name: GiftCardSignature
+        * * Display Name: Gift Card Signature
+        * * SQL Data Type: nvarchar(250)
+        * * Description: Optional order-level default gift card signature (for example, sender name or team) printed on the packing slip or gift card unless overridden on an individual OrderLine.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name
@@ -3648,6 +3670,16 @@ export const mjBizAppsOrdersOrderLineSchema = z.object({
         * * Display Name: Invoice Text
         * * SQL Data Type: nvarchar(500)
         * * Description: What the invoice prints for this line, exactly as written, in place of the product name, SKU, description and service period: on our document and as the text of the line sent to the external invoicing rail. Empty means the standard wording. The components of a bundle still print beneath their parent. Credit memos print the product name.`),
+    GiftMessage: z.string().nullable().describe(`
+        * * Field Name: GiftMessage
+        * * Display Name: Gift Message
+        * * SQL Data Type: nvarchar(1000)
+        * * Description: Optional per-line gift message override. When NULL or blank, inherits OrderHeader.GiftMessage.`),
+    GiftCardSignature: z.string().nullable().describe(`
+        * * Field Name: GiftCardSignature
+        * * Display Name: Gift Card Signature
+        * * SQL Data Type: nvarchar(250)
+        * * Description: Optional per-line gift card signature override. When NULL or blank, inherits OrderHeader.GiftCardSignature.`),
     OrderHeader: z.string().nullable().describe(`
         * * Field Name: OrderHeader
         * * Display Name: Order Header
@@ -3744,6 +3776,451 @@ export const mjBizAppsOrdersOrderSequenceSchema = z.object({
 });
 
 export type mjBizAppsOrdersOrderSequenceEntityType = z.infer<typeof mjBizAppsOrdersOrderSequenceSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Order Shipment Events
+ */
+export const mjBizAppsOrdersOrderShipmentEventSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the shipment event.`),
+    OrderShipmentID: z.string().describe(`
+        * * Field Name: OrderShipmentID
+        * * Display Name: Order Shipment ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+        * * Description: Shipment this tracking event belongs to.`),
+    ShipmentEventTypeID: z.string().describe(`
+        * * Field Name: ShipmentEventTypeID
+        * * Display Name: Shipment Event Type ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Shipment Event Types (vwShipmentEventTypes.ID)
+        * * Description: Canonical shipment event type.`),
+    EventAt: z.date().describe(`
+        * * Field Name: EventAt
+        * * Display Name: Event At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Carrier timestamp of the scan/event.`),
+    ReceivedAt: z.date().describe(`
+        * * Field Name: ReceivedAt
+        * * Display Name: Received At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: sysdatetimeoffset()
+        * * Description: Timestamp when Orders ingested this event.`),
+    Source: z.union([z.literal('Manual'), z.literal('Poll'), z.literal('System'), z.literal('Webhook')]).describe(`
+        * * Field Name: Source
+        * * Display Name: Source
+        * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Manual
+    *   * Poll
+    *   * System
+    *   * Webhook
+        * * Description: How the event arrived: Webhook, Poll, Manual, or System.`),
+    CarrierEventKey: z.string().describe(`
+        * * Field Name: CarrierEventKey
+        * * Display Name: Carrier Event Key
+        * * SQL Data Type: nvarchar(200)
+        * * Description: Deterministic deduplication key unique per OrderShipmentID.`),
+    CarrierEventCode: z.string().nullable().describe(`
+        * * Field Name: CarrierEventCode
+        * * Display Name: Carrier Event Code
+        * * SQL Data Type: nvarchar(60)
+        * * Description: Raw carrier event code (e.g., FedEx PU, OD, DL, DE).`),
+    CarrierDescription: z.string().nullable().describe(`
+        * * Field Name: CarrierDescription
+        * * Display Name: Carrier Description
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Carrier human-readable scan description.`),
+    LocationCity: z.string().nullable().describe(`
+        * * Field Name: LocationCity
+        * * Display Name: Location City
+        * * SQL Data Type: nvarchar(100)
+        * * Description: Scan location city.`),
+    LocationStateProvince: z.string().nullable().describe(`
+        * * Field Name: LocationStateProvince
+        * * Display Name: Location State / Province
+        * * SQL Data Type: nvarchar(100)
+        * * Description: Scan location state or province.`),
+    LocationPostalCode: z.string().nullable().describe(`
+        * * Field Name: LocationPostalCode
+        * * Display Name: Location Postal Code
+        * * SQL Data Type: nvarchar(20)
+        * * Description: Scan location postal code.`),
+    LocationCountry: z.string().nullable().describe(`
+        * * Field Name: LocationCountry
+        * * Display Name: Location Country
+        * * SQL Data Type: nvarchar(2)
+        * * Description: ISO-2 country code of scan location.`),
+    SignedBy: z.string().nullable().describe(`
+        * * Field Name: SignedBy
+        * * Display Name: Signed By
+        * * SQL Data Type: nvarchar(200)
+        * * Description: Recipient signature name on delivery scan.`),
+    RawPayloadJSON: z.string().nullable().describe(`
+        * * Field Name: RawPayloadJSON
+        * * Display Name: Raw Payload JSON
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Verbatim secret-free carrier event JSON payload.`),
+    RecordedByUserID: z.string().nullable().describe(`
+        * * Field Name: RecordedByUserID
+        * * Display Name: Recorded By User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: User who recorded a Manual event.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    OrderShipment: z.string().nullable().describe(`
+        * * Field Name: OrderShipment
+        * * Display Name: Order Shipment
+        * * SQL Data Type: nvarchar(60)`),
+    ShipmentEventType: z.string().nullable().describe(`
+        * * Field Name: ShipmentEventType
+        * * Display Name: Shipment Event Type
+        * * SQL Data Type: nvarchar(100)`),
+    RecordedByUser: z.string().nullable().describe(`
+        * * Field Name: RecordedByUser
+        * * Display Name: Recorded By User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersOrderShipmentEventEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentEventSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Order Shipment Lines
+ */
+export const mjBizAppsOrdersOrderShipmentLineSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the shipment line.`),
+    OrderShipmentID: z.string().describe(`
+        * * Field Name: OrderShipmentID
+        * * Display Name: Order Shipment ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+        * * Description: Parent physical package.`),
+    OrderLineID: z.string().describe(`
+        * * Field Name: OrderLineID
+        * * Display Name: Order Line ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Lines (vwOrderLines.ID)
+        * * Description: Fulfillable order line packed in this box.`),
+    Quantity: z.number().describe(`
+        * * Field Name: Quantity
+        * * Display Name: Quantity
+        * * SQL Data Type: decimal(18, 4)
+        * * Description: Quantity of the order line packed in this shipment box (> 0).`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    OrderShipment: z.string().nullable().describe(`
+        * * Field Name: OrderShipment
+        * * Display Name: Order Shipment
+        * * SQL Data Type: nvarchar(60)`),
+});
+
+export type mjBizAppsOrdersOrderShipmentLineEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentLineSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Order Shipments
+ */
+export const mjBizAppsOrdersOrderShipmentSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the order shipment.`),
+    OrderHeaderID: z.string().describe(`
+        * * Field Name: OrderHeaderID
+        * * Display Name: Order Header ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Headers (vwOrderHeaders.ID)
+        * * Description: Confirmed order this package ships for.`),
+    ShippingProviderAccountID: z.string().describe(`
+        * * Field Name: ShippingProviderAccountID
+        * * Display Name: Shipping Provider Account ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Shipping Provider Accounts (vwShippingProviderAccounts.ID)
+        * * Description: Company shipping provider account creating and tracking this shipment.`),
+    CarrierCode: z.string().nullable().describe(`
+        * * Field Name: CarrierCode
+        * * Display Name: Carrier Code
+        * * SQL Data Type: nvarchar(40)
+        * * Description: Actual physical carrier code that moves the box (important when using an aggregator like EasyPost).`),
+    PackageSequence: z.number().describe(`
+        * * Field Name: PackageSequence
+        * * Display Name: Package Sequence
+        * * SQL Data Type: int
+        * * Description: Stable 1-based box number within the order, printed on packing slips.`),
+    ServiceLevel: z.string().nullable().describe(`
+        * * Field Name: ServiceLevel
+        * * Display Name: Service Level
+        * * SQL Data Type: nvarchar(60)
+        * * Description: Carrier service code requested for this shipment.`),
+    Status: z.union([z.literal('CancelRequested'), z.literal('Cancelled'), z.literal('Delivered'), z.literal('Exception'), z.literal('InTransit'), z.literal('LabelCreated'), z.literal('LabelFailed'), z.literal('LabelRequested'), z.literal('OutForDelivery'), z.literal('Pending'), z.literal('Returned')]).describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Pending
+    * * Value List Type: List
+    * * Possible Values 
+    *   * CancelRequested
+    *   * Cancelled
+    *   * Delivered
+    *   * Exception
+    *   * InTransit
+    *   * LabelCreated
+    *   * LabelFailed
+    *   * LabelRequested
+    *   * OutForDelivery
+    *   * Pending
+    *   * Returned
+        * * Description: Current shipment lifecycle status.`),
+    IdempotencyKey: z.string().describe(`
+        * * Field Name: IdempotencyKey
+        * * Display Name: Idempotency Key
+        * * SQL Data Type: nvarchar(100)
+        * * Description: Unique idempotency key (shp:<ID>:<LabelAttempt>) sent to carriers to prevent duplicate labels.`),
+    LabelAttempt: z.number().describe(`
+        * * Field Name: LabelAttempt
+        * * Display Name: Label Attempt
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Increments after a definite carrier refusal so the next attempt uses a new idempotency key.`),
+    TrackingNumber: z.string().nullable().describe(`
+        * * Field Name: TrackingNumber
+        * * Display Name: Tracking Number
+        * * SQL Data Type: nvarchar(60)
+        * * Description: Carrier tracking number assigned when the label is created.`),
+    MasterTrackingNumber: z.string().nullable().describe(`
+        * * Field Name: MasterTrackingNumber
+        * * Display Name: Master Tracking Number
+        * * SQL Data Type: nvarchar(60)
+        * * Description: Master tracking number for carrier multi-piece shipments (MPS).`),
+    CarrierShipmentRef: z.string().nullable().describe(`
+        * * Field Name: CarrierShipmentRef
+        * * Display Name: Carrier Shipment Ref
+        * * SQL Data Type: nvarchar(100)
+        * * Description: Carrier-assigned shipment identifier used by CancelLabel / refund APIs.`),
+    LabelFormat: z.union([z.literal('PDF'), z.literal('PNG'), z.literal('ZPL')]).nullable().describe(`
+        * * Field Name: LabelFormat
+        * * Display Name: Label Format
+        * * SQL Data Type: nvarchar(10)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * PDF
+    *   * PNG
+    *   * ZPL
+        * * Description: Format of the generated label: PDF, PNG, or ZPL.`),
+    LabelURL: z.string().nullable().describe(`
+        * * Field Name: LabelURL
+        * * Display Name: Label URL
+        * * SQL Data Type: nvarchar(1000)
+        * * Description: Carrier-hosted label download URL when returned by the carrier.`),
+    LabelFileID: z.string().nullable().describe(`
+        * * Field Name: LabelFileID
+        * * Display Name: Label File ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
+        * * Description: MJ: Files record holding the durable stored copy of the shipping label.`),
+    PackingSlipFileID: z.string().nullable().describe(`
+        * * Field Name: PackingSlipFileID
+        * * Display Name: Packing Slip File ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
+        * * Description: MJ: Files record holding the rendered packing slip.`),
+    WeightValue: z.number().nullable().describe(`
+        * * Field Name: WeightValue
+        * * Display Name: Weight Value
+        * * SQL Data Type: decimal(10, 3)
+        * * Description: Package weight value.`),
+    WeightUnit: z.union([z.literal('KG'), z.literal('LB')]).nullable().describe(`
+        * * Field Name: WeightUnit
+        * * Display Name: Weight Unit
+        * * SQL Data Type: nvarchar(4)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * KG
+    *   * LB
+        * * Description: Unit of measure for WeightValue: LB or KG.`),
+    DimensionsJSON: z.string().nullable().describe(`
+        * * Field Name: DimensionsJSON
+        * * Display Name: Dimensions JSON
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: JSON package dimensions {"L":..,"W":..,"H":..,"Unit":"IN"|"CM"}.`),
+    CarrierChargeAmount: z.number().nullable().describe(`
+        * * Field Name: CarrierChargeAmount
+        * * Display Name: Carrier Charge Amount
+        * * SQL Data Type: decimal(18, 2)
+        * * Description: Informational carrier-quoted postage charge; never booked to accounting (per D15).`),
+    ShipToAddressID: z.string().nullable().describe(`
+        * * Field Name: ShipToAddressID
+        * * Display Name: Ship To Address ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+        * * Description: Common Address resolved for this shipment.`),
+    ShipToAddressSnapshot: z.string().describe(`
+        * * Field Name: ShipToAddressSnapshot
+        * * Display Name: Ship To Address Snapshot
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Frozen JSON snapshot of the destination address and recipient details; immutable once LabelCreated.`),
+    ShipToPersonID: z.string().nullable().describe(`
+        * * Field Name: ShipToPersonID
+        * * Display Name: Ship To Person ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+        * * Description: Destination recipient Person.`),
+    ShipToOrganizationID: z.string().nullable().describe(`
+        * * Field Name: ShipToOrganizationID
+        * * Display Name: Ship To Organization ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+        * * Description: Destination recipient Organization.`),
+    LabelCreatedAt: z.date().nullable().describe(`
+        * * Field Name: LabelCreatedAt
+        * * Display Name: Label Created At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp when the shipping label was created.`),
+    CarrierAcceptedAt: z.date().nullable().describe(`
+        * * Field Name: CarrierAcceptedAt
+        * * Display Name: Carrier Accepted At
+        * * SQL Data Type: datetimeoffset
+        * * Description: First carrier-possession scan timestamp; triggers Orders.FulfillOrderLines.`),
+    ShippedAt: z.date().nullable().describe(`
+        * * Field Name: ShippedAt
+        * * Display Name: Shipped At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Shipment departure timestamp (CarrierAcceptedAt for carriers, hand-entered for Manual).`),
+    EstimatedDeliveryAt: z.date().nullable().describe(`
+        * * Field Name: EstimatedDeliveryAt
+        * * Display Name: Estimated Delivery At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Carrier-estimated delivery timestamp.`),
+    DeliveredAt: z.date().nullable().describe(`
+        * * Field Name: DeliveredAt
+        * * Display Name: Delivered At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Confirmed delivery timestamp.`),
+    SignedBy: z.string().nullable().describe(`
+        * * Field Name: SignedBy
+        * * Display Name: Signed By
+        * * SQL Data Type: nvarchar(200)
+        * * Description: Name of the person who signed for delivery.`),
+    CancelledAt: z.date().nullable().describe(`
+        * * Field Name: CancelledAt
+        * * Display Name: Cancelled At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp when the shipment was cancelled or voided.`),
+    CancelReason: z.string().nullable().describe(`
+        * * Field Name: CancelReason
+        * * Display Name: Cancel Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Explanation for cancelling this shipment.`),
+    Attempts: z.number().describe(`
+        * * Field Name: Attempts
+        * * Display Name: Attempts
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Number of carrier label creation attempts.`),
+    NextAttemptAt: z.date().nullable().describe(`
+        * * Field Name: NextAttemptAt
+        * * Display Name: Next Attempt At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Earliest timestamp for the next automatic retry after a transient carrier error.`),
+    LeaseUntil: z.date().nullable().describe(`
+        * * Field Name: LeaseUntil
+        * * Display Name: Lease Until
+        * * SQL Data Type: datetimeoffset
+        * * Description: Short lease preventing concurrent label/cancel passes from calling the carrier twice.`),
+    LastAttemptAt: z.date().nullable().describe(`
+        * * Field Name: LastAttemptAt
+        * * Display Name: Last Attempt At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp of the most recent carrier API attempt.`),
+    LastErrorCode: z.string().nullable().describe(`
+        * * Field Name: LastErrorCode
+        * * Display Name: Last Error Code
+        * * SQL Data Type: nvarchar(60)
+        * * Description: Stable filterable error code (e.g., AddressInvalid, CarrierUnavailable, AuthFailed).`),
+    LastError: z.string().nullable().describe(`
+        * * Field Name: LastError
+        * * Display Name: Last Error
+        * * SQL Data Type: nvarchar(2000)
+        * * Description: Secret-free diagnostic message from the last failed attempt.`),
+    LastTrackedAt: z.date().nullable().describe(`
+        * * Field Name: LastTrackedAt
+        * * Display Name: Last Tracked At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Poll watermark recording the last time tracking was polled from the carrier.`),
+    Notes: z.string().nullable().describe(`
+        * * Field Name: Notes
+        * * Display Name: Notes
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Internal shipping notes.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    OrderHeader: z.string().nullable().describe(`
+        * * Field Name: OrderHeader
+        * * Display Name: Order Header
+        * * SQL Data Type: nvarchar(40)`),
+    ShippingProviderAccount: z.string().nullable().describe(`
+        * * Field Name: ShippingProviderAccount
+        * * Display Name: Shipping Provider Account
+        * * SQL Data Type: nvarchar(200)`),
+    LabelFile: z.string().nullable().describe(`
+        * * Field Name: LabelFile
+        * * Display Name: Label File
+        * * SQL Data Type: nvarchar(500)`),
+    PackingSlipFile: z.string().nullable().describe(`
+        * * Field Name: PackingSlipFile
+        * * Display Name: Packing Slip File
+        * * SQL Data Type: nvarchar(500)`),
+    ShipToAddress: z.string().nullable().describe(`
+        * * Field Name: ShipToAddress
+        * * Display Name: Ship To Address
+        * * SQL Data Type: nvarchar(400)`),
+    ShipToPerson: z.string().nullable().describe(`
+        * * Field Name: ShipToPerson
+        * * Display Name: Ship To Person
+        * * SQL Data Type: nvarchar(250)`),
+    ShipToOrganization: z.string().nullable().describe(`
+        * * Field Name: ShipToOrganization
+        * * Display Name: Ship To Organization
+        * * SQL Data Type: nvarchar(255)`),
+});
+
+export type mjBizAppsOrdersOrderShipmentEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentSchema>;
 
 /**
  * zod schema definition for the entity MJ_BizApps_Orders: Outbound Deliveries
@@ -3850,6 +4327,7 @@ export const mjBizAppsOrdersOutboundEventSchema = z.object({
     * * Possible Values 
     *   * GrantStatusChanged
     *   * OrderConfirmed
+    *   * ShipmentStatusChanged
         * * Description: OrderConfirmed (first confirmation of an order, renewals included) or GrantStatusChanged (a grant created, or its Status changed).`),
     OrderHeaderID: z.string().nullable().describe(`
         * * Field Name: OrderHeaderID
@@ -3863,13 +4341,6 @@ export const mjBizAppsOrdersOutboundEventSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Orders: Entitlement Grants (vwEntitlementGrants.ID)
         * * Description: The grant a GrantStatusChanged event is about. NULL for OrderConfirmed.`),
-    OrderShipmentID: z.string().nullable().describe(`
-        * * Field Name: OrderShipmentID
-        * * Display Name: Order Shipment ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
-        * * Description: The shipment a ShipmentStatusChanged event is about. NULL for OrderConfirmed and GrantStatusChanged.`),
-    OrderShipment: z.string().nullable().optional(),
     PayloadJSON: z.string().describe(`
         * * Field Name: PayloadJSON
         * * Display Name: Payload JSON
@@ -3891,10 +4362,20 @@ export const mjBizAppsOrdersOutboundEventSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    OrderShipmentID: z.string().nullable().describe(`
+        * * Field Name: OrderShipmentID
+        * * Display Name: Order Shipment ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+        * * Description: The shipment a ShipmentStatusChanged event is about. NULL for OrderConfirmed and GrantStatusChanged.`),
     OrderHeader: z.string().nullable().describe(`
         * * Field Name: OrderHeader
         * * Display Name: Order Header
         * * SQL Data Type: nvarchar(40)`),
+    OrderShipment: z.string().nullable().describe(`
+        * * Field Name: OrderShipment
+        * * Display Name: Order Shipment
+        * * SQL Data Type: nvarchar(60)`),
 });
 
 export type mjBizAppsOrdersOutboundEventEntityType = z.infer<typeof mjBizAppsOrdersOutboundEventSchema>;
@@ -6714,6 +7195,854 @@ export const mjBizAppsOrdersSalesRuleSchema = z.object({
 export type mjBizAppsOrdersSalesRuleEntityType = z.infer<typeof mjBizAppsOrdersSalesRuleSchema>;
 
 /**
+ * zod schema definition for the entity MJ_BizApps_Orders: Shipment Event Types
+ */
+export const mjBizAppsOrdersShipmentEventTypeSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the shipment event type.`),
+    Code: z.string().describe(`
+        * * Field Name: Code
+        * * Display Name: Code
+        * * SQL Data Type: nvarchar(40)
+        * * Description: Canonical code: LabelCreated, DroppedOff, InTransit, OutForDelivery, Delivered, Exception, Cancelled, Returned.`),
+    Name: z.string().describe(`
+        * * Field Name: Name
+        * * Display Name: Name
+        * * SQL Data Type: nvarchar(100)
+        * * Description: Human-readable event type name.`),
+    Description: z.string().nullable().describe(`
+        * * Field Name: Description
+        * * Display Name: Description
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Description of when this canonical event applies.`),
+    Sequence: z.number().describe(`
+        * * Field Name: Sequence
+        * * Display Name: Sequence
+        * * SQL Data Type: int
+        * * Description: Monotonic progress sequence; shipment status does not regress to an earlier sequence.`),
+    ResultingStatus: z.union([z.literal('Cancelled'), z.literal('Delivered'), z.literal('Exception'), z.literal('InTransit'), z.literal('LabelCreated'), z.literal('OutForDelivery'), z.literal('Returned')]).describe(`
+        * * Field Name: ResultingStatus
+        * * Display Name: Resulting Status
+        * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Cancelled
+    *   * Delivered
+    *   * Exception
+    *   * InTransit
+    *   * LabelCreated
+    *   * OutForDelivery
+    *   * Returned
+        * * Description: OrderShipment.Status this event advances the shipment to.`),
+    IsCarrierPossession: z.boolean().describe(`
+        * * Field Name: IsCarrierPossession
+        * * Display Name: Is Carrier Possession
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when this event proves the carrier has physical possession (triggers Orders.FulfillOrderLines).`),
+    IsTerminal: z.boolean().describe(`
+        * * Field Name: IsTerminal
+        * * Display Name: Is Terminal
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True for terminal statuses (Delivered, Cancelled, Returned).`),
+    IsException: z.boolean().describe(`
+        * * Field Name: IsException
+        * * Display Name: Is Exception
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True for exception or return events.`),
+    RaisesOutboundEvent: z.boolean().describe(`
+        * * Field Name: RaisesOutboundEvent
+        * * Display Name: Raises Outbound Event
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: True when this event emits a ShipmentStatusChanged OutboundEvent.`),
+    IsActive: z.boolean().describe(`
+        * * Field Name: IsActive
+        * * Display Name: Is Active
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: True when this event type is active.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+});
+
+export type mjBizAppsOrdersShipmentEventTypeEntityType = z.infer<typeof mjBizAppsOrdersShipmentEventTypeSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Shipping Provider Accounts
+ */
+export const mjBizAppsOrdersShippingProviderAccountSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the shipping provider account.`),
+    ShippingProviderID: z.string().describe(`
+        * * Field Name: ShippingProviderID
+        * * Display Name: Shipping Provider ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Shipping Providers (vwShippingProviders.ID)
+        * * Description: Carrier catalog entry this account uses.`),
+    CompanyID: z.string().describe(`
+        * * Field Name: CompanyID
+        * * Display Name: Company ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Companies (vwCompanies.ID)
+        * * Description: Selling/shipping company that owns this carrier account.`),
+    Name: z.string().describe(`
+        * * Field Name: Name
+        * * Display Name: Name
+        * * SQL Data Type: nvarchar(200)
+        * * Description: Descriptive name for this carrier account (e.g., ICF FedEx - Madison warehouse).`),
+    CredentialID: z.string().nullable().describe(`
+        * * Field Name: CredentialID
+        * * Display Name: Credential ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Credentials (vwCredentials.ID)
+        * * Description: Pointer to an MJ: Credentials row holding encrypted carrier secrets; NULL for Manual.`),
+    CarrierAccountNumber: z.string().nullable().describe(`
+        * * Field Name: CarrierAccountNumber
+        * * Display Name: Carrier Account Number
+        * * SQL Data Type: nvarchar(50)
+        * * Description: Non-secret carrier account number printed on labels and bills of lading.`),
+    IsLiveMode: z.boolean().describe(`
+        * * Field Name: IsLiveMode
+        * * Display Name: Is Live Mode
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when this account talks to production carrier APIs; false for sandbox/test.`),
+    Status: z.union([z.literal('Active'), z.literal('Inactive'), z.literal('Pending')]).describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Pending
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Inactive
+    *   * Pending
+        * * Description: Lifecycle state: Active, Pending, or Inactive.`),
+    Priority: z.number().describe(`
+        * * Field Name: Priority
+        * * Display Name: Priority
+        * * SQL Data Type: int
+        * * Default Value: 100
+        * * Description: Selection priority among eligible accounts (lower number wins).`),
+    StartsAt: z.date().nullable().describe(`
+        * * Field Name: StartsAt
+        * * Display Name: Starts At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Optional inclusive start timestamp when this account becomes eligible.`),
+    EndsAt: z.date().nullable().describe(`
+        * * Field Name: EndsAt
+        * * Display Name: Ends At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Optional exclusive end timestamp after which this account stops being eligible.`),
+    IsDefault: z.boolean().describe(`
+        * * Field Name: IsDefault
+        * * Display Name: Is Default
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when this is the default shipping account for the company (at most one active default per company).`),
+    WeeklyLabelLimit: z.number().nullable().describe(`
+        * * Field Name: WeeklyLabelLimit
+        * * Display Name: Weekly Label Limit
+        * * SQL Data Type: int
+        * * Description: Optional per-account weekly label batch throttle overriding OrdersSettings.ShippingWeeklyLabelLimit.`),
+    ShipFromAddressID: z.string().nullable().describe(`
+        * * Field Name: ShipFromAddressID
+        * * Display Name: Ship From Address ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+        * * Description: Default origin warehouse address for labels created on this account.`),
+    DefaultServiceLevel: z.string().nullable().describe(`
+        * * Field Name: DefaultServiceLevel
+        * * Display Name: Default Service Level
+        * * SQL Data Type: nvarchar(60)
+        * * Description: Default carrier service level code (e.g., FEDEX_GROUND, PRIORITY_MAIL).`),
+    LabelFormat: z.union([z.literal('PDF'), z.literal('PNG'), z.literal('ZPL')]).describe(`
+        * * Field Name: LabelFormat
+        * * Display Name: Label Format
+        * * SQL Data Type: nvarchar(10)
+        * * Default Value: PDF
+    * * Value List Type: List
+    * * Possible Values 
+    *   * PDF
+    *   * PNG
+    *   * ZPL
+        * * Description: Default label output format: PDF, PNG, or ZPL.`),
+    ConfigJSON: z.string().nullable().describe(`
+        * * Field Name: ConfigJSON
+        * * Display Name: Config JSON
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Non-secret driver settings only (package defaults, poll cadence, webhook subscription id).`),
+    Comments: z.string().nullable().describe(`
+        * * Field Name: Comments
+        * * Display Name: Comments
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Internal administrative notes for this carrier account.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    ShippingProvider: z.string().nullable().describe(`
+        * * Field Name: ShippingProvider
+        * * Display Name: Shipping Provider
+        * * SQL Data Type: nvarchar(100)`),
+    Company: z.string().nullable().describe(`
+        * * Field Name: Company
+        * * Display Name: Company
+        * * SQL Data Type: nvarchar(50)`),
+    Credential: z.string().nullable().describe(`
+        * * Field Name: Credential
+        * * Display Name: Credential
+        * * SQL Data Type: nvarchar(200)`),
+    ShipFromAddress: z.string().nullable().describe(`
+        * * Field Name: ShipFromAddress
+        * * Display Name: Ship From Address
+        * * SQL Data Type: nvarchar(400)`),
+});
+
+export type mjBizAppsOrdersShippingProviderAccountEntityType = z.infer<typeof mjBizAppsOrdersShippingProviderAccountSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Shipping Providers
+ */
+export const mjBizAppsOrdersShippingProviderSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the shipping provider.`),
+    Code: z.string().describe(`
+        * * Field Name: Code
+        * * Display Name: Code
+        * * SQL Data Type: nvarchar(40)
+        * * Description: Stable driver registration code (@RegisterClass(BaseShippingProvider, Code)): FedEx, UPS, USPS, DHLExpress, EasyPost, Manual.`),
+    Name: z.string().describe(`
+        * * Field Name: Name
+        * * Display Name: Name
+        * * SQL Data Type: nvarchar(100)
+        * * Description: Human-readable display name of the shipping carrier or aggregator.`),
+    Description: z.string().nullable().describe(`
+        * * Field Name: Description
+        * * Display Name: Description
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Description of the shipping carrier integration and its notes.`),
+    CredentialTypeID: z.string().nullable().describe(`
+        * * Field Name: CredentialTypeID
+        * * Display Name: Credential Type ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Credential Types (vwCredentialTypes.ID)
+        * * Description: MJ Credential Type that accounts for this carrier must reference; NULL for Manual.`),
+    IsAggregator: z.boolean().describe(`
+        * * Field Name: IsAggregator
+        * * Display Name: Is Aggregator
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when this provider is a multi-carrier aggregator (such as EasyPost).`),
+    SupportsLabels: z.boolean().describe(`
+        * * Field Name: SupportsLabels
+        * * Display Name: Supports Labels
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: True when the driver can generate shipping labels via API.`),
+    SupportsVoid: z.boolean().describe(`
+        * * Field Name: SupportsVoid
+        * * Display Name: Supports Void
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: True when the driver supports voiding or refunding untendered labels.`),
+    SupportsWebhooks: z.boolean().describe(`
+        * * Field Name: SupportsWebhooks
+        * * Display Name: Supports Webhooks
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when the carrier supports inbound tracking webhook pushes.`),
+    SupportsAddressValidation: z.boolean().describe(`
+        * * Field Name: SupportsAddressValidation
+        * * Display Name: Supports Address Validation
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when the carrier exposes an address validation or serviceability endpoint.`),
+    TrackingUrlTemplate: z.string().nullable().describe(`
+        * * Field Name: TrackingUrlTemplate
+        * * Display Name: Tracking URL Template
+        * * SQL Data Type: nvarchar(500)
+        * * Description: URL template containing {TrackingNumber} for customer-facing tracking links.`),
+    Sequence: z.number().describe(`
+        * * Field Name: Sequence
+        * * Display Name: Sequence
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Display sort order in carrier pickers.`),
+    IsActive: z.boolean().describe(`
+        * * Field Name: IsActive
+        * * Display Name: Is Active
+        * * SQL Data Type: bit
+        * * Default Value: 1
+        * * Description: True when this carrier catalog entry is active and available for new accounts.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    CredentialType: z.string().nullable().describe(`
+        * * Field Name: CredentialType
+        * * Display Name: Credential Type
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersShippingProviderEntityType = z.infer<typeof mjBizAppsOrdersShippingProviderSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Standing Order Fulfillments
+ */
+export const mjBizAppsOrdersStandingOrderFulfillmentSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the standing order fulfillment.`),
+    StandingOrderLineID: z.string().describe(`
+        * * Field Name: StandingOrderLineID
+        * * Display Name: Standing Order Line ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Standing Order Lines (vwStandingOrderLines.ID)
+        * * Description: Standing order line being decided.`),
+    FulfilledProductID: z.string().describe(`
+        * * Field Name: FulfilledProductID
+        * * Display Name: Fulfilled Product ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)
+        * * Description: Specific product edition decided.`),
+    EditionNumber: z.number().nullable().describe(`
+        * * Field Name: EditionNumber
+        * * Display Name: Edition Number
+        * * SQL Data Type: int
+        * * Description: Product.EditionNumber stamped at write time.`),
+    Status: z.union([z.literal('Cancelled'), z.literal('Held'), z.literal('Ordered'), z.literal('Skipped')]).describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Cancelled
+    *   * Held
+    *   * Ordered
+    *   * Skipped
+        * * Description: Decision state: Ordered, Held, Skipped, or Cancelled.`),
+    HoldReason: z.union([z.literal('PriceCapExceeded'), z.literal('PaymentDeclined'), z.literal('AuthenticationRequired'), z.literal('PaymentOutcomeUnknown'), z.literal('NoShipToAddress'), z.literal('CardInactive'), z.literal('OrderConfirmFailed')]).nullable().describe(`
+        * * Field Name: HoldReason
+        * * Display Name: Hold Reason
+        * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * PriceCapExceeded
+    *   * PaymentDeclined
+    *   * AuthenticationRequired
+    *   * PaymentOutcomeUnknown
+    *   * NoShipToAddress
+    *   * CardInactive
+    *   * OrderConfirmFailed
+        * * Description: Reason the edition is held for human action.`),
+    SkipReason: z.union([z.literal('SupersededByNewerEdition'), z.literal('MaxEditionsReached'), z.literal('ManualSkip')]).nullable().describe(`
+        * * Field Name: SkipReason
+        * * Display Name: Skip Reason
+        * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * SupersededByNewerEdition
+    *   * MaxEditionsReached
+    *   * ManualSkip
+        * * Description: Reason the edition was permanently skipped.`),
+    OrderHeaderID: z.string().nullable().describe(`
+        * * Field Name: OrderHeaderID
+        * * Display Name: Order Header ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Headers (vwOrderHeaders.ID)
+        * * Description: Generated (possibly combined) OrderHeader for Ordered or Draft-Held rows.`),
+    OrderLineID: z.string().nullable().describe(`
+        * * Field Name: OrderLineID
+        * * Display Name: Order Line ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Lines (vwOrderLines.ID)
+        * * Description: Generated OrderLine.`),
+    Quantity: z.number().describe(`
+        * * Field Name: Quantity
+        * * Display Name: Quantity
+        * * SQL Data Type: decimal(18, 4)
+        * * Description: Quantity ordered or held.`),
+    UnitPrice: z.number().nullable().describe(`
+        * * Field Name: UnitPrice
+        * * Display Name: Unit Price
+        * * SQL Data Type: decimal(19, 4)
+        * * Description: Engine unit price observed at run time (evidence for PriceCapExceeded holds).`),
+    RunAsOfDate: z.date().describe(`
+        * * Field Name: RunAsOfDate
+        * * Display Name: Run As Of Date
+        * * SQL Data Type: date
+        * * Description: Business as-of date of the run that created this row.`),
+    ProcessedAt: z.date().describe(`
+        * * Field Name: ProcessedAt
+        * * Display Name: Processed At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: sysdatetimeoffset()
+        * * Description: Timestamp when this decision row was recorded.`),
+    ResolvedAt: z.date().nullable().describe(`
+        * * Field Name: ResolvedAt
+        * * Display Name: Resolved At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp when a Held row was resolved.`),
+    ResolvedByUserID: z.string().nullable().describe(`
+        * * Field Name: ResolvedByUserID
+        * * Display Name: Resolved By User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: User who resolved a Held row.`),
+    Notes: z.string().nullable().describe(`
+        * * Field Name: Notes
+        * * Display Name: Notes
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Internal resolution notes.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    FulfilledProduct: z.string().nullable().describe(`
+        * * Field Name: FulfilledProduct
+        * * Display Name: Fulfilled Product
+        * * SQL Data Type: nvarchar(200)`),
+    OrderHeader: z.string().nullable().describe(`
+        * * Field Name: OrderHeader
+        * * Display Name: Order Header
+        * * SQL Data Type: nvarchar(40)`),
+    ResolvedByUser: z.string().nullable().describe(`
+        * * Field Name: ResolvedByUser
+        * * Display Name: Resolved By User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersStandingOrderFulfillmentEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderFulfillmentSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Standing Order Lines
+ */
+export const mjBizAppsOrdersStandingOrderLineSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the standing order line.`),
+    StandingOrderID: z.string().describe(`
+        * * Field Name: StandingOrderID
+        * * Display Name: Standing Order ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Standing Orders (vwStandingOrders.ID)
+        * * Description: Parent standing order.`),
+    LineNumber: z.number().describe(`
+        * * Field Name: LineNumber
+        * * Display Name: Line Number
+        * * SQL Data Type: int
+        * * Description: Line position within the standing order.`),
+    TrackedProductID: z.string().describe(`
+        * * Field Name: TrackedProductID
+        * * Display Name: Tracked Product ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)
+        * * Description: Baseline product edition at signup; editions along its SuccessorProductID chain qualify.`),
+    IncludeCurrentEdition: z.boolean().describe(`
+        * * Field Name: IncludeCurrentEdition
+        * * Display Name: Include Current Edition
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when TrackedProductID itself should also ship on the first eligible run.`),
+    Quantity: z.number().describe(`
+        * * Field Name: Quantity
+        * * Display Name: Quantity
+        * * SQL Data Type: decimal(18, 4)
+        * * Description: Quantity to ship per qualifying edition.`),
+    MinQuantity: z.number().nullable().describe(`
+        * * Field Name: MinQuantity
+        * * Display Name: Min Quantity
+        * * SQL Data Type: decimal(18, 4)
+        * * Description: Optional lower bound for Quantity edits.`),
+    MaxQuantity: z.number().nullable().describe(`
+        * * Field Name: MaxQuantity
+        * * Display Name: Max Quantity
+        * * SQL Data Type: decimal(18, 4)
+        * * Description: Optional upper bound for Quantity edits.`),
+    MaxUnitPrice: z.number().nullable().describe(`
+        * * Field Name: MaxUnitPrice
+        * * Display Name: Max Unit Price
+        * * SQL Data Type: decimal(19, 4)
+        * * Description: Optional unit price cap; engine price above this holds the line with PriceCapExceeded.`),
+    Status: z.union([z.literal('Active'), z.literal('Ended'), z.literal('Paused')]).nullable().describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Ended
+    *   * Paused
+        * * Description: Optional line-level status override; NULL inherits from header (header always gates).`),
+    PauseReason: z.string().nullable().describe(`
+        * * Field Name: PauseReason
+        * * Display Name: Pause Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Required reason when line Status is Paused.`),
+    PauseSource: z.union([z.literal('CRMSignal'), z.literal('Customer'), z.literal('Manual'), z.literal('PaymentFailure')]).nullable().describe(`
+        * * Field Name: PauseSource
+        * * Display Name: Pause Source
+        * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * CRMSignal
+    *   * Customer
+    *   * Manual
+    *   * PaymentFailure
+        * * Description: Origin of a line-level pause.`),
+    PausedAt: z.date().nullable().describe(`
+        * * Field Name: PausedAt
+        * * Display Name: Paused At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp when this line was paused.`),
+    PausedByUserID: z.string().nullable().describe(`
+        * * Field Name: PausedByUserID
+        * * Display Name: Paused By User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: User who paused this line.`),
+    StartDate: z.date().nullable().describe(`
+        * * Field Name: StartDate
+        * * Display Name: Start Date
+        * * SQL Data Type: date
+        * * Description: Optional line-level start date narrowing the header StartDate.`),
+    EndDate: z.date().nullable().describe(`
+        * * Field Name: EndDate
+        * * Display Name: End Date
+        * * SQL Data Type: date
+        * * Description: Optional line-level end date narrowing the header EndDate.`),
+    MaxEditions: z.number().nullable().describe(`
+        * * Field Name: MaxEditions
+        * * Display Name: Max Editions
+        * * SQL Data Type: int
+        * * Description: Optional line-level edition cap overriding StandingOrder.MaxEditions.`),
+    Notes: z.string().nullable().describe(`
+        * * Field Name: Notes
+        * * Display Name: Notes
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Internal line notes.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    GiftMessage: z.string().nullable().describe(`
+        * * Field Name: GiftMessage
+        * * Display Name: Gift Message
+        * * SQL Data Type: nvarchar(1000)
+        * * Description: Optional per-line gift message override propagated to generated OrderLine records on follow-up edition shipments. When NULL or blank, inherits StandingOrder.GiftMessage.`),
+    GiftCardSignature: z.string().nullable().describe(`
+        * * Field Name: GiftCardSignature
+        * * Display Name: Gift Card Signature
+        * * SQL Data Type: nvarchar(250)
+        * * Description: Optional per-line gift card signature override propagated to generated OrderLine records on follow-up edition shipments. When NULL or blank, inherits StandingOrder.GiftCardSignature.`),
+    StandingOrder: z.string().nullable().describe(`
+        * * Field Name: StandingOrder
+        * * Display Name: Standing Order
+        * * SQL Data Type: nvarchar(40)`),
+    TrackedProduct: z.string().nullable().describe(`
+        * * Field Name: TrackedProduct
+        * * Display Name: Tracked Product
+        * * SQL Data Type: nvarchar(200)`),
+    PausedByUser: z.string().nullable().describe(`
+        * * Field Name: PausedByUser
+        * * Display Name: Paused By User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersStandingOrderLineEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderLineSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Orders: Standing Orders
+ */
+export const mjBizAppsOrdersStandingOrderSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Unique identifier for the standing order.`),
+    StandingOrderNumber: z.string().describe(`
+        * * Field Name: StandingOrderNumber
+        * * Display Name: Standing Order Number
+        * * SQL Data Type: nvarchar(40)
+        * * Description: Human-readable standing order number (e.g., SO-000123).`),
+    CompanyID: z.string().describe(`
+        * * Field Name: CompanyID
+        * * Display Name: Company ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Companies (vwCompanies.ID)
+        * * Description: Selling company for generated orders.`),
+    BillToPersonID: z.string().nullable().describe(`
+        * * Field Name: BillToPersonID
+        * * Display Name: Bill To Person ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+        * * Description: Individual billed for generated orders.`),
+    BillToOrganizationID: z.string().nullable().describe(`
+        * * Field Name: BillToOrganizationID
+        * * Display Name: Bill To Organization ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+        * * Description: Organization billed for generated orders.`),
+    ShipToPersonID: z.string().nullable().describe(`
+        * * Field Name: ShipToPersonID
+        * * Display Name: Ship To Person ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+        * * Description: Recipient Person when different from Bill-To.`),
+    ShipToOrganizationID: z.string().nullable().describe(`
+        * * Field Name: ShipToOrganizationID
+        * * Display Name: Ship To Organization ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+        * * Description: Recipient Organization when different from Bill-To.`),
+    ShipToAddressID: z.string().nullable().describe(`
+        * * Field Name: ShipToAddressID
+        * * Display Name: Ship To Address ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+        * * Description: Optional pinned shipping address; NULL resolves the recipient current default address at run time.`),
+    BillToAddressID: z.string().nullable().describe(`
+        * * Field Name: BillToAddressID
+        * * Display Name: Bill To Address ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+        * * Description: Optional pinned billing address; NULL resolves the bill-to current default address at run time.`),
+    IsFreeOrder: z.boolean().describe(`
+        * * Field Name: IsFreeOrder
+        * * Display Name: Is Free Order
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: Payment Mode 1: generates complimentary free orders (100% giveaway discount, $0 AR).`),
+    FreeOrderReason: z.string().nullable().describe(`
+        * * Field Name: FreeOrderReason
+        * * Display Name: Free Order Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Required reason copied to generated free orders when IsFreeOrder = 1.`),
+    CustomerPaymentMethodID: z.string().nullable().describe(`
+        * * Field Name: CustomerPaymentMethodID
+        * * Display Name: Customer Payment Method ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Customer Payment Methods (vwCustomerPaymentMethods.ID)
+        * * Description: Payment Mode 2: saved tokenized card or ACH method charged off-session before confirm.`),
+    PaymentTermsTypeID: z.string().nullable().describe(`
+        * * Field Name: PaymentTermsTypeID
+        * * Display Name: Payment Terms Type ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Payment Terms Types (vwPaymentTermsTypes.ID)
+        * * Description: Payment Mode 3: invoice terms (e.g., Net 30) booking AR and issuing an invoice at confirm.`),
+    MaxEditions: z.number().nullable().describe(`
+        * * Field Name: MaxEditions
+        * * Display Name: Max Editions
+        * * SQL Data Type: int
+        * * Description: Optional default cap on ordered editions per line; overridden by StandingOrderLine.MaxEditions.`),
+    StartDate: z.date().describe(`
+        * * Field Name: StartDate
+        * * Display Name: Start Date
+        * * SQL Data Type: date
+        * * Description: Inclusive date when this standing order becomes eligible to run.`),
+    EndDate: z.date().nullable().describe(`
+        * * Field Name: EndDate
+        * * Display Name: End Date
+        * * SQL Data Type: date
+        * * Description: Optional inclusive end date after which the standing order auto-ends.`),
+    Status: z.union([z.literal('Active'), z.literal('Ended'), z.literal('Paused')]).describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Active
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Ended
+    *   * Paused
+        * * Description: Header lifecycle state gating all lines: Active, Paused, or Ended.`),
+    PauseReason: z.string().nullable().describe(`
+        * * Field Name: PauseReason
+        * * Display Name: Pause Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Required explanation when Status is Paused.`),
+    PauseSource: z.union([z.literal('CRMSignal'), z.literal('Customer'), z.literal('Manual'), z.literal('PaymentFailure')]).nullable().describe(`
+        * * Field Name: PauseSource
+        * * Display Name: Pause Source
+        * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * CRMSignal
+    *   * Customer
+    *   * Manual
+    *   * PaymentFailure
+        * * Description: Origin of pause: Manual, CRMSignal, PaymentFailure, or Customer.`),
+    PausedAt: z.date().nullable().describe(`
+        * * Field Name: PausedAt
+        * * Display Name: Paused At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp when the standing order was paused.`),
+    PausedByUserID: z.string().nullable().describe(`
+        * * Field Name: PausedByUserID
+        * * Display Name: Paused By User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: User who paused the standing order.`),
+    EndedAt: z.date().nullable().describe(`
+        * * Field Name: EndedAt
+        * * Display Name: Ended At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Timestamp when the standing order ended.`),
+    EndReason: z.string().nullable().describe(`
+        * * Field Name: EndReason
+        * * Display Name: End Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Reason the standing order ended.`),
+    OwnerUserID: z.string().nullable().describe(`
+        * * Field Name: OwnerUserID
+        * * Display Name: Owner User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: Account director or owner assigned review Tasks; falls back to StandingOrderReviewRole.`),
+    SalesRepUserID: z.string().nullable().describe(`
+        * * Field Name: SalesRepUserID
+        * * Display Name: Sales Rep User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: Sales rep copied to generated OrderHeader.SalesRepUserID.`),
+    LastRunAt: z.date().nullable().describe(`
+        * * Field Name: LastRunAt
+        * * Display Name: Last Run At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Watermark timestamp of the last non-preview run.`),
+    Notes: z.string().nullable().describe(`
+        * * Field Name: Notes
+        * * Display Name: Notes
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Internal notes.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    GiftMessage: z.string().nullable().describe(`
+        * * Field Name: GiftMessage
+        * * Display Name: Gift Message
+        * * SQL Data Type: nvarchar(1000)
+        * * Description: Optional standing-order-level default gift message propagated to generated OrderHeader records on follow-up edition shipments unless overridden on a StandingOrderLine.`),
+    GiftCardSignature: z.string().nullable().describe(`
+        * * Field Name: GiftCardSignature
+        * * Display Name: Gift Card Signature
+        * * SQL Data Type: nvarchar(250)
+        * * Description: Optional standing-order-level default gift card signature propagated to generated OrderHeader records on follow-up edition shipments unless overridden on a StandingOrderLine.`),
+    Company: z.string().nullable().describe(`
+        * * Field Name: Company
+        * * Display Name: Company
+        * * SQL Data Type: nvarchar(50)`),
+    BillToPerson: z.string().nullable().describe(`
+        * * Field Name: BillToPerson
+        * * Display Name: Bill To Person
+        * * SQL Data Type: nvarchar(250)`),
+    BillToOrganization: z.string().nullable().describe(`
+        * * Field Name: BillToOrganization
+        * * Display Name: Bill To Organization
+        * * SQL Data Type: nvarchar(255)`),
+    ShipToPerson: z.string().nullable().describe(`
+        * * Field Name: ShipToPerson
+        * * Display Name: Ship To Person
+        * * SQL Data Type: nvarchar(250)`),
+    ShipToOrganization: z.string().nullable().describe(`
+        * * Field Name: ShipToOrganization
+        * * Display Name: Ship To Organization
+        * * SQL Data Type: nvarchar(255)`),
+    ShipToAddress: z.string().nullable().describe(`
+        * * Field Name: ShipToAddress
+        * * Display Name: Ship To Address
+        * * SQL Data Type: nvarchar(400)`),
+    BillToAddress: z.string().nullable().describe(`
+        * * Field Name: BillToAddress
+        * * Display Name: Bill To Address
+        * * SQL Data Type: nvarchar(400)`),
+    CustomerPaymentMethod: z.string().nullable().describe(`
+        * * Field Name: CustomerPaymentMethod
+        * * Display Name: Customer Payment Method
+        * * SQL Data Type: nvarchar(100)`),
+    PaymentTermsType: z.string().nullable().describe(`
+        * * Field Name: PaymentTermsType
+        * * Display Name: Payment Terms Type
+        * * SQL Data Type: nvarchar(200)`),
+    PausedByUser: z.string().nullable().describe(`
+        * * Field Name: PausedByUser
+        * * Display Name: Paused By User
+        * * SQL Data Type: nvarchar(100)`),
+    OwnerUser: z.string().nullable().describe(`
+        * * Field Name: OwnerUser
+        * * Display Name: Owner User
+        * * SQL Data Type: nvarchar(100)`),
+    SalesRepUser: z.string().nullable().describe(`
+        * * Field Name: SalesRepUser
+        * * Display Name: Sales Rep User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsOrdersStandingOrderEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderSchema>;
+
+/**
  * zod schema definition for the entity MJ_BizApps_Orders: Stored Value Accounts
  */
 export const mjBizAppsOrdersStoredValueAccountSchema = z.object({
@@ -7544,259 +8873,3 @@ export const mjBizAppsOrdersSubscriptionSchema = z.object({
 });
 
 export type mjBizAppsOrdersSubscriptionEntityType = z.infer<typeof mjBizAppsOrdersSubscriptionSchema>;
-
-// ═══ Shipping Engine & Standing Orders Schemas (v2 Omnibus) ═══
-
-export const mjBizAppsOrdersShippingProviderSchema = z.object({
-    ID: z.string(),
-    Code: z.string(),
-    Name: z.string(),
-    Description: z.string().nullable(),
-    CredentialTypeID: z.string().nullable(),
-    IsAggregator: z.boolean(),
-    SupportsLabels: z.boolean(),
-    SupportsVoid: z.boolean(),
-    SupportsWebhooks: z.boolean(),
-    SupportsAddressValidation: z.boolean(),
-    TrackingUrlTemplate: z.string().nullable(),
-    Sequence: z.number(),
-    IsActive: z.boolean(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    CredentialType: z.string().nullable(),
-});
-export type mjBizAppsOrdersShippingProviderEntityType = z.infer<typeof mjBizAppsOrdersShippingProviderSchema>;
-
-export const mjBizAppsOrdersShippingProviderAccountSchema = z.object({
-    ID: z.string(),
-    ShippingProviderID: z.string(),
-    CompanyID: z.string(),
-    Name: z.string(),
-    CredentialID: z.string().nullable(),
-    CarrierAccountNumber: z.string().nullable(),
-    IsLiveMode: z.boolean(),
-    Status: z.union([z.literal('Active'), z.literal('Pending'), z.literal('Inactive')]),
-    Priority: z.number(),
-    StartsAt: z.date().nullable(),
-    EndsAt: z.date().nullable(),
-    IsDefault: z.boolean(),
-    WeeklyLabelLimit: z.number().nullable(),
-    ShipFromAddressID: z.string().nullable(),
-    DefaultServiceLevel: z.string().nullable(),
-    LabelFormat: z.union([z.literal('PDF'), z.literal('PNG'), z.literal('ZPL')]),
-    ConfigJSON: z.string().nullable(),
-    Comments: z.string().nullable(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    ShippingProvider: z.string().nullable(),
-    Company: z.string().nullable(),
-    Credential: z.string().nullable(),
-    ShipFromAddress: z.string().nullable(),
-});
-export type mjBizAppsOrdersShippingProviderAccountEntityType = z.infer<typeof mjBizAppsOrdersShippingProviderAccountSchema>;
-
-export const mjBizAppsOrdersOrderShipmentSchema = z.object({
-    ID: z.string(),
-    OrderHeaderID: z.string(),
-    ShippingProviderAccountID: z.string(),
-    CarrierCode: z.string().nullable(),
-    PackageSequence: z.number(),
-    ServiceLevel: z.string().nullable(),
-    Status: z.union([z.literal('Pending'), z.literal('LabelRequested'), z.literal('LabelFailed'), z.literal('LabelCreated'), z.literal('InTransit'), z.literal('OutForDelivery'), z.literal('Delivered'), z.literal('Exception'), z.literal('CancelRequested'), z.literal('Cancelled'), z.literal('Returned')]),
-    IdempotencyKey: z.string(),
-    LabelAttempt: z.number(),
-    TrackingNumber: z.string().nullable(),
-    MasterTrackingNumber: z.string().nullable(),
-    CarrierShipmentRef: z.string().nullable(),
-    LabelFormat: z.union([z.literal('PDF'), z.literal('PNG'), z.literal('ZPL')]).nullable(),
-    LabelURL: z.string().nullable(),
-    LabelFileID: z.string().nullable(),
-    PackingSlipFileID: z.string().nullable(),
-    WeightValue: z.number().nullable(),
-    WeightUnit: z.union([z.literal('LB'), z.literal('KG')]).nullable(),
-    DimensionsJSON: z.string().nullable(),
-    CarrierChargeAmount: z.number().nullable(),
-    ShipToAddressID: z.string().nullable(),
-    ShipToAddressSnapshot: z.string(),
-    ShipToPersonID: z.string().nullable(),
-    ShipToOrganizationID: z.string().nullable(),
-    LabelCreatedAt: z.date().nullable(),
-    CarrierAcceptedAt: z.date().nullable(),
-    ShippedAt: z.date().nullable(),
-    EstimatedDeliveryAt: z.date().nullable(),
-    DeliveredAt: z.date().nullable(),
-    SignedBy: z.string().nullable(),
-    CancelledAt: z.date().nullable(),
-    CancelReason: z.string().nullable(),
-    Attempts: z.number(),
-    NextAttemptAt: z.date().nullable(),
-    LeaseUntil: z.date().nullable(),
-    LastAttemptAt: z.date().nullable(),
-    LastErrorCode: z.string().nullable(),
-    LastError: z.string().nullable(),
-    LastTrackedAt: z.date().nullable(),
-    Notes: z.string().nullable(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    OrderHeader: z.string().nullable(),
-    ShippingProviderAccount: z.string().nullable(),
-    LabelFile: z.string().nullable(),
-    PackingSlipFile: z.string().nullable(),
-    ShipToAddress: z.string().nullable(),
-    ShipToPerson: z.string().nullable(),
-    ShipToOrganization: z.string().nullable(),
-});
-export type mjBizAppsOrdersOrderShipmentEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentSchema>;
-
-export const mjBizAppsOrdersOrderShipmentLineSchema = z.object({
-    ID: z.string(),
-    OrderShipmentID: z.string(),
-    OrderLineID: z.string(),
-    Quantity: z.number(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    OrderShipment: z.string().nullable(),
-    OrderLine: z.string().nullable(),
-});
-export type mjBizAppsOrdersOrderShipmentLineEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentLineSchema>;
-
-export const mjBizAppsOrdersShipmentEventTypeSchema = z.object({
-    ID: z.string(),
-    Code: z.string(),
-    Name: z.string(),
-    Description: z.string().nullable(),
-    Sequence: z.number(),
-    ResultingStatus: z.union([z.literal('LabelCreated'), z.literal('InTransit'), z.literal('OutForDelivery'), z.literal('Delivered'), z.literal('Exception'), z.literal('Cancelled'), z.literal('Returned')]),
-    IsCarrierPossession: z.boolean(),
-    IsTerminal: z.boolean(),
-    IsException: z.boolean(),
-    RaisesOutboundEvent: z.boolean(),
-    IsActive: z.boolean(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-});
-export type mjBizAppsOrdersShipmentEventTypeEntityType = z.infer<typeof mjBizAppsOrdersShipmentEventTypeSchema>;
-
-export const mjBizAppsOrdersOrderShipmentEventSchema = z.object({
-    ID: z.string(),
-    OrderShipmentID: z.string(),
-    ShipmentEventTypeID: z.string(),
-    EventAt: z.date(),
-    ReceivedAt: z.date(),
-    Source: z.union([z.literal('Webhook'), z.literal('Poll'), z.literal('Manual'), z.literal('System')]),
-    CarrierEventKey: z.string(),
-    CarrierEventCode: z.string().nullable(),
-    CarrierDescription: z.string().nullable(),
-    LocationCity: z.string().nullable(),
-    LocationStateProvince: z.string().nullable(),
-    LocationPostalCode: z.string().nullable(),
-    LocationCountry: z.string().nullable(),
-    SignedBy: z.string().nullable(),
-    RawPayloadJSON: z.string().nullable(),
-    RecordedByUserID: z.string().nullable(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    OrderShipment: z.string().nullable(),
-    ShipmentEventType: z.string().nullable(),
-    RecordedByUser: z.string().nullable(),
-});
-export type mjBizAppsOrdersOrderShipmentEventEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentEventSchema>;
-
-export const mjBizAppsOrdersStandingOrderSchema = z.object({
-    ID: z.string(),
-    StandingOrderNumber: z.string(),
-    CompanyID: z.string(),
-    BillToPersonID: z.string().nullable(),
-    BillToOrganizationID: z.string().nullable(),
-    ShipToPersonID: z.string().nullable(),
-    ShipToOrganizationID: z.string().nullable(),
-    ShipToAddressID: z.string().nullable(),
-    BillToAddressID: z.string().nullable(),
-    IsFreeOrder: z.boolean(),
-    FreeOrderReason: z.string().nullable(),
-    CustomerPaymentMethodID: z.string().nullable(),
-    PaymentTermsTypeID: z.string().nullable(),
-    MaxEditions: z.number().nullable(),
-    StartDate: z.date(),
-    EndDate: z.date().nullable(),
-    Status: z.union([z.literal('Active'), z.literal('Paused'), z.literal('Ended')]),
-    PauseReason: z.string().nullable(),
-    PauseSource: z.union([z.literal('Manual'), z.literal('CRMSignal'), z.literal('PaymentFailure'), z.literal('Customer')]).nullable(),
-    PausedAt: z.date().nullable(),
-    PausedByUserID: z.string().nullable(),
-    EndedAt: z.date().nullable(),
-    EndReason: z.string().nullable(),
-    OwnerUserID: z.string().nullable(),
-    SalesRepUserID: z.string().nullable(),
-    LastRunAt: z.date().nullable(),
-    Notes: z.string().nullable(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    Company: z.string().nullable(),
-    BillToPerson: z.string().nullable(),
-    BillToOrganization: z.string().nullable(),
-    ShipToPerson: z.string().nullable(),
-    ShipToOrganization: z.string().nullable(),
-    ShipToAddress: z.string().nullable(),
-    BillToAddress: z.string().nullable(),
-    CustomerPaymentMethod: z.string().nullable(),
-    PaymentTermsType: z.string().nullable(),
-    PausedByUser: z.string().nullable(),
-    OwnerUser: z.string().nullable(),
-    SalesRepUser: z.string().nullable(),
-});
-export type mjBizAppsOrdersStandingOrderEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderSchema>;
-
-export const mjBizAppsOrdersStandingOrderLineSchema = z.object({
-    ID: z.string(),
-    StandingOrderID: z.string(),
-    LineNumber: z.number(),
-    TrackedProductID: z.string(),
-    IncludeCurrentEdition: z.boolean(),
-    Quantity: z.number(),
-    MinQuantity: z.number().nullable(),
-    MaxQuantity: z.number().nullable(),
-    MaxUnitPrice: z.number().nullable(),
-    Status: z.union([z.literal('Active'), z.literal('Paused'), z.literal('Ended')]).nullable(),
-    PauseReason: z.string().nullable(),
-    PauseSource: z.union([z.literal('Manual'), z.literal('CRMSignal'), z.literal('PaymentFailure'), z.literal('Customer')]).nullable(),
-    PausedAt: z.date().nullable(),
-    PausedByUserID: z.string().nullable(),
-    StartDate: z.date().nullable(),
-    EndDate: z.date().nullable(),
-    MaxEditions: z.number().nullable(),
-    Notes: z.string().nullable(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    StandingOrder: z.string().nullable(),
-    TrackedProduct: z.string().nullable(),
-    PausedByUser: z.string().nullable(),
-});
-export type mjBizAppsOrdersStandingOrderLineEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderLineSchema>;
-
-export const mjBizAppsOrdersStandingOrderFulfillmentSchema = z.object({
-    ID: z.string(),
-    StandingOrderLineID: z.string(),
-    FulfilledProductID: z.string(),
-    EditionNumber: z.number().nullable(),
-    Status: z.union([z.literal('Ordered'), z.literal('Held'), z.literal('Skipped'), z.literal('Cancelled')]),
-    HoldReason: z.union([z.literal('PriceCapExceeded'), z.literal('PaymentDeclined'), z.literal('AuthenticationRequired'), z.literal('PaymentOutcomeUnknown'), z.literal('NoShipToAddress'), z.literal('CardInactive'), z.literal('OrderConfirmFailed')]).nullable(),
-    SkipReason: z.union([z.literal('SupersededByNewerEdition'), z.literal('MaxEditionsReached'), z.literal('ManualSkip')]).nullable(),
-    OrderHeaderID: z.string().nullable(),
-    OrderLineID: z.string().nullable(),
-    Quantity: z.number(),
-    UnitPrice: z.number().nullable(),
-    RunAsOfDate: z.date(),
-    ProcessedAt: z.date(),
-    ResolvedAt: z.date().nullable(),
-    ResolvedByUserID: z.string().nullable(),
-    Notes: z.string().nullable(),
-    __mj_CreatedAt: z.date(),
-    __mj_UpdatedAt: z.date(),
-    StandingOrderLine: z.string().nullable(),
-    FulfilledProduct: z.string().nullable(),
-    OrderHeader: z.string().nullable(),
-    OrderLine: z.string().nullable(),
-    ResolvedByUser: z.string().nullable(),
-});
-export type mjBizAppsOrdersStandingOrderFulfillmentEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderFulfillmentSchema>;

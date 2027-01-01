@@ -133,6 +133,32 @@
 
     </mj-collapsible-panel>
 
+    <!-- Gift Note Section -->
+    <mj-collapsible-panel
+        SectionKey="giftNote"
+        SectionName="Gift Note"
+        Icon="fa-solid fa-circle-info"
+        [Form]="this"
+        [FormContext]="formContext">
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="GiftMessage"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="GiftCardSignature"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+
+    </mj-collapsible-panel>
+
     <!-- Order Lines Section -->
     <mj-collapsible-panel
         SectionKey="orderLines"

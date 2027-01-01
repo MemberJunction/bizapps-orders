@@ -14,6 +14,8 @@
  *   SH9  Full IT World Shipping Lifecycle: confirmed order -> 2-box split -> batch label creation + weekly
  *        throttle -> partial pickup webhook (stays unfulfilled) -> 2nd box pickup (auto-fulfills OrderLine)
  *        -> delivery milestone + OutboundEvent (ShipmentStatusChanged) -> ZERO accounting journal entries
+ *   SH10 OrderHeader & OrderLine GiftMessage / GiftCardSignature persistence, ResolveEffectiveGiftNote
+ *        inheritance & per-line override, and HTML-escaped packing slip rendering via Orders.GetShipmentDocuments
  */
 import { BaseRemotableOperation } from '@memberjunction/core';
 import { EscapeSQLString, MJGlobal, RegisterClass } from '@memberjunction/global';
@@ -25,11 +27,15 @@ import {
     type NamedCheck,
 } from '@memberjunction/testing-integration';
 import {
+    OrderHeaderEntity,
     RequireUUID,
+    ResolveEffectiveGiftNote,
     type OrdersCancelShipmentInput,
     type OrdersCancelShipmentOutput,
     type OrdersCreateShipmentLabelsInput,
     type OrdersCreateShipmentLabelsOutput,
+    type OrdersGetShipmentDocumentsInput,
+    type OrdersGetShipmentDocumentsOutput,
     type OrdersPlanShipmentsInput,
     type OrdersPlanShipmentsOutput,
     type OrdersRecordShipmentEventInput,
@@ -41,6 +47,7 @@ import {
     OrdersOutboundConsumer,
     ResolveShippingDriver,
     UseShippingCredentialLoader,
+    UseShippingFileStorage,
     UseShippingHttpFetch,
     type OutboundEventType,
 } from '@mj-biz-apps/orders-core-entities-server';
@@ -62,7 +69,9 @@ import {
     upsertViaEntity,
 } from '../fixture.js';
 import {
+    ADDRESS_ENTITY,
     CREDENTIAL_ENTITY,
+    ORDER_HEADER_ENTITY,
     ORDER_SHIPMENT_ENTITY,
     ORDER_SHIPMENT_EVENT_ENTITY,
     ORDER_SHIPMENT_LINE_ENTITY,
@@ -808,6 +817,132 @@ const checks: NamedCheck[] = [
                     sh9OutboundActive = false;
                     UseShippingHttpFetch(null);
                     UseShippingCredentialLoader(null);
+                }
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SH10`,
+        Name: 'OrderHeader default and OrderLine override GiftMessage / GiftCardSignature persist and render cleanly on packing slip',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const manualAcctId = RequireUUID(f.ShippingProviderAccounts.Manual, 'ManualAccountID');
+                const addrId = RequireUUID(
+                    await createViaEntity(ctx, ADDRESS_ENTITY, {
+                        Line1: '500 Gift Way',
+                        City: 'Madison',
+                        StateProvince: 'WI',
+                        PostalCode: '53703',
+                        Country: 'US',
+                    }),
+                    'addrId',
+                );
+                const [ed1, ed2] = f.EditionChains.StandardsManual;
+
+                const order = await ctx.Provider.GetEntityObject<OrderHeaderEntity>(ORDER_HEADER_ENTITY, ctx.User);
+                order.NewRecord();
+                order.CompanyID = f.CoA.ID;
+                order.OrderType = 'Sale';
+                order.Status = 'Draft';
+                order.OrderDate = new Date('2026-06-15T00:00:00.000Z');
+                order.BillToOrganizationID = f.Customers.OrganizationID;
+                order.ShipToAddressID = addrId;
+                order.GiftMessage = 'Welcome aboard! <Congrats & Cheers>';
+                order.GiftCardSignature = '— Executive Team';
+
+                const line1 = await order.Lines.Create();
+                line1.ProductID = ed1;
+                line1.Quantity = 1;
+                line1.ShipToAddressID = addrId;
+                // Line 1 intentionally leaves GiftMessage / GiftCardSignature null to inherit header defaults
+
+                const line2 = await order.Lines.Create();
+                line2.ProductID = ed2;
+                line2.Quantity = 1;
+                line2.ShipToAddressID = addrId;
+                line2.GiftMessage = 'Special desk reference for line 2!';
+                line2.GiftCardSignature = null;
+
+                Assert(await order.Save(), `save SH10 draft order: ${order.LatestResult?.CompleteMessage ?? ''}`);
+                order.Status = 'Confirmed';
+                Assert(await order.Save(), `confirm SH10 order: ${order.LatestResult?.CompleteMessage ?? ''}`);
+
+                const orderId = RequireUUID(order.ID, 'orderId');
+                const persistedHeader = await TxOne<{ GiftMessage: string | null; GiftCardSignature: string | null }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'GiftMessage')}, ${SqlId(ctx, 'GiftCardSignature')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderHeader')} WHERE ${SqlId(ctx, 'ID')} = '${orderId}'`,
+                );
+                AssertEqual(persistedHeader.GiftMessage, 'Welcome aboard! <Congrats & Cheers>', 'OrderHeader.GiftMessage persisted');
+                AssertEqual(persistedHeader.GiftCardSignature, '— Executive Team', 'OrderHeader.GiftCardSignature persisted');
+
+                const persistedLines = await TxQuery<{
+                    ID: string;
+                    LineNumber: number;
+                    GiftMessage: string | null;
+                    GiftCardSignature: string | null;
+                }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'ID')}, ${SqlId(ctx, 'LineNumber')}, ${SqlId(ctx, 'GiftMessage')}, ${SqlId(ctx, 'GiftCardSignature')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderLine')} WHERE ${SqlId(ctx, 'OrderHeaderID')} = '${orderId}' ORDER BY ${SqlId(ctx, 'LineNumber')} ASC`,
+                );
+                AssertEqual(persistedLines.length, 2, 'two order lines persisted');
+                AssertEqual(persistedLines[0].GiftMessage, null, 'Line 1 keeps null GiftMessage to inherit header default');
+                AssertEqual(persistedLines[1].GiftMessage, 'Special desk reference for line 2!', 'Line 2 GiftMessage override persisted');
+
+                const eff1 = ResolveEffectiveGiftNote(persistedLines[0], persistedHeader);
+                AssertEqual(eff1.GiftMessage, 'Welcome aboard! <Congrats & Cheers>', 'Line 1 resolves header GiftMessage');
+                AssertEqual(eff1.GiftCardSignature, '— Executive Team', 'Line 1 resolves header GiftCardSignature');
+                Assert(!eff1.IsMessageFromLine && !eff1.IsSignatureFromLine, 'Line 1 marks both values inherited');
+
+                const eff2 = ResolveEffectiveGiftNote(persistedLines[1], persistedHeader);
+                AssertEqual(eff2.GiftMessage, 'Special desk reference for line 2!', 'Line 2 resolves line GiftMessage override');
+                AssertEqual(eff2.GiftCardSignature, '— Executive Team', 'Line 2 inherits header GiftCardSignature');
+                Assert(eff2.IsMessageFromLine && !eff2.IsSignatureFromLine, 'Line 2 marks message overridden and signature inherited');
+
+                const existingBox = await TxQuery<{ ID: string }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'ID')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderShipment')} WHERE ${SqlId(ctx, 'OrderHeaderID')} = '${orderId}' AND ${SqlId(ctx, 'PackageSequence')} = 1`,
+                );
+                const planned = await runOp<OrdersPlanShipmentsInput, OrdersPlanShipmentsOutput>(ctx, 'Orders.PlanShipments', {
+                    OrderHeaderID: orderId,
+                    Boxes: [
+                        {
+                            OrderShipmentID: existingBox[0]?.ID ?? null,
+                            ShippingProviderAccountID: manualAcctId,
+                            Lines: [
+                                { OrderLineID: persistedLines[0].ID, Quantity: 1 },
+                                { OrderLineID: persistedLines[1].ID, Quantity: 1 },
+                            ],
+                        },
+                    ],
+                });
+                Assert(planned.Success && planned.Shipments.length === 1, 'planned 1 box for gift order');
+                const shipId = RequireUUID(planned.Shipments[0].OrderShipmentID, 'shipId');
+
+                UseShippingFileStorage({
+                    storeBase64: async () => ({ FileID: null as unknown as string, ContentType: 'text/html', ProviderKey: 'mem' }),
+                    readBase64: async () => null,
+                });
+                try {
+                    const docs = await runOp<OrdersGetShipmentDocumentsInput, OrdersGetShipmentDocumentsOutput>(
+                        ctx,
+                        'Orders.GetShipmentDocuments',
+                        { OrderShipmentIDs: [shipId], IncludePackingSlips: true },
+                    );
+                    const slipHtml = docs.Documents?.[0]?.PackingSlipHTML ?? '';
+                    Assert(slipHtml.length > 0, 'packing slip HTML rendered');
+                    Assert(
+                        slipHtml.includes('Welcome aboard! &lt;Congrats &amp; Cheers&gt;'),
+                        'packing slip renders HTML-escaped OrderHeader.GiftMessage',
+                    );
+                    Assert(slipHtml.includes('— Executive Team'), 'packing slip renders OrderHeader.GiftCardSignature');
+                    Assert(
+                        slipHtml.includes('Special desk reference for line 2!'),
+                        'packing slip renders per-line GiftMessage override',
+                    );
+                    Assert(!slipHtml.includes('<Congrats'), 'raw unescaped angle brackets never appear in packing slip HTML');
+                } finally {
+                    UseShippingFileStorage(null);
                 }
             }),
     },

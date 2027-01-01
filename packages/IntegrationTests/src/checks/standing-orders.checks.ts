@@ -15,6 +15,8 @@
  *   SO10  Full IT World Standing Order Lifecycle over time: dry-run preview -> combined 2-series order grouping ->
  *         declined-card Draft hold blocked from fulfillment queue + linked Task Links review Task -> Retry release
  *         confirms order -> idempotent CRM KeyContactDeparted pause signal
+ *   SO11  StandingOrder & StandingOrderLine GiftMessage / GiftCardSignature propagate cleanly to generated
+ *         OrderHeader & OrderLine records with per-line override precedence
  */
 import { BaseRemotableOperation } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
@@ -28,6 +30,7 @@ import {
 import {
     OrderHeaderEntity,
     RequireUUID,
+    ResolveEffectiveGiftNote,
     type OrdersGetFulfillmentQueueOutput,
     type OrdersPauseStandingOrdersForSignalInput,
     type OrdersPauseStandingOrdersForSignalOutput,
@@ -819,6 +822,157 @@ const checks: NamedCheck[] = [
                 );
                 AssertEqual(depReplay.PausedStandingOrderIDs.length, 0, 'replayed KeyContactDeparted signal is idempotent');
                 Assert(depReplay.AlreadyPausedStandingOrderIDs.length >= 1, 'replayed signal reports already paused');
+            }),
+    },
+    {
+        Id: `${BUNDLE}.SO11`,
+        Name: 'StandingOrder and StandingOrderLine GiftMessage / GiftCardSignature propagate to generated OrderHeader and OrderLines',
+        RequiresMutation: true,
+        Fn: (ctx) =>
+            InRolledBackTransaction(ctx, async () => {
+                const f = Fx();
+                const [ed1, , ed3] = f.EditionChains.StandardsManual;
+                const [lab1, lab2] = f.EditionChains.LabCompendium;
+                const addrId = await createShipToAddress(ctx);
+
+                const soId = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-11-GIFT-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.SecondOrganizationID,
+                    ShipToAddressID: addrId,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Complimentary leadership standing series',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                    GiftMessage: 'Warm welcome from the association!',
+                    GiftCardSignature: '— Board of Directors',
+                });
+                // Line 1 inherits header gift defaults
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                    IncludeCurrentEdition: false,
+                    GiftMessage: null,
+                    GiftCardSignature: null,
+                });
+                // Line 2 overrides both GiftMessage and GiftCardSignature
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soId,
+                    LineNumber: 2,
+                    TrackedProductID: lab1,
+                    Quantity: 1,
+                    IncludeCurrentEdition: false,
+                    GiftMessage: 'Enjoy the newest lab compendium!',
+                    GiftCardSignature: '— Research Committee',
+                });
+
+                const runOut = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soId], Preview: false },
+                );
+                AssertEqual(runOut.Placed.length, 1, 'standing order run generated 1 combined order');
+                const orderId = RequireUUID(runOut.Placed[0].OrderHeaderID, 'orderId');
+
+                const orderRow = await TxOne<{ GiftMessage: string | null; GiftCardSignature: string | null }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'GiftMessage')}, ${SqlId(ctx, 'GiftCardSignature')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderHeader')} WHERE ${SqlId(ctx, 'ID')} = '${orderId}'`,
+                );
+                AssertEqual(orderRow.GiftMessage, 'Warm welcome from the association!', 'StandingOrder.GiftMessage propagated to OrderHeader');
+                AssertEqual(orderRow.GiftCardSignature, '— Board of Directors', 'StandingOrder.GiftCardSignature propagated to OrderHeader');
+
+                const lineRows = await TxQuery<{
+                    ProductID: string;
+                    GiftMessage: string | null;
+                    GiftCardSignature: string | null;
+                }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'ProductID')}, ${SqlId(ctx, 'GiftMessage')}, ${SqlId(ctx, 'GiftCardSignature')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderLine')} WHERE ${SqlId(ctx, 'OrderHeaderID')} = '${orderId}'`,
+                );
+                AssertEqual(lineRows.length, 2, 'two generated OrderLines persisted');
+
+                const ed3Line = lineRows.find((l) => l.ProductID.toLowerCase() === ed3.toLowerCase());
+                const lab2Line = lineRows.find((l) => l.ProductID.toLowerCase() === lab2.toLowerCase());
+                Assert(Boolean(ed3Line) && Boolean(lab2Line), 'both newest editions generated');
+
+                AssertEqual(ed3Line!.GiftMessage, null, 'inheriting StandingOrderLine leaves OrderLine.GiftMessage null');
+                AssertEqual(ed3Line!.GiftCardSignature, null, 'inheriting StandingOrderLine leaves OrderLine.GiftCardSignature null');
+                AssertEqual(lab2Line!.GiftMessage, 'Enjoy the newest lab compendium!', 'overridden StandingOrderLine.GiftMessage propagated');
+                AssertEqual(lab2Line!.GiftCardSignature, '— Research Committee', 'overridden StandingOrderLine.GiftCardSignature propagated');
+
+                const resolvedEd3 = ResolveEffectiveGiftNote(ed3Line!, orderRow);
+                AssertEqual(resolvedEd3.GiftMessage, 'Warm welcome from the association!', 'inheriting OrderLine resolves header default message');
+                AssertEqual(resolvedEd3.GiftCardSignature, '— Board of Directors', 'inheriting OrderLine resolves header default signature');
+
+                const resolvedLab2 = ResolveEffectiveGiftNote(lab2Line!, orderRow);
+                AssertEqual(resolvedLab2.GiftMessage, 'Enjoy the newest lab compendium!', 'overridden OrderLine resolves custom message');
+                AssertEqual(resolvedLab2.GiftCardSignature, '— Research Committee', 'overridden OrderLine resolves custom signature');
+
+                // Sub-case 2: Combined order merging TWO standing orders with divergent header GiftMessages -> zero cross-leakage!
+                const addr2Id = await createShipToAddress(ctx);
+                const soMixA = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-11-MIXA-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.SecondOrganizationID,
+                    ShipToAddressID: addr2Id,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Complimentary standing series A',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                    GiftMessage: 'Message strictly for series A',
+                    GiftCardSignature: '— Shared Leadership',
+                });
+                const soMixB = await createViaEntity(ctx, STANDING_ORDER_ENTITY, {
+                    StandingOrderNumber: `SO-11-MIXB-${Date.now()}`,
+                    CompanyID: f.CoA.ID,
+                    BillToOrganizationID: f.Customers.SecondOrganizationID,
+                    ShipToAddressID: addr2Id,
+                    IsFreeOrder: true,
+                    FreeOrderReason: 'Complimentary standing series B',
+                    Status: 'Active',
+                    StartDate: '2025-01-01',
+                    GiftMessage: null,
+                    GiftCardSignature: '— Shared Leadership',
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soMixA,
+                    LineNumber: 1,
+                    TrackedProductID: ed1,
+                    Quantity: 1,
+                    IncludeCurrentEdition: false,
+                });
+                await createViaEntity(ctx, STANDING_ORDER_LINE_ENTITY, {
+                    StandingOrderID: soMixB,
+                    LineNumber: 1,
+                    TrackedProductID: lab1,
+                    Quantity: 1,
+                    IncludeCurrentEdition: false,
+                });
+
+                const mixOut = await runOp<OrdersRunStandingOrdersInput, OrdersRunStandingOrdersOutput>(
+                    ctx,
+                    'Orders.RunStandingOrders',
+                    { StandingOrderIDs: [soMixA, soMixB], Preview: false },
+                );
+                AssertEqual(mixOut.Placed.length, 1, 'two divergent standing orders group into 1 combined order');
+                const mixOrderId = RequireUUID(mixOut.Placed[0].OrderHeaderID, 'mixOrderId');
+                const mixHeader = await TxOne<{ GiftMessage: string | null; GiftCardSignature: string | null }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'GiftMessage')}, ${SqlId(ctx, 'GiftCardSignature')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderHeader')} WHERE ${SqlId(ctx, 'ID')} = '${mixOrderId}'`,
+                );
+                AssertEqual(mixHeader.GiftMessage, null, 'divergent GiftMessage stays null on combined OrderHeader');
+                AssertEqual(mixHeader.GiftCardSignature, '— Shared Leadership', 'agreeing GiftCardSignature stays on combined OrderHeader');
+
+                const mixLines = await TxQuery<{ ProductID: string; GiftMessage: string | null; GiftCardSignature: string | null }>(
+                    ctx,
+                    `SELECT ${SqlId(ctx, 'ProductID')}, ${SqlId(ctx, 'GiftMessage')}, ${SqlId(ctx, 'GiftCardSignature')} FROM ${SqlTable(ctx, ORDERS_SCHEMA, 'OrderLine')} WHERE ${SqlId(ctx, 'OrderHeaderID')} = '${mixOrderId}'`,
+                );
+                const mixEd3 = mixLines.find((l) => l.ProductID.toLowerCase() === ed3.toLowerCase());
+                const mixLab2 = mixLines.find((l) => l.ProductID.toLowerCase() === lab2.toLowerCase());
+                AssertEqual(mixEd3!.GiftMessage, 'Message strictly for series A', 'series A line materializes series A GiftMessage');
+                AssertEqual(mixLab2!.GiftMessage, null, 'series B line stays null with zero leakage from series A');
             }),
     },
 ];
