@@ -163,6 +163,7 @@ import {
     ProductsRequiringSaleApproval,
 } from './ConcessionGate.js';
 import { ApplyAmountChange, CheckAmountChange, NextCreditMemoNumber, type ApprovedAmountChange } from './AmountChange.js';
+import { SafeReadNoticeField, SendApprovalOutcomeNotice } from './ApprovalOutcomeNotices.js';
 import { ORDER_CONCESSION_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { RaiseConcessionAcknowledgment } from './ConcessionAcknowledgment.js';
 import { ApplyTermsChange, CheckTermsChange } from './PaymentTermsChange.js';
@@ -330,8 +331,9 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                 return false;
             }
         }
+        let saved: boolean;
         if (extending || changingTerms || shifting || addingSeats || changingAmount || closing || acknowledging) {
-            return this.withApprovalTask(recording ? 'create' : 'update', () => super.Save(options), async (ctx) => {
+            saved = await this.withApprovalTask(recording ? 'create' : 'update', () => super.Save(options), async (ctx) => {
                 // Closed first: closing completes every open task linked to the concession, and the acknowledgment
                 // raised below must stay open.
                 if (closing) await CloseConcessionTasks(this.ID, this.OrderHeaderID, closing, ctx);
@@ -359,8 +361,30 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                     );
                 }
             });
+        } else {
+            saved = await super.Save(options);
         }
-        return super.Save(options);
+        // Requester-only outcome notification for direct in-app decisions (task-driven decisions notify in ConcessionApprovalListener).
+        if (saved && closing && this.ContextCurrentUser) {
+            const computedValue = SafeReadNoticeField(() => this.ComputedValue);
+            await SendApprovalOutcomeNotice(
+                {
+                    Kind: 'OrderConcession',
+                    RecordID: this.ID,
+                    Decision: closing,
+                    RequestedByUserID: SafeReadNoticeField(() => this.RequestedByUserID),
+                    DecidedByUserID: SafeReadNoticeField(() => this.DecidedByUserID) ?? this.ContextCurrentUser.ID,
+                    DecidedByName: this.ContextCurrentUser.Name ?? this.ContextCurrentUser.Email ?? null,
+                    DecisionNotes: SafeReadNoticeField(() => this.DecisionNotes),
+                    OrderHeaderID: SafeReadNoticeField(() => this.OrderHeaderID),
+                    OrderNumber: SafeReadNoticeField(() => this.OrderHeader),
+                    Amount: computedValue != null ? Number(computedValue) : null,
+                    DeliveryForm: SafeReadNoticeField(() => this.DeliveryForm),
+                },
+                this.ContextCurrentUser,
+            );
+        }
+        return saved;
     }
 
     private asApprovedFacts() {
