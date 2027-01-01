@@ -20,6 +20,25 @@
 import { LogError, type UserInfo } from '@memberjunction/core';
 import { NotificationEngine, type SendNotificationParams } from '@memberjunction/notifications';
 import type { ExternalPaymentDisposition, ExternalPaymentOutcome } from '@mj-biz-apps/orders-entities';
+import { EXTERNAL_PAYMENT_ENTITY } from './entity-names.js';
+
+/** Seeded `MJ: Applications` ID for the Orders OpenApp (`metadata/applications/.orders-application.json`). */
+export const ORDERS_APPLICATION_ID = 'D3E6A4C2-8F5B-4C31-9A74-2E3F7C03D501';
+
+/** Semantic priority levels aligned with Edge 10 `UserNotification.Priority`. */
+export type OrdersNotificationPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
+
+/**
+ * Forward-compatible extension of `@memberjunction/notifications`'s `SendNotificationParams`.
+ * Compiles cleanly against MJ 6.3.0-edge.4 while carrying Wave 4 Unified Inbox fields
+ * (`priority`, `needsAction`, `sourceApplicationId`, `resourceEntityName`) on MJ 6.3.0-edge.10+.
+ */
+export interface ExtendedSendNotificationParams extends SendNotificationParams {
+    priority?: OrdersNotificationPriority;
+    needsAction?: boolean;
+    sourceApplicationId?: string;
+    resourceEntityName?: string;
+}
 
 /** The `MJ: User Notification Types` name; the record ships in `metadata/notification-types/`. */
 export const PAYMENT_NEEDS_REVIEW_NOTIFICATION_TYPE = 'Payment Needs Review';
@@ -67,7 +86,7 @@ export interface PaymentReviewItem {
 const amountText = (n: number): string => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The notification for one payment and one recipient. */
-export function PaymentReviewNotification(item: PaymentReviewItem, userId: string): SendNotificationParams {
+export function PaymentReviewNotification(item: PaymentReviewItem, userId: string): ExtendedSendNotificationParams {
     const o = item.Outcome;
     const disposition = o.Disposition as WaitingDisposition;
     const why = WHY[disposition];
@@ -77,6 +96,10 @@ export function PaymentReviewNotification(item: PaymentReviewItem, userId: strin
         typeNameOrId: PAYMENT_NEEDS_REVIEW_NOTIFICATION_TYPE,
         title: `Payment ${o.ExternalPaymentRef} (${amount}) needs review`,
         message: `${item.RailName} payment ${o.ExternalPaymentRef} for ${amount} is ${disposition}: ${why}. ${o.Reason} Review it in ${PAYMENT_REVIEW_LOCATION}.`,
+        priority: 'High',
+        needsAction: true,
+        sourceApplicationId: ORDERS_APPLICATION_ID,
+        resourceEntityName: EXTERNAL_PAYMENT_ENTITY,
         resourceConfiguration: { type: 'ExternalPayment', paymentProviderId: o.PaymentProviderID, externalPaymentRef: o.ExternalPaymentRef },
         templateData: {
             PaymentRef: o.ExternalPaymentRef,
@@ -91,9 +114,9 @@ export function PaymentReviewNotification(item: PaymentReviewItem, userId: strin
 }
 
 /** The engine call, as a seam so specs need neither a database nor the engine. */
-export type PaymentReviewSend = (params: SendNotificationParams, contextUser: UserInfo) => Promise<{ success: boolean; errors?: string[] }>;
+export type PaymentReviewSend = (params: ExtendedSendNotificationParams, contextUser: UserInfo) => Promise<{ success: boolean; errors?: string[] }>;
 
-async function sendThroughEngine(params: SendNotificationParams, contextUser: UserInfo): Promise<{ success: boolean; errors?: string[] }> {
+async function sendThroughEngine(params: ExtendedSendNotificationParams, contextUser: UserInfo): Promise<{ success: boolean; errors?: string[] }> {
     await NotificationEngine.Instance.Config(false, contextUser);
     return NotificationEngine.Instance.SendNotification(params, contextUser);
 }

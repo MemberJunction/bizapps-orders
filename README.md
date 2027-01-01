@@ -166,6 +166,7 @@ pnpm run screenshots:refresh -- --url http://localhost:4208 --out docs/images/re
 | **[More Cheese Showcase Guide](docs/SHOWCASE_GUIDE.md)** | Complete public ICF order-to-cash walkthrough, security matrix & Chief of Staff AI prompts |
 | [README Screenshots Playbook](docs/README_SCREENSHOTS_PLAYBOOK.md) | Repeatable HiDPI screenshot capture & visual QA workflow |
 | [How the System Works](docs/HOW_THE_SYSTEM_WORKS.md) | Current architecture, invariants & scope |
+| [Notifications Guide](docs/NOTIFICATIONS.md) | Unified Inbox notification types (`Payment Needs Review`, `Orders: Approval Outcome`), `OrdersApprovalDetailPlugin`, deduplication & internal vs. external boundary |
 | [Entity-Relationship Diagram](docs/ERD.md) | Complete `__mj_BizAppsOrders` schema reference |
 | [Checkout Widget & Session Architecture](docs/checkout-widget-and-session-architecture.md) | Embeddable web-component checkout & server edge routes |
 | [UI Architecture](docs/ui-architecture.md) | Binding Angular rules (no data-access service layer) |

@@ -49,6 +49,8 @@ import {
 } from './lib/widgets';
 // The MJ Pages / Web Studio Page Composer config driver for the `mj-orders-checkout` Page Widget Type.
 import { LoadOrdersCheckoutPageWidgetConfig } from './lib/page-widgets';
+// Unified Inbox approval card detail plugin (Wave 4): Order Concessions, Refund Requests, Access Overrides.
+import { LoadOrdersApprovalDetailPlugin } from './lib/notifications/orders-approval-detail.plugin';
 
 // Re-export for consumers
 export { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest';
@@ -178,6 +180,9 @@ export * from './lib/widgets';
 /** MJ Pages / Web Studio Page Widget config drivers. */
 export * from './lib/page-widgets';
 
+/** Unified Inbox approval card detail plugin for Order Concessions, Refund Requests, and Access Overrides. */
+export * from './lib/notifications/orders-approval-detail.plugin';
+
 /** The information architecture, as data — testable, and injectable for badges. */
 export {
     BuildLeftNavSections,
@@ -209,4 +214,5 @@ export function LoadBizAppsOrdersClient(): void {
     LoadOrdersRecentOrdersWidget();
     LoadOrdersShippingQueueWidget();
     LoadOrdersCheckoutPageWidgetConfig();
+    LoadOrdersApprovalDetailPlugin();
 }

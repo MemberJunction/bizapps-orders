@@ -1404,3 +1404,33 @@ export {
     RunStandingOrdersOperation,
     STANDING_ORDER_REVIEW_TASK_TYPE_CODE,
 } from './StandingOrderOperations.js';
+
+// ═══ Unified Inbox Notifications (Wave 4) ═══
+export {
+    IsNewlyWaiting,
+    IsWaitingDisposition,
+    ORDERS_APPLICATION_ID,
+    PAYMENT_NEEDS_REVIEW_NOTIFICATION_TYPE,
+    PAYMENT_REVIEW_LOCATION,
+    PaymentReviewNotification,
+    SendPaymentReviewNotices,
+} from './PaymentReviewNotices.js';
+export type {
+    ExtendedSendNotificationParams,
+    OrdersNotificationPriority,
+    PaymentReviewItem,
+    PaymentReviewSend,
+    WaitingDisposition,
+} from './PaymentReviewNotices.js';
+export {
+    APPROVAL_OUTCOME_NOTIFICATION_TYPE,
+    BuildApprovalOutcomeNotification,
+    SendApprovalOutcomeNotice,
+} from './ApprovalOutcomeNotices.js';
+export type {
+    ApprovalOutcomeDecision,
+    ApprovalOutcomeKind,
+    ApprovalOutcomeNoticeInput,
+    ApprovalOutcomeSend,
+    ApprovalOutcomeSendResult,
+} from './ApprovalOutcomeNotices.js';

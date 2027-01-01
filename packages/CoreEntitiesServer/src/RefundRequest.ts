@@ -43,6 +43,7 @@ import {
 } from '@mj-biz-apps/tasks-entities';
 import { REFUND_REQUEST_ENTITY, RefundRequestDecisionRefusal, type mjBizAppsOrdersRefundRequestEntity } from '@mj-biz-apps/orders-entities';
 import { AssigneeUserIDs } from './AccessOverride.js';
+import { SafeReadNoticeField, SendApprovalOutcomeNotice } from './ApprovalOutcomeNotices.js';
 import { ActiveRoleHolderIDs, PERSON_ENTITY, RecordTaskActivity } from './ConcessionApprovalTask.js';
 import { OrdersSettings } from './OrdersSettings.js';
 import { ResolvePersonIDsForUsers } from './person-user-link.js';
@@ -372,6 +373,25 @@ export async function ApplyRefundRequestDecision(taskID: string, provider: IMeta
     if (refusal) {
         await noteOnTask(taskID, `The ${outcome === 'Approved' ? 'approval' : 'rejection'} was not applied to the refund request, which is now Withdrawn: ${refusal} The requester may ask again.`, provider, user);
         return { Success: false, Status: request.Status, Message: request.DecisionNotes ?? refusal };
+    }
+    if (status === 'Approved' || status === 'Rejected') {
+        const amount = SafeReadNoticeField(() => request.Amount);
+        await SendApprovalOutcomeNotice(
+            {
+                Kind: 'RefundRequest',
+                RecordID: request.ID,
+                Decision: status,
+                RequestedByUserID: SafeReadNoticeField(() => request.RequestedByUserID),
+                DecidedByUserID: user.ID,
+                DecidedByName: user.Name ?? user.Email ?? null,
+                DecisionNotes: SafeReadNoticeField(() => request.DecisionNotes),
+                PaymentHeaderID: SafeReadNoticeField(() => request.PaymentHeaderID),
+                PaymentNumber: SafeReadNoticeField(() => request.PaymentHeader),
+                Amount: amount != null ? Number(amount) : null,
+                TaskID: taskID,
+            },
+            user,
+        );
     }
     return { Success: true, Status: request.Status, Message: `Refund request ${request.Status}.` };
 }
