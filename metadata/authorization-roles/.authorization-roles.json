@@ -124,5 +124,35 @@
     "primaryKey": {
       "ID": "371E0243-B1B6-4C32-8561-011DC1504328"
     }
+  },
+  {
+    "fields": {
+      "AuthorizationID": "@lookup:MJ: Authorizations.Name=MJ.BizApps.Orders.Order.FreeOrder",
+      "RoleID": "@lookup:MJ: Roles.Name=Finance",
+      "Type": "Allow"
+    },
+    "primaryKey": {
+      "ID": "880485D0-1554-47C6-98E7-805824E4CAC6"
+    }
+  },
+  {
+    "fields": {
+      "AuthorizationID": "@lookup:MJ: Authorizations.Name=MJ.BizApps.Orders.Order.FreeOrder",
+      "RoleID": "@lookup:MJ: Roles.Name=Account Director",
+      "Type": "Allow"
+    },
+    "primaryKey": {
+      "ID": "6FB95E37-3724-4F07-934A-A139776DF301"
+    }
+  },
+  {
+    "fields": {
+      "AuthorizationID": "@lookup:MJ: Authorizations.Name=MJ.BizApps.Orders.Order.FreeOrder",
+      "RoleID": "@lookup:MJ: Roles.Name=Developer",
+      "Type": "Allow"
+    },
+    "primaryKey": {
+      "ID": "4FA4645A-9D40-48D9-99BA-BC1E84EBFFC0"
+    }
   }
 ]

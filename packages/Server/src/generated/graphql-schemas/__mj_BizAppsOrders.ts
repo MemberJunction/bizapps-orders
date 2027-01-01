@@ -3037,6 +3037,9 @@ export class UpdatemjBizAppsOrdersEventProductInput {
     @Field(() => Boolean, { nullable: true })
     IsSellableNew?: boolean;
 
+    @Field(() => Float, { nullable: true, description: "Edition number within a SuccessorProductID series (strictly increasing; used by Standing Orders)." })
+    EditionNumber?: number | null;
+
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
 
@@ -5878,6 +5881,13 @@ export class mjBizAppsOrdersOrderHeader_ {
     @MaxLength(500)
     ExpectedPaymentNote?: string;
         
+    @Field({description: "True when this order is a free / complimentary order (for example, a CEO welcome box or standing giveaway). Every line keeps its catalog unit price for giveaway value reporting while the billed total, tax, discount, and AR are 0 with no concession approval."}) 
+    IsFreeOrder: boolean;
+        
+    @Field({nullable: true, description: "Required explanation when IsFreeOrder is true (for example, CEO welcome box or partner giveaway). Recorded for audit and giveaway value reporting."}) 
+    @MaxLength(500)
+    FreeOrderReason?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(50)
     Company?: string;
@@ -6095,6 +6105,12 @@ export class CreatemjBizAppsOrdersOrderHeaderInput {
     @Field({ nullable: true })
     ExpectedPaymentNote: string | null;
 
+    @Field({ nullable: true })
+    IsFreeOrder?: boolean;
+
+    @Field({ nullable: true })
+    FreeOrderReason: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -6233,6 +6249,12 @@ export class UpdatemjBizAppsOrdersOrderHeaderInput {
 
     @Field({ nullable: true })
     ExpectedPaymentNote?: string | null;
+
+    @Field({ nullable: true })
+    IsFreeOrder?: boolean;
+
+    @Field({ nullable: true })
+    FreeOrderReason?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -7785,6 +7807,13 @@ export class mjBizAppsOrdersOutboundEvent_ {
     @Field({nullable: true, description: "The grant a GrantStatusChanged event is about. NULL for OrderConfirmed."}) 
     @MaxLength(36)
     EntitlementGrantID?: string;
+
+    @Field({nullable: true, description: "The shipment a ShipmentStatusChanged event is about. NULL for OrderConfirmed and GrantStatusChanged."})
+    @MaxLength(36)
+    OrderShipmentID?: string;
+
+    @Field({nullable: true})
+    OrderShipment?: string;
         
     @Field({nullable: true, description: "The event as consumers receive it, fixed when the event was recorded."}) 
     PayloadJSON?: string;
@@ -7825,6 +7854,9 @@ export class CreatemjBizAppsOrdersOutboundEventInput {
     EntitlementGrantID: string | null;
 
     @Field({ nullable: true })
+    OrderShipmentID?: string | null;
+
+    @Field({ nullable: true })
     PayloadJSON?: string;
 
     @Field({ nullable: true })
@@ -7851,6 +7883,9 @@ export class UpdatemjBizAppsOrdersOutboundEventInput {
 
     @Field({ nullable: true })
     EntitlementGrantID?: string | null;
+
+    @Field({ nullable: true })
+    OrderShipmentID?: string | null;
 
     @Field({ nullable: true })
     PayloadJSON?: string;
@@ -11874,6 +11909,9 @@ export class mjBizAppsOrdersProduct_ {
     @Field({nullable: true}) 
     @MaxLength(200)
     SubscriptionFamily?: string;
+
+    @Field(() => Float, {nullable: true, description: "Edition number within a SuccessorProductID series (strictly increasing; used by Standing Orders)."})
+    EditionNumber?: number | null;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -11960,6 +11998,9 @@ export class CreatemjBizAppsOrdersProductInput {
     @Field(() => Boolean, { nullable: true })
     IsSellableNew?: boolean;
 
+    @Field(() => Float, { nullable: true, description: "Edition number within a SuccessorProductID series (strictly increasing; used by Standing Orders)." })
+    EditionNumber?: number | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -12044,6 +12085,9 @@ export class UpdatemjBizAppsOrdersProductInput {
 
     @Field(() => Boolean, { nullable: true })
     IsSellableNew?: boolean;
+
+    @Field(() => Float, { nullable: true, description: "Edition number within a SuccessorProductID series (strictly increasing; used by Standing Orders)." })
+    EditionNumber?: number | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -15452,4 +15496,1417 @@ export class mjBizAppsOrdersSubscriptionResolver extends ResolverBase {
         return this.DeleteRecord('MJ_BizApps_Orders: Subscriptions', key, options, provider, userPayload, pubSub);
     }
     
+}
+// ═══ Shipping Engine & Standing Orders GraphQL Types & Resolvers (v2 Omnibus) ═══
+
+@ObjectType()
+export class mjBizAppsOrdersShippingProvider_ {
+    @Field()
+    ID: string;
+    @Field()
+    Code: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    Description?: string | null;
+    @Field({ nullable: true })
+    CredentialTypeID?: string | null;
+    @Field(() => Boolean)
+    IsAggregator: boolean;
+    @Field(() => Boolean)
+    SupportsLabels: boolean;
+    @Field(() => Boolean)
+    SupportsVoid: boolean;
+    @Field(() => Boolean)
+    SupportsWebhooks: boolean;
+    @Field(() => Boolean)
+    SupportsAddressValidation: boolean;
+    @Field({ nullable: true })
+    TrackingUrlTemplate?: string | null;
+    @Field(() => Int)
+    Sequence: number;
+    @Field(() => Boolean)
+    IsActive: boolean;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    CredentialType?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersShippingProviderInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    Code: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    Description?: string | null;
+    @Field({ nullable: true })
+    CredentialTypeID?: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsAggregator?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsLabels?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsVoid?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsWebhooks?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsAddressValidation?: boolean;
+    @Field({ nullable: true })
+    TrackingUrlTemplate?: string | null;
+    @Field(() => Int, { nullable: true })
+    Sequence?: number;
+    @Field(() => Boolean, { nullable: true })
+    IsActive?: boolean;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersShippingProviderInput {
+    @Field()
+    ID: string;
+    @Field()
+    Code: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    Description?: string | null;
+    @Field({ nullable: true })
+    CredentialTypeID?: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsAggregator?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsLabels?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsVoid?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsWebhooks?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    SupportsAddressValidation?: boolean;
+    @Field({ nullable: true })
+    TrackingUrlTemplate?: string | null;
+    @Field(() => Int, { nullable: true })
+    Sequence?: number;
+    @Field(() => Boolean, { nullable: true })
+    IsActive?: boolean;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersShippingProvider_)
+export class mjBizAppsOrdersShippingProviderResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersShippingProvider_)
+    async CreatemjBizAppsOrdersShippingProvider(@Arg('input', () => CreatemjBizAppsOrdersShippingProviderInput) input: CreatemjBizAppsOrdersShippingProviderInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Shipping Providers', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersShippingProvider_)
+    async UpdatemjBizAppsOrdersShippingProvider(@Arg('input', () => UpdatemjBizAppsOrdersShippingProviderInput) input: UpdatemjBizAppsOrdersShippingProviderInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Shipping Providers', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersShippingProvider_)
+    async DeletemjBizAppsOrdersShippingProvider(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Shipping Providers', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersShippingProviderAccount_ {
+    @Field()
+    ID: string;
+    @Field()
+    ShippingProviderID: string;
+    @Field()
+    CompanyID: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    CredentialID?: string | null;
+    @Field({ nullable: true })
+    CarrierAccountNumber?: string | null;
+    @Field(() => Boolean)
+    IsLiveMode: boolean;
+    @Field()
+    Status: string;
+    @Field(() => Int)
+    Priority: number;
+    @Field({ nullable: true })
+    StartsAt?: Date | null;
+    @Field({ nullable: true })
+    EndsAt?: Date | null;
+    @Field(() => Boolean)
+    IsDefault: boolean;
+    @Field(() => Int, { nullable: true })
+    WeeklyLabelLimit?: number | null;
+    @Field({ nullable: true })
+    ShipFromAddressID?: string | null;
+    @Field({ nullable: true })
+    DefaultServiceLevel?: string | null;
+    @Field()
+    LabelFormat: string;
+    @Field({ nullable: true })
+    ConfigJSON?: string | null;
+    @Field({ nullable: true })
+    Comments?: string | null;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    ShippingProvider?: string | null;
+    @Field({ nullable: true })
+    Company?: string | null;
+    @Field({ nullable: true })
+    Credential?: string | null;
+    @Field({ nullable: true })
+    ShipFromAddress?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersShippingProviderAccountInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    ShippingProviderID: string;
+    @Field()
+    CompanyID: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    CredentialID?: string | null;
+    @Field({ nullable: true })
+    CarrierAccountNumber?: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsLiveMode?: boolean;
+    @Field({ nullable: true })
+    Status?: string;
+    @Field(() => Int, { nullable: true })
+    Priority?: number;
+    @Field({ nullable: true })
+    StartsAt?: Date | null;
+    @Field({ nullable: true })
+    EndsAt?: Date | null;
+    @Field(() => Boolean, { nullable: true })
+    IsDefault?: boolean;
+    @Field(() => Int, { nullable: true })
+    WeeklyLabelLimit?: number | null;
+    @Field({ nullable: true })
+    ShipFromAddressID?: string | null;
+    @Field({ nullable: true })
+    DefaultServiceLevel?: string | null;
+    @Field({ nullable: true })
+    LabelFormat?: string;
+    @Field({ nullable: true })
+    ConfigJSON?: string | null;
+    @Field({ nullable: true })
+    Comments?: string | null;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersShippingProviderAccountInput {
+    @Field()
+    ID: string;
+    @Field()
+    ShippingProviderID: string;
+    @Field()
+    CompanyID: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    CredentialID?: string | null;
+    @Field({ nullable: true })
+    CarrierAccountNumber?: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsLiveMode?: boolean;
+    @Field({ nullable: true })
+    Status?: string;
+    @Field(() => Int, { nullable: true })
+    Priority?: number;
+    @Field({ nullable: true })
+    StartsAt?: Date | null;
+    @Field({ nullable: true })
+    EndsAt?: Date | null;
+    @Field(() => Boolean, { nullable: true })
+    IsDefault?: boolean;
+    @Field(() => Int, { nullable: true })
+    WeeklyLabelLimit?: number | null;
+    @Field({ nullable: true })
+    ShipFromAddressID?: string | null;
+    @Field({ nullable: true })
+    DefaultServiceLevel?: string | null;
+    @Field({ nullable: true })
+    LabelFormat?: string;
+    @Field({ nullable: true })
+    ConfigJSON?: string | null;
+    @Field({ nullable: true })
+    Comments?: string | null;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersShippingProviderAccount_)
+export class mjBizAppsOrdersShippingProviderAccountResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersShippingProviderAccount_)
+    async CreatemjBizAppsOrdersShippingProviderAccount(@Arg('input', () => CreatemjBizAppsOrdersShippingProviderAccountInput) input: CreatemjBizAppsOrdersShippingProviderAccountInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Shipping Provider Accounts', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersShippingProviderAccount_)
+    async UpdatemjBizAppsOrdersShippingProviderAccount(@Arg('input', () => UpdatemjBizAppsOrdersShippingProviderAccountInput) input: UpdatemjBizAppsOrdersShippingProviderAccountInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Shipping Provider Accounts', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersShippingProviderAccount_)
+    async DeletemjBizAppsOrdersShippingProviderAccount(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Shipping Provider Accounts', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersOrderShipment_ {
+    @Field()
+    ID: string;
+    @Field()
+    OrderHeaderID: string;
+    @Field()
+    ShippingProviderAccountID: string;
+    @Field({ nullable: true })
+    CarrierCode?: string | null;
+    @Field(() => Int)
+    PackageSequence: number;
+    @Field({ nullable: true })
+    ServiceLevel?: string | null;
+    @Field()
+    Status: string;
+    @Field()
+    IdempotencyKey: string;
+    @Field(() => Int)
+    LabelAttempt: number;
+    @Field({ nullable: true })
+    TrackingNumber?: string | null;
+    @Field({ nullable: true })
+    MasterTrackingNumber?: string | null;
+    @Field({ nullable: true })
+    CarrierShipmentRef?: string | null;
+    @Field({ nullable: true })
+    LabelFormat?: string | null;
+    @Field({ nullable: true })
+    LabelURL?: string | null;
+    @Field({ nullable: true })
+    LabelFileID?: string | null;
+    @Field({ nullable: true })
+    PackingSlipFileID?: string | null;
+    @Field(() => Float, { nullable: true })
+    WeightValue?: number | null;
+    @Field({ nullable: true })
+    WeightUnit?: string | null;
+    @Field({ nullable: true })
+    DimensionsJSON?: string | null;
+    @Field(() => Float, { nullable: true })
+    CarrierChargeAmount?: number | null;
+    @Field({ nullable: true })
+    ShipToAddressID?: string | null;
+    @Field()
+    ShipToAddressSnapshot: string;
+    @Field({ nullable: true })
+    ShipToPersonID?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    LabelCreatedAt?: Date | null;
+    @Field({ nullable: true })
+    CarrierAcceptedAt?: Date | null;
+    @Field({ nullable: true })
+    ShippedAt?: Date | null;
+    @Field({ nullable: true })
+    EstimatedDeliveryAt?: Date | null;
+    @Field({ nullable: true })
+    DeliveredAt?: Date | null;
+    @Field({ nullable: true })
+    SignedBy?: string | null;
+    @Field({ nullable: true })
+    CancelledAt?: Date | null;
+    @Field({ nullable: true })
+    CancelReason?: string | null;
+    @Field(() => Int)
+    Attempts: number;
+    @Field({ nullable: true })
+    NextAttemptAt?: Date | null;
+    @Field({ nullable: true })
+    LeaseUntil?: Date | null;
+    @Field({ nullable: true })
+    LastAttemptAt?: Date | null;
+    @Field({ nullable: true })
+    LastErrorCode?: string | null;
+    @Field({ nullable: true })
+    LastError?: string | null;
+    @Field({ nullable: true })
+    LastTrackedAt?: Date | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    OrderHeader?: string | null;
+    @Field({ nullable: true })
+    ShippingProviderAccount?: string | null;
+    @Field({ nullable: true })
+    LabelFile?: string | null;
+    @Field({ nullable: true })
+    PackingSlipFile?: string | null;
+    @Field({ nullable: true })
+    ShipToAddress?: string | null;
+    @Field({ nullable: true })
+    ShipToPerson?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganization?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersOrderShipmentInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    OrderHeaderID: string;
+    @Field()
+    ShippingProviderAccountID: string;
+    @Field({ nullable: true })
+    CarrierCode?: string | null;
+    @Field(() => Int)
+    PackageSequence: number;
+    @Field({ nullable: true })
+    ServiceLevel?: string | null;
+    @Field({ nullable: true })
+    Status?: string;
+    @Field()
+    IdempotencyKey: string;
+    @Field(() => Int, { nullable: true })
+    LabelAttempt?: number;
+    @Field({ nullable: true })
+    TrackingNumber?: string | null;
+    @Field({ nullable: true })
+    MasterTrackingNumber?: string | null;
+    @Field({ nullable: true })
+    CarrierShipmentRef?: string | null;
+    @Field({ nullable: true })
+    LabelFormat?: string | null;
+    @Field({ nullable: true })
+    LabelURL?: string | null;
+    @Field({ nullable: true })
+    LabelFileID?: string | null;
+    @Field({ nullable: true })
+    PackingSlipFileID?: string | null;
+    @Field(() => Float, { nullable: true })
+    WeightValue?: number | null;
+    @Field({ nullable: true })
+    WeightUnit?: string | null;
+    @Field({ nullable: true })
+    DimensionsJSON?: string | null;
+    @Field(() => Float, { nullable: true })
+    CarrierChargeAmount?: number | null;
+    @Field({ nullable: true })
+    ShipToAddressID?: string | null;
+    @Field()
+    ShipToAddressSnapshot: string;
+    @Field({ nullable: true })
+    ShipToPersonID?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    LabelCreatedAt?: Date | null;
+    @Field({ nullable: true })
+    CarrierAcceptedAt?: Date | null;
+    @Field({ nullable: true })
+    ShippedAt?: Date | null;
+    @Field({ nullable: true })
+    EstimatedDeliveryAt?: Date | null;
+    @Field({ nullable: true })
+    DeliveredAt?: Date | null;
+    @Field({ nullable: true })
+    SignedBy?: string | null;
+    @Field({ nullable: true })
+    CancelledAt?: Date | null;
+    @Field({ nullable: true })
+    CancelReason?: string | null;
+    @Field(() => Int, { nullable: true })
+    Attempts?: number;
+    @Field({ nullable: true })
+    NextAttemptAt?: Date | null;
+    @Field({ nullable: true })
+    LeaseUntil?: Date | null;
+    @Field({ nullable: true })
+    LastAttemptAt?: Date | null;
+    @Field({ nullable: true })
+    LastErrorCode?: string | null;
+    @Field({ nullable: true })
+    LastError?: string | null;
+    @Field({ nullable: true })
+    LastTrackedAt?: Date | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersOrderShipmentInput {
+    @Field()
+    ID: string;
+    @Field()
+    OrderHeaderID: string;
+    @Field()
+    ShippingProviderAccountID: string;
+    @Field({ nullable: true })
+    CarrierCode?: string | null;
+    @Field(() => Int)
+    PackageSequence: number;
+    @Field({ nullable: true })
+    ServiceLevel?: string | null;
+    @Field({ nullable: true })
+    Status?: string;
+    @Field()
+    IdempotencyKey: string;
+    @Field(() => Int, { nullable: true })
+    LabelAttempt?: number;
+    @Field({ nullable: true })
+    TrackingNumber?: string | null;
+    @Field({ nullable: true })
+    MasterTrackingNumber?: string | null;
+    @Field({ nullable: true })
+    CarrierShipmentRef?: string | null;
+    @Field({ nullable: true })
+    LabelFormat?: string | null;
+    @Field({ nullable: true })
+    LabelURL?: string | null;
+    @Field({ nullable: true })
+    LabelFileID?: string | null;
+    @Field({ nullable: true })
+    PackingSlipFileID?: string | null;
+    @Field(() => Float, { nullable: true })
+    WeightValue?: number | null;
+    @Field({ nullable: true })
+    WeightUnit?: string | null;
+    @Field({ nullable: true })
+    DimensionsJSON?: string | null;
+    @Field(() => Float, { nullable: true })
+    CarrierChargeAmount?: number | null;
+    @Field({ nullable: true })
+    ShipToAddressID?: string | null;
+    @Field()
+    ShipToAddressSnapshot: string;
+    @Field({ nullable: true })
+    ShipToPersonID?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    LabelCreatedAt?: Date | null;
+    @Field({ nullable: true })
+    CarrierAcceptedAt?: Date | null;
+    @Field({ nullable: true })
+    ShippedAt?: Date | null;
+    @Field({ nullable: true })
+    EstimatedDeliveryAt?: Date | null;
+    @Field({ nullable: true })
+    DeliveredAt?: Date | null;
+    @Field({ nullable: true })
+    SignedBy?: string | null;
+    @Field({ nullable: true })
+    CancelledAt?: Date | null;
+    @Field({ nullable: true })
+    CancelReason?: string | null;
+    @Field(() => Int, { nullable: true })
+    Attempts?: number;
+    @Field({ nullable: true })
+    NextAttemptAt?: Date | null;
+    @Field({ nullable: true })
+    LeaseUntil?: Date | null;
+    @Field({ nullable: true })
+    LastAttemptAt?: Date | null;
+    @Field({ nullable: true })
+    LastErrorCode?: string | null;
+    @Field({ nullable: true })
+    LastError?: string | null;
+    @Field({ nullable: true })
+    LastTrackedAt?: Date | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersOrderShipment_)
+export class mjBizAppsOrdersOrderShipmentResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersOrderShipment_)
+    async CreatemjBizAppsOrdersOrderShipment(@Arg('input', () => CreatemjBizAppsOrdersOrderShipmentInput) input: CreatemjBizAppsOrdersOrderShipmentInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Order Shipments', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersOrderShipment_)
+    async UpdatemjBizAppsOrdersOrderShipment(@Arg('input', () => UpdatemjBizAppsOrdersOrderShipmentInput) input: UpdatemjBizAppsOrdersOrderShipmentInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Order Shipments', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersOrderShipment_)
+    async DeletemjBizAppsOrdersOrderShipment(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Order Shipments', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersOrderShipmentLine_ {
+    @Field()
+    ID: string;
+    @Field()
+    OrderShipmentID: string;
+    @Field()
+    OrderLineID: string;
+    @Field(() => Float)
+    Quantity: number;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    OrderShipment?: string | null;
+    @Field({ nullable: true })
+    OrderLine?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersOrderShipmentLineInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    OrderShipmentID: string;
+    @Field()
+    OrderLineID: string;
+    @Field(() => Float)
+    Quantity: number;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersOrderShipmentLineInput {
+    @Field()
+    ID: string;
+    @Field()
+    OrderShipmentID: string;
+    @Field()
+    OrderLineID: string;
+    @Field(() => Float)
+    Quantity: number;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersOrderShipmentLine_)
+export class mjBizAppsOrdersOrderShipmentLineResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersOrderShipmentLine_)
+    async CreatemjBizAppsOrdersOrderShipmentLine(@Arg('input', () => CreatemjBizAppsOrdersOrderShipmentLineInput) input: CreatemjBizAppsOrdersOrderShipmentLineInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Order Shipment Lines', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersOrderShipmentLine_)
+    async UpdatemjBizAppsOrdersOrderShipmentLine(@Arg('input', () => UpdatemjBizAppsOrdersOrderShipmentLineInput) input: UpdatemjBizAppsOrdersOrderShipmentLineInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Order Shipment Lines', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersOrderShipmentLine_)
+    async DeletemjBizAppsOrdersOrderShipmentLine(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Order Shipment Lines', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersShipmentEventType_ {
+    @Field()
+    ID: string;
+    @Field()
+    Code: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    Description?: string | null;
+    @Field(() => Int)
+    Sequence: number;
+    @Field()
+    ResultingStatus: string;
+    @Field(() => Boolean)
+    IsCarrierPossession: boolean;
+    @Field(() => Boolean)
+    IsTerminal: boolean;
+    @Field(() => Boolean)
+    IsException: boolean;
+    @Field(() => Boolean)
+    RaisesOutboundEvent: boolean;
+    @Field(() => Boolean)
+    IsActive: boolean;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersShipmentEventTypeInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    Code: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    Description?: string | null;
+    @Field(() => Int)
+    Sequence: number;
+    @Field()
+    ResultingStatus: string;
+    @Field(() => Boolean, { nullable: true })
+    IsCarrierPossession?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    IsTerminal?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    IsException?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    RaisesOutboundEvent?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    IsActive?: boolean;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersShipmentEventTypeInput {
+    @Field()
+    ID: string;
+    @Field()
+    Code: string;
+    @Field()
+    Name: string;
+    @Field({ nullable: true })
+    Description?: string | null;
+    @Field(() => Int)
+    Sequence: number;
+    @Field()
+    ResultingStatus: string;
+    @Field(() => Boolean, { nullable: true })
+    IsCarrierPossession?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    IsTerminal?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    IsException?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    RaisesOutboundEvent?: boolean;
+    @Field(() => Boolean, { nullable: true })
+    IsActive?: boolean;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersShipmentEventType_)
+export class mjBizAppsOrdersShipmentEventTypeResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersShipmentEventType_)
+    async CreatemjBizAppsOrdersShipmentEventType(@Arg('input', () => CreatemjBizAppsOrdersShipmentEventTypeInput) input: CreatemjBizAppsOrdersShipmentEventTypeInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Shipment Event Types', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersShipmentEventType_)
+    async UpdatemjBizAppsOrdersShipmentEventType(@Arg('input', () => UpdatemjBizAppsOrdersShipmentEventTypeInput) input: UpdatemjBizAppsOrdersShipmentEventTypeInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Shipment Event Types', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersShipmentEventType_)
+    async DeletemjBizAppsOrdersShipmentEventType(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Shipment Event Types', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersOrderShipmentEvent_ {
+    @Field()
+    ID: string;
+    @Field()
+    OrderShipmentID: string;
+    @Field()
+    ShipmentEventTypeID: string;
+    @Field()
+    EventAt: Date;
+    @Field()
+    ReceivedAt: Date;
+    @Field()
+    Source: string;
+    @Field()
+    CarrierEventKey: string;
+    @Field({ nullable: true })
+    CarrierEventCode?: string | null;
+    @Field({ nullable: true })
+    CarrierDescription?: string | null;
+    @Field({ nullable: true })
+    LocationCity?: string | null;
+    @Field({ nullable: true })
+    LocationStateProvince?: string | null;
+    @Field({ nullable: true })
+    LocationPostalCode?: string | null;
+    @Field({ nullable: true })
+    LocationCountry?: string | null;
+    @Field({ nullable: true })
+    SignedBy?: string | null;
+    @Field({ nullable: true })
+    RawPayloadJSON?: string | null;
+    @Field({ nullable: true })
+    RecordedByUserID?: string | null;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    OrderShipment?: string | null;
+    @Field({ nullable: true })
+    ShipmentEventType?: string | null;
+    @Field({ nullable: true })
+    RecordedByUser?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersOrderShipmentEventInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    OrderShipmentID: string;
+    @Field()
+    ShipmentEventTypeID: string;
+    @Field()
+    EventAt: Date;
+    @Field({ nullable: true })
+    ReceivedAt?: Date;
+    @Field()
+    Source: string;
+    @Field()
+    CarrierEventKey: string;
+    @Field({ nullable: true })
+    CarrierEventCode?: string | null;
+    @Field({ nullable: true })
+    CarrierDescription?: string | null;
+    @Field({ nullable: true })
+    LocationCity?: string | null;
+    @Field({ nullable: true })
+    LocationStateProvince?: string | null;
+    @Field({ nullable: true })
+    LocationPostalCode?: string | null;
+    @Field({ nullable: true })
+    LocationCountry?: string | null;
+    @Field({ nullable: true })
+    SignedBy?: string | null;
+    @Field({ nullable: true })
+    RawPayloadJSON?: string | null;
+    @Field({ nullable: true })
+    RecordedByUserID?: string | null;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersOrderShipmentEventInput {
+    @Field()
+    ID: string;
+    @Field()
+    OrderShipmentID: string;
+    @Field()
+    ShipmentEventTypeID: string;
+    @Field()
+    EventAt: Date;
+    @Field({ nullable: true })
+    ReceivedAt?: Date;
+    @Field()
+    Source: string;
+    @Field()
+    CarrierEventKey: string;
+    @Field({ nullable: true })
+    CarrierEventCode?: string | null;
+    @Field({ nullable: true })
+    CarrierDescription?: string | null;
+    @Field({ nullable: true })
+    LocationCity?: string | null;
+    @Field({ nullable: true })
+    LocationStateProvince?: string | null;
+    @Field({ nullable: true })
+    LocationPostalCode?: string | null;
+    @Field({ nullable: true })
+    LocationCountry?: string | null;
+    @Field({ nullable: true })
+    SignedBy?: string | null;
+    @Field({ nullable: true })
+    RawPayloadJSON?: string | null;
+    @Field({ nullable: true })
+    RecordedByUserID?: string | null;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersOrderShipmentEvent_)
+export class mjBizAppsOrdersOrderShipmentEventResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersOrderShipmentEvent_)
+    async CreatemjBizAppsOrdersOrderShipmentEvent(@Arg('input', () => CreatemjBizAppsOrdersOrderShipmentEventInput) input: CreatemjBizAppsOrdersOrderShipmentEventInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Order Shipment Events', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersOrderShipmentEvent_)
+    async UpdatemjBizAppsOrdersOrderShipmentEvent(@Arg('input', () => UpdatemjBizAppsOrdersOrderShipmentEventInput) input: UpdatemjBizAppsOrdersOrderShipmentEventInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Order Shipment Events', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersOrderShipmentEvent_)
+    async DeletemjBizAppsOrdersOrderShipmentEvent(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Order Shipment Events', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersStandingOrder_ {
+    @Field()
+    ID: string;
+    @Field()
+    StandingOrderNumber: string;
+    @Field()
+    CompanyID: string;
+    @Field({ nullable: true })
+    BillToPersonID?: string | null;
+    @Field({ nullable: true })
+    BillToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    ShipToPersonID?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    ShipToAddressID?: string | null;
+    @Field({ nullable: true })
+    BillToAddressID?: string | null;
+    @Field(() => Boolean)
+    IsFreeOrder: boolean;
+    @Field({ nullable: true })
+    FreeOrderReason?: string | null;
+    @Field({ nullable: true })
+    CustomerPaymentMethodID?: string | null;
+    @Field({ nullable: true })
+    PaymentTermsTypeID?: string | null;
+    @Field(() => Int, { nullable: true })
+    MaxEditions?: number | null;
+    @Field()
+    StartDate: Date;
+    @Field({ nullable: true })
+    EndDate?: Date | null;
+    @Field()
+    Status: string;
+    @Field({ nullable: true })
+    PauseReason?: string | null;
+    @Field({ nullable: true })
+    PauseSource?: string | null;
+    @Field({ nullable: true })
+    PausedAt?: Date | null;
+    @Field({ nullable: true })
+    PausedByUserID?: string | null;
+    @Field({ nullable: true })
+    EndedAt?: Date | null;
+    @Field({ nullable: true })
+    EndReason?: string | null;
+    @Field({ nullable: true })
+    OwnerUserID?: string | null;
+    @Field({ nullable: true })
+    SalesRepUserID?: string | null;
+    @Field({ nullable: true })
+    LastRunAt?: Date | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    Company?: string | null;
+    @Field({ nullable: true })
+    BillToPerson?: string | null;
+    @Field({ nullable: true })
+    BillToOrganization?: string | null;
+    @Field({ nullable: true })
+    ShipToPerson?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganization?: string | null;
+    @Field({ nullable: true })
+    ShipToAddress?: string | null;
+    @Field({ nullable: true })
+    BillToAddress?: string | null;
+    @Field({ nullable: true })
+    CustomerPaymentMethod?: string | null;
+    @Field({ nullable: true })
+    PaymentTermsType?: string | null;
+    @Field({ nullable: true })
+    PausedByUser?: string | null;
+    @Field({ nullable: true })
+    OwnerUser?: string | null;
+    @Field({ nullable: true })
+    SalesRepUser?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersStandingOrderInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    StandingOrderNumber: string;
+    @Field()
+    CompanyID: string;
+    @Field({ nullable: true })
+    BillToPersonID?: string | null;
+    @Field({ nullable: true })
+    BillToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    ShipToPersonID?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    ShipToAddressID?: string | null;
+    @Field({ nullable: true })
+    BillToAddressID?: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsFreeOrder?: boolean;
+    @Field({ nullable: true })
+    FreeOrderReason?: string | null;
+    @Field({ nullable: true })
+    CustomerPaymentMethodID?: string | null;
+    @Field({ nullable: true })
+    PaymentTermsTypeID?: string | null;
+    @Field(() => Int, { nullable: true })
+    MaxEditions?: number | null;
+    @Field()
+    StartDate: Date;
+    @Field({ nullable: true })
+    EndDate?: Date | null;
+    @Field({ nullable: true })
+    Status?: string;
+    @Field({ nullable: true })
+    PauseReason?: string | null;
+    @Field({ nullable: true })
+    PauseSource?: string | null;
+    @Field({ nullable: true })
+    PausedAt?: Date | null;
+    @Field({ nullable: true })
+    PausedByUserID?: string | null;
+    @Field({ nullable: true })
+    EndedAt?: Date | null;
+    @Field({ nullable: true })
+    EndReason?: string | null;
+    @Field({ nullable: true })
+    OwnerUserID?: string | null;
+    @Field({ nullable: true })
+    SalesRepUserID?: string | null;
+    @Field({ nullable: true })
+    LastRunAt?: Date | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersStandingOrderInput {
+    @Field()
+    ID: string;
+    @Field()
+    StandingOrderNumber: string;
+    @Field()
+    CompanyID: string;
+    @Field({ nullable: true })
+    BillToPersonID?: string | null;
+    @Field({ nullable: true })
+    BillToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    ShipToPersonID?: string | null;
+    @Field({ nullable: true })
+    ShipToOrganizationID?: string | null;
+    @Field({ nullable: true })
+    ShipToAddressID?: string | null;
+    @Field({ nullable: true })
+    BillToAddressID?: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsFreeOrder?: boolean;
+    @Field({ nullable: true })
+    FreeOrderReason?: string | null;
+    @Field({ nullable: true })
+    CustomerPaymentMethodID?: string | null;
+    @Field({ nullable: true })
+    PaymentTermsTypeID?: string | null;
+    @Field(() => Int, { nullable: true })
+    MaxEditions?: number | null;
+    @Field()
+    StartDate: Date;
+    @Field({ nullable: true })
+    EndDate?: Date | null;
+    @Field({ nullable: true })
+    Status?: string;
+    @Field({ nullable: true })
+    PauseReason?: string | null;
+    @Field({ nullable: true })
+    PauseSource?: string | null;
+    @Field({ nullable: true })
+    PausedAt?: Date | null;
+    @Field({ nullable: true })
+    PausedByUserID?: string | null;
+    @Field({ nullable: true })
+    EndedAt?: Date | null;
+    @Field({ nullable: true })
+    EndReason?: string | null;
+    @Field({ nullable: true })
+    OwnerUserID?: string | null;
+    @Field({ nullable: true })
+    SalesRepUserID?: string | null;
+    @Field({ nullable: true })
+    LastRunAt?: Date | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersStandingOrder_)
+export class mjBizAppsOrdersStandingOrderResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersStandingOrder_)
+    async CreatemjBizAppsOrdersStandingOrder(@Arg('input', () => CreatemjBizAppsOrdersStandingOrderInput) input: CreatemjBizAppsOrdersStandingOrderInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Standing Orders', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersStandingOrder_)
+    async UpdatemjBizAppsOrdersStandingOrder(@Arg('input', () => UpdatemjBizAppsOrdersStandingOrderInput) input: UpdatemjBizAppsOrdersStandingOrderInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Standing Orders', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersStandingOrder_)
+    async DeletemjBizAppsOrdersStandingOrder(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Standing Orders', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersStandingOrderLine_ {
+    @Field()
+    ID: string;
+    @Field()
+    StandingOrderID: string;
+    @Field(() => Int)
+    LineNumber: number;
+    @Field()
+    TrackedProductID: string;
+    @Field(() => Boolean)
+    IncludeCurrentEdition: boolean;
+    @Field(() => Float)
+    Quantity: number;
+    @Field(() => Float, { nullable: true })
+    MinQuantity?: number | null;
+    @Field(() => Float, { nullable: true })
+    MaxQuantity?: number | null;
+    @Field(() => Float, { nullable: true })
+    MaxUnitPrice?: number | null;
+    @Field({ nullable: true })
+    Status?: string | null;
+    @Field({ nullable: true })
+    PauseReason?: string | null;
+    @Field({ nullable: true })
+    PauseSource?: string | null;
+    @Field({ nullable: true })
+    PausedAt?: Date | null;
+    @Field({ nullable: true })
+    PausedByUserID?: string | null;
+    @Field({ nullable: true })
+    StartDate?: Date | null;
+    @Field({ nullable: true })
+    EndDate?: Date | null;
+    @Field(() => Int, { nullable: true })
+    MaxEditions?: number | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    StandingOrder?: string | null;
+    @Field({ nullable: true })
+    TrackedProduct?: string | null;
+    @Field({ nullable: true })
+    PausedByUser?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersStandingOrderLineInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    StandingOrderID: string;
+    @Field(() => Int)
+    LineNumber: number;
+    @Field()
+    TrackedProductID: string;
+    @Field(() => Boolean, { nullable: true })
+    IncludeCurrentEdition?: boolean;
+    @Field(() => Float)
+    Quantity: number;
+    @Field(() => Float, { nullable: true })
+    MinQuantity?: number | null;
+    @Field(() => Float, { nullable: true })
+    MaxQuantity?: number | null;
+    @Field(() => Float, { nullable: true })
+    MaxUnitPrice?: number | null;
+    @Field({ nullable: true })
+    Status?: string | null;
+    @Field({ nullable: true })
+    PauseReason?: string | null;
+    @Field({ nullable: true })
+    PauseSource?: string | null;
+    @Field({ nullable: true })
+    PausedAt?: Date | null;
+    @Field({ nullable: true })
+    PausedByUserID?: string | null;
+    @Field({ nullable: true })
+    StartDate?: Date | null;
+    @Field({ nullable: true })
+    EndDate?: Date | null;
+    @Field(() => Int, { nullable: true })
+    MaxEditions?: number | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersStandingOrderLineInput {
+    @Field()
+    ID: string;
+    @Field()
+    StandingOrderID: string;
+    @Field(() => Int)
+    LineNumber: number;
+    @Field()
+    TrackedProductID: string;
+    @Field(() => Boolean, { nullable: true })
+    IncludeCurrentEdition?: boolean;
+    @Field(() => Float)
+    Quantity: number;
+    @Field(() => Float, { nullable: true })
+    MinQuantity?: number | null;
+    @Field(() => Float, { nullable: true })
+    MaxQuantity?: number | null;
+    @Field(() => Float, { nullable: true })
+    MaxUnitPrice?: number | null;
+    @Field({ nullable: true })
+    Status?: string | null;
+    @Field({ nullable: true })
+    PauseReason?: string | null;
+    @Field({ nullable: true })
+    PauseSource?: string | null;
+    @Field({ nullable: true })
+    PausedAt?: Date | null;
+    @Field({ nullable: true })
+    PausedByUserID?: string | null;
+    @Field({ nullable: true })
+    StartDate?: Date | null;
+    @Field({ nullable: true })
+    EndDate?: Date | null;
+    @Field(() => Int, { nullable: true })
+    MaxEditions?: number | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersStandingOrderLine_)
+export class mjBizAppsOrdersStandingOrderLineResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersStandingOrderLine_)
+    async CreatemjBizAppsOrdersStandingOrderLine(@Arg('input', () => CreatemjBizAppsOrdersStandingOrderLineInput) input: CreatemjBizAppsOrdersStandingOrderLineInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Standing Order Lines', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersStandingOrderLine_)
+    async UpdatemjBizAppsOrdersStandingOrderLine(@Arg('input', () => UpdatemjBizAppsOrdersStandingOrderLineInput) input: UpdatemjBizAppsOrdersStandingOrderLineInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Standing Order Lines', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersStandingOrderLine_)
+    async DeletemjBizAppsOrdersStandingOrderLine(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Standing Order Lines', key, options, provider, userPayload, pubSub);
+    }
+}
+
+@ObjectType()
+export class mjBizAppsOrdersStandingOrderFulfillment_ {
+    @Field()
+    ID: string;
+    @Field()
+    StandingOrderLineID: string;
+    @Field()
+    FulfilledProductID: string;
+    @Field(() => Int, { nullable: true })
+    EditionNumber?: number | null;
+    @Field()
+    Status: string;
+    @Field({ nullable: true })
+    HoldReason?: string | null;
+    @Field({ nullable: true })
+    SkipReason?: string | null;
+    @Field({ nullable: true })
+    OrderHeaderID?: string | null;
+    @Field({ nullable: true })
+    OrderLineID?: string | null;
+    @Field(() => Float)
+    Quantity: number;
+    @Field(() => Float, { nullable: true })
+    UnitPrice?: number | null;
+    @Field()
+    RunAsOfDate: Date;
+    @Field()
+    ProcessedAt: Date;
+    @Field({ nullable: true })
+    ResolvedAt?: Date | null;
+    @Field({ nullable: true })
+    ResolvedByUserID?: string | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field()
+    _mj__CreatedAt: Date;
+    @Field()
+    _mj__UpdatedAt: Date;
+    @Field({ nullable: true })
+    StandingOrderLine?: string | null;
+    @Field({ nullable: true })
+    FulfilledProduct?: string | null;
+    @Field({ nullable: true })
+    OrderHeader?: string | null;
+    @Field({ nullable: true })
+    OrderLine?: string | null;
+    @Field({ nullable: true })
+    ResolvedByUser?: string | null;
+}
+
+@InputType()
+export class CreatemjBizAppsOrdersStandingOrderFulfillmentInput {
+    @Field({ nullable: true })
+    ID?: string;
+    @Field()
+    StandingOrderLineID: string;
+    @Field()
+    FulfilledProductID: string;
+    @Field(() => Int, { nullable: true })
+    EditionNumber?: number | null;
+    @Field()
+    Status: string;
+    @Field({ nullable: true })
+    HoldReason?: string | null;
+    @Field({ nullable: true })
+    SkipReason?: string | null;
+    @Field({ nullable: true })
+    OrderHeaderID?: string | null;
+    @Field({ nullable: true })
+    OrderLineID?: string | null;
+    @Field(() => Float)
+    Quantity: number;
+    @Field(() => Float, { nullable: true })
+    UnitPrice?: number | null;
+    @Field()
+    RunAsOfDate: Date;
+    @Field({ nullable: true })
+    ProcessedAt?: Date;
+    @Field({ nullable: true })
+    ResolvedAt?: Date | null;
+    @Field({ nullable: true })
+    ResolvedByUserID?: string | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+}
+
+@InputType()
+export class UpdatemjBizAppsOrdersStandingOrderFulfillmentInput {
+    @Field()
+    ID: string;
+    @Field()
+    StandingOrderLineID: string;
+    @Field()
+    FulfilledProductID: string;
+    @Field(() => Int, { nullable: true })
+    EditionNumber?: number | null;
+    @Field()
+    Status: string;
+    @Field({ nullable: true })
+    HoldReason?: string | null;
+    @Field({ nullable: true })
+    SkipReason?: string | null;
+    @Field({ nullable: true })
+    OrderHeaderID?: string | null;
+    @Field({ nullable: true })
+    OrderLineID?: string | null;
+    @Field(() => Float)
+    Quantity: number;
+    @Field(() => Float, { nullable: true })
+    UnitPrice?: number | null;
+    @Field()
+    RunAsOfDate: Date;
+    @Field({ nullable: true })
+    ProcessedAt?: Date;
+    @Field({ nullable: true })
+    ResolvedAt?: Date | null;
+    @Field({ nullable: true })
+    ResolvedByUserID?: string | null;
+    @Field({ nullable: true })
+    Notes?: string | null;
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+
+@Resolver(mjBizAppsOrdersStandingOrderFulfillment_)
+export class mjBizAppsOrdersStandingOrderFulfillmentResolver extends ResolverBase {
+    @Mutation(() => mjBizAppsOrdersStandingOrderFulfillment_)
+    async CreatemjBizAppsOrdersStandingOrderFulfillment(@Arg('input', () => CreatemjBizAppsOrdersStandingOrderFulfillmentInput) input: CreatemjBizAppsOrdersStandingOrderFulfillmentInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Orders: Standing Order Fulfillments', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersStandingOrderFulfillment_)
+    async UpdatemjBizAppsOrdersStandingOrderFulfillment(@Arg('input', () => UpdatemjBizAppsOrdersStandingOrderFulfillmentInput) input: UpdatemjBizAppsOrdersStandingOrderFulfillmentInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Orders: Standing Order Fulfillments', input, provider, userPayload, pubSub);
+    }
+    @Mutation(() => mjBizAppsOrdersStandingOrderFulfillment_)
+    async DeletemjBizAppsOrdersStandingOrderFulfillment(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{ FieldName: 'ID', Value: ID }]);
+        return this.DeleteRecord('MJ_BizApps_Orders: Standing Order Fulfillments', key, options, provider, userPayload, pubSub);
+    }
 }

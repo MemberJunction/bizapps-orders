@@ -1,0 +1,30 @@
+[
+  {
+    "fields": {
+      "Name": "Orders: Standard Packing Slip",
+      "Description": "Rendered packing slip for an OrderShipment box listing package sequence, tracking number, ship-to address, and packed line quantities.",
+      "CategoryID": "@lookup:MJ: Template Categories.Name=Orders: Documents",
+      "UserID": "@lookup:MJ: Users.Name=System",
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "5DEB9BB2-D4F6-4B58-81F8-FB182D8916CF"
+    },
+    "relatedEntities": {
+      "MJ: Template Contents": [
+        {
+          "fields": {
+            "TemplateID": "@parent:ID",
+            "TypeID": "@lookup:MJ: Template Content Types.Name=HTML",
+            "TemplateText": "@file:packing-slip-standard.html",
+            "Priority": 1,
+            "IsActive": true
+          },
+          "primaryKey": {
+            "ID": "E5259812-7181-4420-8C24-CD4589550F52"
+          }
+        }
+      ]
+    }
+  }
+]

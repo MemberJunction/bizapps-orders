@@ -50,6 +50,7 @@ import {
     HostOrderLineEditVeto,
     IsBooked,
     IsEditable,
+    IsFreeOrderFlag,
     LineGross,
     NetAfterDiscount,
     ORDER_LINE_MONEY_FIELDS,
@@ -431,6 +432,13 @@ export class OrderLineEntityServer extends OrderLineEntity {
     public BypassBookedCheck = false;
 
     /**
+     * Set by OrderEntityServer when preparing/saving lines of an order so `computeTotals` knows
+     * whether the parent order is a free order without an extra database read. When `undefined`
+     * (standalone line save), `PrepareForSave()` reads `OrderHeader.IsFreeOrder` from the database.
+     */
+    public ParentIsFreeOrder?: boolean;
+
+    /**
      * Set by Orders' OWN writers, so an external freeze does not stop Orders' bookkeeping.
      *
      * ── WHY THIS IS SEPARATE FROM THE CHECK ITSELF ──────────────────────────────────────────────
@@ -581,6 +589,22 @@ export class OrderLineEntityServer extends OrderLineEntity {
         return lookup?.Results?.[0]?.Status ?? null;
     }
 
+    /** Whether the persisted parent order is a free order, read only on standalone line saves. */
+    private async storedOrderIsFreeOrder(): Promise<boolean> {
+        if (!this.OrderHeaderID) return false;
+        const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
+        const lookup = await rv.RunView<{ ID: string; IsFreeOrder: boolean | number | null }>(
+            {
+                EntityName: ORDER_HEADER_ENTITY,
+                ExtraFilter: `ID='${RequireUUID(this.OrderHeaderID, 'OrderHeaderID')}'`,
+                Fields: ['ID', 'IsFreeOrder'],
+                ResultType: 'simple',
+            },
+            this.ContextCurrentUser,
+        );
+        return IsFreeOrderFlag(lookup?.Results?.[0]?.IsFreeOrder);
+    }
+
     /**
      * Populate the fields this line DERIVES rather than accepts, so it is valid before anything
      * validates it.
@@ -597,7 +621,8 @@ export class OrderLineEntityServer extends OrderLineEntity {
      */
     public async PrepareForSave(): Promise<void> {
         await this.stampCompanyFromProduct();
-        this.computeTotals();
+        const isFreeOrder = this.ParentIsFreeOrder ?? (await this.storedOrderIsFreeOrder());
+        this.computeTotals(isFreeOrder);
     }
 
     /**
@@ -779,7 +804,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
         this.CompanyID = product.CompanyID;
     }
 
-    private computeTotals(): void {
+    private computeTotals(isFreeOrder = false): void {
         // ROUND THE DISCOUNT TO ITS COLUMN'S SCALE FIRST, and store the rounded value.
         //
         // `DiscountPct` is `DECIMAL(7,4)`. Computing with an unrounded rate and storing a rounded one
@@ -813,6 +838,19 @@ export class OrderLineEntityServer extends OrderLineEntity {
         // total, respect the rule the trigger already states: once booked, these
         // columns are history, not a derivation.
         if (this.JournalEntryID) return;
+
+        // A FREE ORDER keeps engine catalog UnitPrice (and ExtendedAmount) with a 100% discount
+        // (DiscountPct = 1) so the GL books gross Sales and offsetting Sales Discounts at $0 AR
+        // and $0 billed total (inventory & COGS accounting will be added when inventory exists).
+        if (isFreeOrder) {
+            this.DiscountPct = 1;
+            this.DiscountAmount = 0;
+            this.LineTax = 0;
+            this.ChargeAmount = 0;
+            this.LineTotalNet = 0;
+            this.LineTotalGross = 0;
+            return;
+        }
 
         const pct = Math.round((this.DiscountPct ?? 0) * 1e4) / 1e4;
         if (pct !== (this.DiscountPct ?? 0)) this.DiscountPct = pct;

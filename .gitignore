@@ -22,6 +22,7 @@ SQL Scripts/generated/
 metadata/sql_logging/
 metadata-tests/sql_logging/
 .ux-harness/
+e2e/omnibus-harness/.ngc-out/
 test-harnesses/.integration.lock
 test-harnesses/.integration.*.lock
 

@@ -185,3 +185,6 @@ export * from './financial/decimal-money.js';
 export * from './financial/subscription-proration.js';
 export * from './financial/deal-valuation-schedule.js';
 export * from './financial/deferred-revenue-bridge.js';
+
+// Free / complimentary order rules, authorization helpers, and giveaway value reporting.
+export * from './free-order';

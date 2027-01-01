@@ -18,6 +18,7 @@ import {
 import { DeferredRevenueWaterfallModule } from '@mj-biz-apps/accounting-ng';
 import { RelatedChipsComponent } from '@mj-biz-apps/common-ng';
 import { CustomFormsModule } from '../custom/custom-forms.module';
+import { BizAppsProductEditionChainComponent } from '../panels/product-edition-chain.component';
 import { ExternalInvoicesPanel } from './external-invoices.panel';
 import { ChargeExceptionOrderPanel } from './charge-exception-order.panel';
 import { PaymentHeaderPanel } from './payment-header.panel';
@@ -162,6 +163,7 @@ const PANELS = [
         RelatedChipsComponent,
         DeferredRevenueWaterfallModule,
         CustomFormsModule,
+        BizAppsProductEditionChainComponent,
     ],
     exports: [...PANELS],
 })

@@ -43,7 +43,7 @@ test('bizapps-orders integration.mjs: --shard=1/3..3/3 partition all domain bund
         return JSON.parse(res.stdout);
     });
     for (const p of plans) {
-        assert.ok(p.selected.length >= 15 && p.selected.length <= 16, `expected balanced shard (15-16), got ${p.selected.length}`);
+        assert.ok(p.selected.length >= 16 && p.selected.length <= 17, `expected balanced shard (16-17), got ${p.selected.length}`);
         assert.ok(!p.selected.includes('catalog-world'));
     }
     const shardOf = new Map();

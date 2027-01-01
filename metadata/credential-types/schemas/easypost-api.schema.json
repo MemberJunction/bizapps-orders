@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EasyPost API Credentials",
+  "type": "object",
+  "required": [
+    "apiKey",
+    "environment"
+  ],
+  "properties": {
+    "apiKey": {
+      "type": "string",
+      "title": "API Key",
+      "x-secret": true,
+      "description": "EasyPost test or production API key."
+    },
+    "webhookSecret": {
+      "type": "string",
+      "title": "Webhook Secret",
+      "x-secret": true,
+      "description": "EasyPost HMAC-SHA256 webhook signing secret."
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "sandbox",
+        "production"
+      ],
+      "title": "Environment",
+      "description": "Target EasyPost environment; must match ShippingProviderAccount.IsLiveMode."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "strict": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "outDir": "./.ngc-out",
+    "baseUrl": "../../packages/Angular",
+    "paths": {
+      "*": ["./node_modules/*", "../../node_modules/*"]
+    }
+  },
+  "angularCompilerOptions": {
+    "compilationMode": "full",
+    "strictTemplates": false
+  },
+  "include": [
+    "./main.ts",
+    "./seed-data.ts",
+    "../../packages/Angular/src/lib/custom/OrderHeader/order-header-form.component.ts",
+    "../../packages/Angular/src/lib/custom/ShippingProviderAccount/shipping-provider-account-form.component.ts",
+    "../../packages/Angular/src/lib/custom/StandingOrder/standing-order-form.component.ts"
+  ]
+}

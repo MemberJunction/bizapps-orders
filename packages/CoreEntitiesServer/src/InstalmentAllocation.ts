@@ -34,7 +34,7 @@ import { SplitExactly } from './BundleBehavior.js';
 import { SliceLayout, SliceLayoutParts, type InstalmentLineFacts } from './InstalmentInvoiceEntry.js';
 import type { RecordedBilledPart } from './InstalmentBilledSoFar.js';
 import { INSTALMENT_LINE_ALLOCATION_ENTITY, INSTALMENT_LINE_BILLING_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
-import { RequireUUID } from './sql-guards.js';
+import { RequireUUID, RequireUUIDs } from './sql-guards.js';
 
 /** One allocation: this row bills this much (gross) of this line. */
 export interface LineAllocation {
@@ -290,8 +290,23 @@ export interface InstalmentBillingFacts {
  */
 export async function ReadInstalmentBillingFacts(orderHeaderID: string, provider: IMetadataProvider, user: UserInfo): Promise<InstalmentBillingFacts> {
     const orderID = RequireUUID(orderHeaderID, 'OrderHeaderID');
-    const ofOrder = `OrderHeaderPaymentScheduleID IN (SELECT ID FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}')`;
-    const [allocations, recorded] = await RunView.FromMetadataProvider(provider).RunViews(
+    const rv = RunView.FromMetadataProvider(provider);
+    const schedules = await rv.RunView<{ ID: string }>(
+        {
+            EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+            ExtraFilter: `OrderHeaderID = '${orderID}'`,
+            Fields: ['ID'],
+            ResultType: 'simple',
+            BypassCache: true,
+        },
+        user,
+    );
+    if (!schedules?.Success) throw new Error(`The installments of order ${orderID} could not be read: ${schedules?.ErrorMessage ?? 'unknown error'}`);
+    const scheduleIDs = (schedules.Results ?? []).map((s) => s.ID).filter((id): id is string => !!id);
+    if (!scheduleIDs.length) return { Allocations: [], Recorded: [] };
+    const idList = RequireUUIDs(scheduleIDs, 'OrderHeaderPaymentScheduleID').map((id) => `'${id}'`).join(',');
+    const ofOrder = `OrderHeaderPaymentScheduleID IN (${idList})`;
+    const [allocations, recorded] = await rv.RunViews(
         [
             { EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY, ExtraFilter: ofOrder, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount', 'Percent', 'InvoiceText'], ResultType: 'simple', BypassCache: true },
             { EntityName: INSTALMENT_LINE_BILLING_ENTITY, ExtraFilter: ofOrder, Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Part', 'ChargeTypeID', 'Amount'], ResultType: 'simple', BypassCache: true },
@@ -340,30 +355,34 @@ export async function OpenAllocationRefusal(
     user: UserInfo,
 ): Promise<string | null> {
     const orderID = RequireUUID(orderHeaderID, 'OrderHeaderID');
-    const [held, rows] = await RunView.FromMetadataProvider(provider).RunViews(
-        [
-            {
-                EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY,
-                ExtraFilter: `OrderHeaderPaymentScheduleID IN (SELECT ID FROM __mj_BizAppsOrders.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}')`,
-                Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount'],
-                ResultType: 'simple',
-                BypassCache: true,
-            },
-            {
-                EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
-                ExtraFilter: `OrderHeaderID = '${orderID}'`,
-                Fields: ['ID', 'CompanyID', 'InstallmentNumber', 'Amount', 'Status', 'DocumentNumber'],
-                ResultType: 'simple',
-                BypassCache: true,
-            },
-        ],
+    const rv = RunView.FromMetadataProvider(provider);
+    const rows = await rv.RunView<AllocationRow>(
+        {
+            EntityName: ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY,
+            ExtraFilter: `OrderHeaderID = '${orderID}'`,
+            Fields: ['ID', 'CompanyID', 'InstallmentNumber', 'Amount', 'Status', 'DocumentNumber'],
+            ResultType: 'simple',
+            BypassCache: true,
+        },
+        user,
+    );
+    if (!rows?.Success) throw new Error(`The installments of order ${orderID} could not be read: ${rows?.ErrorMessage ?? 'unknown error'}`);
+    const scheduleRows = (rows.Results ?? []) as AllocationRow[];
+    if (!scheduleRows.length) return null;
+    const idList = RequireUUIDs(scheduleRows.map((r) => r.ID), 'OrderHeaderPaymentScheduleID').map((id) => `'${id}'`).join(',');
+    const held = await rv.RunView<LineAllocation>(
+        {
+            EntityName: INSTALMENT_LINE_ALLOCATION_ENTITY,
+            ExtraFilter: `OrderHeaderPaymentScheduleID IN (${idList})`,
+            Fields: ['OrderHeaderPaymentScheduleID', 'OrderLineID', 'Amount'],
+            ResultType: 'simple',
+            BypassCache: true,
+        },
         user,
     );
     if (!held?.Success) throw new Error(`The line allocations of order ${orderID}'s installments could not be read: ${held?.ErrorMessage ?? 'unknown error'}`);
-    if (!rows?.Success) throw new Error(`The installments of order ${orderID} could not be read: ${rows?.ErrorMessage ?? 'unknown error'}`);
     const allocations = (held.Results ?? []) as LineAllocation[];
     if (!allocations.length) return null;
-    const scheduleRows = (rows.Results ?? []) as AllocationRow[];
     const open = OpenAllocations(scheduleRows, allocations);
     if (!open.length) return null;
     const numbers = [...new Set(open.map((a) => scheduleRows.find((r) => lower(r.ID) === lower(a.OrderHeaderPaymentScheduleID))?.InstallmentNumber))]

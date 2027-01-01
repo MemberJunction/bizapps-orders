@@ -144,6 +144,9 @@ export * from './checks/term-extension.checks.js';
 export * from './checks/amount-change.checks.js';
 export * from './checks/term-shift.checks.js';
 export * from './checks/billcom-rail.checks.js';
+export * from './checks/free-orders.checks.js';
+export * from './checks/shipping.checks.js';
+export * from './checks/standing-orders.checks.js';
 
 /**
  * Tree-shake guard. Importing this module registers the bundles; calling this makes that

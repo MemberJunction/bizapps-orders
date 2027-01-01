@@ -142,6 +142,21 @@ export interface OrdersFixture {
      * a perpetual download, a term-scoped seat count, an event window, and a fixed duration.
      */
     Entitlements: Record<string, string>;
+    /** Seeded IT World ShippingProviderAccount IDs (`Manual`, `FedExSandbox`). */
+    ShippingProviderAccounts: Record<string, string>;
+    /** Seeded IT World multi-edition product chains. */
+    EditionChains: {
+        StandardsManual: [string, string, string];
+        LabCompendium: [string, string];
+    };
+    /** Seeded IT World StandingOrders across all 3 payment modes. */
+    StandingOrders: {
+        Free: string;
+        SavedCard: string;
+        InvoiceTerms: string;
+        PaymentTermsNet30ID: string;
+        SavedCardMethodID: string;
+    };
 }
 
 // ─── Fixture handoff ───────────────────────────────────────────────────────────────────────────
@@ -161,6 +176,31 @@ export function Fx(): OrdersFixture {
 }
 
 // ─── SQL helpers ───────────────────────────────────────────────────────────────────────────────
+
+/** True when the active integration provider is PostgreSQL (case-sensitive quoted identifiers). */
+export function IsPostgresContext(ctx: IntegrationCheckContext): boolean {
+    const p = ctx.Provider as unknown as { PlatformKey?: string; DatabaseType?: string };
+    return (
+        p?.PlatformKey === 'postgresql' ||
+        p?.DatabaseType === 'postgresql' ||
+        process.env.DB_PLATFORM === 'postgresql'
+    );
+}
+
+/** Dialect-safe identifier quoting (`"Name"` on PostgreSQL, `[Name]` on SQL Server). */
+export function SqlId(ctx: IntegrationCheckContext, ident: string): string {
+    return IsPostgresContext(ctx) ? `"${ident}"` : `[${ident}]`;
+}
+
+/** Dialect-safe qualified table reference (`"schema"."table"` on PG, `[schema].[table]` on SQL Server). */
+export function SqlTable(ctx: IntegrationCheckContext, schema: string, table: string): string {
+    return IsPostgresContext(ctx) ? `"${schema.toLowerCase()}"."${table}"` : `[${schema}].[${table}]`;
+}
+
+/** Dialect-safe string cast for GUID comparisons (`CAST("ID" AS VARCHAR(50))` on PG, `CAST([ID] AS NVARCHAR(50))` on SQL Server). */
+export function SqlGuidAsText(ctx: IntegrationCheckContext, col: string): string {
+    return IsPostgresContext(ctx) ? `CAST(${SqlId(ctx, col)} AS VARCHAR(50))` : `CAST(${SqlId(ctx, col)} AS NVARCHAR(50))`;
+}
 
 /**
  * Query on the PROVIDER's connection — the one a check's transaction lives on. Use this for every
@@ -497,6 +537,12 @@ export async function CreateOrdersFixture(ctx: IntegrationCheckContext): Promise
             JurisdictionIDs: new Map(Object.entries(world.Jurisdictions)),
             AddressIDs: new Map(Object.entries(world.Addresses)),
         },
+        ShippingProviderAccounts: { ...world.ShippingProviderAccounts },
+        EditionChains: {
+            StandardsManual: [...world.EditionChains.StandardsManual] as [string, string, string],
+            LabCompendium: [...world.EditionChains.LabCompendium] as [string, string],
+        },
+        StandingOrders: { ...world.StandingOrders },
     };
 
     currentFixture = fixture;

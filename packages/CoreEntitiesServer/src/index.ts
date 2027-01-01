@@ -932,7 +932,13 @@ export type {
 } from './BaseDeliveryChannel.js';
 export { EmailDeliveryChannel, LoadEmailDeliveryChannel } from './EmailDeliveryChannel.js';
 export { ResolveDeliveryChannel, DeliveryChannelNotConfiguredError } from './DeliveryResolver.js';
-export { LoadOrderDeliveryContacts, LoadOrderStatus, LoadExternallyInvoiced } from './DeliveryRecipientResolver.js';
+export {
+    LoadOrderDeliveryContacts,
+    LoadOrderDeliveryHeader,
+    LoadOrderStatus,
+    LoadExternallyInvoiced,
+    type OrderDeliveryHeader,
+} from './DeliveryRecipientResolver.js';
 
 export { HandlePaymentWebhook, MountPaymentWebhook } from './PaymentWebhookHandler.js';
 export { DeliveryOutcomeFor, FindPriorDelivery, RecordWebhookDelivery } from './PaymentWebhookDeliveryLog.js';
@@ -1198,6 +1204,7 @@ export {
 export { CheckoutStepLog, STALE_RUNNING_MINUTES } from './CheckoutStepLog.js';
 export type { CheckoutStepAttempt, CheckoutStepName, CheckoutStepSource, CheckoutStepStatus } from './CheckoutStepLog.js';
 export { ReplayCheckoutStepOperation, LoadReplayCheckoutStepOperation, CHECKOUT_REPLAY_AUTH } from './ReplayCheckoutStepOperation.js';
+export { FreeOrderGate, IsSystemFreeOrderWrite, MarkSystemFreeOrder, WithSystemFreeOrder } from './FreeOrderAuthority.js';
 export type {
     AttendeeInput,
     CheckoutAttendeeInput,
@@ -1234,3 +1241,166 @@ export { EscapeText, InvalidOperationInputError, RequireDate, RequireOptionalUUI
 export { CalendarDayOrToday } from './calendar-day.js';
 
 // The integration harness's test seam (#947) is NOT exported here: it lives on the `./testing` subpath.
+
+// ═══ Shipping Engine (v2 Omnibus: 6 tables, 6 carrier drivers, MJ: Credentials, OutboundEvent) ═══
+export {
+    BaseShippingProvider,
+    ClearCarrierTokenCache,
+    GetCachedCarrierToken,
+    SetCachedCarrierToken,
+    ShippingFetch,
+    UseShippingHttpFetch,
+} from './BaseShippingProvider.js';
+export type {
+    AddressValidationResult,
+    CancelLabelRequest,
+    CancelLabelResult,
+    CanonicalShipmentEventCode,
+    CarrierTrackingEvent,
+    CreateLabelRequest,
+    CreateLabelResult,
+    DHLExpressCredentialValues,
+    EasyPostCredentialValues,
+    FedExCredentialValues,
+    ParsedShippingWebhook,
+    ReferenceLookupResult,
+    ShipmentPackage,
+    ShippingCredentialValues,
+    ShippingDriverCapabilities,
+    ShippingEnvironment,
+    ShippingErrorCode,
+    ShippingHttpFetch,
+    ShippingLabelFormat,
+    ShippingProviderAccountConfig,
+    ShippingWeightUnit,
+    TrackingResult,
+    UPSCredentialValues,
+    USPSCredentialValues,
+} from './BaseShippingProvider.js';
+export {
+    BuildClaimLabelLeaseSQL,
+    BuildTrackingUrl,
+    ComputeHmacSha256Base64,
+    ComputeHmacSha256Hex,
+    ComputeWeeklyRemaining,
+    DefaultLabelFormatForCarrier,
+    DeterministicEventKey,
+    EnvironmentMismatchReason,
+    FindSecretKeyInConfigJSON,
+    LinesNowFulfilled,
+    NextShipmentStatus,
+    SanitizeShippingError,
+    SHIPMENT_STATUS_SEQUENCE,
+    ShippingAccountSelector,
+    StartOfISOWeekUTC,
+    SummarizeLineShipmentQuantities,
+    SupportedLabelFormatsForCarrier,
+    TERMINAL_SHIPMENT_STATUSES,
+    TimingSafeStringEqual,
+    VerifyHmacSha256,
+} from './ShippingBehavior.js';
+export type {
+    FulfillableOrderLineFacts,
+    OrderShipmentStatus,
+    SelectableShippingAccount,
+    SelectableShippingProvider,
+    ShipmentEventTypeTransitionFacts,
+    ShipmentLineQuantityFacts,
+    ShipmentPossessionFacts,
+} from './ShippingBehavior.js';
+export { FedExShippingProvider, LoadFedExShippingProvider } from './FedExShippingProvider.js';
+export { UPSShippingProvider, LoadUPSShippingProvider } from './UPSShippingProvider.js';
+export { USPSShippingProvider, LoadUSPSShippingProvider } from './USPSShippingProvider.js';
+export { DHLExpressShippingProvider, LoadDHLExpressShippingProvider } from './DHLExpressShippingProvider.js';
+export { EasyPostShippingProvider, LoadEasyPostShippingProvider } from './EasyPostShippingProvider.js';
+export { ManualShippingProvider, LoadManualShippingProvider } from './ManualShippingProvider.js';
+export {
+    ResolveShippingDriver,
+    ShippingProviderNotConfiguredError,
+    UseShippingCredentialLoader,
+    type ResolvedShippingDriver,
+    type ShippingCredentialLoader,
+} from './ShippingProviderResolver.js';
+export {
+    LoadShippingEntityServers,
+    ORDER_SHIPMENT_ENTITY,
+    ORDER_SHIPMENT_LINE_ENTITY,
+    OrderShipmentEntityServer,
+    OrderShipmentLineEntityServer,
+    SHIPPING_PROVIDER_ACCOUNT_ENTITY,
+    ShippingProviderAccountEntityServer,
+} from './ShippingEntityServers.js';
+export {
+    CancelOrderShipments,
+    CancelShipment,
+    CreateShipmentLabels,
+    GetShipmentDocuments,
+    IngestCarrierEvents,
+    PACKING_SLIP_TEMPLATE_NAME,
+    PlanShipments,
+    PlanShipmentsOnConfirm,
+    PollShipmentTracking,
+    RaiseShipmentExceptionTask,
+    RecordManualShipmentEvent,
+    RenderPackingSlipTemplate,
+    RetryShipmentLabels,
+    SHIPMENT_EXCEPTION_TASK_TYPE_CODE,
+    UseShippingFileStorage,
+    type ShippingFileStorageAdapter,
+    type StoredShippingFile,
+} from './ShipmentService.js';
+export {
+    HandleShippingWebhook,
+    MountShippingWebhook,
+    type HandleShippingWebhookResult,
+    type ShippingWebhookRequest,
+    type ShippingWebhookResponse,
+} from './ShippingWebhookHandler.js';
+export {
+    CancelShipmentOperation,
+    CreateShipmentLabelsOperation,
+    GetShipmentDocumentsOperation,
+    LoadShippingOperations,
+    PlanShipmentsOperation,
+    PollShipmentTrackingOperation,
+    RecordShipmentEventOperation,
+    RetryShipmentLabelsOperation,
+} from './ShippingOperations.js';
+
+// ═══ Standing Orders (v2 Omnibus: Product.EditionNumber, 3 tables, line overrides, 3 payment modes) ═══
+export {
+    StandingOrderBehavior,
+    ValidateLineDateNarrowing,
+    ValidateStandingOrderPaymentMode,
+} from './StandingOrderBehavior.js';
+export type {
+    EditionProductFacts,
+    EffectiveStandingOrderLine,
+    ExistingFulfillmentFacts,
+    QualifyingEditionsOutcome,
+    StandingOrderGroupKeyFacts,
+    StandingOrderHeaderWindowFacts,
+    StandingOrderHoldReason,
+    StandingOrderLineOverrideFacts,
+    StandingOrderPauseSource,
+    StandingOrderPaymentFacts,
+    StandingOrderPaymentMode,
+    StandingOrderSkipReason,
+    StandingOrderStatus,
+} from './StandingOrderBehavior.js';
+export {
+    LoadStandingOrderEntityServers,
+    STANDING_ORDER_ENTITY,
+    STANDING_ORDER_FULFILLMENT_ENTITY,
+    STANDING_ORDER_LINE_ENTITY,
+    StandingOrderEntityServer,
+    StandingOrderLineEntityServer,
+} from './StandingOrderEntityServers.js';
+export {
+    LoadStandingOrderOperations,
+    PauseStandingOrdersForSignalOperation,
+    RaiseStandingOrderReviewTask,
+    ResolveStandingOrderHoldOperation,
+    RunStandingOrdersOperation,
+    STANDING_ORDER_REVIEW_TASK_TYPE_CODE,
+} from './StandingOrderOperations.js';

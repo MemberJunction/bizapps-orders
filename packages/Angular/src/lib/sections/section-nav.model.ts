@@ -90,6 +90,7 @@ export const RECEIVABLES_SUB_PAGES: OrdersSubPage[] = [
 export const SUBSCRIPTIONS_SUB_PAGES: OrdersSubPage[] = [
     { Id: 'renewals', Label: 'Renewals', Icon: 'fa-solid fa-rotate', Description: 'What ends soon, what renews, at what price' },
     { Id: 'list', Label: 'All subscriptions', Icon: 'fa-solid fa-table-list', Description: 'Terms, history and recognition' },
+    { Id: 'standing-orders', Label: 'Standing orders', Icon: 'fa-solid fa-layer-group', Description: 'Automatic edition releases, payment modes and holds' },
 ];
 
 /** Catalog — where the behaviour every order inherits is configured. */

@@ -18,6 +18,7 @@
 import { BaseRemotableOperation, LogError, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
+    IsFreeOrderFlag,
     OrdersGetExternalInvoicingWorklistOperation as OrdersGetExternalInvoicingWorklistOperationBase,
     type ExternalInvoicingWorklistRow,
     type OrdersGetExternalInvoicingWorklistInput,
@@ -45,6 +46,7 @@ interface OrderRow extends Record<string, unknown> {
     BillToOrganization: string | null;
     BillToPerson: string | null;
     Company: string | null;
+    IsFreeOrder?: boolean | number | null;
 }
 
 interface ScheduleRow extends Record<string, unknown> {
@@ -161,7 +163,7 @@ export async function BuildExternalInvoicingWorklist(
             const orders = await loadOrders(rv, user, [...new Set(due.map((s) => String(s.OrderHeaderID)))]);
             for (const s of due) {
                 const order = orders.get(String(s.OrderHeaderID).toLowerCase());
-                if (!order) continue;
+                if (!order || IsFreeOrderFlag(order.IsFreeOrder)) continue;
                 const st = stateOf(byUnit.get(unitKey(String(s.OrderHeaderID), String(s.CompanyID), String(s.ID))));
                 if (st.State === 'Sent' || st.State === 'Skip') continue;
                 if (st.State !== 'Unsent' && !opts.IncludeFailed) continue;
@@ -205,7 +207,9 @@ export async function BuildExternalInvoicingWorklist(
         if (h.OrderHeaderPaymentScheduleID || (h.Status !== 'Sent' && h.Status !== 'Sending')) continue;
         splitOrderIDs.add(`${String(h.OrderHeaderID)}|${String(h.CompanyID)}`.toLowerCase());
     }
-    const candidates = (confirmed.Results ?? []).filter((o) => !scheduledOrderIDs.has(String(o.ID).toLowerCase()));
+    const candidates = (confirmed.Results ?? []).filter(
+        (o) => !scheduledOrderIDs.has(String(o.ID).toLowerCase()) && !IsFreeOrderFlag(o.IsFreeOrder),
+    );
     for (const o of candidates) {
         const company = String(o.CompanyID).toLowerCase();
         if (!railCompanies.has(company)) continue;

@@ -1,0 +1,163 @@
+[
+  {
+    "fields": {
+      "Name": "Plan Shipments",
+      "OperationKey": "Orders.PlanShipments",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Creates or edits Pending OrderShipments and their OrderShipmentLine box splits for a confirmed order.",
+      "InputTypeName": "OrdersPlanShipmentsInput",
+      "InputTypeDefinition": "@file:types/orders-plan-shipments.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersPlanShipmentsOutput",
+      "OutputTypeDefinition": "@file:types/orders-plan-shipments.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "5E258139-AFA6-4350-817E-8A1C00C20663"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Create Shipment Labels",
+      "OperationKey": "Orders.CreateShipmentLabels",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Purchases shipping labels for Pending shipments with atomic leases, MJ Credentials resolution, and weekly label batch throttling.",
+      "InputTypeName": "OrdersCreateShipmentLabelsInput",
+      "InputTypeDefinition": "@file:types/orders-create-shipment-labels.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersCreateShipmentLabelsOutput",
+      "OutputTypeDefinition": "@file:types/orders-create-shipment-labels.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "LongRunning",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "B54D3DA4-EEBE-4879-850A-23EE25C37C61"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Get Shipment Documents",
+      "OperationKey": "Orders.GetShipmentDocuments",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Returns shipping labels and rendered packing slips (merged PDF file or raw ZPL for thermal printers).",
+      "InputTypeName": "OrdersGetShipmentDocumentsInput",
+      "InputTypeDefinition": "@file:types/orders-get-shipment-documents.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersGetShipmentDocumentsOutput",
+      "OutputTypeDefinition": "@file:types/orders-get-shipment-documents.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiredScope": "orders:read",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "51E6EE4D-1D9A-4EA7-869D-1DB3398B905D"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Cancel Shipment",
+      "OperationKey": "Orders.CancelShipment",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Cancels a Pending shipment locally or voids a LabelCreated label at the carrier; raises a linked ORDERS_SHIPMENT_EXCEPTION Task if AlreadyTendered.",
+      "InputTypeName": "OrdersCancelShipmentInput",
+      "InputTypeDefinition": "@file:types/orders-cancel-shipment.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersCancelShipmentOutput",
+      "OutputTypeDefinition": "@file:types/orders-cancel-shipment.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "7C2EBA6B-7349-4202-81D2-43F5B2F42B6A"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Retry Shipment Labels",
+      "OperationKey": "Orders.RetryShipmentLabels",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Sweeps due LabelFailed and expired LabelRequested shipments (checking carrier reference before retrying to avoid orphan labels).",
+      "InputTypeName": "OrdersRetryShipmentLabelsInput",
+      "InputTypeDefinition": "@file:types/orders-retry-shipment-labels.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersRetryShipmentLabelsOutput",
+      "OutputTypeDefinition": "@file:types/orders-retry-shipment-labels.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "LongRunning",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "52F27175-DF46-44C6-842C-8AC520C40781"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Record Shipment Event",
+      "OperationKey": "Orders.RecordShipmentEvent",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Records a manual tracking milestone on a Manual shipment, advancing status and triggering Orders.FulfillOrderLines on carrier possession.",
+      "InputTypeName": "OrdersRecordShipmentEventInput",
+      "InputTypeDefinition": "@file:types/orders-record-shipment-event.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersRecordShipmentEventOutput",
+      "OutputTypeDefinition": "@file:types/orders-record-shipment-event.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "83FED6F2-BFE2-4A88-8340-70CA81449ADD"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Poll Shipment Tracking",
+      "OperationKey": "Orders.PollShipmentTracking",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Polls active open shipments across carriers using LastTrackedAt watermarks and ingests deduplicated tracking events.",
+      "InputTypeName": "OrdersPollShipmentTrackingInput",
+      "InputTypeDefinition": "@file:types/orders-poll-shipment-tracking.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersPollShipmentTrackingOutput",
+      "OutputTypeDefinition": "@file:types/orders-poll-shipment-tracking.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "LongRunning",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "7A6C401A-2680-4930-879F-21EF99CA6D36"
+    }
+  }
+]

@@ -119,6 +119,35 @@ export async function DeleteOrderLineDependents(line: LineToClear, provider: IRu
             }
         }
     }
+
+    // F-5: Detach any StandingOrderFulfillment rows pointing at this draft line (FK_SOF_OrderLine
+    // does not cascade, and the fulfillment audit row itself must be preserved rather than deleted).
+    const sofRes = await rv.RunView<
+        BaseEntity & { Status: string; OrderLineID: string | null; OrderHeaderID: string | null }
+    >(
+        {
+            EntityName: 'MJ_BizApps_Orders: Standing Order Fulfillments',
+            ExtraFilter: filter,
+            ResultType: 'entity_object',
+            MaxRows: DEPENDENT_ROW_CAP,
+        },
+        user,
+    );
+    if (!sofRes?.Success) {
+        throw new Error(
+            `Failed to read MJ_BizApps_Orders: Standing Order Fulfillments for ${label}: ${sofRes?.ErrorMessage ?? 'unknown error'}`,
+        );
+    }
+    for (const sof of sofRes.Results ?? []) {
+        sof.OrderLineID = null;
+        if (sof.Status === 'Ordered') {
+            sof.Status = 'Cancelled';
+            sof.OrderHeaderID = null;
+        }
+        if (!(await sof.Save())) {
+            throw new Error(`Failed to detach Standing Order Fulfillment for ${label}: ${ExtractEntityErrorMessage(sof)}`);
+        }
+    }
 }
 
 /** A line as {@link DeleteComponentLines} needs it: which order, and where it sits in a bundle. */

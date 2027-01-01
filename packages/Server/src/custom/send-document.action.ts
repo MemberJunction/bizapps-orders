@@ -41,7 +41,7 @@ import {
     DeliveryIdempotencyKey,
     FindUnapprovedConcessions,
     LoadOrderDeliveryContacts,
-    LoadOrderStatus,
+    LoadOrderDeliveryHeader,
     LoadExternallyInvoiced,
     ResolveDeliveryChannel,
     ResolveRecipients,
@@ -199,12 +199,28 @@ export class SendDocumentAction extends BaseAction {
             ? [{ Address: override, FullName: null, Purpose: 'Billing' }]
             : await LoadOrderDeliveryContacts(orderID, provider, user);
 
-        const orderStatus = (await LoadOrderStatus(orderID, provider, user)) ?? '';
+        const deliveryHeader = await LoadOrderDeliveryHeader(orderID, provider, user);
+        const orderStatus = deliveryHeader.Status ?? '';
         // Line prices are only still open to question on an order that has not booked. A credit memo states one
         // approved change and nothing still pending, so another concession awaiting approval does not hold it.
         const unapprovedConcessions = orderConcessionID
             ? []
-            : await FindUnapprovedConcessions(orderID, [], IsEditable(orderStatus), provider, user);
+            : await FindUnapprovedConcessions(
+                  orderID,
+                  [],
+                  IsEditable(orderStatus),
+                  provider,
+                  user,
+                  deliveryHeader.IsFreeOrder
+                      ? {
+                            OrderDate: null,
+                            DueDate: null,
+                            PaymentTermsTypeID: null,
+                            IsFreeOrder: true,
+                            FreeOrderReason: deliveryHeader.FreeOrderReason,
+                        }
+                      : undefined,
+              );
 
         // ── 3. Decide, then 4. Deliver — per document ──────────────────────
         const driver = ResolveDeliveryChannel(channel);
