@@ -95,7 +95,7 @@ erDiagram
 
 ## 6. UI Surfaces & Verification
 
-All screenshots below are **real rendered Playwright HiDPI captures** of our compiled Angular components (`@mj-biz-apps/orders-ng`) using official MemberJunction `--mj-*` design tokens (`pnpm run test:ux` / `pnpm run screenshots:omnibus`).
+All screenshots below are **100% real live MJ Explorer HiDPI captures** (`1440×900 @2x`) taken against a live MJ Explorer + MJAPI + SQL Server host running `@mj-biz-apps/orders-ng` and `@mj-biz-apps/orders-server`.
 
 ### 6.1 Out-of-the-Box Shipping Providers Catalog (`orders-shipping-setup-panel`)
 Six carrier drivers (`FedEx`, `UPS`, `USPS`, `DHL Express`, `EasyPost`, `Manual`) ship pre-registered with capability badges (`Labels`, `Void`, `Webhooks`, `Address Check`), `MJ: Credential Type` links, and carrier tracking URL templates.
@@ -113,11 +113,7 @@ Each company configures carrier accounts with a pointer to an encrypted `MJ: Cre
 ![Multi-Account Priority & Effective Schedule Windows](images/omnibus/shipping-multi-account-priority.png)
 
 ### 6.4 Batch Label Creation, Packing Slips, Box-Split Drawer & Weekly Throttle (`orders-shipping-queue-widget`)
-The L2 compiled dashboard widget combines multi-select batch label purchase with live weekly quota countdown, red `LabelFailed` / `ManualReviewRequired` action-required lane, active `Labelled & In Transit` tracking with one-click `Reprint`, and inline multi-box splitting:
-
-![Shipping Queue Widget — Multi-select batch labels, weekly throttle counter, box-split drawer, and LabelFailed lane](images/omnibus/shipping-queue-widget.png)
-
-Focused batch-print & file-backed PDF/PNG/ZPL download view:
+The L2 compiled widget mounted in **Orders → Fulfillment queue → Shipping Queue** combines multi-select batch label purchase with weekly quota enforcement, red `LabelFailed` / `ManualReviewRequired` action-required lane, Manual tracking entry, and inline multi-box splitting:
 
 ![Shipping Queue — Batch Labels, Packing Slips & Weekly Throttle](images/omnibus/shipping-queue-batch-throttle.png)
 

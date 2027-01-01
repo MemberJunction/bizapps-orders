@@ -86,11 +86,13 @@ export {
     type MJODiscountMode,
 } from './lib/custom/OrderHeader/order-lines-editor.component';
 export { BizAppsPaymentHeaderFormComponent } from './lib/custom/PaymentHeader/payment-header-form.component';
+export { BizAppsOrderShipmentFormComponent } from './lib/custom/OrderShipment/order-shipment-form.component';
 export { BizAppsShippingProviderAccountFormComponent } from './lib/custom/ShippingProviderAccount/shipping-provider-account-form.component';
 export {
     BizAppsStandingOrderFormComponent,
     type StandingOrderFormPaymentMode,
 } from './lib/custom/StandingOrder/standing-order-form.component';
+export { MJOStandingOrdersPageComponent } from './lib/pages/subscriptions/standing-orders.page';
 
 export { OrdersPartyHeadersModule } from './lib/form-panels/party-headers.module';
 export { OrdersStaffContributor, BuildStaffOrderContribution, QuotedStaffIDs, type StaffOrderRow, type StaffSubscriptionRow } from './lib/form-panels/organization-staff-orders.contributor';

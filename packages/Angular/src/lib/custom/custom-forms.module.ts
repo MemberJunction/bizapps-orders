@@ -43,6 +43,10 @@ import { MJOChangePaymentDateComponent } from './PaymentHeader/change-payment-da
 import { MJOOrderPaymentDatesComponent } from './PaymentHeader/order-payment-dates.component';
 import { BizAppsEventOrderLineFormComponent, LoadEventOrderLineFormComponent } from './EventOrderLine/event-order-line-form.component';
 import {
+    BizAppsOrderShipmentFormComponent,
+    LoadOrderShipmentFormComponent,
+} from './OrderShipment/order-shipment-form.component';
+import {
     BizAppsShippingProviderAccountFormComponent,
     LoadShippingProviderAccountFormComponent,
 } from './ShippingProviderAccount/shipping-provider-account-form.component';
@@ -50,6 +54,7 @@ import {
     BizAppsStandingOrderFormComponent,
     LoadStandingOrderFormComponent,
 } from './StandingOrder/standing-order-form.component';
+import { BizAppsShipmentTrackingTimelineComponent } from '../panels/shipment-tracking-timeline.component';
 
 @NgModule({
     declarations: [
@@ -66,6 +71,7 @@ import {
         BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
+        BizAppsOrderShipmentFormComponent,
         BizAppsShippingProviderAccountFormComponent,
         BizAppsStandingOrderFormComponent,
     ],
@@ -93,6 +99,7 @@ import {
         GlResolutionPreviewComponent,
         SellingCompanyFieldComponent,
         PartyFieldComponent,
+        BizAppsShipmentTrackingTimelineComponent,
     ],
     exports: [
         MJOCurrencyInputDirective,
@@ -108,6 +115,7 @@ import {
         BizAppsOrderConcessionFormComponent,
         BizAppsPaymentHeaderFormComponent,
         BizAppsEventOrderLineFormComponent,
+        BizAppsOrderShipmentFormComponent,
         BizAppsShippingProviderAccountFormComponent,
         BizAppsStandingOrderFormComponent,
     ],
@@ -121,6 +129,7 @@ export function LoadCustomForms(): void {
     LoadOrderConcessionFormComponent();
     LoadPaymentHeaderFormComponent();
     LoadEventOrderLineFormComponent();
+    LoadOrderShipmentFormComponent();
     LoadShippingProviderAccountFormComponent();
     LoadStandingOrderFormComponent();
 }

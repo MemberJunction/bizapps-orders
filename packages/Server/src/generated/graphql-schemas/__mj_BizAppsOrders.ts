@@ -15528,9 +15528,9 @@ export class mjBizAppsOrdersShippingProvider_ {
     @Field(() => Boolean)
     IsActive: boolean;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     CredentialType?: string | null;
 }
@@ -15658,9 +15658,9 @@ export class mjBizAppsOrdersShippingProviderAccount_ {
     @Field({ nullable: true })
     Comments?: string | null;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     ShippingProvider?: string | null;
     @Field({ nullable: true })
@@ -15858,9 +15858,9 @@ export class mjBizAppsOrdersOrderShipment_ {
     @Field({ nullable: true })
     Notes?: string | null;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     OrderHeader?: string | null;
     @Field({ nullable: true })
@@ -16080,9 +16080,9 @@ export class mjBizAppsOrdersOrderShipmentLine_ {
     @Field(() => Float)
     Quantity: number;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     OrderShipment?: string | null;
     @Field({ nullable: true })
@@ -16162,9 +16162,9 @@ export class mjBizAppsOrdersShipmentEventType_ {
     @Field(() => Boolean)
     IsActive: boolean;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
 }
 
 @InputType()
@@ -16278,9 +16278,9 @@ export class mjBizAppsOrdersOrderShipmentEvent_ {
     @Field({ nullable: true })
     RecordedByUserID?: string | null;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     OrderShipment?: string | null;
     @Field({ nullable: true })
@@ -16442,9 +16442,9 @@ export class mjBizAppsOrdersStandingOrder_ {
     @Field({ nullable: true })
     Notes?: string | null;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     Company?: string | null;
     @Field({ nullable: true })
@@ -16650,9 +16650,9 @@ export class mjBizAppsOrdersStandingOrderLine_ {
     @Field({ nullable: true })
     Notes?: string | null;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     StandingOrder?: string | null;
     @Field({ nullable: true })
@@ -16800,9 +16800,9 @@ export class mjBizAppsOrdersStandingOrderFulfillment_ {
     @Field({ nullable: true })
     Notes?: string | null;
     @Field()
-    __mj_CreatedAt: Date;
+    _mj__CreatedAt: Date;
     @Field()
-    __mj_UpdatedAt: Date;
+    _mj__UpdatedAt: Date;
     @Field({ nullable: true })
     StandingOrderLine?: string | null;
     @Field({ nullable: true })

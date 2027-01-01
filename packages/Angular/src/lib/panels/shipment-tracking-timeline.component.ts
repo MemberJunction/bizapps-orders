@@ -457,13 +457,39 @@ export class BizAppsShipmentTrackingTimelineComponent implements OnInit, OnChang
             };
         });
         const lineRows = (lineRes?.Results as Array<Partial<mjBizAppsOrdersOrderShipmentLineEntity>> | undefined) ?? [];
-        this.Lines = lineRows.map((l) => ({
-            ID: String(l.ID ?? ''),
-            ProductName: String(l.OrderLine ?? l.OrderLineID ?? ''),
-            Quantity: Number(l.Quantity ?? 0),
-            OrderLineQuantity: Number(l.Quantity ?? 0),
-            FulfillmentStatus: this.Shipment?.CarrierAcceptedAt ? 'Fulfilled' : 'Pending',
-        }));
+        const orderLineInfoById = new Map<string, { Product: string; Quantity: number; FulfillmentStatus: string }>();
+        const orderLineIds = [...new Set(lineRows.map((l) => l.OrderLineID).filter((id): id is string => Boolean(id)))];
+        if (orderLineIds.length > 0) {
+            const safeIds = orderLineIds.map((id) => `'${RequireUUID(id, 'OrderLineID')}'`).join(',');
+            const olRes = await rv.RunView<{ ID: string; Product?: string | null; Description?: string | null; Quantity?: number | null; FulfillmentStatus?: string | null }>(
+                {
+                    EntityName: MJO_ENTITIES.OrderLine,
+                    ExtraFilter: `ID IN (${safeIds})`,
+                    Fields: ['ID', 'Product', 'Description', 'Quantity', 'FulfillmentStatus'],
+                    ResultType: 'simple',
+                },
+                provider.CurrentUser,
+            );
+            if (olRes.Success) {
+                for (const ol of olRes.Results ?? []) {
+                    orderLineInfoById.set(ol.ID.toLowerCase(), {
+                        Product: ol.Product || ol.Description || ol.ID,
+                        Quantity: Number(ol.Quantity ?? 0),
+                        FulfillmentStatus: ol.FulfillmentStatus || (this.Shipment?.CarrierAcceptedAt ? 'Fulfilled' : 'Pending'),
+                    });
+                }
+            }
+        }
+        this.Lines = lineRows.map((l) => {
+            const meta = l.OrderLineID ? orderLineInfoById.get(l.OrderLineID.toLowerCase()) : undefined;
+            return {
+                ID: String(l.ID ?? ''),
+                ProductName: meta?.Product ?? String(l.OrderLine ?? l.OrderLineID ?? ''),
+                Quantity: Number(l.Quantity ?? 0),
+                OrderLineQuantity: meta?.Quantity || Number(l.Quantity ?? 0),
+                FulfillmentStatus: meta?.FulfillmentStatus ?? (this.Shipment?.CarrierAcceptedAt ? 'Fulfilled' : 'Pending'),
+            };
+        });
         this.OutboundEventsCount = outRes?.TotalRowCount ?? 0;
         this.cdr.detectChanges();
     }

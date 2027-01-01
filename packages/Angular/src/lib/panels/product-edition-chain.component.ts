@@ -53,7 +53,25 @@ export function BuildProductEditionChain(
 
     const visited = new Set<string>();
     const raw: mjBizAppsOrdersProductEntity[] = [];
-    let cursor = byId.get(startProductId.toLowerCase()) ?? null;
+    // Walk backward to the earliest predecessor (cycle-safe) so opening Edition 2 or Edition 3
+    // still shows the full edition series from Edition 1 forward.
+    const predBySuccessor = new Map<string, mjBizAppsOrdersProductEntity>();
+    for (const p of products) {
+        if (p.SuccessorProductID) {
+            predBySuccessor.set(p.SuccessorProductID.toLowerCase(), p);
+        }
+    }
+    let root = byId.get(startProductId.toLowerCase()) ?? null;
+    const backVisited = new Set<string>();
+    while (root && backVisited.size < 200) {
+        const key = root.ID.toLowerCase();
+        if (backVisited.has(key)) break;
+        backVisited.add(key);
+        const pred = predBySuccessor.get(key);
+        if (!pred || backVisited.has(pred.ID.toLowerCase())) break;
+        root = pred;
+    }
+    let cursor = root;
     let valid = true;
     let msg = 'Strictly increasing EditionNumber chain verified (cycle-free).';
 
@@ -229,20 +247,20 @@ export function BuildProductEditionChain(
             .mjo-ec-strip {
                 display: flex;
                 align-items: stretch;
-                gap: 12px;
+                gap: 8px;
                 overflow-x: auto;
                 padding-bottom: 4px;
             }
             .mjo-ec-node {
-                flex: 1 1 280px;
-                min-width: 250px;
+                flex: 1 1 0;
+                min-width: 195px;
                 border: 1px solid var(--mj-border-default);
                 border-radius: var(--mj-radius-md, 8px);
-                padding: 14px 16px;
+                padding: 12px 14px;
                 background: var(--mj-bg-surface);
                 display: flex;
                 flex-direction: column;
-                gap: 8px;
+                gap: 6px;
             }
             .mjo-ec-node.is-latest {
                 border-color: var(--mj-brand-primary, #2563eb);
@@ -299,14 +317,14 @@ export function BuildProductEditionChain(
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                gap: 4px;
+                gap: 3px;
                 color: var(--mj-brand-primary, #2563eb);
-                font-size: 16px;
+                font-size: 14px;
                 flex: 0 0 auto;
-                padding: 0 4px;
+                padding: 0 2px;
             }
             .mjo-ec-arrow span {
-                font-size: 10px;
+                font-size: 9px;
                 font-family: var(--mj-font-family-mono, monospace);
                 color: var(--mj-text-muted);
             }

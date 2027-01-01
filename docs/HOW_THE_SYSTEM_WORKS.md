@@ -176,17 +176,13 @@ Authorized users (`Orders: Approve Free Orders` / `MJ.BizApps.Orders.Order.FreeO
 - **Reversals:** Reversing a free order preserves `DiscountPct = 1`, credits `$0` A/R, and cleanly unwinds `Dr Sales / Cr Sales Discounts` so a free return never credits cash/AR for catalog value.
 - **Inventory & COGS note (intentionally out of scope):** Inventory valuation and COGS relief for free/giveaway shipments will be added in a future release once BizApps Inventory exists.
 
-#### Real Rendered UI Walkthrough (Playwright Verified)
-
-Full rendered `BizAppsOrderHeaderFormComponent` showing **Free order** checked, **Reason** populated, `$0.00` billed/AR hero summary, balanced 100% giveaway discount GL summary (`Dr Sales Discounts — 100% Giveaway` / `Cr Product Sales`), and catalog-priced order lines:
-
-![Free Order Form — Free Order checked, Reason populated, and 100% giveaway discount lines/GL summary](images/omnibus/free-order-giveaway-gl.png)
+#### Real Live MJ Explorer UI Walkthrough
 
 1. **Free Order Entry (`BizAppsOrderHeaderFormComponent`):** Authorized users (`MJ.BizApps.Orders.Order.FreeOrder`) enable **Free order** and provide a mandatory **Reason**; catalog unit prices stay visible while a 100% giveaway discount brings net billed total to `$0.00`.
 
 ![Free Order Entry — Checkbox, Permission Gate & Reason Input](images/omnibus/free-order-entry.png)
 
-2. **Confirmed Free Order & Balanced Giveaway GL:** Confirming locks money fields, books balanced GL entries (`Dr 4900 Sales Discounts & Giveaways` / `Cr 4000 Publication & Guide Sales`), records `$0.00` A/R and zero `PaymentHeader` rows, and preserves `DiscountPct = 1` on reversals.
+2. **Confirmed Free Order & Balanced Giveaway GL:** Confirming locks money fields, books balanced GL entries (`Dr 4900 Member Concessions & Early-Bird Discounts` / `Cr 4100 Sales`), records `$0.00` A/R and zero `PaymentHeader` rows, and preserves `DiscountPct = 1` on reversals.
 
 ![Confirmed Free Order — Preserved Catalog Prices, 100% Giveaway Discount & Balanced GL](images/omnibus/free-order-confirmed-giveaway-gl.png)
 

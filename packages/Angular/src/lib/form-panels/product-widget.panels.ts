@@ -240,6 +240,13 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
                     (Navigate)="FormComponent.OnFormNavigate($event)">
                 </mj-form-field>
             </bizapps-product-fulfillment-widget>
+            @if (Record.IsSaved && (Record.EditionNumber != null || Record.SuccessorProductID)) {
+                <div style="margin-top: 16px;">
+                    <orders-product-edition-chain
+                        [RootProductID]="Record.ID">
+                    </orders-product-edition-chain>
+                </div>
+            }
         </mj-collapsible-panel>
     `,
 })

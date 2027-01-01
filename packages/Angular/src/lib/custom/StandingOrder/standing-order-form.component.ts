@@ -956,8 +956,8 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
             batchQueries.push({
                 EntityName: MJO_ENTITIES.CustomerPaymentMethod,
                 ExtraFilter: `IsActive = 1 AND (${ownerClauses.join(' OR ')})`,
-                Fields: ['ID', 'DisplayLabel'],
-                OrderBy: 'IsDefault DESC, DisplayLabel ASC',
+                Fields: ['ID', 'Nickname', 'PaymentDetail'],
+                OrderBy: 'IsDefault DESC, Nickname ASC',
                 ResultType: 'simple',
             });
         }
@@ -971,8 +971,12 @@ export class BizAppsStandingOrderFormComponent extends BaseFormComponent impleme
         if (ownerClauses.length > 0) {
             const pmRes = batchResults?.[1];
             if (pmRes?.Success) {
-                this.CustomerPaymentMethods =
-                    (pmRes.Results as Array<{ ID: string; DisplayLabel: string | null }> | undefined) ?? [];
+                const pmRows =
+                    (pmRes.Results as Array<{ ID: string; Nickname?: string | null; PaymentDetail?: string | null }> | undefined) ?? [];
+                this.CustomerPaymentMethods = pmRows.map((r) => ({
+                    ID: r.ID,
+                    DisplayLabel: r.Nickname || r.PaymentDetail || r.ID,
+                }));
             } else {
                 this.CustomerPaymentMethods = [];
                 this.HoldStatusMessage = `Could not load saved payment methods: ${pmRes?.ErrorMessage || 'query failed'}`;

@@ -81,19 +81,15 @@ Enforced at both the database (`CK_StandingOrder_PaymentMode`) and server (`Vali
 
 ## 6. UI Surfaces & Verification
 
-All screenshots below are **real rendered Playwright HiDPI captures** of our compiled Angular components (`@mj-biz-apps/orders-ng`) using official MemberJunction `--mj-*` design tokens (`pnpm run test:ux` / `pnpm run screenshots:omnibus`).
+All screenshots below are **100% real live MJ Explorer HiDPI captures** (`1440×900 @2x`) taken against a live MJ Explorer + MJAPI + SQL Server host running `@mj-biz-apps/orders-ng` and `@mj-biz-apps/orders-server`.
 
 ### 6.1 Product Edition Chain Setup (`orders-product-edition-chain`)
 Visualizes and validates strictly increasing `Product.EditionNumber` along `Product.SuccessorProductID` (`Edition 1 → Edition 2 → Edition 3`) with catalog pricing, availability windows, and latest-active edition resolution.
 
 ![Product Edition Series — EditionNumber & SuccessorProductID Chain](images/omnibus/product-edition-chain.png)
 
-### 6.2 Standing Order Form Overview — 3 Payment Modes, Line Overrides & Holds Lane (`BizAppsStandingOrderFormComponent`)
-Full rendered Standing Order form showing Header & Parties, the 3 mutually exclusive payment modes (`Free Order`, `Saved Card / ACH`, `Invoice Terms`), inline **Held Fulfillments** lane (`PriceCapExceeded` and `PaymentOutcomeUnknown` with retry card selector and confirmation guard), `StandingOrderLine` overrides table, and `StandingOrderFulfillment` audit trail:
-
-![Standing Order Form — 3 payment modes, line overrides, and Holds lane](images/omnibus/standing-order-form.png)
-
-Focused view of the mutually exclusive payment mode selector:
+### 6.2 Standing Order Form & Payment Modes (`BizAppsStandingOrderFormComponent`)
+Full rendered Standing Order form inside MJ Explorer showing Header & Parties, the 3 mutually exclusive payment modes (`Free Order`, `Saved Card / ACH`, `Invoice Terms`), schedule & lifecycle controls, and tracked series lines:
 
 ![Standing Order Payment Modes](images/omnibus/standing-order-payment-modes.png)
 

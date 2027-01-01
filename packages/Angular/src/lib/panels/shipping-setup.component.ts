@@ -7,7 +7,7 @@
  *   - Reads cached `OrdersEngine.Instance.ShippingProviders` & `ShippingProviderAccounts` (Rule 1)
  *   - Zero data-access service layer; `--mj-*` design tokens exclusively
  */
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnInit, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Metadata, type IMetadataProvider } from '@memberjunction/core';
 import {
@@ -211,7 +211,12 @@ export function RankShippingAccountsForCompany(
                             </thead>
                             <tbody>
                                 @for (row of RankedAccounts; track row.Account.ID) {
-                                    <tr [class.is-winner]="row.IsWinningAccount" [class.is-dim]="row.WindowState !== 'Active'" data-testid="shipping-account-row">
+                                    <tr
+                                        [class.is-winner]="row.IsWinningAccount"
+                                        [class.is-dim]="row.WindowState !== 'Active'"
+                                        class="is-clickable"
+                                        (click)="AccountOpened.emit(row.Account.ID)"
+                                        data-testid="shipping-account-row">
                                         <td>
                                             <div class="mjo-cell-main">{{ row.Account.Name }}</div>
                                             <div class="mjo-cell-sub">Acct #{{ row.Account.CarrierAccountNumber || '—' }} · {{ row.Account.DefaultServiceLevel || 'Any service' }}</div>
@@ -462,6 +467,12 @@ export function RankShippingAccountsForCompany(
             .mjo-acct-table tr.is-dim {
                 opacity: 0.72;
             }
+            .mjo-acct-table tr.is-clickable {
+                cursor: pointer;
+            }
+            .mjo-acct-table tr.is-clickable:hover {
+                background: var(--mj-bg-surface-hover, var(--mj-bg-surface-sunken));
+            }
             .mjo-cell-main {
                 font-weight: 600;
                 color: var(--mj-text-primary);
@@ -500,6 +511,7 @@ export class BizAppsShippingSetupComponent implements OnInit, OnChanges {
     @Input() CredentialsByID: Record<string, string> = {};
     @Input() ProvidersInput: readonly mjBizAppsOrdersShippingProviderEntity[] | null = null;
     @Input() AccountsInput: readonly mjBizAppsOrdersShippingProviderAccountEntity[] | null = null;
+    @Output() AccountOpened = new EventEmitter<string>();
 
     public Providers: mjBizAppsOrdersShippingProviderEntity[] = [];
     public RankedAccounts: RankedShippingAccountRow[] = [];

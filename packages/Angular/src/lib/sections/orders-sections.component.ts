@@ -55,6 +55,7 @@ import { MJOProgressPageComponent } from '../pages/receivables/progress.page';
 import { MJOCustomerARPageComponent } from '../pages/receivables/customer-ar.page';
 import { MJOSubscriptionsPageComponent } from '../pages/subscriptions/subscriptions.page';
 import { MJORenewalsPageComponent } from '../pages/subscriptions/renewals.page';
+import { MJOStandingOrdersPageComponent } from '../pages/subscriptions/standing-orders.page';
 import { MJOProductsPageComponent, MJOChargesTaxPageComponent } from '../pages/catalog/products.page';
 import { MJOPricingPageComponent, MJOPromotionsPageComponent } from '../pages/catalog/pricing.page';
 import { MJOReturnPageComponent } from '../pages/orders/return.page';
@@ -1100,6 +1101,8 @@ export class SubscriptionsSectionResource extends MJOSectionBaseComponent {
                 return MJORenewalsPageComponent;
             case 'list':
                 return MJOSubscriptionsPageComponent;
+            case 'standing-orders':
+                return MJOStandingOrdersPageComponent;
             default:
                 return null;
         }
