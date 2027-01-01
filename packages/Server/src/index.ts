@@ -111,8 +111,19 @@ import {
     LoadAccessOverrideOperations,
     LoadEntitlementAccessOverrideEntityServer,
     ConfigureRenewalPaymentLinks,
+    LoadFedExShippingProvider,
+    LoadUPSShippingProvider,
+    LoadUSPSShippingProvider,
+    LoadDHLExpressShippingProvider,
+    LoadEasyPostShippingProvider,
+    LoadManualShippingProvider,
+    LoadShippingEntityServers,
+    LoadShippingOperations,
+    LoadStandingOrderEntityServers,
+    LoadStandingOrderOperations,
 } from '@mj-biz-apps/orders-core-entities-server';
 import { RENEWAL_LINK_SECRET_ENV_VAR } from './services/renewal-payment-link.js';
+import { LoadShippingAndStandingOrderActions } from './custom/shipping-and-standing-orders.actions.js';
 
 // The unauthenticated webhook route. Registered as a server EXTENSION rather than mounted here,
 // because it must be installed before MJServer's auth middleware — see the file for why.
@@ -120,6 +131,7 @@ import { LoadPaymentWebhookExtension } from './PaymentWebhookExtension.js';
 // The anonymous checkout edge — same pre-auth extension mechanism as the webhook.
 import { LoadCheckoutServerExtension } from './CheckoutServerExtension.js';
 import { LoadBillComWebhookExtension } from './BillComWebhookExtension.js';
+import { LoadShippingWebhookExtension } from './ShippingWebhookExtension.js';
 
 // Import generated GraphQL resolvers
 import './generated/generated.js';
@@ -133,6 +145,14 @@ export { PaymentWebhookExtension, LoadPaymentWebhookExtension } from './PaymentW
 export { CheckoutServerExtension, LoadCheckoutServerExtension } from './CheckoutServerExtension.js';
 export { renderCheckoutPageIslandScript, type CheckoutPageIslandScriptOptions } from './checkout-page-island.js';
 export { BillComWebhookExtension, LoadBillComWebhookExtension, HandleBillComWebhook } from './BillComWebhookExtension.js';
+export { ShippingWebhookExtension, LoadShippingWebhookExtension } from './ShippingWebhookExtension.js';
+export {
+    OrdersRetryShipmentLabelsAction,
+    OrdersPollShipmentTrackingAction,
+    OrdersRunStandingOrdersAction,
+    OrdersPauseStandingOrdersForSignalAction,
+    LoadShippingAndStandingOrderActions,
+} from './custom/shipping-and-standing-orders.actions.js';
 export { MJ_SERVER_EXTENSIONS } from './server-extensions-manifest.js';
 
 import { fileURLToPath } from 'node:url';
@@ -275,4 +295,20 @@ export function LoadBizAppsOrdersServer(): void {
     LoadPaymentWebhookExtension();     // POST /webhooks/payments/:providerId, mounted before auth
     LoadCheckoutServerExtension();     // GET /checkout/:slug + POST /checkout/{initialize,draft,payment-intent,complete}, mounted before auth
     LoadBillComWebhookExtension();     // POST /webhooks/billcom/:providerId — a verified Bill.com invoice event nudges the payment poll
+    LoadShippingWebhookExtension();    // POST /webhooks/shipping/:shippingProviderAccountId — carrier tracking push webhooks
+
+    // Shipping Engine drivers, entity servers, remote operations & actions
+    LoadFedExShippingProvider();
+    LoadUPSShippingProvider();
+    LoadUSPSShippingProvider();
+    LoadDHLExpressShippingProvider();
+    LoadEasyPostShippingProvider();
+    LoadManualShippingProvider();
+    LoadShippingEntityServers();
+    LoadShippingOperations();
+
+    // Standing Orders entity servers, remote operations & actions
+    LoadStandingOrderEntityServers();
+    LoadStandingOrderOperations();
+    LoadShippingAndStandingOrderActions();
 }

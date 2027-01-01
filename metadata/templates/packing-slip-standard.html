@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Packing Slip — {{ OrderNumber }} (Box {{ PackageSequence }})</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 24px; }
+  .header { display: flex; justify-content: space-between; border-bottom: 2px solid #111827; padding-bottom: 12px; margin-bottom: 20px; }
+  .meta { font-size: 13px; color: #4b5563; }
+  .addr { margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; font-size: 13px; }
+  th { background: #f9fafb; font-weight: 600; }
+  .qty { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 style="margin:0;font-size:20px;">Packing Slip</h1>
+      <div class="meta">Order {{ OrderNumber }} · Package {{ PackageSequence }} of {{ PackageCount }}</div>
+    </div>
+    <div style="text-align:right;">
+      <div><strong>{{ CarrierName }}</strong></div>
+      <div class="meta">Tracking: {{ TrackingNumber }}</div>
+    </div>
+  </div>
+  <div class="addr">
+    <strong>Ship To:</strong><br/>
+    {{ ShipToName }}<br/>
+    {{ ShipToAddressText }}
+  </div>
+  <table>
+    <thead>
+      <tr><th>Line</th><th>SKU</th><th>Product</th><th class="qty">Qty in Box</th></tr>
+    </thead>
+    <tbody>
+      {% for line in Lines %}
+      <tr>
+        <td>{{ line.LineNumber }}</td>
+        <td>{{ line.SKU }}</td>
+        <td>{{ line.ProductName }}</td>
+        <td class="qty">{{ line.Quantity }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

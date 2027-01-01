@@ -26,6 +26,7 @@ import { BaseEntity, BaseRemotableOperation, CompositeKey, LogError, RunView, ty
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
 import {
+    IsFreeOrderFlag,
     OrdersIssueExternalInvoiceOperation as OrdersIssueExternalInvoiceOperationBase,
     type OrdersIssueExternalInvoiceInput,
     type OrdersIssueExternalInvoiceOutput,
@@ -98,6 +99,7 @@ interface OrderRow extends Record<string, unknown> {
     ConfirmedAt: string | Date | null;
     DueDate: string | Date | null;
     ExternalDocumentNumber: string | null;
+    IsFreeOrder?: boolean | number | null;
 }
 
 interface ScheduleRow extends Record<string, unknown> {
@@ -238,6 +240,9 @@ export async function IssueOneUnit(
     }
     const order = orderResult.Results?.[0];
     if (!order) return refuse('ERROR', `No order with ID ${unit.OrderHeaderID}.`);
+    if (IsFreeOrderFlag(order.IsFreeOrder)) {
+        return refuse('ERROR', `Order ${order.OrderNumber} is a free order ($0 billed), so no external invoice can be issued for it.`);
+    }
 
     const scheduleSupported = ScheduleSupported(provider);
     let scheduleRows: ScheduleRow[] = [];

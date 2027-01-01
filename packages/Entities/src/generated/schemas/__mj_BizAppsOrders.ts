@@ -2993,6 +2993,17 @@ export const mjBizAppsOrdersOrderHeaderSchema = z.object({
         * * Display Name: Expected Payment Note
         * * SQL Data Type: nvarchar(500)
         * * Description: Optional note explaining the remittance notice or payment confirmation behind ExpectedPaymentDate.`),
+    IsFreeOrder: z.boolean().describe(`
+        * * Field Name: IsFreeOrder
+        * * Display Name: Free Order
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: True when this order is a free / complimentary order (for example, a CEO welcome box or standing giveaway). Every line keeps its catalog unit price for giveaway value reporting while the billed total, tax, discount, and AR are 0 with no concession approval.`),
+    FreeOrderReason: z.string().nullable().describe(`
+        * * Field Name: FreeOrderReason
+        * * Display Name: Free Order Reason
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Required explanation when IsFreeOrder is true (for example, CEO welcome box or partner giveaway). Recorded for audit and giveaway value reporting.`),
     Company: z.string().nullable().describe(`
         * * Field Name: Company
         * * Display Name: Company Name
@@ -3831,7 +3842,7 @@ export const mjBizAppsOrdersOutboundEventSchema = z.object({
         * * Display Name: ID
         * * SQL Data Type: uniqueidentifier
         * * Default Value: newsequentialid()`),
-    EventType: z.union([z.literal('GrantStatusChanged'), z.literal('OrderConfirmed')]).describe(`
+    EventType: z.union([z.literal('GrantStatusChanged'), z.literal('OrderConfirmed'), z.literal('ShipmentStatusChanged')]).describe(`
         * * Field Name: EventType
         * * Display Name: Event Type
         * * SQL Data Type: nvarchar(40)
@@ -3852,6 +3863,13 @@ export const mjBizAppsOrdersOutboundEventSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Orders: Entitlement Grants (vwEntitlementGrants.ID)
         * * Description: The grant a GrantStatusChanged event is about. NULL for OrderConfirmed.`),
+    OrderShipmentID: z.string().nullable().describe(`
+        * * Field Name: OrderShipmentID
+        * * Display Name: Order Shipment ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+        * * Description: The shipment a ShipmentStatusChanged event is about. NULL for OrderConfirmed and GrantStatusChanged.`),
+    OrderShipment: z.string().nullable().optional(),
     PayloadJSON: z.string().describe(`
         * * Field Name: PayloadJSON
         * * Display Name: Payload JSON
@@ -5867,6 +5885,11 @@ export const mjBizAppsOrdersProductSchema = z.object({
         * * SQL Data Type: bit
         * * Default Value: 1
         * * Description: 0 = kept for existing orders, imports and renewals, and not offered by the add-product pickers for a new sale. Pricing ignores it.`),
+    EditionNumber: z.number().nullable().describe(`
+        * * Field Name: EditionNumber
+        * * Display Name: Edition Number
+        * * SQL Data Type: int
+        * * Description: Ordinal edition number within a physical product SuccessorProductID series (strictly increasing along the chain).`),
     ProductType: z.string().nullable().describe(`
         * * Field Name: ProductType
         * * Display Name: Product Type Name
@@ -7521,3 +7544,259 @@ export const mjBizAppsOrdersSubscriptionSchema = z.object({
 });
 
 export type mjBizAppsOrdersSubscriptionEntityType = z.infer<typeof mjBizAppsOrdersSubscriptionSchema>;
+
+// ═══ Shipping Engine & Standing Orders Schemas (v2 Omnibus) ═══
+
+export const mjBizAppsOrdersShippingProviderSchema = z.object({
+    ID: z.string(),
+    Code: z.string(),
+    Name: z.string(),
+    Description: z.string().nullable(),
+    CredentialTypeID: z.string().nullable(),
+    IsAggregator: z.boolean(),
+    SupportsLabels: z.boolean(),
+    SupportsVoid: z.boolean(),
+    SupportsWebhooks: z.boolean(),
+    SupportsAddressValidation: z.boolean(),
+    TrackingUrlTemplate: z.string().nullable(),
+    Sequence: z.number(),
+    IsActive: z.boolean(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    CredentialType: z.string().nullable(),
+});
+export type mjBizAppsOrdersShippingProviderEntityType = z.infer<typeof mjBizAppsOrdersShippingProviderSchema>;
+
+export const mjBizAppsOrdersShippingProviderAccountSchema = z.object({
+    ID: z.string(),
+    ShippingProviderID: z.string(),
+    CompanyID: z.string(),
+    Name: z.string(),
+    CredentialID: z.string().nullable(),
+    CarrierAccountNumber: z.string().nullable(),
+    IsLiveMode: z.boolean(),
+    Status: z.union([z.literal('Active'), z.literal('Pending'), z.literal('Inactive')]),
+    Priority: z.number(),
+    StartsAt: z.date().nullable(),
+    EndsAt: z.date().nullable(),
+    IsDefault: z.boolean(),
+    WeeklyLabelLimit: z.number().nullable(),
+    ShipFromAddressID: z.string().nullable(),
+    DefaultServiceLevel: z.string().nullable(),
+    LabelFormat: z.union([z.literal('PDF'), z.literal('PNG'), z.literal('ZPL')]),
+    ConfigJSON: z.string().nullable(),
+    Comments: z.string().nullable(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    ShippingProvider: z.string().nullable(),
+    Company: z.string().nullable(),
+    Credential: z.string().nullable(),
+    ShipFromAddress: z.string().nullable(),
+});
+export type mjBizAppsOrdersShippingProviderAccountEntityType = z.infer<typeof mjBizAppsOrdersShippingProviderAccountSchema>;
+
+export const mjBizAppsOrdersOrderShipmentSchema = z.object({
+    ID: z.string(),
+    OrderHeaderID: z.string(),
+    ShippingProviderAccountID: z.string(),
+    CarrierCode: z.string().nullable(),
+    PackageSequence: z.number(),
+    ServiceLevel: z.string().nullable(),
+    Status: z.union([z.literal('Pending'), z.literal('LabelRequested'), z.literal('LabelFailed'), z.literal('LabelCreated'), z.literal('InTransit'), z.literal('OutForDelivery'), z.literal('Delivered'), z.literal('Exception'), z.literal('CancelRequested'), z.literal('Cancelled'), z.literal('Returned')]),
+    IdempotencyKey: z.string(),
+    LabelAttempt: z.number(),
+    TrackingNumber: z.string().nullable(),
+    MasterTrackingNumber: z.string().nullable(),
+    CarrierShipmentRef: z.string().nullable(),
+    LabelFormat: z.union([z.literal('PDF'), z.literal('PNG'), z.literal('ZPL')]).nullable(),
+    LabelURL: z.string().nullable(),
+    LabelFileID: z.string().nullable(),
+    PackingSlipFileID: z.string().nullable(),
+    WeightValue: z.number().nullable(),
+    WeightUnit: z.union([z.literal('LB'), z.literal('KG')]).nullable(),
+    DimensionsJSON: z.string().nullable(),
+    CarrierChargeAmount: z.number().nullable(),
+    ShipToAddressID: z.string().nullable(),
+    ShipToAddressSnapshot: z.string(),
+    ShipToPersonID: z.string().nullable(),
+    ShipToOrganizationID: z.string().nullable(),
+    LabelCreatedAt: z.date().nullable(),
+    CarrierAcceptedAt: z.date().nullable(),
+    ShippedAt: z.date().nullable(),
+    EstimatedDeliveryAt: z.date().nullable(),
+    DeliveredAt: z.date().nullable(),
+    SignedBy: z.string().nullable(),
+    CancelledAt: z.date().nullable(),
+    CancelReason: z.string().nullable(),
+    Attempts: z.number(),
+    NextAttemptAt: z.date().nullable(),
+    LeaseUntil: z.date().nullable(),
+    LastAttemptAt: z.date().nullable(),
+    LastErrorCode: z.string().nullable(),
+    LastError: z.string().nullable(),
+    LastTrackedAt: z.date().nullable(),
+    Notes: z.string().nullable(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    OrderHeader: z.string().nullable(),
+    ShippingProviderAccount: z.string().nullable(),
+    LabelFile: z.string().nullable(),
+    PackingSlipFile: z.string().nullable(),
+    ShipToAddress: z.string().nullable(),
+    ShipToPerson: z.string().nullable(),
+    ShipToOrganization: z.string().nullable(),
+});
+export type mjBizAppsOrdersOrderShipmentEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentSchema>;
+
+export const mjBizAppsOrdersOrderShipmentLineSchema = z.object({
+    ID: z.string(),
+    OrderShipmentID: z.string(),
+    OrderLineID: z.string(),
+    Quantity: z.number(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    OrderShipment: z.string().nullable(),
+    OrderLine: z.string().nullable(),
+});
+export type mjBizAppsOrdersOrderShipmentLineEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentLineSchema>;
+
+export const mjBizAppsOrdersShipmentEventTypeSchema = z.object({
+    ID: z.string(),
+    Code: z.string(),
+    Name: z.string(),
+    Description: z.string().nullable(),
+    Sequence: z.number(),
+    ResultingStatus: z.union([z.literal('LabelCreated'), z.literal('InTransit'), z.literal('OutForDelivery'), z.literal('Delivered'), z.literal('Exception'), z.literal('Cancelled'), z.literal('Returned')]),
+    IsCarrierPossession: z.boolean(),
+    IsTerminal: z.boolean(),
+    IsException: z.boolean(),
+    RaisesOutboundEvent: z.boolean(),
+    IsActive: z.boolean(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+});
+export type mjBizAppsOrdersShipmentEventTypeEntityType = z.infer<typeof mjBizAppsOrdersShipmentEventTypeSchema>;
+
+export const mjBizAppsOrdersOrderShipmentEventSchema = z.object({
+    ID: z.string(),
+    OrderShipmentID: z.string(),
+    ShipmentEventTypeID: z.string(),
+    EventAt: z.date(),
+    ReceivedAt: z.date(),
+    Source: z.union([z.literal('Webhook'), z.literal('Poll'), z.literal('Manual'), z.literal('System')]),
+    CarrierEventKey: z.string(),
+    CarrierEventCode: z.string().nullable(),
+    CarrierDescription: z.string().nullable(),
+    LocationCity: z.string().nullable(),
+    LocationStateProvince: z.string().nullable(),
+    LocationPostalCode: z.string().nullable(),
+    LocationCountry: z.string().nullable(),
+    SignedBy: z.string().nullable(),
+    RawPayloadJSON: z.string().nullable(),
+    RecordedByUserID: z.string().nullable(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    OrderShipment: z.string().nullable(),
+    ShipmentEventType: z.string().nullable(),
+    RecordedByUser: z.string().nullable(),
+});
+export type mjBizAppsOrdersOrderShipmentEventEntityType = z.infer<typeof mjBizAppsOrdersOrderShipmentEventSchema>;
+
+export const mjBizAppsOrdersStandingOrderSchema = z.object({
+    ID: z.string(),
+    StandingOrderNumber: z.string(),
+    CompanyID: z.string(),
+    BillToPersonID: z.string().nullable(),
+    BillToOrganizationID: z.string().nullable(),
+    ShipToPersonID: z.string().nullable(),
+    ShipToOrganizationID: z.string().nullable(),
+    ShipToAddressID: z.string().nullable(),
+    BillToAddressID: z.string().nullable(),
+    IsFreeOrder: z.boolean(),
+    FreeOrderReason: z.string().nullable(),
+    CustomerPaymentMethodID: z.string().nullable(),
+    PaymentTermsTypeID: z.string().nullable(),
+    MaxEditions: z.number().nullable(),
+    StartDate: z.date(),
+    EndDate: z.date().nullable(),
+    Status: z.union([z.literal('Active'), z.literal('Paused'), z.literal('Ended')]),
+    PauseReason: z.string().nullable(),
+    PauseSource: z.union([z.literal('Manual'), z.literal('CRMSignal'), z.literal('PaymentFailure'), z.literal('Customer')]).nullable(),
+    PausedAt: z.date().nullable(),
+    PausedByUserID: z.string().nullable(),
+    EndedAt: z.date().nullable(),
+    EndReason: z.string().nullable(),
+    OwnerUserID: z.string().nullable(),
+    SalesRepUserID: z.string().nullable(),
+    LastRunAt: z.date().nullable(),
+    Notes: z.string().nullable(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    Company: z.string().nullable(),
+    BillToPerson: z.string().nullable(),
+    BillToOrganization: z.string().nullable(),
+    ShipToPerson: z.string().nullable(),
+    ShipToOrganization: z.string().nullable(),
+    ShipToAddress: z.string().nullable(),
+    BillToAddress: z.string().nullable(),
+    CustomerPaymentMethod: z.string().nullable(),
+    PaymentTermsType: z.string().nullable(),
+    PausedByUser: z.string().nullable(),
+    OwnerUser: z.string().nullable(),
+    SalesRepUser: z.string().nullable(),
+});
+export type mjBizAppsOrdersStandingOrderEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderSchema>;
+
+export const mjBizAppsOrdersStandingOrderLineSchema = z.object({
+    ID: z.string(),
+    StandingOrderID: z.string(),
+    LineNumber: z.number(),
+    TrackedProductID: z.string(),
+    IncludeCurrentEdition: z.boolean(),
+    Quantity: z.number(),
+    MinQuantity: z.number().nullable(),
+    MaxQuantity: z.number().nullable(),
+    MaxUnitPrice: z.number().nullable(),
+    Status: z.union([z.literal('Active'), z.literal('Paused'), z.literal('Ended')]).nullable(),
+    PauseReason: z.string().nullable(),
+    PauseSource: z.union([z.literal('Manual'), z.literal('CRMSignal'), z.literal('PaymentFailure'), z.literal('Customer')]).nullable(),
+    PausedAt: z.date().nullable(),
+    PausedByUserID: z.string().nullable(),
+    StartDate: z.date().nullable(),
+    EndDate: z.date().nullable(),
+    MaxEditions: z.number().nullable(),
+    Notes: z.string().nullable(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    StandingOrder: z.string().nullable(),
+    TrackedProduct: z.string().nullable(),
+    PausedByUser: z.string().nullable(),
+});
+export type mjBizAppsOrdersStandingOrderLineEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderLineSchema>;
+
+export const mjBizAppsOrdersStandingOrderFulfillmentSchema = z.object({
+    ID: z.string(),
+    StandingOrderLineID: z.string(),
+    FulfilledProductID: z.string(),
+    EditionNumber: z.number().nullable(),
+    Status: z.union([z.literal('Ordered'), z.literal('Held'), z.literal('Skipped'), z.literal('Cancelled')]),
+    HoldReason: z.union([z.literal('PriceCapExceeded'), z.literal('PaymentDeclined'), z.literal('AuthenticationRequired'), z.literal('PaymentOutcomeUnknown'), z.literal('NoShipToAddress'), z.literal('CardInactive'), z.literal('OrderConfirmFailed')]).nullable(),
+    SkipReason: z.union([z.literal('SupersededByNewerEdition'), z.literal('MaxEditionsReached'), z.literal('ManualSkip')]).nullable(),
+    OrderHeaderID: z.string().nullable(),
+    OrderLineID: z.string().nullable(),
+    Quantity: z.number(),
+    UnitPrice: z.number().nullable(),
+    RunAsOfDate: z.date(),
+    ProcessedAt: z.date(),
+    ResolvedAt: z.date().nullable(),
+    ResolvedByUserID: z.string().nullable(),
+    Notes: z.string().nullable(),
+    __mj_CreatedAt: z.date(),
+    __mj_UpdatedAt: z.date(),
+    StandingOrderLine: z.string().nullable(),
+    FulfilledProduct: z.string().nullable(),
+    OrderHeader: z.string().nullable(),
+    OrderLine: z.string().nullable(),
+    ResolvedByUser: z.string().nullable(),
+});
+export type mjBizAppsOrdersStandingOrderFulfillmentEntityType = z.infer<typeof mjBizAppsOrdersStandingOrderFulfillmentSchema>;

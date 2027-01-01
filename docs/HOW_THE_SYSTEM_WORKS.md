@@ -8,6 +8,9 @@ Companion docs (all of them are indexed in [`README.md`](README.md)):
 - [`ui-architecture.md`](ui-architecture.md) — bind to entities, not a service layer
 - [`reviewing-the-data.md`](reviewing-the-data.md) — committed seed data you can inspect
 - [`dependency-on-accounting.md`](dependency-on-accounting.md) — JE / GL contract
+- [`outbound-events.md`](outbound-events.md) — `OrderConfirmed`, `GrantStatusChanged`, and `ShipmentStatusChanged`
+- [`shipping-engine.md`](shipping-engine.md) — 6-table carrier shipping engine, `MJ: Credentials`, and all 6 drivers
+- [`standing-orders.md`](standing-orders.md) — edition-triggered standing orders, 3 payment modes, and hold resolution
 - [`ERD.md`](ERD.md) — schema picture
 
 ---
@@ -163,6 +166,31 @@ The table lists the main ones. The full list, by area, is in [`orders-api-and-ui
 **Unstated `UnitPrice` is omitted, never sent as `0`.** A stated `0` is a free line and suppresses resolution ([the price rule](orders-api-and-ui-architecture.md#the-one-rule-about-prices-that-carries-real-risk)).
 
 `ExpectedGrossTotal` on the header makes Confirm refuse if the total moved between preview and save, inside the same transaction that would have booked it ([the guard](orders-api-and-ui-architecture.md#the-expectedgrosstotal-guard)).
+
+### 4.4 Free Orders (100% Giveaway Discount GL Booking)
+
+Authorized users (`Orders: Approve Free Orders` / `MJ.BizApps.Orders.Order.FreeOrder`) may mark an order `IsFreeOrder = true` with a mandatory `FreeOrderReason`.
+
+- **Pricing & GL visibility:** Order lines retain their **engine catalog unit price** with a **100% discount (`DiscountPct = 1`)** rather than hiding the giveaway behind raw `$0` unit prices. Confirming a free order books balanced giveaway entries (`Dr Sales Discounts / Cr Sales` for full catalog gross) with **$0 A/R** and creates **zero `PaymentHeader` rows**.
+- **Concession & review gates:** `ConcessionGate` exempts authorized free orders from unpriced-line and concession blocks; `OrderHeader.Validate` enforces that `FreeOrderReason` is non-empty and the caller holds the free-order authorization.
+- **Reversals:** Reversing a free order preserves `DiscountPct = 1`, credits `$0` A/R, and cleanly unwinds `Dr Sales / Cr Sales Discounts` so a free return never credits cash/AR for catalog value.
+- **Inventory & COGS note (intentionally out of scope):** Inventory valuation and COGS relief for free/giveaway shipments will be added in a future release once BizApps Inventory exists.
+
+#### Real Live MJ Explorer UI Walkthrough
+
+1. **Free Order Entry (`BizAppsOrderHeaderFormComponent`):** Authorized users (`MJ.BizApps.Orders.Order.FreeOrder`) enable **Free order** and provide a mandatory **Reason**; catalog unit prices stay visible while a 100% giveaway discount brings net billed total to `$0.00`.
+
+![Free Order Entry — Checkbox, Permission Gate & Reason Input](images/omnibus/free-order-entry.png)
+
+2. **Confirmed Free Order & Balanced Giveaway GL:** Confirming locks money fields, books balanced GL entries (`Dr 4900 Member Concessions & Early-Bird Discounts` / `Cr 4100 Sales`), records `$0.00` A/R and zero `PaymentHeader` rows, and preserves `DiscountPct = 1` on reversals.
+
+![Confirmed Free Order — Preserved Catalog Prices, 100% Giveaway Discount & Balanced GL](images/omnibus/free-order-confirmed-giveaway-gl.png)
+
+### 4.5 Shipping Engine & Standing Orders
+
+- **Shipping Engine ([`shipping-engine.md`](shipping-engine.md)):** Six carrier tables (`ShippingProvider`, `ShippingProviderAccount`, `OrderShipment`, `OrderShipmentLine`, `ShipmentEventType`, `OrderShipmentEvent`), six `BaseShippingProvider` drivers (`FedEx`, `UPS`, `USPS` v3, `DHL Express`, `EasyPost`, `Manual`), encrypted carrier credentials via `MJ: Credentials`, inbound webhooks (`ShippingWebhookExtension`), weekly batch label throttling, automatic fulfillment on carrier pickup (`Orders.FulfillOrderLines`), and strictly **zero journal entries on shipping** (D15). Includes 7 real Playwright UI captures (`docs/images/omnibus/shipping-*.png`) and live dual-DB integration checks (`SH1`–`SH9`).
+- **Standing Orders ([`standing-orders.md`](standing-orders.md)):** `Product.EditionNumber` + `SuccessorProductID` edition chains and three tables (`StandingOrder`, `StandingOrderLine`, `StandingOrderFulfillment`) supporting three mutually exclusive payment modes (`Free`, `Saved Card / ACH`, `Invoice Terms`), header/line override precedence, newest-only edition qualification with permanent skip of older editions, database-enforced once-per-edition uniqueness, price-cap & payment-decline holds linked via `Task Links`, and an idempotent CRM signal pause hook. Includes 6 real Playwright UI captures (`docs/images/omnibus/product-edition-chain.png`, `docs/images/omnibus/standing-order-*.png`) and live dual-DB integration checks (`SO1`–`SO10`).
+- **IT World & UX Regression Coverage:** `ORD-WORLD` (`packages/IntegrationTests/src/world/`) seeds mock `ShippingProviderAccount` rows (`Manual` + `FedExSandbox` backed by test `MJ: Credentials`), multi-edition product chains (`PUB-GUIDE-ED1 → ED2 → ED3`, `LAB-COMP-ED1 → ED2`), and `StandingOrder` fixtures across all three payment modes. Run `pnpm run test:ux` for the 15-scenario compiled Angular Playwright UX regression suite and `pnpm run screenshots:omnibus` to deterministically refresh all 15 HiDPI PNGs.
 
 ---
 
@@ -409,6 +437,9 @@ Not documented here yet: the steps that register a local checkout in a running M
 | IT fixture / builders | `packages/IntegrationTests/src/fixture.ts`, `order-builder.ts`, `payment-builder.ts` |
 | Entity name strings | `packages/IntegrationTests/src/entity-names.ts` |
 | Exact `Decimal.js` proration, deal NPV/XIRR & deferred-revenue bridge | `packages/Entities/src/financial/`, `packages/CoreEntitiesServer/src/DeferredRevenueBridge.ts` |
+| Free orders (100% giveaway discount GL) | `OrderPricingService.ts`, `OrderLineEntityServer.ts`, `OrderJournalEntryFactory.ts`, `ReversalBehavior.ts`, `InvoiceBehavior.ts` |
+| Shipping engine & 6 carrier drivers | `BaseShippingProvider.ts`, `ShippingBehavior.ts`, `ShippingProviderResolver.ts`, `{FedEx,UPS,USPS,DHLExpress,EasyPost,Manual}ShippingProvider.ts`, `ShipmentService.ts`, `ShippingOperations.ts`, `ShippingWebhookHandler.ts`, `packages/Server/src/ShippingWebhookExtension.ts` |
+| Standing orders | `ProductEntity.ts`, `StandingOrderBehavior.ts`, `StandingOrderEntityServers.ts`, `StandingOrderOperations.ts` |
 
 ---
 

@@ -1,0 +1,24 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "ORD-48 - Free Orders",
+    "Description": "Free Orders against a real database (FO1-FO4): confirming a free order retains engine catalog pricing with DiscountPct=1 (100% giveaway discount), books Dr Sales Discounts / Cr Sales with $0 AR and zero PaymentHeaders, refuses missing FreeOrderReason, and reverses cleanly at $0 AR.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "FO1-FO4 confirm free orders at $0 with 100% giveaway discount GL, zero PaymentHeaders, required FreeOrderReason, and clean $0 AR reversals."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "checks": [
+        {
+          "type": "free-orders"
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "F0480001-1B2C-4D3E-8F4A-5B6C7D8E9F01"
+  }
+}

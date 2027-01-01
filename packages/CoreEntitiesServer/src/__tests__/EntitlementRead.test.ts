@@ -201,7 +201,7 @@ describe('CheckPersonEntitlement — evaluation through the loader', () => {
                     ProductEntitlementID: TEMPLATE,
                     Status: 'Active',
                     ValidFrom: new Date('2026-01-01T00:00:00Z'),
-                    ValidTo: new Date('2026-12-31T00:00:00Z'),
+                    ValidTo: new Date(Date.now() + 365 * 86_400_000),
                     Quantity: 1,
                     SubscriptionID: null,
                     SubscriptionTermID: null,
@@ -374,14 +374,14 @@ describe('CheckPersonEntitlement — renewal cutoff applied at read time (#287)'
 
     it('grants when the cutoff is switched off, and asks only for lapsed-waiver lines', async () => {
         OrdersSettings.SetOverride('RenewalAccessCutoffDaysPastDue', 'off');
-        // With the cutoff off, the line query keeps only lines on an order with a lapsed waiver; none here.
+        // With the cutoff off, only lapsed waivers are queried; with none found, Order Lines & Order Headers are skipped.
         byEntity({ ...renewalOrder('2026-06-17'), 'MJ_BizApps_Orders: Order Lines': [] });
         expect(await check()).toMatchObject({ HasAccess: true, Decision: 'Granted' });
-        const lineFilter = runViewImpl.mock.calls
+        const overrideFilter = runViewImpl.mock.calls
             .map((c: { EntityName: string; ExtraFilter?: string }[]) => c[0])
-            .find((p) => p.EntityName === 'MJ_BizApps_Orders: Order Lines')?.ExtraFilter;
-        expect(lineFilter).not.toContain('RenewsSubscriptionID IS NOT NULL');
-        expect(lineFilter).toContain("OverrideType = 'WaivePaymentHold'");
+            .find((p) => p.EntityName === 'MJ_BizApps_Orders: Entitlement Access Overrides')?.ExtraFilter;
+        expect(overrideFilter).toContain("OverrideType = 'WaivePaymentHold'");
+        expect(queried()).not.toContain('MJ_BizApps_Orders: Order Lines');
         expect(queried()).not.toContain('MJ_BizApps_Orders: Order Headers');
     });
 
@@ -519,11 +519,12 @@ describe('CheckPersonEntitlement — lapsed payment-hold waiver applied at read 
     it('asks only for lines on orders whose waiver has lapsed by the business day', async () => {
         byEntity(waived('2026-06-30'));
         await check();
-        const lineFilter = runViewImpl.mock.calls
-            .map((c: { EntityName: string; ExtraFilter?: string }[]) => c[0])
-            .find((p) => p.EntityName === 'MJ_BizApps_Orders: Order Lines')?.ExtraFilter;
-        expect(lineFilter).toContain("OverrideType = 'WaivePaymentHold'");
-        expect(lineFilter).toContain("EffectiveThrough < '2026-07-01'");
+        const calls = runViewImpl.mock.calls.map((c: { EntityName: string; ExtraFilter?: string }[]) => c[0]);
+        const overrideFilter = calls.find((p) => p.EntityName === 'MJ_BizApps_Orders: Entitlement Access Overrides')?.ExtraFilter;
+        const lineFilter = calls.find((p) => p.EntityName === 'MJ_BizApps_Orders: Order Lines')?.ExtraFilter;
+        expect(overrideFilter).toContain("OverrideType = 'WaivePaymentHold'");
+        expect(overrideFilter).toContain("EffectiveThrough < '2026-07-01'");
+        expect(lineFilter).toContain(`OrderHeaderID IN ('${ORDER}')`);
     });
 
     it('reads no payment facts when no line has a lapsed waiver', async () => {

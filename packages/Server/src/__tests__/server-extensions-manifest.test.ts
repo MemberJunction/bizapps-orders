@@ -27,6 +27,12 @@ describe('MJ_SERVER_EXTENSIONS', () => {
                 RootPath: '/webhooks/billcom',
                 Settings: {},
             },
+            {
+                Enabled: true,
+                DriverClass: 'OrdersShippingWebhook',
+                RootPath: '/webhooks/shipping',
+                Settings: {},
+            },
         ]);
     });
 
