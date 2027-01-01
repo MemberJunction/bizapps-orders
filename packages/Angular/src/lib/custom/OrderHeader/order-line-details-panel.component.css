@@ -190,7 +190,38 @@
     color: var(--mj-text-primary);
 }
 
+.mjo-ldp__value--multiline { white-space: pre-line; }
+
 .mjo-ldp__value.is-empty { color: var(--mj-text-muted); }
+
+.mjo-ldp__section--divided {
+    margin-top: var(--mj-space-5);
+    padding-top: var(--mj-space-5);
+    border-top: 1px solid var(--mj-border-default);
+}
+
+.mjo-ldp__input,
+.mjo-ldp__textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--mj-space-2);
+    border: 1px solid var(--mj-border-strong);
+    border-radius: var(--mj-radius-sm);
+    background: var(--mj-bg-surface);
+    color: var(--mj-text-primary);
+    font: inherit;
+    font-size: var(--mj-text-xs);
+    line-height: 1.45;
+}
+
+.mjo-ldp__textarea { resize: vertical; }
+
+.mjo-ldp__input:focus-visible,
+.mjo-ldp__textarea:focus-visible {
+    outline: 2px solid var(--mj-border-focus);
+    outline-offset: 2px;
+}
 
 /* What the line books, above the picker that sets one of them by hand. */
 .mjo-ldp__stamped { margin-bottom: var(--mj-space-4); }

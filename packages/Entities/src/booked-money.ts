@@ -41,6 +41,8 @@ export const ORDER_HEADER_MONEY_FIELDS = [
     'CompanyID',
     'OrderDate',
     'OrderType',
+    'IsFreeOrder',
+    'FreeOrderReason',
     'ReversesOrderHeaderID',
     'ConfirmedByUserID',
 ] as const;

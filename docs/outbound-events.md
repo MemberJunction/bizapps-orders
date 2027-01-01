@@ -1,6 +1,6 @@
 # Outbound events
 
-Orders tells registered consumers when a **sale confirms** (renewals included) and when an **entitlement grant is created, or its status or validity dates change**. A CRM can create a deal per purchase; a downstream system that keeps its own copy of access can provision and revoke without polling.
+Orders tells registered consumers when a **sale confirms** (renewals included), when an **entitlement grant is created, or its status or validity dates change**, and when a **shipment's status changes** (`ShipmentStatusChanged`). A CRM can create a deal per purchase; a downstream system that keeps its own copy of access can provision and revoke without polling; a customer portal or notification service can push live tracking updates.
 
 ## Registering a consumer
 
@@ -32,8 +32,9 @@ Reference the class from the server bootstrap so the decorator is not tree-shake
 |---|---|---|
 | `OrderConfirmed` | The first save that confirms a `Sale` order, renewals included. Returns, cancellations, amendments and account credits do not fire it; their effect on access arrives as `GrantStatusChanged`. A later save of a confirmed order does not fire again. | `OrderID`, `OrderNumber`, `OrderType`, `OrderDate`, `CompanyID`, `Origin`, `BillToPersonID`, `BillToOrganizationID`, `TotalGross`, `IsRenewal`, `Lines[]` (`OrderLineID`, `ProductID`, `Quantity`, `UnitPrice`, `LineTotalGross`, `RenewsSubscriptionID`, `ReversesOrderLineID`, `ShipToPersonID`, `ShipToOrganizationID`), `CheckoutAnswers[]` (`QuestionKey`, `QuestionLabel`, `Answer`, `OtherText`; the buyer's answers to the checkout widget's questions, ordered by `QuestionKey`, empty when none were asked) |
 | `GrantStatusChanged` | A grant is created, or a save changes its `Status`, `ValidFrom` or `ValidTo` — whoever wrote it (booking, payment gating, a return or cancellation, a term extension or shift, a cancel that moves the end of access, an access override, a person). A save that changes none of the three records nothing. The name is kept from when only the status counted; a consumer that keeps a copy of access re-reads the grant on any of them. | `GrantID`, `Code`, `FromStatus` (null when new), `ToStatus`, `SuspensionReason`, `OrderLineID`, `SubscriptionID`, `SubscriptionTermID`, `BeneficiaryPersonID`, `BeneficiaryOrganizationID`, `ValidFrom`, `ValidTo`, `ChangedFields` (`Status` / `ValidFrom` / `ValidTo`; empty when new), `FromValidFrom`, `FromValidTo` (null when new). A term grant's `ValidFrom` / `ValidTo` cover its term's days in full in the business zone: `ValidTo` is 00:00 business time on the day after the last day |
+| `ShipmentStatusChanged` | An `OrderShipment` transitions `Status` (e.g., `Pending → LabelCreated → InTransit → OutForDelivery → Delivered`, `Exception`, `Cancelled`, `Returned`) via label creation, webhook, tracking poll, manual event, or cancel. Duplicate/non-advancing carrier scans that leave `Status` unchanged fire nothing. | `OrderShipmentID`, `OrderHeaderID`, `ShippingProviderAccountID`, `CarrierCode`, `TrackingNumber`, `FromStatus`, `ToStatus`, `EventCode`, `EventAt`, `Location`, `SignedBy`, `FulfilledOrderLineIDs[]` |
 
-The envelope is `{ EventID, EventType, OccurredAt, OrderHeaderID, EntitlementGrantID, Payload }`. `EventID` is stable across retries.
+The envelope is `{ EventID, EventType, OccurredAt, OrderHeaderID, EntitlementGrantID, OrderShipmentID, Payload }`. `EventID` is stable across retries.
 
 A term that lapses without renewal changes nothing on the grant, so it fires no event.
 
@@ -71,6 +72,7 @@ Each change is also dispatched as a bubbling, composed `checkout-access-state` D
 | Consumer base class, envelope, recording, dispatch, and the retry, lease and timeout constants | [`packages/CoreEntitiesServer/src/OutboundEvents.ts`](../packages/CoreEntitiesServer/src/OutboundEvents.ts) |
 | `OrderConfirmed`, recorded in the booking transaction | `recordOrderConfirmedEvent` in [`packages/CoreEntitiesServer/src/OrderEntityServer.ts`](../packages/CoreEntitiesServer/src/OrderEntityServer.ts) |
 | `GrantStatusChanged`, recorded when a grant is created or a save changes its `Status`, `ValidFrom` or `ValidTo` | [`packages/CoreEntitiesServer/src/EntitlementGrantEntityServer.ts`](../packages/CoreEntitiesServer/src/EntitlementGrantEntityServer.ts) |
+| `ShipmentStatusChanged`, recorded when an `OrderShipment` status advances | [`packages/CoreEntitiesServer/src/ShipmentService.ts`](../packages/CoreEntitiesServer/src/ShipmentService.ts) |
 | The `Orders.DispatchOutboundEvents` action the scheduled job runs | [`packages/Server/src/custom/dispatch-outbound-events.action.ts`](../packages/Server/src/custom/dispatch-outbound-events.action.ts) |
 | The action and job metadata | [`metadata/actions/.orders-outbound-actions.json`](../metadata/actions/.orders-outbound-actions.json), [`metadata/scheduled-jobs/.orders-outbound-scheduled-jobs.json`](../metadata/scheduled-jobs/.orders-outbound-scheduled-jobs.json) |
 | The dispatch after `/complete`, and `POST /checkout/access-status` | [`packages/Server/src/CheckoutServerExtension.ts`](../packages/Server/src/CheckoutServerExtension.ts) |

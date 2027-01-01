@@ -17,10 +17,38 @@
       "Icon": "fa-money-check-dollar",
       "Color": "#B45309",
       "AutoExpireDays": 30,
-      "Priority": 10
+      "Priority": 10,
+      "DefaultPriority": "High",
+      "DefaultNeedsAction": true,
+      "WrapInBrandKit": true
     },
     "primaryKey": {
       "ID": "83DCA89D-9D61-4FB4-B2A6-E0940E690D0D"
+    }
+  },
+  {
+    "_comments": [
+      "Sent to the original requester when an Order Concession, Refund Request, or Entitlement Access Override",
+      "approval is approved or rejected (Wave 4 Unified Inbox). Requester-only: approvers and operational",
+      "alert owners are notified through bizapps-tasks."
+    ],
+    "fields": {
+      "Name": "Orders: Approval Outcome",
+      "Description": "Sent to the original requester when an Order Concession, Refund Request, or Entitlement Access Override approval is approved or rejected.",
+      "DefaultInApp": true,
+      "DefaultEmail": false,
+      "DefaultSMS": false,
+      "AllowUserPreference": true,
+      "Icon": "fa-receipt",
+      "Color": "#1F5F99",
+      "AutoExpireDays": 30,
+      "Priority": 20,
+      "DefaultPriority": "Normal",
+      "DefaultNeedsAction": false,
+      "WrapInBrandKit": true
+    },
+    "primaryKey": {
+      "ID": "B4E2D9A1-6C7F-4E83-A195-3D8F2C4E7A10"
     }
   }
 ]

@@ -1,0 +1,244 @@
+name: Integration Suite (SQL Server, Sharded)
+
+# Dependency-ordered, 3-way sharded integration suite for BizApps Orders (Layer 4, 48 bundles).
+#
+# Strict OpenApp DAG order:
+#   Layer 0: MemberJunction Core
+#   Layer 1: BizApps Common
+#   Layer 2: BizApps Tasks
+#   Layer 3: BizApps Accounting
+#   Layer 4: BizApps Orders (+ RLS reconcile)
+#   Phase 1: Seed prerequisite `catalog-world` (`--world-only`)
+#   Phase 2: Clone 3 isolated SQL Server DBs (`orders_s1`, `orders_s2`, `orders_s3`) and run
+#            47 domain bundles across 3 parallel shards (`--shard=1/3`, `2/3`, `3/3`) with
+#            per-database lock isolation (no OrderSequence contention across shards).
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 8 * * *'
+  push:
+    branches: [next]
+  pull_request:
+    branches: [next]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  integration-sqlserver:
+    name: Integration Suite (SQL Server, 3 parallel shards)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DB_HOST: localhost
+      DB_PORT: '1433'
+      DB_DATABASE: bizapps_orders_it
+      DB_USERNAME: sa
+      DB_PASSWORD: 'VeryStr0ngP@ssw0rd'
+      CODEGEN_DB_USERNAME: sa
+      CODEGEN_DB_PASSWORD: 'VeryStr0ngP@ssw0rd'
+      DB_TRUST_SERVER_CERTIFICATE: 'true'
+      MJ_CORE_SCHEMA: __mj
+      MJ_MIGRATION_REQUEST_TIMEOUT: '120000'
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'VeryStr0ngP@ssw0rd'
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install joined workspace (MJ next + common + tasks + accounting + orders)
+        uses: ./.github/actions/ci-install
+        with:
+          mode: next
+
+      - name: Build BizApps Orders packages
+        run: pnpm run build:packages
+
+      - name: Wait for SQL Server and create database
+        run: |
+          node --input-type=module -e "
+            import { createRequire } from 'node:module';
+            const req = createRequire(process.cwd() + '/../MJ/packages/SQLServerDataProvider/package.json');
+            const sql = req('mssql');
+            const cfg = { server: 'localhost', port: 1433, user: 'sa', password: process.env.DB_PASSWORD, options: { encrypt: true, trustServerCertificate: true }, connectionTimeout: 5000 };
+            for (let attempt = 1; ; attempt += 1) {
+              try {
+                const pool = await new sql.ConnectionPool({ ...cfg, database: 'master' }).connect();
+                await pool.request().query('CREATE DATABASE [bizapps_orders_it]');
+                await pool.close();
+                break;
+              } catch (err) {
+                if (attempt >= 40) throw err;
+                await new Promise((r) => setTimeout(r, 3000));
+              }
+            }"
+
+      - name: Generate throwaway CI encryption key
+        run: echo "MJ_BASE_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Apply MJ Core migrations and metadata (DAG Layer 0)
+        run: |
+          (cd ../MJ && node packages/MJCLI/bin/run.js migrate)
+          node --input-type=module -e "
+            import { createRequire } from 'node:module';
+            const req = createRequire(process.cwd() + '/../MJ/packages/SQLServerDataProvider/package.json');
+            const sql = req('mssql');
+            const pool = await new sql.ConnectionPool({
+              server: 'localhost', port: 1433, database: 'master',
+              user: 'sa', password: process.env.DB_PASSWORD,
+              options: { encrypt: true, trustServerCertificate: true },
+            }).connect();
+            await pool.request().query(\`
+              IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'mj_rls_codegen')
+                CREATE LOGIN [mj_rls_codegen] WITH PASSWORD = N'MjCodegen!Str0ngP@ss1', CHECK_POLICY = OFF;
+              GRANT ALTER ANY CONNECTION TO [mj_rls_codegen];
+              GRANT VIEW SERVER STATE TO [mj_rls_codegen];
+              USE [bizapps_orders_it];
+              IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'mj_rls_codegen')
+                CREATE USER [mj_rls_codegen] FOR LOGIN [mj_rls_codegen];
+              ALTER ROLE [db_owner] ADD MEMBER [mj_rls_codegen];
+              IF DATABASE_PRINCIPAL_ID(N'mj_rls_bypass') IS NOT NULL
+                ALTER ROLE [mj_rls_bypass] ADD MEMBER [mj_rls_codegen];
+            \`);
+            await pool.close();
+          "
+          echo "DB_USERNAME=mj_rls_codegen" >> "$GITHUB_ENV"
+          echo "DB_PASSWORD=MjCodegen!Str0ngP@ss1" >> "$GITHUB_ENV"
+          echo "CODEGEN_DB_USERNAME=mj_rls_codegen" >> "$GITHUB_ENV"
+          echo "CODEGEN_DB_PASSWORD=MjCodegen!Str0ngP@ss1" >> "$GITHUB_ENV"
+          (cd ../MJ && DB_USERNAME=mj_rls_codegen DB_PASSWORD='MjCodegen!Str0ngP@ss1' CODEGEN_DB_USERNAME=mj_rls_codegen CODEGEN_DB_PASSWORD='MjCodegen!Str0ngP@ss1' \
+            node packages/MJCLI/bin/run.js sync push --dir=metadata --ci)
+
+      - name: Apply BizApps Common migrations and metadata (DAG Layer 1)
+        working-directory: ../bizapps-common
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsCommon --dir ./migrations
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+
+      - name: Apply BizApps Tasks migrations and metadata (DAG Layer 2)
+        working-directory: ../bizapps-tasks
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsTasks --dir ./migrations
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+
+      - name: Apply BizApps Accounting migrations and metadata (DAG Layer 3)
+        working-directory: ../bizapps-accounting
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsAccounting --dir ./migrations
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+
+      - name: Apply BizApps Orders migrations, metadata, and RLS reconcile (DAG Layer 4)
+        run: |
+          node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsOrders --dir ./migrations
+          node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+          (cd ../MJ && node packages/MJCLI/bin/run.js rls reconcile --mode=sensitive --skip-classify)
+          node --input-type=module -e "
+            import { createRequire } from 'node:module';
+            const req = createRequire(process.cwd() + '/../MJ/packages/SQLServerDataProvider/package.json');
+            const sql = req('mssql');
+            const pool = await new sql.ConnectionPool({
+              server: 'localhost', port: 1433, database: 'bizapps_orders_it',
+              user: 'sa', password: 'VeryStr0ngP@ssw0rd',
+              options: { encrypt: true, trustServerCertificate: true },
+            }).connect();
+            await pool.request().query(\`
+              IF DATABASE_PRINCIPAL_ID(N'mj_rls_bypass') IS NOT NULL
+                ALTER ROLE [mj_rls_bypass] ADD MEMBER [mj_rls_codegen];
+              IF NOT EXISTS (SELECT 1 FROM __mj.[User] WHERE LOWER(Email) = N'cfo@ord-world.test')
+              BEGIN
+                DECLARE @u1 UNIQUEIDENTIFIER = '0A100001-C0F0-4E5F-8A10-000000000001';
+                INSERT INTO __mj.[User] (ID, Name, FirstName, LastName, Email, Type, IsActive)
+                VALUES (@u1, N'Claire Foster', N'Claire', N'Foster', N'cfo@ord-world.test', N'User', 1);
+                INSERT INTO __mj.[UserRole] (ID, UserID, RoleID)
+                SELECT NEWID(), @u1, ID FROM __mj.[Role] WHERE Name IN (N'Developer', N'UI', N'Integration');
+              END
+              IF NOT EXISTS (SELECT 1 FROM __mj.[User] WHERE LOWER(Email) = N'approver2@ord-world.test')
+              BEGIN
+                DECLARE @u2 UNIQUEIDENTIFIER = '0A100001-C0F0-4E5F-8A10-000000000002';
+                INSERT INTO __mj.[User] (ID, Name, FirstName, LastName, Email, Type, IsActive)
+                VALUES (@u2, N'David Park', N'David', N'Park', N'approver2@ord-world.test', N'User', 1);
+                INSERT INTO __mj.[UserRole] (ID, UserID, RoleID)
+                SELECT NEWID(), @u2, ID FROM __mj.[Role] WHERE Name IN (N'Developer', N'UI', N'Integration');
+              END
+              INSERT INTO __mj.[UserRole] (ID, UserID, RoleID)
+              SELECT NEWID(), u.ID, r.ID
+              FROM __mj.[User] u
+              CROSS JOIN __mj.[Role] r
+              WHERE LOWER(LTRIM(RTRIM(u.Type))) = N'owner'
+                AND r.Name = N'Account Director'
+                AND NOT EXISTS (SELECT 1 FROM __mj.[UserRole] ur WHERE ur.UserID = u.ID AND ur.RoleID = r.ID);
+            \`);
+            await pool.close();
+          "
+
+      - name: Phase 1 — Seed prerequisite catalog-world (dependency-ordered)
+        run: |
+          set -o pipefail
+          node test-harnesses/integration.mjs --world-only 2>&1 | tee /tmp/orders-sql-world.log
+
+      - name: Clone 3 isolated worker databases from seeded catalog-world
+        run: |
+          node --input-type=module -e "
+            import { createRequire } from 'node:module';
+            const req = createRequire(process.cwd() + '/../MJ/packages/SQLServerDataProvider/package.json');
+            const sql = req('mssql');
+            const pool = await new sql.ConnectionPool({
+              server: 'localhost', port: 1433, database: 'master',
+              user: 'sa', password: 'VeryStr0ngP@ssw0rd',
+              options: { encrypt: true, trustServerCertificate: true },
+              requestTimeout: 120000,
+            }).connect();
+            const files = await pool.request().query(\"SELECT name, type_desc FROM sys.master_files WHERE database_id = DB_ID('bizapps_orders_it')\");
+            const dataLogical = files.recordset.find((f) => f.type_desc === 'ROWS').name;
+            const logLogical = files.recordset.find((f) => f.type_desc === 'LOG').name;
+            await pool.request().query(\"BACKUP DATABASE [bizapps_orders_it] TO DISK='/var/opt/mssql/orders_world.bak' WITH COMPRESSION, INIT, FORMAT\");
+            for (const n of [1, 2, 3]) {
+              const db = 'bizapps_orders_s' + n;
+              await pool.request().query(
+                'RESTORE DATABASE [' + db + \"] FROM DISK='/var/opt/mssql/orders_world.bak' WITH REPLACE, \" +
+                \"MOVE '\" + dataLogical + \"' TO '/var/opt/mssql/data/\" + db + \".mdf', \" +
+                \"MOVE '\" + logLogical + \"' TO '/var/opt/mssql/data/\" + db + \"_log.ldf'\"
+              );
+            }
+            await pool.close();
+          "
+
+      - name: Phase 2 — Run 47 domain bundles across 3 parallel isolated-DB shards
+        run: |
+          set -uo pipefail
+          PIDS=()
+          for n in 1 2 3; do
+            DB_DATABASE="bizapps_orders_s${n}" node test-harnesses/integration.mjs --shard="${n}/3" > "/tmp/orders-sql-shard${n}.log" 2>&1 &
+            PIDS+=("$!")
+          done
+          OVERALL=0
+          for idx in 0 1 2; do
+            n=$((idx + 1))
+            wait "${PIDS[$idx]}" || OVERALL=1
+            echo "::group::SQL Server Orders Shard ${n}/3"
+            cat "/tmp/orders-sql-shard${n}.log"
+            echo "::endgroup::"
+          done
+          cat /tmp/orders-sql-world.log /tmp/orders-sql-shard1.log /tmp/orders-sql-shard2.log /tmp/orders-sql-shard3.log > /tmp/orders-sql-combined.log
+          if [ "$OVERALL" -ne 0 ]; then
+            exit "$OVERALL"
+          fi
+          node scripts/assert-check-count.mjs /tmp/orders-sql-combined.log

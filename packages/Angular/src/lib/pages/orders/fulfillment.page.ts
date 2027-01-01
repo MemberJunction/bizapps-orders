@@ -8,10 +8,14 @@ import {
 import { DaysSince, FormatDate } from '../../panels/money-format';
 import { MJAlertComponent, MJButtonDirective, MJTabNavComponent, type TabConfig } from '@memberjunction/ng-ui-components';
 import { EntityViewerModule, type RecordOpenedEvent, type RecordSelectedEvent } from '@memberjunction/ng-entity-viewer';
-import { Metadata, type EntityInfo } from '@memberjunction/core';
+import { CompositeKey, Metadata, type EntityInfo } from '@memberjunction/core';
 import { type MJUserViewEntityExtended } from '@memberjunction/core-entities';
 import { PresetViewRef } from '../../data/preset-view';
 import { MJO_ENTITIES } from '../../data/entity-names';
+import type { RecordOpenRequest } from '../workspace-requests';
+import { OrdersShippingQueueWidgetComponent } from '../../widgets/orders-shipping-queue-widget.component';
+import type { OrdersWidgetOpenRecordRequest } from '../../widgets/orders-widgets.types';
+import { BizAppsShippingSetupComponent } from '../../panels/shipping-setup.component';
 
 /**
  * `mjo-fulfillment-page` — physical lines waiting to ship.
@@ -34,7 +38,15 @@ import { MJO_ENTITIES } from '../../data/entity-names';
 @Component({
     selector: 'mjo-fulfillment-page',
     standalone: true,
-    imports: [MJButtonDirective, CommonModule, EntityViewerModule, MJAlertComponent, MJTabNavComponent],
+    imports: [
+        MJButtonDirective,
+        CommonModule,
+        EntityViewerModule,
+        MJAlertComponent,
+        MJTabNavComponent,
+        OrdersShippingQueueWidgetComponent,
+        BizAppsShippingSetupComponent,
+    ],
     template: `
         <!-- A standing explanation of how a screen works is not an ALERT — an alert is for
              something that happened or needs attention. These were two info cards saying the same
@@ -70,31 +82,56 @@ import { MJO_ENTITIES } from '../../data/entity-names';
         }
 
         <div class="mjo-fq__actions">
-            <button
-                type="button"
-                mjButton variant="primary"
-                [disabled]="!SelectedCount || Busy"
-                (click)="FulfillSelected()">
-                <i class="fa-solid fa-check" aria-hidden="true"></i>
-                {{ Busy ? 'Marking…' : 'Mark ' + SelectedCount + ' fulfilled' }}
-            </button>
+            @if (IsLinePreset) {
+                <button
+                    type="button"
+                    mjButton variant="primary"
+                    [disabled]="!SelectedCount || Busy"
+                    (click)="FulfillSelected()">
+                    <i class="fa-solid fa-check" aria-hidden="true"></i>
+                    {{ Busy ? 'Marking…' : 'Mark ' + SelectedCount + ' fulfilled' }}
+                </button>
+            } @else {
+                <div></div>
+            }
             <div class="mjo-fq__tabs">
                 <mj-tab-nav [Tabs]="Tabs" [ActiveKey]="Preset" (TabChange)="OnPreset($event)"></mj-tab-nav>
             </div>
         </div>
 
-        <div class="mjo-fq__viewer-host">
-            @if (OrderLineEntityInfo) {
-                <mj-entity-viewer
-                    [Entity]="OrderLineEntityInfo"
-                    [ViewEntity]="FulfillmentQueueView"
-                    (RecordSelected)="OnRecordSelected($event)"
-                    (RecordOpened)="OnRecordOpened($event)">
-                </mj-entity-viewer>
-            } @else {
-                <div class="small muted" style="padding: 24px;">Loading fulfillment queue...</div>
-            }
-        </div>
+        @if (Preset === 'shipping-queue') {
+            <div class="mjo-fq__panel-host">
+                <orders-shipping-queue-widget
+                    [surface]="'dashboard'"
+                    [WeeklyLimitDisplay]="50"
+                    [onOpenRecord]="OnWidgetOpenRecord">
+                </orders-shipping-queue-widget>
+            </div>
+        } @else if (Preset === 'shipping-providers') {
+            <div class="mjo-fq__panel-host">
+                <orders-shipping-setup-panel Mode="catalog"></orders-shipping-setup-panel>
+            </div>
+        } @else if (Preset === 'shipping-accounts') {
+            <div class="mjo-fq__panel-host">
+                <orders-shipping-setup-panel
+                    Mode="accounts"
+                    (AccountOpened)="OnShippingAccountOpened($event)">
+                </orders-shipping-setup-panel>
+            </div>
+        } @else {
+            <div class="mjo-fq__viewer-host">
+                @if (OrderLineEntityInfo) {
+                    <mj-entity-viewer
+                        [Entity]="OrderLineEntityInfo"
+                        [ViewEntity]="FulfillmentQueueView"
+                        (RecordSelected)="OnRecordSelected($event)"
+                        (RecordOpened)="OnRecordOpened($event)">
+                    </mj-entity-viewer>
+                } @else {
+                    <div class="small muted" style="padding: 24px;">Loading fulfillment queue...</div>
+                }
+            </div>
+        }
     `,
     styles: [
         `
@@ -119,6 +156,11 @@ import { MJO_ENTITIES } from '../../data/entity-names';
                 gap: var(--mj-space-3);
                 margin-bottom: var(--mj-space-3);
                 flex-shrink: 0;
+            }
+            .mjo-fq__panel-host {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow: auto;
             }
             .mjo-fq__viewer-host {
                 flex: 1 1 auto;
@@ -150,15 +192,51 @@ export class MJOFulfillmentPageComponent implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);
 
     @Output() OrderOpened = new EventEmitter<string>();
+    @Output() RecordOpenRequested = new EventEmitter<RecordOpenRequest>();
 
     public OrderLineEntityInfo: EntityInfo | null = null;
     public Preset = 'pending';
 
     public readonly Tabs: TabConfig[] = [
         { key: 'pending', label: 'Pending Fulfillment' },
+        { key: 'shipping-queue', label: 'Shipping Queue' },
+        { key: 'shipping-providers', label: 'Shipping Providers' },
+        { key: 'shipping-accounts', label: 'Shipping Accounts' },
         { key: 'done', label: 'Fulfilled' },
         { key: 'all', label: 'All Lines' },
     ];
+
+    public get IsLinePreset(): boolean {
+        return this.Preset === 'pending' || this.Preset === 'done' || this.Preset === 'all';
+    }
+
+    public readonly OnWidgetOpenRecord = (request: OrdersWidgetOpenRecordRequest): void => {
+        const pk = request.primaryKey;
+        let recordId: string | null = null;
+        if (typeof pk === 'string' || typeof pk === 'number') {
+            recordId = String(pk);
+        } else if (Array.isArray(pk)) {
+            const idField = pk.find((k) => k.fieldName === 'ID') ?? pk[0];
+            if (idField?.value != null) recordId = String(idField.value);
+        } else if (pk && typeof pk === 'object') {
+            const recordMap = pk as Readonly<Record<string, string | number>>;
+            const val = recordMap['ID'] ?? Object.values(recordMap)[0];
+            if (val != null) recordId = String(val);
+        }
+        if (!recordId) return;
+        this.RecordOpenRequested.emit({
+            EntityName: request.entityName,
+            Key: CompositeKey.FromID(recordId),
+        });
+    };
+
+    public OnShippingAccountOpened(accountId: string): void {
+        if (!accountId) return;
+        this.RecordOpenRequested.emit({
+            EntityName: MJO_ENTITIES.ShippingProviderAccount,
+            Key: CompositeKey.FromID(accountId),
+        });
+    }
 
     private readonly queueView = new PresetViewRef();
 

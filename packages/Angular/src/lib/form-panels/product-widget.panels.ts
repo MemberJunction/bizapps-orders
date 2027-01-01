@@ -224,6 +224,14 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
                 <mj-form-field
                     [Record]="Record"
                     [ShowLabel]="true"
+                    FieldName="EditionNumber"
+                    Type="number"
+                    [EditMode]="EditMode"
+                    [FormContext]="FormContext">
+                </mj-form-field>
+                <mj-form-field
+                    [Record]="Record"
+                    [ShowLabel]="true"
                     FieldName="SuccessorProductID"
                     Type="textbox"
                     [EditMode]="EditMode"
@@ -232,6 +240,13 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
                     (Navigate)="FormComponent.OnFormNavigate($event)">
                 </mj-form-field>
             </bizapps-product-fulfillment-widget>
+            @if (Record.IsSaved && (Record.EditionNumber != null || Record.SuccessorProductID)) {
+                <div style="margin-top: 16px;">
+                    <orders-product-edition-chain
+                        [RootProductID]="Record.ID">
+                    </orders-product-edition-chain>
+                </div>
+            }
         </mj-collapsible-panel>
     `,
 })

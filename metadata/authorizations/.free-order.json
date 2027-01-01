@@ -1,0 +1,14 @@
+[
+  {
+    "fields": {
+      "Name": "MJ.BizApps.Orders.Order.FreeOrder",
+      "ParentID": null,
+      "IsActive": true,
+      "UseAuditLog": true,
+      "Description": "Orders: Approve Free Orders — mark an order as a free / complimentary order (OrderHeader.IsFreeOrder = true) with a required FreeOrderReason. Free orders keep engine catalog unit prices with a 100% discount (DiscountPct = 1) so the GL records gross Sales and offsetting Sales Discounts at $0 AR and $0 billed with no concession approval and no PaymentHeader. Approved server-side system workflows (e.g., CEO welcome box or free standing orders) may set it via the server system bypass."
+    },
+    "primaryKey": {
+      "ID": "069687E6-EDB1-4829-A503-5E97CB0E0BCD"
+    }
+  }
+]

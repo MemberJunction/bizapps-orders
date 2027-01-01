@@ -96,6 +96,9 @@ import '../checks/amount-change.checks.js';
 import '../checks/term-shift.checks.js';
 import '../checks/billcom-rail.checks.js';
 import '../checks/service-period-lock.checks.js';
+import '../checks/free-orders.checks.js';
+import '../checks/shipping.checks.js';
+import '../checks/standing-orders.checks.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../../..');
@@ -110,7 +113,7 @@ const registry = IntegrationCheckRegistry.Instance;
  */
 const EXPECTED_BUNDLES: Record<string, number> = {
     'catalog-world': 1,
-    'order-booking': 32,
+    'order-booking': 37,
     'revenue-recognition': 10,
     subscriptions: 39,
     'subscription-cancellation': 16,
@@ -133,7 +136,7 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     fulfillment: 12,
     'capture-payment': 13,
     'advance-order-state': 11,
-    invoicing: 16,
+    invoicing: 17,
     'order-status': 8,
     'payment-terms': 14,
     'arithmetic-edges': 12,
@@ -144,19 +147,22 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'payment-providers': 20,
     'ach-settlement': 17,
     'embedded-payment-detail': 17,
-    'payment-schedule': 27,
-    'schedule-replace': 9,
+    'payment-schedule': 31,
+    'schedule-replace': 11,
     'payment-deposit': 15,
-    'contract-reversal': 12,
+    'contract-reversal': 14,
     'party-roster': 2,
-    'progress-measurement': 26,
+    'progress-measurement': 27,
     'outbound-events': 13,
     concessions: 41,
     'term-extension': 9,
-    'amount-change': 12,
+    'amount-change': 13,
     'term-shift': 7,
     'billcom-rail': 21,
     'service-period-lock': 6,
+    'free-orders': 5,
+    shipping: 10,
+    'standing-orders': 11,
 };
 
 /**
@@ -210,7 +216,14 @@ describe('the bundle name agrees everywhere it is written down', () => {
         // Without this, `node test-harnesses/integration.mjs` silently skips a new bundle and the
         // inner loop stops matching what CI runs.
         const dispatcher = read('test-harnesses/integration.mjs');
-        const listed = dispatcher.slice(dispatcher.indexOf('ALL_BUNDLES'), dispatcher.indexOf('const args'));
+        const start = dispatcher.indexOf('export const WORLD_BUNDLES');
+        const end = dispatcher.indexOf('export const ALL_BUNDLES');
+        expect(start, 'WORLD_BUNDLES declaration present').toBeGreaterThanOrEqual(0);
+        expect(end, 'ALL_BUNDLES declaration present').toBeGreaterThan(start);
+        const listed = dispatcher.slice(start, end);
+        expect(dispatcher, 'ALL_BUNDLES composes WORLD_BUNDLES and DOMAIN_BUNDLES').toContain(
+            'export const ALL_BUNDLES = [...WORLD_BUNDLES, ...DOMAIN_BUNDLES];',
+        );
         for (const bundle of ourBundles()) {
             expect(listed, `ALL_BUNDLES includes '${bundle}'`).toContain(`'${bundle}'`);
         }

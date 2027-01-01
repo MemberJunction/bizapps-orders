@@ -23,10 +23,13 @@
  *   READS:   ./ContractIncrease.ts
  *   BASE:    @mj-biz-apps/orders-entities SubscriptionEntity
  */
-import { BaseEntity, type EntitySaveOptions, type IMetadataProvider } from '@memberjunction/core';
+import { BaseEntity, RunView, type EntitySaveOptions, type IMetadataProvider, type IRunViewProvider } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import { SubscriptionEntity } from '@mj-biz-apps/orders-entities';
 import { ApplyContractIncreaseOnCreate } from './ContractIncrease.js';
+import { RequireUUID } from './sql-guards.js';
+
+const ORDER_COMPANY_POLICY_ENTITY = 'MJ_BizApps_Orders: Order Company Policies';
 
 const SANCTIONED = new WeakSet<object>();
 
@@ -41,7 +44,45 @@ export class SubscriptionEntityServer extends SubscriptionEntity {
         // never seen without it. The hook refuses nothing and never throws: a contract that cannot be
         // read leaves the rate empty, which is what the row would have held anyway.
         await ApplyContractIncreaseOnCreate(this, this.ProviderToUse as unknown as IMetadataProvider, this.ContextCurrentUser);
+        await this.applyDefaultRetainPaymentScheduleOnCreate();
         return super.Save(options);
+    }
+
+    /**
+     * Defaults `RetainPaymentScheduleOnRenewal` on new subscriptions from
+     * `OrderCompanyPolicy.DefaultRetainPaymentScheduleOnRenewal` only when the caller left the field
+     * unset (never overwriting an explicit `false` opt-out; golive #554).
+     * No-ops before the columns exist in metadata.
+     */
+    private async applyDefaultRetainPaymentScheduleOnCreate(): Promise<void> {
+        if (this.IsSaved || !this.CompanyID) return;
+        const field = this.GetFieldByName('RetainPaymentScheduleOnRenewal');
+        // Respect any explicit caller value (including explicit false); only default when NeverSet or null/undefined.
+        if (!field || (field.Value != null && !field.NeverSet)) return;
+        const provider = this.ProviderToUse as unknown as IMetadataProvider;
+        const policyEntity = typeof provider?.EntityByName === 'function'
+            ? provider.EntityByName(ORDER_COMPANY_POLICY_ENTITY)
+            : (provider?.Entities ?? []).find((e) => e.Name === ORDER_COMPANY_POLICY_ENTITY);
+        if (!(policyEntity?.Fields ?? []).some((f) => f.Name === 'DefaultRetainPaymentScheduleOnRenewal')) return;
+        try {
+            const rv = new RunView(provider as unknown as IRunViewProvider);
+            const res = await rv.RunView<{ DefaultRetainPaymentScheduleOnRenewal?: boolean | number | null }>(
+                {
+                    EntityName: ORDER_COMPANY_POLICY_ENTITY,
+                    ExtraFilter: `ID = '${RequireUUID(this.CompanyID, 'CompanyID')}'`,
+                    Fields: ['DefaultRetainPaymentScheduleOnRenewal'],
+                    MaxRows: 1,
+                    ResultType: 'simple',
+                },
+                this.ContextCurrentUser,
+            );
+            const row = res.Results?.[0];
+            if (row && (row.DefaultRetainPaymentScheduleOnRenewal === true || row.DefaultRetainPaymentScheduleOnRenewal === 1)) {
+                this.Set('RetainPaymentScheduleOnRenewal', true);
+            }
+        } catch {
+            // Best-effort default; never blocks subscription creation.
+        }
     }
 }
 

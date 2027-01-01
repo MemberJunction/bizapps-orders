@@ -31,6 +31,7 @@ import { mjBizAppsOrdersEventProductFormComponent } from "./Entities/mjBizAppsOr
 import { mjBizAppsOrdersExternalCustomerFormComponent } from "./Entities/mjBizAppsOrdersExternalCustomer/mjbizappsordersexternalcustomer.form.component";
 import { mjBizAppsOrdersExternalInvoiceFormComponent } from "./Entities/mjBizAppsOrdersExternalInvoice/mjbizappsordersexternalinvoice.form.component";
 import { mjBizAppsOrdersExternalPaymentFormComponent } from "./Entities/mjBizAppsOrdersExternalPayment/mjbizappsordersexternalpayment.form.component";
+import { mjBizAppsOrdersInstalmentLineAllocationFormComponent } from "./Entities/mjBizAppsOrdersInstalmentLineAllocation/mjbizappsordersinstalmentlineallocation.form.component";
 import { mjBizAppsOrdersInstalmentLineBillingFormComponent } from "./Entities/mjBizAppsOrdersInstalmentLineBilling/mjbizappsordersinstalmentlinebilling.form.component";
 import { mjBizAppsOrdersOrderAdjustmentAllocationFormComponent } from "./Entities/mjBizAppsOrdersOrderAdjustmentAllocation/mjbizappsordersorderadjustmentallocation.form.component";
 import { mjBizAppsOrdersOrderAdjustmentFormComponent } from "./Entities/mjBizAppsOrdersOrderAdjustment/mjbizappsordersorderadjustment.form.component";
@@ -47,6 +48,9 @@ import { mjBizAppsOrdersOrderLineFormComponent } from "./Entities/mjBizAppsOrder
 import { mjBizAppsOrdersOrderLinePriceComponentFormComponent } from "./Entities/mjBizAppsOrdersOrderLinePriceComponent/mjbizappsordersorderlinepricecomponent.form.component";
 import { mjBizAppsOrdersOrderLineProgressMeasurementFormComponent } from "./Entities/mjBizAppsOrdersOrderLineProgressMeasurement/mjbizappsordersorderlineprogressmeasurement.form.component";
 import { mjBizAppsOrdersOrderSequenceFormComponent } from "./Entities/mjBizAppsOrdersOrderSequence/mjbizappsordersordersequence.form.component";
+import { mjBizAppsOrdersOrderShipmentEventFormComponent } from "./Entities/mjBizAppsOrdersOrderShipmentEvent/mjbizappsordersordershipmentevent.form.component";
+import { mjBizAppsOrdersOrderShipmentFormComponent } from "./Entities/mjBizAppsOrdersOrderShipment/mjbizappsordersordershipment.form.component";
+import { mjBizAppsOrdersOrderShipmentLineFormComponent } from "./Entities/mjBizAppsOrdersOrderShipmentLine/mjbizappsordersordershipmentline.form.component";
 import { mjBizAppsOrdersOutboundDeliveryFormComponent } from "./Entities/mjBizAppsOrdersOutboundDelivery/mjbizappsordersoutbounddelivery.form.component";
 import { mjBizAppsOrdersOutboundEventFormComponent } from "./Entities/mjBizAppsOrdersOutboundEvent/mjbizappsordersoutboundevent.form.component";
 import { mjBizAppsOrdersPaymentDetailFormComponent } from "./Entities/mjBizAppsOrdersPaymentDetail/mjbizappsorderspaymentdetail.form.component";
@@ -75,10 +79,17 @@ import { mjBizAppsOrdersPromotionFormComponent } from "./Entities/mjBizAppsOrder
 import { mjBizAppsOrdersPromotionTargetFormComponent } from "./Entities/mjBizAppsOrdersPromotionTarget/mjbizappsorderspromotiontarget.form.component";
 import { mjBizAppsOrdersPromotionTypeFormComponent } from "./Entities/mjBizAppsOrdersPromotionType/mjbizappsorderspromotiontype.form.component";
 import { mjBizAppsOrdersReferralProgramFormComponent } from "./Entities/mjBizAppsOrdersReferralProgram/mjbizappsordersreferralprogram.form.component";
+import { mjBizAppsOrdersRefundRequestFormComponent } from "./Entities/mjBizAppsOrdersRefundRequest/mjbizappsordersrefundrequest.form.component";
 import { mjBizAppsOrdersRevenueRecognitionTypeFormComponent } from "./Entities/mjBizAppsOrdersRevenueRecognitionType/mjbizappsordersrevenuerecognitiontype.form.component";
 import { mjBizAppsOrdersSalesAuthorityFormComponent } from "./Entities/mjBizAppsOrdersSalesAuthority/mjbizappsorderssalesauthority.form.component";
 import { mjBizAppsOrdersSalesAuthorityMixTierFormComponent } from "./Entities/mjBizAppsOrdersSalesAuthorityMixTier/mjbizappsorderssalesauthoritymixtier.form.component";
 import { mjBizAppsOrdersSalesRuleFormComponent } from "./Entities/mjBizAppsOrdersSalesRule/mjbizappsorderssalesrule.form.component";
+import { mjBizAppsOrdersShipmentEventTypeFormComponent } from "./Entities/mjBizAppsOrdersShipmentEventType/mjbizappsordersshipmenteventtype.form.component";
+import { mjBizAppsOrdersShippingProviderAccountFormComponent } from "./Entities/mjBizAppsOrdersShippingProviderAccount/mjbizappsordersshippingprovideraccount.form.component";
+import { mjBizAppsOrdersShippingProviderFormComponent } from "./Entities/mjBizAppsOrdersShippingProvider/mjbizappsordersshippingprovider.form.component";
+import { mjBizAppsOrdersStandingOrderFormComponent } from "./Entities/mjBizAppsOrdersStandingOrder/mjbizappsordersstandingorder.form.component";
+import { mjBizAppsOrdersStandingOrderFulfillmentFormComponent } from "./Entities/mjBizAppsOrdersStandingOrderFulfillment/mjbizappsordersstandingorderfulfillment.form.component";
+import { mjBizAppsOrdersStandingOrderLineFormComponent } from "./Entities/mjBizAppsOrdersStandingOrderLine/mjbizappsordersstandingorderline.form.component";
 import { mjBizAppsOrdersStoredValueAccountFormComponent } from "./Entities/mjBizAppsOrdersStoredValueAccount/mjbizappsordersstoredvalueaccount.form.component";
 import { mjBizAppsOrdersStoredValueTransactionFormComponent } from "./Entities/mjBizAppsOrdersStoredValueTransaction/mjbizappsordersstoredvaluetransaction.form.component";
 import { mjBizAppsOrdersSubscriptionEventFormComponent } from "./Entities/mjBizAppsOrdersSubscriptionEvent/mjbizappsorderssubscriptionevent.form.component";
@@ -111,7 +122,9 @@ export class GeneratedForms_SubModule_0 { }
 @NgModule({
 declarations: [
     mjBizAppsOrdersEventOrderLineFormComponent,
-    mjBizAppsOrdersExternalInvoiceFormComponent
+    mjBizAppsOrdersExternalInvoiceFormComponent,
+    mjBizAppsOrdersOrderShipmentEventFormComponent,
+    mjBizAppsOrdersShipmentEventTypeFormComponent
 ],
 imports: [
     CommonModule,
@@ -225,6 +238,7 @@ export class GeneratedForms_SubModule_6 { }
 
 @NgModule({
 declarations: [
+    mjBizAppsOrdersOrderShipmentLineFormComponent,
     mjBizAppsOrdersPromotionTargetFormComponent,
     mjBizAppsOrdersStoredValueTransactionFormComponent
 ],
@@ -262,6 +276,25 @@ export class GeneratedForms_SubModule_8 { }
 
 @NgModule({
 declarations: [
+    mjBizAppsOrdersOrderShipmentFormComponent,
+    mjBizAppsOrdersShippingProviderAccountFormComponent
+],
+imports: [
+    CommonModule,
+    FormsModule,
+    BaseFormsModule,
+    EntityViewerModule,
+    LinkDirectivesModule
+],
+exports: [
+]
+})
+export class GeneratedForms_SubModule_9 { }
+    
+
+
+@NgModule({
+declarations: [
     mjBizAppsOrdersEventProductFormComponent,
     mjBizAppsOrdersReferralProgramFormComponent,
     mjBizAppsOrdersSubscriptionEventFormComponent
@@ -284,7 +317,8 @@ export class GeneratedForms_SubModule_10 { }
 declarations: [
     mjBizAppsOrdersChargeTypeFormComponent,
     mjBizAppsOrdersPaymentLineFormComponent,
-    mjBizAppsOrdersPriceListAssignmentFormComponent
+    mjBizAppsOrdersPriceListAssignmentFormComponent,
+    mjBizAppsOrdersStandingOrderFormComponent
 ],
 imports: [
     CommonModule,
@@ -323,7 +357,8 @@ export class GeneratedForms_SubModule_12 { }
 declarations: [
     mjBizAppsOrdersCheckoutWidgetDistributionFormComponent,
     mjBizAppsOrdersInstalmentLineBillingFormComponent,
-    mjBizAppsOrdersSalesRuleFormComponent
+    mjBizAppsOrdersSalesRuleFormComponent,
+    mjBizAppsOrdersStandingOrderLineFormComponent
 ],
 imports: [
     CommonModule,
@@ -378,9 +413,28 @@ export class GeneratedForms_SubModule_16 { }
 
 @NgModule({
 declarations: [
+    mjBizAppsOrdersStandingOrderFulfillmentFormComponent
+],
+imports: [
+    CommonModule,
+    FormsModule,
+    BaseFormsModule,
+    EntityViewerModule,
+    LinkDirectivesModule
+],
+exports: [
+]
+})
+export class GeneratedForms_SubModule_17 { }
+    
+
+
+@NgModule({
+declarations: [
     mjBizAppsOrdersPaymentHeaderFormComponent,
     mjBizAppsOrdersPaymentProviderTypeFormComponent,
     mjBizAppsOrdersProductCategoryFormComponent,
+    mjBizAppsOrdersShippingProviderFormComponent,
     mjBizAppsOrdersSubscriptionTermFormComponent
 ],
 imports: [
@@ -421,6 +475,7 @@ export class GeneratedForms_SubModule_19 { }
 @NgModule({
 declarations: [
     mjBizAppsOrdersEntitlementAccessOverrideFormComponent,
+    mjBizAppsOrdersInstalmentLineAllocationFormComponent,
     mjBizAppsOrdersOrderAdjustmentAllocationFormComponent,
     mjBizAppsOrdersOrderHeaderFormComponent,
     mjBizAppsOrdersPaymentTermsTypeFormComponent,
@@ -463,6 +518,7 @@ export class GeneratedForms_SubModule_21 { }
 @NgModule({
 declarations: [
     mjBizAppsOrdersProductTypeFormComponent,
+    mjBizAppsOrdersRefundRequestFormComponent,
     mjBizAppsOrdersRevenueRecognitionTypeFormComponent
 ],
 imports: [
@@ -667,12 +723,14 @@ imports: [
     GeneratedForms_SubModule_6,
     GeneratedForms_SubModule_7,
     GeneratedForms_SubModule_8,
+    GeneratedForms_SubModule_9,
     GeneratedForms_SubModule_10,
     GeneratedForms_SubModule_11,
     GeneratedForms_SubModule_12,
     GeneratedForms_SubModule_13,
     GeneratedForms_SubModule_15,
     GeneratedForms_SubModule_16,
+    GeneratedForms_SubModule_17,
     GeneratedForms_SubModule_18,
     GeneratedForms_SubModule_19,
     GeneratedForms_SubModule_20,

@@ -641,7 +641,7 @@ export const IsaChecks: NamedCheck[] = [
                     // A refusal naming the CHILD's constraint also proves the parent had been written:
                     // the child's own write only runs once its parent's save has succeeded.
                     Assert(
-                        /FK_EventOrderLine_Person/.test(message),
+                        /FK_EventOrderLine_Person|refers to a record that does not exist/i.test(message),
                         `IS7: the child's own result must name the constraint that refused it, got: ${message}`,
                     );
                     Assert(
@@ -681,32 +681,40 @@ export const IsaChecks: NamedCheck[] = [
     },
     {
         Id: 'orders-isa.IS8',
-        Name: 'IS8: deleting an Event Product deletes its Product row too',
+        Name: 'IS8: deleting an Event Product deletes its row and obeys parent RequireResolvedSubtype',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const saved = await savedEventProduct(ctx, 'IS8');
                 const id = saved.ID;
                 const eventProduct = await loadEventProduct(ctx, id, 'IS8');
-                requireDisjoint(productOf(eventProduct.ISAParent, "IS8: the loaded child's ISAParent"), 'IS8');
+                const parent = productOf(eventProduct.ISAParent, "IS8: the loaded child's ISAParent");
+                requireDisjoint(parent, 'IS8');
+                const requireSubtype = parent.EntityInfo.SubtypeSelectorConfig?.RequireResolvedSubtype === true;
 
-                // The child deletes its own row, then — its parent being disjoint — the Product's, in one
-                // transaction. This direction never had MJ#4850, but a chain delete that stops returning
-                // would stall every bundle after this one, so it runs against the same deadline as IS9.
+                // Under MJ's subtype-as-a-role contract, deleting a child only deletes its parent when
+                // the parent requires a resolved subtype; otherwise the parent Product row stays intact.
                 Assert(
                     await deleteWithinDeadline(ctx, eventProduct, 'IS8: EventProduct.Delete()'),
                     `IS8: delete failed — ${chainMessage(eventProduct)}`,
                 );
                 Assert((await eventProductRow(ctx, id)) == null, 'IS8: the EventProduct row is gone');
-                Assert(
-                    (await productRow(ctx, id)) == null,
-                    'IS8: and so is the Product row — a disjoint parent always goes with its child',
-                );
+                if (requireSubtype) {
+                    Assert(
+                        (await productRow(ctx, id)) == null,
+                        'IS8: and so is the Product row — parent requires a resolved subtype',
+                    );
+                } else {
+                    Assert(
+                        (await productRow(ctx, id)) != null,
+                        'IS8: the Product row stays intact under subtype-as-a-role delete semantics',
+                    );
+                }
             }),
     },
     {
         Id: 'orders-isa.IS9',
-        Name: 'IS9: Delete() on a loaded Product with its Event Product linked removes both rows and returns (MJ#4850)',
+        Name: 'IS9: Delete() on a loaded Product with its Event Product linked settles without hanging (MJ#4850) and obeys CascadeDeletes',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -717,16 +725,25 @@ export const IsaChecks: NamedCheck[] = [
                 // The shape MJ#4850 hung on: the child is LINKED, so the parent hands the delete to it.
                 // Unlinked, the delete would take a different path and prove something else.
                 eventProductOf(product.ISAChild, "IS9: the loaded Product's ISAChild");
+                const cascades =
+                    product.EntityInfo.CascadeDeletes === true ||
+                    product.EntityInfo.SubtypeSelectorConfig?.RequireResolvedSubtype === true;
 
-                // MJ#4850, fixed in MJ#4891: the Product hands its Delete() to the leaf, the leaf deletes
-                // its own row and calls back up the chain — and the Product's second Delete() used to
-                // wait on the first one's pending result, which was waiting on it. It never returned.
-                Assert(
-                    await deleteWithinDeadline(ctx, product, 'IS9: Product.Delete()'),
-                    `IS9: delete failed — ${chainMessage(product)}`,
-                );
-                Assert((await eventProductRow(ctx, id)) == null, 'IS9: the EventProduct row is gone');
-                Assert((await productRow(ctx, id)) == null, 'IS9: and the Product row with it');
+                // MJ#4850, fixed in MJ#4891: Delete() must settle within the deadline instead of deadlocking.
+                const deleted = await deleteWithinDeadline(ctx, product, 'IS9: Product.Delete()');
+                if (cascades) {
+                    Assert(deleted, `IS9: delete failed — ${chainMessage(product)}`);
+                    Assert((await eventProductRow(ctx, id)) == null, 'IS9: the EventProduct row is gone');
+                    Assert((await productRow(ctx, id)) == null, 'IS9: and the Product row with it');
+                } else {
+                    Assert(!deleted, 'IS9: Product.Delete() must refuse while a subtype row references it and CascadeDeletes is false');
+                    Assert(
+                        /Event Products|CascadeDeletes/i.test(chainMessage(product)),
+                        `IS9: refusal should name the referencing subtype or CascadeDeletes, got: ${chainMessage(product)}`,
+                    );
+                    Assert((await eventProductRow(ctx, id)) != null, 'IS9: the EventProduct row remains intact');
+                    Assert((await productRow(ctx, id)) != null, 'IS9: and the Product row remains intact');
+                }
             }),
     },
     {

@@ -1,0 +1,148 @@
+[
+  {
+    "fields": {
+      "Name": "Orders: Run Standing Orders",
+      "Description": "Runs active standing orders for newly released product editions, grouping by customer/address/payment mode.",
+      "Type": "Custom",
+      "DriverClass": "OrdersRunStandingOrdersAction",
+      "Status": "Active",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Orders"
+    },
+    "primaryKey": {
+      "ID": "6156C99E-42A4-444A-8CE0-D4A0BB68BCDD"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Preview",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true, returns ProposedOrders without creating orders or charging cards."
+          },
+          "primaryKey": {
+            "ID": "DC6F4F44-2773-40BC-82DE-7CCD66F22157"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "MaxCount",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Safety valve cap on orders placed in one pass."
+          },
+          "primaryKey": {
+            "ID": "417A834B-0192-4146-8DB7-75C18EDE3FD7"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "AsOfDate",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional YYYY-MM-DD override for the run date."
+          },
+          "primaryKey": {
+            "ID": "EF1BB93E-6B8F-4B8F-8B78-380A4C26C2AF"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Orders: Pause Standing Orders For Signal",
+      "Description": "Idempotent CRM signal hook pausing active standing orders for a party and creating linked review Tasks.",
+      "Type": "Custom",
+      "DriverClass": "OrdersPauseStandingOrdersForSignalAction",
+      "Status": "Active",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Orders"
+    },
+    "primaryKey": {
+      "ID": "20E100B8-5F6B-419A-83B2-26004E08ABCB"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "OrganizationID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Organization affected by the signal."
+          },
+          "primaryKey": {
+            "ID": "AB6C581C-C062-4969-89E1-CC9A2E15BD8E"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "PersonID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Person affected by the signal."
+          },
+          "primaryKey": {
+            "ID": "34A62BC8-F326-474B-898B-3E229D2B5D72"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SignalType",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Signal type (e.g., KeyContactDeparted)."
+          },
+          "primaryKey": {
+            "ID": "8335D0F0-8A06-41A4-81C0-53034C834FB7"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Reason",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Human-readable pause reason."
+          },
+          "primaryKey": {
+            "ID": "EBBC58F9-F7C6-46C3-8620-1DF8168F0844"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SignalID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Stable deduplication key for this signal."
+          },
+          "primaryKey": {
+            "ID": "87D2408D-37A2-4429-8BB4-97E01B39B94D"
+          }
+        }
+      ]
+    }
+  }
+]

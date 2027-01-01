@@ -158,7 +158,9 @@ const mocks = vi.hoisted(() => {
                 { Name: 'CustomCount', Type: 'int', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false },
                 { Name: 'IsVIP', Type: 'bit', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false },
                 { Name: 'AttendanceStatus', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: false, HasDefaultValue: true },
-                { Name: 'BadgeName', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: false, HasDefaultValue: false }
+                { Name: 'BadgeName', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: false, HasDefaultValue: false },
+                { Name: 'BadgeCompany', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: true, HasDefaultValue: false },
+                { Name: 'BadgeTitle', Type: 'nvarchar', AllowUpdateAPI: true, IsPrimaryKey: false, IsVirtual: false, AllowsNull: true, HasDefaultValue: false }
             ]
         };
     }
@@ -1082,6 +1084,43 @@ describe('CheckoutSessionService', () => {
                 expect(fields.find(f => f.name === 'nickname')?.type).toBe('text');
                 expect(fields.find(f => f.name === 'nickname')?.options).toBeUndefined();
             });
+
+            it('applies ProductTypeConfiguration.fieldOverrides (hidden, label, required, order) and inherits unitLabel', async () => {
+                mocks.mockProductTypeInstance.Configuration = JSON.stringify({
+                    unitMode: 'perUnit',
+                    unitLabel: 'Attendee',
+                    fieldOverrides: {
+                        AttendanceStatus: { hidden: true },
+                        BadgeName: { label: 'Preferred Badge Name', required: true, order: 1 },
+                        DietaryPreferences: { label: 'Dietary Needs', order: 2 },
+                    },
+                });
+                mocks.mockWidgetInstance.Configuration = JSON.stringify({
+                    productId: 'prod-1',
+                    allowDifferentBuyer: true,
+                });
+                mocks.extensionFieldsOverride = [
+                    { ...base, Name: 'AttendanceStatus', Type: 'nvarchar', MaxLength: 20, DefaultValue: 'Registered', HasDefaultValue: true },
+                    { ...base, Name: 'DietaryPreferences', Type: 'nvarchar', MaxLength: 500, AllowsNull: true },
+                    { ...base, Name: 'BadgeName', Type: 'nvarchar', MaxLength: 100, AllowsNull: true },
+                ];
+                try {
+                    const res = await CheckoutSessionService.InitializeSession('summit-2026', KEY);
+                    expect(res.Success).toBe(true);
+                    expect(res.Configuration?.unitLabel).toBe('Attendee');
+                    expect(res.Configuration?.allowDifferentBuyer).toBe(true);
+                    const extFields = res.Configuration?.extensionFields as Array<{ name: string; label: string; required?: boolean }>;
+                    expect(extFields.find(f => f.name === 'attendanceStatus')).toBeUndefined();
+                    const badgeIdx = extFields.findIndex(f => f.name === 'badgeName');
+                    const dietIdx = extFields.findIndex(f => f.name === 'dietaryPreferences');
+                    expect(badgeIdx).toBeGreaterThanOrEqual(0);
+                    expect(dietIdx).toBeGreaterThan(badgeIdx);
+                    expect(extFields[badgeIdx].label).toBe('Preferred Badge Name');
+                    expect(extFields[badgeIdx].required).toBe(true);
+                } finally {
+                    mocks.extensionFieldsOverride = undefined;
+                }
+            });
         });
 
         it('writes a SKU-resolved productId onto Configuration so the public host can draft a line', async () => {
@@ -1548,6 +1587,42 @@ describe('CheckoutSessionService', () => {
             expect(set).not.toHaveBeenCalledWith('AttendanceStatus', expect.anything());
             expect(set).not.toHaveBeenCalledWith('CustomCount', expect.anything());
             expect(set).toHaveBeenCalledWith('BadgeName', 'Bob');
+        });
+
+        it('blocks writes to columns hidden by ProductTypeConfiguration.fieldOverrides', async () => {
+            mocks.mockProductTypeInstance.Configuration = JSON.stringify({
+                fieldOverrides: { Comments: { hidden: true } },
+            });
+            const set = await draftWithFields({ Comments: 'injected', CustomCount: '5' });
+            expect(set).not.toHaveBeenCalledWith('Comments', expect.anything());
+            expect(set).toHaveBeenCalledWith('CustomCount', 5);
+        });
+
+        it('maps auto-discovered company and title onto BadgeCompany and BadgeTitle', async () => {
+            const set = await draftWithFields({ company: 'Sidecar', title: 'VP Innovation' });
+            expect(set).toHaveBeenCalledWith('BadgeCompany', 'Sidecar');
+            expect(set).toHaveBeenCalledWith('BadgeTitle', 'VP Innovation');
+        });
+
+        it('preserves explicit BadgeCompany and BadgeTitle over auto-discovered company and title', async () => {
+            const set = await draftWithFields({ company: 'Fallback Co', BadgeCompany: 'Explicit Co', title: 'Fallback Title', BadgeTitle: 'Explicit Title' });
+            expect(set).toHaveBeenCalledWith('BadgeCompany', 'Explicit Co');
+            expect(set).toHaveBeenCalledWith('BadgeTitle', 'Explicit Title');
+        });
+
+        it('persists BuyerContact on the session snapshot when registering on behalf of someone else', async () => {
+            const res = await CheckoutSessionService.UpdateDraft(
+                'sess-123',
+                KEY,
+                'ea@example.com',
+                [{ ProductID: 'prod-1', Quantity: 1, ExtensionData: { Fields: { FirstName: 'Taylor', LastName: 'Exec', Email: 'ceo@example.com' } } }],
+                BILLING,
+                undefined,
+                { BuyerContact: { FirstName: 'Morgan', LastName: 'Assistant' } }
+            );
+            expect(res.Success).toBe(true);
+            const snap = JSON.parse(mocks.mockSessionInstance.MetadataJSON) as { BuyerContact?: { FirstName?: string; LastName?: string } };
+            expect(snap.BuyerContact).toEqual({ FirstName: 'Morgan', LastName: 'Assistant' });
         });
 
         it('rejects invalid or out-of-range quantities in UpdateDraft', async () => {

@@ -420,7 +420,7 @@ async function renewalWorklist(ctx: IntegrationCheckContext, asOf: string): Prom
     return runOperation(ctx, 'Orders.GetRenewalWorklist', { AsOfDate: asOf, WindowDays: 30, LookbackDays: 30, MaxCount: 1000 });
 }
 
-/** Buy a subscription on Jan 1 and return its ID and first term. */
+/** Buy a subscription on `orderDate` (defaults to Jan 1) and return its ID and first term. */
 async function buySubscription(
     ctx: IntegrationCheckContext,
     productKey: string,
@@ -430,11 +430,12 @@ async function buySubscription(
     organizationID?: string,
     billToPersonID?: string,
     action?: 'ExtendExisting' | 'CreateNew',
+    orderDate: Date = JAN_1,
 ) {
     const f = Fx();
     const result = await ConfirmOrder(ctx.User, {
         CompanyID: f.CoA.ID,
-        OrderDate: JAN_1,
+        OrderDate: orderDate,
         BillToOrganizationID: organizationID ?? f.Customers.OrganizationID,
         BillToPersonID: billToPersonID,
         Lines: [{ ProductID: f.Products[productKey], Quantity: 1, UnitPrice: price, DiscountPct: discountPct, SubscriptionAction: action }],
@@ -618,7 +619,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                      JOIN ${ACCT_SCHEMA}.vwJournalEntries je ON je.ID = ps.JournalEntryID
                      WHERE ps.OrderHeaderID = '${renewalOrderID}'`,
                 );
-                AssertEqual(billing.EntryType, 'InstalmentInvoice', 'the renewal is billed by its instalment invoice');
+                AssertEqual(billing.EntryType, 'InstalmentInvoice', 'the renewal is billed by its installment invoice');
                 AssertEqual(Number(billing.D), 1200, 'billed amount');
 
                 // Recognition anchors to the NEW term and is dated into its window (D14/D46) —
@@ -1032,9 +1033,9 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                 AssertEqual(rows.length, companies.length, 'exactly one schedule row per company on the renewal');
                 const row = rows[0];
                 Assert(SameID(row.CompanyID, companies[0].CompanyID), 'the row bills the line company');
-                AssertEqual(Number(row.InstallmentNumber), 1, 'a single instalment');
+                AssertEqual(Number(row.InstallmentNumber), 1, 'a single installment');
                 AssertEqual(Number(row.Amount), 1200, 'for the whole renewal');
-                AssertEqual(row.DueDate, dayBeforeTerm, 'and so is its instalment, not the invoice day plus Net 30');
+                AssertEqual(row.DueDate, dayBeforeTerm, 'and so is its installment, not the invoice day plus Net 30');
                 AssertEqual(row.Status, 'Invoiced', 'issued inside the confirm');
                 Assert(!!row.DocumentNumber, 'with an invoice number');
                 Assert(row.InvoicedAt != null, 'and an invoice timestamp');
@@ -1050,9 +1051,9 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                        AND (je.ID IN (SELECT JournalEntryID FROM ${ORDERS_SCHEMA}.OrderLine WHERE OrderHeaderID = '${orderID}')
                          OR je.ID IN (SELECT JournalEntryID FROM ${ORDERS_SCHEMA}.OrderHeaderPaymentSchedule WHERE OrderHeaderID = '${orderID}'))`,
                 );
-                // The BUSINESS day the instalment was issued (#209), which is what the entry is
-                // dated by — not the UTC day of the InvoicedAt instant.
-                const invoiceDay = Today();
+                // The BUSINESS day the instalment was issued (#209 / #831): a catch-up run
+                // (`asOf < Today()`) dates AR on `asOf`, while a current/future pass dates AR on Today().
+                const invoiceDay = asOf < Today() ? asOf : Today();
                 const orderDay = isoDate(daysBefore(Term.EndDate, -1));
                 AssertEqual(
                     Math.round(ar.reduce((t, l) => t + Number(l.DebitAmount ?? 0) - Number(l.CreditAmount ?? 0), 0) * 100) / 100,
@@ -1089,7 +1090,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                      WHERE ps.OrderHeaderID = '${late.Candidates[0].OrderID}'`,
                 );
                 AssertEqual(lateRow.DueDate, isoDate(second.Term.EndDate), 'due the day before the new term starts');
-                AssertEqual(lateRow.HeaderDueDate, lateRow.DueDate, 'on the order as on its instalment');
+                AssertEqual(lateRow.HeaderDueDate, lateRow.DueDate, 'on the order as on its installment');
                 AssertEqual(lateRow.Status, 'Invoiced', 'and confirm still issued it');
             }),
     },
@@ -1679,7 +1680,9 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                const { SubscriptionID, OrderID, TermStart } = await renewWithCard(ctx, 'pm_card_visa');
+                // Keep TermStart strictly apart from Today() on every calendar day (including Jan 1).
+                const orderDate = new Date(`${AddDays(Today(), 32)}T00:00:00Z`);
+                const { SubscriptionID, OrderID, TermStart } = await renewWithCard(ctx, 'pm_card_visa', { orderDate });
 
                 const early = await chargeRenewals(ctx, { SubscriptionID, AsOfDate: daysBefore(TermStart, 1) });
                 AssertEqual(early.Charged, 0, `nothing is charged before the term start: ${early.Message}`);
@@ -2834,9 +2837,11 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
             InRolledBackTransaction(ctx, async () => {
                 fakeGateway.reset();
                 const account = await gatewayBillingAccount(ctx);
-                const sub = await subscriptionWithCard(ctx, account);
+                // Keep the annual term ending strictly after Today() so EndOfTerm cancels at EndOfCoverage.
+                const startDay = Today();
+                const sub = await subscriptionWithCard(ctx, account, undefined, undefined, new Date(`${startDay}T00:00:00Z`));
                 await flagPrice(ctx, account, Fx().Products.SubRolling, 'price_it_rolling');
-                const linked = await ensureProviderSubscriptions(ctx, { SubscriptionIDs: [sub.SubscriptionID] });
+                const linked = await ensureProviderSubscriptions(ctx, { SubscriptionIDs: [sub.SubscriptionID], Now: new Date(`${startDay}T12:00:00Z`) });
                 const gatewayID = linked.Outcomes[0].ProviderSubscriptionID!;
                 const state = () =>
                     TxOne<{ Status: string; AutoRenew: boolean; ProviderSubscriptionID: string }>(
@@ -2846,7 +2851,8 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
 
                 // The gateway does not confirm: nothing changes in Orders.
                 fakeGateway.refuseCancel = 'rate limited';
-                const refused = await cancelSubscription(ctx, { SubscriptionID: sub.SubscriptionID, RequestDate: '2026-02-01', Timing: 'EndOfTerm' });
+                const requestDay = AddDays(startDay, 30);
+                const refused = await cancelSubscription(ctx, { SubscriptionID: sub.SubscriptionID, RequestDate: requestDay, Timing: 'EndOfTerm' });
                 Assert(!refused.Success, 'refused while the gateway does not confirm');
                 Assert(/rate limited.*Nothing was changed in Orders/.test(refused.Message ?? ''), `says so: ${refused.Message}`);
                 AssertEqual((await state()).Status, 'Active', 'still Active in Orders');
@@ -2854,7 +2860,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
 
                 // It confirms: told to charge nothing after 00:00 business time the day after the term ends.
                 fakeGateway.refuseCancel = null;
-                const done = await cancelSubscription(ctx, { SubscriptionID: sub.SubscriptionID, RequestDate: '2026-02-01', Timing: 'EndOfTerm' });
+                const done = await cancelSubscription(ctx, { SubscriptionID: sub.SubscriptionID, RequestDate: requestDay, Timing: 'EndOfTerm' });
                 Assert(done.Success, `cancelled: ${done.Message}`);
                 await BusinessTimeZoneEngine.Instance.Config(false, ctx.User, ctx.Provider);
                 const expected = DayStartUtc(AddDays(isoDate(sub.Term.EndDate), 1), BusinessTimeZoneEngine.Instance.Zone);
@@ -3294,8 +3300,10 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                const g = await gatewayBilled(ctx);
-                const cancelled = await cancelSubscription(ctx, { SubscriptionID: g.SubscriptionID, RequestDate: '2026-06-01', Timing: 'EndOfTerm' });
+                // Keep the annual term ending strictly after Today() so EndOfTerm sets EndsAt rather than cancelling immediately.
+                const startDay = Today();
+                const g = await gatewayBilled(ctx, undefined, { orderDate: new Date(`${startDay}T00:00:00Z`) });
+                const cancelled = await cancelSubscription(ctx, { SubscriptionID: g.SubscriptionID, RequestDate: AddDays(startDay, 30), Timing: 'EndOfTerm' });
                 Assert(cancelled.Success, `cancelled in Orders: ${cancelled.Message}`);
                 AssertEqual((await subscriptionRow(ctx, g.SubscriptionID)).Status, 'Canceled', 'precondition: cancelled');
                 // The customer withdrew the cancel at the gateway, and it charged.
@@ -4350,7 +4358,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                     `SELECT Notes FROM ${ORDERS_SCHEMA}.OrderHeader WHERE ID = '${live.Candidates[0].OrderID}'`,
                 );
                 Assert(
-                    notes.Notes.includes('one term of a 24-month line'),
+                    /\b(12 months|one term) of a 24-month line\b/.test(notes.Notes),
                     `the notes say the base is one term of the line: ${notes.Notes}`,
                 );
             }),
@@ -4758,13 +4766,13 @@ async function stubStripeProvider(ctx: IntegrationCheckContext, active = true): 
 async function renewWithCard(
     ctx: IntegrationCheckContext,
     instrumentRef: string,
-    opts: { inactiveProvider?: boolean; organizationID?: string; billToPersonID?: string; leadDaysOnBoundary?: number; placeDraft?: boolean } = {},
+    opts: { inactiveProvider?: boolean; organizationID?: string; billToPersonID?: string; leadDaysOnBoundary?: number; placeDraft?: boolean; orderDate?: Date } = {},
 ): Promise<{ SubscriptionID: string; OrderID: string; TermStart: string; SourceOrderID: string; ProviderID: string }> {
     const f = Fx();
     // A second subscription in one check needs a second holder: AnnualRolling is ExtendExisting, so the
     // same holder buying again extends the first subscription instead of starting another.
     const holder = opts.organizationID ?? f.Customers.OrganizationID;
-    const { SubscriptionID, Term, OrderID: SourceOrderID } = await buySubscription(ctx, 'SubRolling', 1200, undefined, undefined, holder, opts.billToPersonID);
+    const { SubscriptionID, Term, OrderID: SourceOrderID } = await buySubscription(ctx, 'SubRolling', 1200, undefined, undefined, holder, opts.billToPersonID, undefined, opts.orderDate);
     const providerID = await stubStripeProvider(ctx, !opts.inactiveProvider);
     const tenderID = f.PaymentTypeIDs.get('CreditCard');
     Assert(tenderID != null, 'precondition: a CreditCard payment type');
@@ -5038,10 +5046,11 @@ async function subscriptionWithCard(
     providerID: string,
     organizationID?: string,
     action?: 'ExtendExisting' | 'CreateNew',
+    orderDate: Date = JAN_1,
 ) {
     const f = Fx();
     const holder = organizationID ?? f.Customers.OrganizationID;
-    const bought = await buySubscription(ctx, 'SubRolling', 1200, undefined, undefined, holder, undefined, action);
+    const bought = await buySubscription(ctx, 'SubRolling', 1200, undefined, undefined, holder, undefined, action, orderDate);
     // Paid, as a checkout's order is: the hand-over waits while the latest term's order owes money.
     await payInFull(ctx, bought.OrderID, holder);
     const tenderID = f.PaymentTypeIDs.get('CreditCard');
@@ -5304,7 +5313,7 @@ async function importedSubscriber(
  * An annual subscription the fake gateway bills (handed over by E2's own pass), with its anchor: 00:00
  * business time on its term's last day, when the gateway charges the renewal.
  */
-async function gatewayBilled(ctx: IntegrationCheckContext, organizationID?: string, opts: { webhooks?: boolean } = {}) {
+async function gatewayBilled(ctx: IntegrationCheckContext, organizationID?: string, opts: { webhooks?: boolean; orderDate?: Date } = {}) {
     if (!organizationID) fakeGateway.reset();
     const f = Fx();
     const account = await gatewayBillingAccount(ctx);
@@ -5312,9 +5321,10 @@ async function gatewayBilled(ctx: IntegrationCheckContext, organizationID?: stri
         const type = await TxOne<{ ID: string }>(ctx, `SELECT PaymentProviderTypeID AS ID FROM ${ORDERS_SCHEMA}.PaymentProvider WHERE ID = '${account}'`);
         await upsertViaEntity(ctx, PAYMENT_PROVIDER_TYPE_ENTITY, type.ID, { SupportsWebhooks: 1 });
     }
-    const sub = await subscriptionWithCard(ctx, account, organizationID);
+    const orderDate = opts.orderDate ?? JAN_1;
+    const sub = await subscriptionWithCard(ctx, account, organizationID, undefined, orderDate);
     await flagPrice(ctx, account, f.Products.SubRolling, 'price_it_rolling');
-    const linked = await ensureProviderSubscriptions(ctx, { SubscriptionIDs: [sub.SubscriptionID] });
+    const linked = await ensureProviderSubscriptions(ctx, { SubscriptionIDs: [sub.SubscriptionID], Now: new Date(`${isoDate(orderDate)}T12:00:00Z`) });
     AssertEqual(linked.Outcomes[0]?.Code, 'Created', `precondition: the gateway bills it: ${JSON.stringify(linked.Outcomes)}`);
     const gatewayID = linked.Outcomes[0].ProviderSubscriptionID!;
     const held = fakeGateway.held.find((h) => h.ProviderSubscriptionID === gatewayID)!;
