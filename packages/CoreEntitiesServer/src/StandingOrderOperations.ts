@@ -29,6 +29,7 @@ import {
     OrdersPauseStandingOrdersForSignalOperation as OrdersPauseStandingOrdersForSignalOperationBase,
     OrdersResolveStandingOrderHoldOperation as OrdersResolveStandingOrderHoldOperationBase,
     OrdersRunStandingOrdersOperation as OrdersRunStandingOrdersOperationBase,
+    PropagateStandingOrderGiftNotes,
     type OrdersPauseStandingOrdersForSignalInput,
     type OrdersPauseStandingOrdersForSignalOutput,
     type OrdersResolveStandingOrderHoldInput,
@@ -853,11 +854,24 @@ export class RunStandingOrdersOperation extends OrdersRunStandingOrdersOperation
                 order.PaymentTermsTypeID = g.PaymentTermsTypeID;
             }
 
-            for (const { Item } of shippableItems) {
+            const propagatedGiftNotes = PropagateStandingOrderGiftNotes(
+                shippableItems.map(({ Item }) => ({
+                    Header: Item.StandingOrder,
+                    Line: Item.Line,
+                })),
+            );
+            order.GiftMessage = propagatedGiftNotes.OrderHeader.GiftMessage;
+            order.GiftCardSignature = propagatedGiftNotes.OrderHeader.GiftCardSignature;
+
+            for (let idx = 0; idx < shippableItems.length; idx++) {
+                const { Item } = shippableItems[idx];
+                const lineGift = propagatedGiftNotes.OrderLines[idx];
                 const line = await order.Lines.Create();
                 line.ProductID = Item.Product.ID;
                 line.Quantity = Number(Item.Line.Quantity);
                 line.ShipToAddressID = g.ShipToAddressID;
+                line.GiftMessage = lineGift.GiftMessage;
+                line.GiftCardSignature = lineGift.GiftCardSignature;
             }
 
             if (!(await order.Save())) {

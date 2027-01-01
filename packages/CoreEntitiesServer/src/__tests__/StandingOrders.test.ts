@@ -2093,4 +2093,128 @@ describe('StandingOrder orchestration & server guards (F-7, F-10, F-26, F-27)', 
         expect(openSpy).toHaveBeenCalledTimes(1);
         expect(rMultiDecl.Output?.Failures).toHaveLength(2);
     });
+
+    it('propagates StandingOrder and StandingOrderLine GiftMessage & GiftCardSignature to generated OrderHeader and OrderLines', async () => {
+        const { OrderPricingService, OrdersEngine } = await import('@mj-biz-apps/orders-entities');
+        const SO_1 = '11111111-1111-4111-8111-111111111181';
+        const SO_2 = '11111111-1111-4111-8111-111111111182';
+        const SOL_1 = '22222222-2222-4222-8222-222222222281';
+        const SOL_2 = '22222222-2222-4222-8222-222222222282';
+        const PROD_ED1 = '33333333-3333-4333-8333-333333333381';
+        const PROD_ED2 = '33333333-3333-4333-8333-333333333382';
+        const PROD_B1 = '33333333-3333-4333-8333-333333333383';
+        const PROD_B2 = '33333333-3333-4333-8333-333333333384';
+        const ADDR_ID = '44444444-4444-4444-8444-444444444481';
+        const COMP_ID = '55555555-5555-4555-8555-555555555581';
+        const ORG_ID = '66666666-6666-4666-8666-666666666681';
+        const ORDER_ID = '77777777-7777-4777-8777-777777777781';
+
+        vi.spyOn(OrdersEngine.Instance, 'Config').mockResolvedValue(true as never);
+        vi.spyOn(OrdersEngine.Instance, 'Products', 'get').mockReturnValue([
+            { ID: PROD_ED1, Name: 'Guide 1e', Status: 'Active', EditionNumber: 1, SuccessorProductID: PROD_ED2, AvailableFrom: null, AvailableTo: null, IsSellableNew: true },
+            { ID: PROD_ED2, Name: 'Guide 2e', Status: 'Active', EditionNumber: 2, SuccessorProductID: null, AvailableFrom: null, AvailableTo: null, IsSellableNew: true },
+            { ID: PROD_B1, Name: 'Atlas 1e', Status: 'Active', EditionNumber: 1, SuccessorProductID: PROD_B2, AvailableFrom: null, AvailableTo: null, IsSellableNew: true },
+            { ID: PROD_B2, Name: 'Atlas 2e', Status: 'Active', EditionNumber: 2, SuccessorProductID: null, AvailableFrom: null, AvailableTo: null, IsSellableNew: true },
+        ] as never);
+        vi.spyOn(OrderPricingService.prototype, 'Price').mockImplementation(async (ctx) => {
+            for (const l of ctx.Lines) l.UnitPrice = 50;
+            return {} as never;
+        });
+
+        const makeRunProvider = (sos: Array<Record<string, unknown>>, lines: Array<Record<string, unknown>>) => {
+            const createdOrders: Array<{ Header: Record<string, unknown>; Lines: Array<Record<string, unknown>> }> = [];
+            const provider = {
+                EntityByName: () => undefined,
+                GetEntityObject: vi.fn().mockImplementation(async (name: string) => {
+                    if (name === 'MJ_BizApps_Orders: Order Headers') {
+                        const lineItems: Array<Record<string, unknown>> = [];
+                        const hdr: Record<string, unknown> = {
+                            ID: ORDER_ID,
+                            OrderNumber: 'ORD-SO-GIFT',
+                            NewRecord: vi.fn(),
+                            Save: vi.fn().mockResolvedValue(true),
+                            Lines: {
+                                Items: lineItems,
+                                Create: vi.fn().mockImplementation(async () => {
+                                    const row: Record<string, unknown> = { ID: `ol-${lineItems.length + 1}` };
+                                    lineItems.push(row);
+                                    return row;
+                                }),
+                            },
+                        };
+                        createdOrders.push({ Header: hdr, Lines: lineItems });
+                        return hdr;
+                    }
+                    return { ID: 'stub-id', NewRecord: vi.fn(), Save: vi.fn().mockResolvedValue(true) };
+                }),
+                RunView: vi.fn().mockImplementation(async (p: { EntityName: string }) => {
+                    if (p.EntityName === 'MJ_BizApps_Orders: Standing Orders') return { Success: true, Results: sos };
+                    if (p.EntityName === 'MJ_BizApps_Orders: Standing Order Lines') return { Success: true, Results: lines };
+                    if (p.EntityName === 'MJ_BizApps_Orders: Standing Order Fulfillments') return { Success: true, Results: [] };
+                    return { Success: true, Results: [] };
+                }),
+            } as unknown as IMetadataProvider;
+            return { provider, createdOrders };
+        };
+
+        const runOp = new RunStandingOrdersOperation();
+        const mockUser = { ID: 'u-1', Name: 'Tester', Email: 't@example.com' } as UserInfo;
+
+        // Case 1: Single standing order with header defaults + line 1 inheriting + line 2 overriding
+        const soSingle = {
+            ID: SO_1,
+            StandingOrderNumber: 'SO-GIFT-1',
+            CompanyID: COMP_ID,
+            BillToOrganizationID: ORG_ID,
+            BillToPersonID: null,
+            ShipToAddressID: ADDR_ID,
+            IsFreeOrder: true,
+            FreeOrderReason: 'Complimentary leadership edition',
+            CustomerPaymentMethodID: null,
+            PaymentTermsTypeID: null,
+            Status: 'Active',
+            StartDate: '2025-01-01',
+            EndDate: null,
+            MaxEditions: null,
+            GiftMessage: 'Welcome to the board!',
+            GiftCardSignature: '— Association Leadership',
+            Save: vi.fn().mockResolvedValue(true),
+        };
+        const singleLines = [
+            { ID: SOL_1, StandingOrderID: SO_1, LineNumber: 1, TrackedProductID: PROD_ED1, Quantity: 1, IncludeCurrentEdition: false, GiftMessage: null, GiftCardSignature: null },
+            { ID: SOL_2, StandingOrderID: SO_1, LineNumber: 2, TrackedProductID: PROD_B1, Quantity: 1, IncludeCurrentEdition: false, GiftMessage: 'Special atlas note!', GiftCardSignature: '— Research Desk' },
+        ];
+        const { provider: prov1, createdOrders: orders1 } = makeRunProvider([soSingle], singleLines);
+        const res1 = await runOp.ExecuteServer(
+            { StandingOrderIDs: [SO_1], AsOfDate: '2026-06-15', Preview: false },
+            { provider: prov1, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(res1.Output?.Success).toBe(true);
+        expect(orders1).toHaveLength(1);
+        expect(orders1[0].Header.GiftMessage).toBe('Welcome to the board!');
+        expect(orders1[0].Header.GiftCardSignature).toBe('— Association Leadership');
+        expect(orders1[0].Lines[0].GiftMessage).toBeNull();
+        expect(orders1[0].Lines[0].GiftCardSignature).toBeNull();
+        expect(orders1[0].Lines[1].GiftMessage).toBe('Special atlas note!');
+        expect(orders1[0].Lines[1].GiftCardSignature).toBe('— Research Desk');
+
+        // Case 2: Combined order across 2 standing orders with divergent header gift messages -> zero cross-leakage!
+        const soA = { ...soSingle, ID: SO_1, GiftMessage: 'Welcome A', GiftCardSignature: '— Shared Team' };
+        const soB = { ...soSingle, ID: SO_2, StandingOrderNumber: 'SO-GIFT-2', GiftMessage: null, GiftCardSignature: '— Shared Team' };
+        const combinedLines = [
+            { ID: SOL_1, StandingOrderID: SO_1, LineNumber: 1, TrackedProductID: PROD_ED1, Quantity: 1, IncludeCurrentEdition: false, GiftMessage: null, GiftCardSignature: null },
+            { ID: SOL_2, StandingOrderID: SO_2, LineNumber: 1, TrackedProductID: PROD_B1, Quantity: 1, IncludeCurrentEdition: false, GiftMessage: null, GiftCardSignature: null },
+        ];
+        const { provider: prov2, createdOrders: orders2 } = makeRunProvider([soA, soB], combinedLines);
+        const res2 = await runOp.ExecuteServer(
+            { StandingOrderIDs: [SO_1, SO_2], AsOfDate: '2026-06-15', Preview: false },
+            { provider: prov2, user: mockUser, emitProgress: () => undefined },
+        );
+        expect(res2.Output?.Success).toBe(true);
+        expect(orders2).toHaveLength(1);
+        expect(orders2[0].Header.GiftMessage).toBeNull();
+        expect(orders2[0].Header.GiftCardSignature).toBe('— Shared Team');
+        expect(orders2[0].Lines[0].GiftMessage).toBe('Welcome A');
+        expect(orders2[0].Lines[1].GiftMessage).toBeNull();
+    });
 });

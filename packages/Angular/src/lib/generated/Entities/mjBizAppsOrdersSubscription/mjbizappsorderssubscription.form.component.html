@@ -184,14 +184,6 @@
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
-            FieldName="RetainPaymentScheduleOnRenewal"
-            Type="checkbox"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
             FieldName="CancelAtPeriodEnd"
             Type="checkbox"
             [EditMode]="EditMode"
@@ -209,7 +201,15 @@
             [Record]="record"
             [ShowLabel]="true"
             FieldName="CancelNoticeReason"
-            Type="textarea"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="RetainPaymentScheduleOnRenewal"
+            Type="checkbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>

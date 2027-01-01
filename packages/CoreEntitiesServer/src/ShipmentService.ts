@@ -27,8 +27,10 @@ import type { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
 import {
     BuildAddressSnapshot,
     LoadOrdersEngine,
+    NormalizeGiftText,
     OrdersEngine,
     ParseAddressSnapshot,
+    ResolveEffectiveGiftNote,
     type OrderAddressSnapshot,
     type OrdersCancelShipmentOutput,
     type OrdersCreateShipmentLabelsInput,
@@ -220,6 +222,7 @@ export function UseShippingFileStorage(adapter: ShippingFileStorageAdapter | nul
 
 function escapeHtml(value: string | number | null | undefined): string {
     return String(value ?? '')
+        .replace(/\0/g, '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -235,27 +238,59 @@ const DEFAULT_PACKING_SLIP_TEMPLATE = `<!DOCTYPE html>
   <div>Order {{ OrderNumber }} · Package {{ PackageSequence }} of {{ PackageCount }}</div>
   <div><strong>{{ CarrierName }}</strong> · Tracking: {{ TrackingNumber }}</div>
   <div><strong>Ship To:</strong><br/>{{ ShipToName }}<br/>{{ ShipToAddressText }}</div>
+  {% if HasGiftNote %}
+  <div class="gift-card">
+    <div class="gift-card__label">Gift Note</div>
+    {% if GiftMessage %}<p class="gift-card__message">{{ GiftMessage }}</p>{% endif %}
+    {% if GiftCardSignature %}<div class="gift-card__signature">{{ GiftCardSignature }}</div>{% endif %}
+  </div>
+  {% endif %}
   <table>
     <thead><tr><th>Line</th><th>SKU</th><th>Product</th><th>Qty in Box</th></tr></thead>
     <tbody>
       {% for line in Lines %}
-      <tr><td>{{ line.LineNumber }}</td><td>{{ line.SKU }}</td><td>{{ line.ProductName }}</td><td>{{ line.Quantity }}</td></tr>
+      <tr>
+        <td>{{ line.LineNumber }}</td>
+        <td>{{ line.SKU }}</td>
+        <td>{{ line.ProductName }}{% if line.HasLineGiftOverride %}<div class="line-gift">{% if line.GiftMessage %}<div>{{ line.GiftMessage }}</div>{% endif %}{% if line.GiftCardSignature %}<div class="line-gift__sig">{{ line.GiftCardSignature }}</div>{% endif %}</div>{% endif %}</td>
+        <td>{{ line.Quantity }}</td>
+      </tr>
       {% endfor %}
     </tbody>
   </table>
 </body>
 </html>`;
 
-interface PackingSlipLineView {
+export interface PackingSlipLineView {
     LineNumber: number;
     SKU: string;
     ProductName: string;
     Quantity: number;
+    GiftMessage?: string | null;
+    GiftCardSignature?: string | null;
+    HasGiftNote?: boolean;
+    HasLineGiftOverride?: boolean;
+}
+
+/**
+ * Resolve innermost-first `{% if key %}...{% endif %}` blocks against a fixed boolean flag map.
+ * Evaluated strictly BEFORE substituting user strings so user data can never inject template syntax.
+ */
+function renderTemplateConditionals(template: string, flags: Readonly<Record<string, boolean>>): string {
+    const pattern = /\{%\s*if\s+([\w.]+)\s*%\}((?:(?!\{%\s*if\b)[\s\S])*?)\{%\s*endif\s*%\}/g;
+    let current = template;
+    let prev: string;
+    do {
+        prev = current;
+        current = current.replace(pattern, (_m, key: string, body: string) => (flags[key] ? body : ''));
+    } while (current !== prev);
+    return current;
 }
 
 /**
  * Render the shipped `'Orders: Standard Packing Slip'` Nunjucks-style template with strict HTML escaping
- * on every interpolated value and every `OrderShipmentLine` row (F-2).
+ * on every interpolated value (including order-level and per-line `GiftMessage` / `GiftCardSignature`)
+ * and single-pass substitution so user data can never be re-evaluated as template directives (F-2).
  */
 export function RenderPackingSlipTemplate(
     templateText: string,
@@ -267,9 +302,22 @@ export function RenderPackingSlipTemplate(
         TrackingNumber: string;
         ShipToName: string;
         ShipToAddressText: string;
+        GiftMessage?: string | null;
+        GiftCardSignature?: string | null;
+        HasGiftNote?: boolean;
         Lines: readonly PackingSlipLineView[];
     },
 ): string {
+    const headerGiftMessage = NormalizeGiftText(vars.GiftMessage);
+    const headerGiftSignature = NormalizeGiftText(vars.GiftCardSignature);
+    const headerHasGiftNote = vars.HasGiftNote ?? Boolean(headerGiftMessage || headerGiftSignature);
+
+    const headerFlags: Record<string, boolean> = {
+        HasGiftNote: headerHasGiftNote,
+        GiftMessage: Boolean(headerGiftMessage),
+        GiftCardSignature: Boolean(headerGiftSignature),
+    };
+
     const scalarMap: Record<string, string> = {
         OrderNumber: escapeHtml(vars.OrderNumber),
         PackageSequence: escapeHtml(vars.PackageSequence),
@@ -278,21 +326,56 @@ export function RenderPackingSlipTemplate(
         TrackingNumber: escapeHtml(vars.TrackingNumber),
         ShipToName: escapeHtml(vars.ShipToName),
         ShipToAddressText: escapeHtml(vars.ShipToAddressText),
+        GiftMessage: escapeHtml(headerGiftMessage ?? ''),
+        GiftCardSignature: escapeHtml(headerGiftSignature ?? ''),
     };
 
-    const withLoop = templateText.replace(
+    // 1. Render each `{% for line in Lines %}` block independently and replace with opaque tokens
+    //    so user-supplied strings inside line rows are never re-processed by outer scalar passes.
+    const renderedLoops: string[] = [];
+    const withoutLoops = templateText.replace(
         /\{%\s*for\s+line\s+in\s+Lines\s*%\}([\s\S]*?)\{%\s*endfor\s*%\}/g,
-        (_m, rowTpl: string) =>
-            vars.Lines.map((line) =>
-                rowTpl
-                    .replace(/\{\{\s*line\.LineNumber\s*\}\}/g, escapeHtml(line.LineNumber))
-                    .replace(/\{\{\s*line\.SKU\s*\}\}/g, escapeHtml(line.SKU))
-                    .replace(/\{\{\s*line\.ProductName\s*\}\}/g, escapeHtml(line.ProductName))
-                    .replace(/\{\{\s*line\.Quantity\s*\}\}/g, escapeHtml(line.Quantity)),
-            ).join(''),
+        (_m, rowTpl: string) => {
+            const rendered = vars.Lines.map((line) => {
+                const lineGiftMessage = NormalizeGiftText(line.GiftMessage);
+                const lineGiftSignature = NormalizeGiftText(line.GiftCardSignature);
+                const lineHasGiftNote = line.HasGiftNote ?? Boolean(lineGiftMessage || lineGiftSignature);
+                const lineHasOverride =
+                    line.HasLineGiftOverride ??
+                    (lineHasGiftNote &&
+                        (lineGiftMessage !== headerGiftMessage || lineGiftSignature !== headerGiftSignature));
+
+                const lineFlags: Record<string, boolean> = {
+                    ...headerFlags,
+                    'line.GiftMessage': Boolean(lineGiftMessage),
+                    'line.GiftCardSignature': Boolean(lineGiftSignature),
+                    'line.HasGiftNote': lineHasGiftNote,
+                    'line.HasLineGiftOverride': lineHasOverride,
+                };
+                const lineValues: Record<string, string> = {
+                    LineNumber: escapeHtml(line.LineNumber),
+                    SKU: escapeHtml(line.SKU),
+                    ProductName: escapeHtml(line.ProductName),
+                    Quantity: escapeHtml(line.Quantity),
+                    GiftMessage: escapeHtml(lineGiftMessage ?? ''),
+                    GiftCardSignature: escapeHtml(lineGiftSignature ?? ''),
+                };
+
+                const condResolved = renderTemplateConditionals(rowTpl, lineFlags);
+                return condResolved.replace(/\{\{\s*line\.(\w+)\s*\}\}/g, (_lm, field: string) => lineValues[field] ?? '');
+            }).join('');
+
+            const tokenIndex = renderedLoops.push(rendered) - 1;
+            return `\u0000PACKING_SLIP_LOOP_${tokenIndex}\u0000`;
+        },
     );
 
-    return withLoop.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, key: string) => scalarMap[key] ?? '');
+    // 2. Evaluate outer conditionals, then substitute outer scalars in a single pass.
+    const outerCond = renderTemplateConditionals(withoutLoops, headerFlags);
+    const outerRendered = outerCond.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, key: string) => scalarMap[key] ?? '');
+
+    // 3. Splice rendered loop HTML back without interpreting replacement `$` patterns.
+    return outerRendered.replace(/\u0000PACKING_SLIP_LOOP_(\d+)\u0000/g, (_m, idx: string) => renderedLoops[Number(idx)] ?? '');
 }
 
 async function loadPackingSlipTemplateText(provider: IMetadataProvider, user: UserInfo): Promise<string> {
@@ -2641,7 +2724,7 @@ export async function GetShipmentDocuments(
             {
                 EntityName: ORDER_HEADER_ENTITY,
                 ExtraFilter: `ID IN (${orderIDsQuoted})`,
-                Fields: ['ID', 'OrderNumber'],
+                Fields: ['ID', 'OrderNumber', 'GiftMessage', 'GiftCardSignature'],
                 IgnoreMaxRows: true,
                 ResultType: 'simple',
             },
@@ -2655,7 +2738,7 @@ export async function GetShipmentDocuments(
             {
                 EntityName: ORDER_LINE_ENTITY,
                 ExtraFilter: `OrderHeaderID IN (${orderIDsQuoted})`,
-                Fields: ['ID', 'OrderHeaderID', 'LineNumber', 'ProductID'],
+                Fields: ['ID', 'OrderHeaderID', 'LineNumber', 'ProductID', 'GiftMessage', 'GiftCardSignature'],
                 IgnoreMaxRows: true,
                 ResultType: 'simple',
             },
@@ -2670,11 +2753,29 @@ export async function GetShipmentDocuments(
         user,
     );
 
+    const orderByID = new Map(
+        (
+            (ordersRes?.Results ?? []) as Array<{
+                ID: string;
+                OrderNumber: string;
+                GiftMessage?: string | null;
+                GiftCardSignature?: string | null;
+            }>
+        ).map((o) => [o.ID.toLowerCase(), o]),
+    );
     const orderNumByID = new Map(
-        ((ordersRes?.Results ?? []) as Array<{ ID: string; OrderNumber: string }>).map((o) => [o.ID.toLowerCase(), o.OrderNumber]),
+        Array.from(orderByID.entries()).map(([k, o]) => [k, o.OrderNumber]),
     );
     const orderLineByID = new Map(
-        ((orderLinesRes?.Results ?? []) as Array<{ ID: string; LineNumber: number; ProductID: string }>).map((l) => [l.ID.toLowerCase(), l]),
+        (
+            (orderLinesRes?.Results ?? []) as Array<{
+                ID: string;
+                LineNumber: number;
+                ProductID: string;
+                GiftMessage?: string | null;
+                GiftCardSignature?: string | null;
+            }>
+        ).map((l) => [l.ID.toLowerCase(), l]),
     );
     const shipLinesByShipID = new Map<string, Array<{ OrderLineID: string; Quantity: number }>>();
     for (const sl of (shipLinesRes?.Results ?? []) as Array<{ OrderShipmentID: string; OrderLineID: string; Quantity: number }>) {
@@ -2769,15 +2870,21 @@ export async function GetShipmentDocuments(
 
         let slipHtml: string | null = null;
         if (includeSlips) {
+            const orderHeader = orderByID.get(s.OrderHeaderID.toLowerCase());
             const boxLines = (shipLinesByShipID.get(s.ID.toLowerCase()) ?? [])
                 .map((sl): PackingSlipLineView => {
                     const ol = orderLineByID.get(sl.OrderLineID.toLowerCase());
                     const prod = ol?.ProductID ? OrdersEngine.Instance.ProductByID(ol.ProductID) : undefined;
+                    const effectiveGift = ResolveEffectiveGiftNote(ol, orderHeader);
                     return {
                         LineNumber: ol?.LineNumber ?? 0,
                         SKU: prod?.SKU ?? '',
                         ProductName: prod?.Name ?? ol?.ProductID ?? sl.OrderLineID,
                         Quantity: Number(sl.Quantity ?? 0),
+                        GiftMessage: effectiveGift.GiftMessage,
+                        GiftCardSignature: effectiveGift.GiftCardSignature,
+                        HasGiftNote: effectiveGift.HasGiftNote,
+                        HasLineGiftOverride: effectiveGift.IsMessageFromLine || effectiveGift.IsSignatureFromLine,
                     };
                 })
                 .sort((a, b) => a.LineNumber - b.LineNumber);
@@ -2793,13 +2900,15 @@ export async function GetShipmentDocuments(
 
             const totalPkgs = Math.max(packageCountByOrder.get(s.OrderHeaderID.toLowerCase()) ?? 1, Number(s.PackageSequence ?? 1));
             slipHtml = RenderPackingSlipTemplate(templateText, {
-                OrderNumber: orderNumByID.get(s.OrderHeaderID.toLowerCase()) ?? s.OrderHeaderID,
+                OrderNumber: orderHeader?.OrderNumber ?? s.OrderHeaderID,
                 PackageSequence: Number(s.PackageSequence ?? 1),
                 PackageCount: totalPkgs,
                 CarrierName: s.CarrierCode ?? 'Carrier',
                 TrackingNumber: s.TrackingNumber ?? 'Pending',
                 ShipToName: rawSnapObj.RecipientName ?? 'Recipient',
                 ShipToAddressText: addrText,
+                GiftMessage: NormalizeGiftText(orderHeader?.GiftMessage),
+                GiftCardSignature: NormalizeGiftText(orderHeader?.GiftCardSignature),
                 Lines: boxLines,
             });
             mergedHtmlParts.push(`<section class="packing-slip-page" style="page-break-after:always;">${slipHtml}</section>`);

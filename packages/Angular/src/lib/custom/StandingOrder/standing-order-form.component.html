@@ -637,6 +637,68 @@
                             </div>
                         }
                     </article>
+
+                    <article class="mjo-so-card" data-testid="standing-order-gift-note-card">
+                        <header class="mjo-so-card__head">
+                            <div class="mjo-so-card__title-row">
+                                <span class="mjo-so-card__icon" aria-hidden="true"><i class="fa-solid fa-gift"></i></span>
+                                <div>
+                                    <h2 class="mjo-so-card__title">Gift Note Defaults</h2>
+                                    <p class="mjo-so-card__sub">Propagated to generated orders for follow-up shipments unless overridden on a tracked series line.</p>
+                                </div>
+                            </div>
+                        </header>
+
+                        @if (!EditMode) {
+                            <dl class="mjo-so-dl mjo-so-dl--compact">
+                                <div class="mjo-so-dl__item">
+                                    <dt>Gift Message</dt>
+                                    <dd class="mjo-so-multiline">
+                                        @if (record.GiftMessage) {
+                                            {{ record.GiftMessage }}
+                                        } @else {
+                                            <span class="mjo-so-muted">None</span>
+                                        }
+                                    </dd>
+                                </div>
+                                <div class="mjo-so-dl__item">
+                                    <dt>Gift Card Signature</dt>
+                                    <dd>
+                                        @if (record.GiftCardSignature) {
+                                            {{ record.GiftCardSignature }}
+                                        } @else {
+                                            <span class="mjo-so-muted">None</span>
+                                        }
+                                    </dd>
+                                </div>
+                            </dl>
+                        } @else {
+                            <div class="mjo-so-edit-grid">
+                                <label class="mjo-so-field mjo-so-field--span2">
+                                    <span class="mjo-so-field__label">Gift Message</span>
+                                    <textarea
+                                        class="mjo-so-textarea"
+                                        rows="3"
+                                        [attr.maxlength]="GiftMessageMaxLength"
+                                        [ngModel]="record.GiftMessage ?? ''"
+                                        (ngModelChange)="SetHeaderGiftField('GiftMessage', $event)"
+                                        placeholder="Optional default gift message for generated shipments"
+                                        data-testid="so-gift-message-input"></textarea>
+                                </label>
+                                <label class="mjo-so-field mjo-so-field--span2">
+                                    <span class="mjo-so-field__label">Gift Card Signature</span>
+                                    <input
+                                        type="text"
+                                        class="mjo-so-input"
+                                        [attr.maxlength]="GiftCardSignatureMaxLength"
+                                        [ngModel]="record.GiftCardSignature ?? ''"
+                                        (ngModelChange)="SetHeaderGiftField('GiftCardSignature', $event)"
+                                        placeholder="Optional default sender signature (e.g., — Executive Team)"
+                                        data-testid="so-gift-signature-input" />
+                                </label>
+                            </div>
+                        }
+                    </article>
                 </div>
             </div>
         }
@@ -693,6 +755,14 @@
                                             <button type="button" class="mjo-so-link mjo-so-prod-cell" (click)="OpenProduct(line.TrackedProductID, $event)">
                                                 {{ line.TrackedProduct || ProductNameByID(line.TrackedProductID) }}
                                             </button>
+                                            @if (HasLineGiftOverride(line)) {
+                                                <div class="mjo-so-gift-badge">
+                                                    <span class="mjo-so-chip mjo-so-chip--info">
+                                                        <i class="fa-solid fa-gift" aria-hidden="true"></i>
+                                                        Custom gift note
+                                                    </span>
+                                                </div>
+                                            }
                                         </td>
                                         <td class="is-num mjo-so-tabular">
                                             <strong>{{ line.Quantity }}</strong>
@@ -835,6 +905,31 @@
                                                         <label class="mjo-so-field">
                                                             <span class="mjo-so-field__label">End Date Override</span>
                                                             <input type="date" class="mjo-so-input" [ngModel]="FormatDateInput(line.EndDate)" (ngModelChange)="SetLineDate(line, 'EndDate', $event)" aria-label="Line End Date" />
+                                                        </label>
+
+                                                        <label class="mjo-so-field mjo-so-field--span2">
+                                                            <span class="mjo-so-field__label">Gift Message Override</span>
+                                                            <textarea
+                                                                class="mjo-so-textarea"
+                                                                rows="2"
+                                                                [attr.maxlength]="GiftMessageMaxLength"
+                                                                [ngModel]="line.GiftMessage ?? ''"
+                                                                (ngModelChange)="SetLineGiftField(line, 'GiftMessage', $event)"
+                                                                [placeholder]="LineGiftMessagePlaceholder"
+                                                                aria-label="Line Gift Message Override"
+                                                                data-testid="so-line-gift-message-input"></textarea>
+                                                        </label>
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Gift Card Signature Override</span>
+                                                            <input
+                                                                type="text"
+                                                                class="mjo-so-input"
+                                                                [attr.maxlength]="GiftCardSignatureMaxLength"
+                                                                [ngModel]="line.GiftCardSignature ?? ''"
+                                                                (ngModelChange)="SetLineGiftField(line, 'GiftCardSignature', $event)"
+                                                                [placeholder]="LineGiftSignaturePlaceholder"
+                                                                aria-label="Line Gift Card Signature Override"
+                                                                data-testid="so-line-gift-signature-input" />
                                                         </label>
 
                                                         @if (line.Status === 'Paused') {

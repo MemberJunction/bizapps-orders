@@ -161,8 +161,8 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'billcom-rail': 21,
     'service-period-lock': 6,
     'free-orders': 5,
-    shipping: 9,
-    'standing-orders': 10,
+    shipping: 10,
+    'standing-orders': 11,
 };
 
 /**

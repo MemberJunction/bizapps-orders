@@ -575,7 +575,8 @@ button.mjo-so-mode-card:hover:not(.is-selected) {
 }
 
 .mjo-so-input,
-.mjo-so-select {
+.mjo-so-select,
+.mjo-so-textarea {
     width: 100%;
     box-sizing: border-box;
     padding: 8px 10px;
@@ -588,10 +589,23 @@ button.mjo-so-mode-card:hover:not(.is-selected) {
     line-height: 1.35;
 }
 
+.mjo-so-textarea {
+    resize: vertical;
+}
+
 .mjo-so-input:focus,
-.mjo-so-select:focus {
+.mjo-so-select:focus,
+.mjo-so-textarea:focus {
     outline: 2px solid color-mix(in srgb, var(--mj-brand-primary) 30%, transparent);
     border-color: var(--mj-brand-primary);
+}
+
+.mjo-so-multiline {
+    white-space: pre-line;
+}
+
+.mjo-so-gift-badge {
+    margin-top: 4px;
 }
 
 .mjo-so-field ::ng-deep .mj-forms-field {

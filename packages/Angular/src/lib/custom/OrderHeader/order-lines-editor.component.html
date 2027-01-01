@@ -696,6 +696,8 @@
         [Dimensions]="DimensionCatalog"
         [StampedTags]="StampedTagsFor(DetailsLine)"
         [CompanyValueIDs]="CompanyDimensionValueIDs"
+        [OrderGiftMessage]="Order?.GiftMessage ?? null"
+        [OrderGiftCardSignature]="Order?.GiftCardSignature ?? null"
         [EditMode]="EditMode"
         (Closed)="CloseDetails()">
     </mjo-order-line-details-panel>
