@@ -149,6 +149,37 @@ jobs:
           node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_BizAppsOrders --dir ./migrations
           node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
           (cd ../MJ && node packages/MJCLI/bin/run.js rls reconcile --mode=sensitive --skip-classify)
+          node --input-type=module -e "
+            import { createRequire } from 'node:module';
+            const req = createRequire(process.cwd() + '/../MJ/packages/SQLServerDataProvider/package.json');
+            const sql = req('mssql');
+            const pool = await new sql.ConnectionPool({
+              server: 'localhost', port: 1433, database: 'bizapps_orders_it',
+              user: 'sa', password: 'VeryStr0ngP@ssw0rd',
+              options: { encrypt: true, trustServerCertificate: true },
+            }).connect();
+            await pool.request().query(\`
+              IF DATABASE_PRINCIPAL_ID(N'mj_rls_bypass') IS NOT NULL
+                ALTER ROLE [mj_rls_bypass] ADD MEMBER [mj_rls_codegen];
+              IF NOT EXISTS (SELECT 1 FROM __mj.[User] WHERE LOWER(Email) = N'cfo@ord-world.test')
+              BEGIN
+                DECLARE @u1 UNIQUEIDENTIFIER = '0A100001-C0F0-4E5F-8A10-000000000001';
+                INSERT INTO __mj.[User] (ID, Name, FirstName, LastName, Email, Type, IsActive)
+                VALUES (@u1, N'Claire Foster', N'Claire', N'Foster', N'cfo@ord-world.test', N'User', 1);
+                INSERT INTO __mj.[UserRole] (ID, UserID, RoleID)
+                SELECT NEWID(), @u1, ID FROM __mj.[Role] WHERE Name IN (N'Developer', N'UI', N'Integration');
+              END
+              IF NOT EXISTS (SELECT 1 FROM __mj.[User] WHERE LOWER(Email) = N'approver2@ord-world.test')
+              BEGIN
+                DECLARE @u2 UNIQUEIDENTIFIER = '0A100001-C0F0-4E5F-8A10-000000000002';
+                INSERT INTO __mj.[User] (ID, Name, FirstName, LastName, Email, Type, IsActive)
+                VALUES (@u2, N'David Park', N'David', N'Park', N'approver2@ord-world.test', N'User', 1);
+                INSERT INTO __mj.[UserRole] (ID, UserID, RoleID)
+                SELECT NEWID(), @u2, ID FROM __mj.[Role] WHERE Name IN (N'Developer', N'UI', N'Integration');
+              END
+            \`);
+            await pool.close();
+          "
 
       - name: Phase 1 — Seed prerequisite catalog-world (dependency-ordered)
         run: |
