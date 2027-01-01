@@ -1,0 +1,92 @@
+[
+  {
+    "fields": {
+      "Name": "Orders: Retry and Create Shipment Labels",
+      "Description": "Retries due failed/pending shipment labels with weekly batch throttling.",
+      "Type": "Custom",
+      "DriverClass": "OrdersRetryShipmentLabelsAction",
+      "Status": "Active",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Orders"
+    },
+    "primaryKey": {
+      "ID": "D598D640-0FAC-4AF2-85A1-A7024ED958DA"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Preview",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true, reports eligible shipments without purchasing labels."
+          },
+          "primaryKey": {
+            "ID": "4B60A13F-07B3-453B-80B2-9D6EF0E5C7C0"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "MaxCount",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Maximum shipments to process in this pass."
+          },
+          "primaryKey": {
+            "ID": "8BEF9CB8-DC56-4B08-8F6F-D011B211AB63"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Orders: Poll Shipment Tracking",
+      "Description": "Polls open shipments across carriers for new tracking scans and delivery milestones.",
+      "Type": "Custom",
+      "DriverClass": "OrdersPollShipmentTrackingAction",
+      "Status": "Active",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Orders"
+    },
+    "primaryKey": {
+      "ID": "CF4E6790-19B5-40D2-8952-61E755AEE046"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Preview",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true, reports shipments due for polling without calling carriers."
+          },
+          "primaryKey": {
+            "ID": "F8E7ED65-45AC-4289-8705-91DFECE7D90E"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "MaxCount",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Maximum shipments to poll in this pass."
+          },
+          "primaryKey": {
+            "ID": "4AF91498-4D65-40BF-88AB-9B974B4589C5"
+          }
+        }
+      ]
+    }
+  }
+]

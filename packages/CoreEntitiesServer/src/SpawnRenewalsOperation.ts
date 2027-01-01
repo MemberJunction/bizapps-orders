@@ -112,6 +112,7 @@ import {
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
+    IsFreeOrderFlag,
     OrdersSpawnRenewalsOperation as OrdersSpawnRenewalsOperationBase,
     MarkLinePriceStated,
     OrderPricingService,
@@ -361,12 +362,17 @@ interface DueRow extends RenewalSubjectRow {
     RetainPaymentScheduleOnRenewal?: boolean | number | null;
 }
 
+/** True when the installed entity metadata includes the named column. */
+function hasEntityColumn(provider: IMetadataProvider, entityName: string, columnName: string): boolean {
+    const entity = typeof provider?.EntityByName === 'function'
+        ? provider.EntityByName(entityName)
+        : (provider?.Entities ?? []).find((e) => e.Name === entityName);
+    return (entity?.Fields ?? []).some((f) => f.Name === columnName);
+}
+
 /** True when the installed Subscription entity metadata includes the named column. */
 function hasSubscriptionColumn(provider: IMetadataProvider, columnName: string): boolean {
-    const entity = typeof provider?.EntityByName === 'function'
-        ? provider.EntityByName('MJ_BizApps_Orders: Subscriptions')
-        : (provider?.Entities ?? []).find((e) => e.Name === 'MJ_BizApps_Orders: Subscriptions');
-    return (entity?.Fields ?? []).some((f) => f.Name === columnName);
+    return hasEntityColumn(provider, 'MJ_BizApps_Orders: Subscriptions', columnName);
 }
 
 /** The columns both selections read, under the aliases the rest of the file uses. */
@@ -764,6 +770,11 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const carryReviewNotes: string[] = [];
         for (const { due } of members) {
             const priorLine = priorLineTexts.get(String(due.OrderLineID).toLowerCase());
+            if (IsFreeOrderFlag(priorLine?.PriorOrderIsFreeOrder)) {
+                carryReviewNotes.push(
+                    `Subscription ${due.SubscriptionNumber} originated on a free order, so this renewal was placed as a Draft for review rather than auto-confirmed and billed.`,
+                );
+            }
             if (TextStatesMoneyFigures(priorLine?.InvoiceText) || TextStatesMoneyFigures(priorLine?.Description)) {
                 carryReviewNotes.push(
                     `Copied line text for ${due.SubscriptionNumber} states money figures that should be checked before invoicing.`,
@@ -1029,11 +1040,21 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const ids = RequireUUIDs(orderLineIDs.filter((id) => !!id), 'OrderLineID');
         if (!ids.length) return out;
         const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
-        const rows = (await db.ExecuteSQL(`
+        const includeFreeOrder = hasEntityColumn(provider, ORDER_HEADER_ENTITY, 'IsFreeOrder');
+        const rows = (await db.ExecuteSQL(
+            includeFreeOrder
+                ? `
+            SELECT ol.ID AS OrderLineID, ol.OrderHeaderID, ol.InvoiceText, ol.Description, oh.IsFreeOrder AS PriorOrderIsFreeOrder
+            FROM __mj_BizAppsOrders.OrderLine ol
+            JOIN __mj_BizAppsOrders.OrderHeader oh ON oh.ID = ol.OrderHeaderID
+            WHERE ol.ID IN (${ids.map((id) => `'${id}'`).join(',')})
+        `
+                : `
             SELECT ID AS OrderLineID, OrderHeaderID, InvoiceText, Description
             FROM __mj_BizAppsOrders.OrderLine
             WHERE ID IN (${ids.map((id) => `'${id}'`).join(',')})
-        `)) as PriorLineTextFacts[];
+        `,
+        )) as PriorLineTextFacts[];
         for (const row of Array.isArray(rows) ? rows : []) {
             out.set(String(row.OrderLineID).toLowerCase(), row);
         }

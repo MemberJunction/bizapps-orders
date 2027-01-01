@@ -12,10 +12,14 @@ import {
     CanOfferConfirm,
     DescribeClearedEmployers,
     DescribeDisplacedTermStart,
+    FREE_ORDER_REASON_MAX_LENGTH,
+    FREE_ORDER_REASON_REQUIRED,
+    HasFreeOrderReason,
     IsEditable,
     LoadOrdersEngine,
     LoadConcessionEscalations,
     LoadSalesRulesForConcessions,
+    OrderGiveawayValue,
     OrderHeaderEntity,
     OrdersConfirmReadinessOperation,
     OrdersEngine,
@@ -23,6 +27,7 @@ import {
     ParseLineConcessionBlocker,
     RequireUUID,
     ToISODate,
+    UserCanCreateFreeOrder,
     type DateCell,
     type PendingConcessionRuleFacts,
     type SelfApprovalEscalationResult,
@@ -220,6 +225,9 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public ConcessionEscalations: Map<string, SelfApprovalEscalationResult> = new Map();
     public CurrentUserID: string | null = null;
     public CurrentUserRoleIDs: Set<string> = new Set();
+    /** True when the signed-in user holds `MJ.BizApps.Orders.Order.FreeOrder`. */
+    public CanCreateFreeOrder = false;
+    public readonly FreeOrderReasonMaxLength = FREE_ORDER_REASON_MAX_LENGTH;
     /** Non-null while the Request Concession modal is open for a line. */
     public ConcessionDialogTarget: ConcessionDialogTarget | null = null;
 
@@ -235,6 +243,70 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
      */
     public get ComposeMode(): boolean {
         return this.EditMode && !this.record?.MoneyLocked;
+    }
+
+    /**
+     * Show the Free order row only when the user holds the permission to mark an order free,
+     * OR when viewing an order that is already flagged as a free order (read-only for others).
+     */
+    public get ShowFreeOrderSection(): boolean {
+        return !!this.record && (this.CanCreateFreeOrder || !!this.record.IsFreeOrder);
+    }
+
+    /** Free order checkbox and reason are editable only while composing and authorized. */
+    public get CanEditFreeOrder(): boolean {
+        return this.ComposeMode && this.CanCreateFreeOrder;
+    }
+
+    /** True when Free order is checked without a non-empty reason. */
+    public get FreeOrderReasonMissing(): boolean {
+        return !!this.record?.IsFreeOrder && !HasFreeOrderReason(this.record.FreeOrderReason);
+    }
+
+    /** Inline helper or validation hint beneath the Free order reason input. */
+    public get FreeOrderReasonHint(): string | null {
+        if (!this.record?.IsFreeOrder) return null;
+        if (this.FreeOrderReasonMissing) return FREE_ORDER_REASON_REQUIRED;
+        const giveaway = this.FreeOrderGiveawayValue;
+        if (giveaway > 0) {
+            return `Catalog value: ${FormatMoney(giveaway)} (100% giveaway discount) · Billed total: $0.00 (no AR, no concession approval).`;
+        }
+        return 'Engine pricing with a 100% giveaway discount: billed at $0.00 with no AR or concession approval.';
+    }
+
+    /** Catalog giveaway value across lines on a free order. */
+    public get FreeOrderGiveawayValue(): number {
+        if (!this.record?.IsFreeOrder) return 0;
+        const preview = this.Pricing.Result?.Totals?.ListSubtotal;
+        if (preview != null && preview > 0) return preview;
+        return OrderGiveawayValue(this.record.Lines?.Items ?? []);
+    }
+
+    public OnFreeOrderToggle(checked: boolean): void {
+        if (!this.record || !this.CanEditFreeOrder) return;
+        const wasFree = Boolean(this.record.IsFreeOrder);
+        this.record.IsFreeOrder = !!checked;
+        if (!checked) {
+            this.record.FreeOrderReason = null;
+            // F-19: Clear the 100% giveaway discount stamped onto lines when unmarking Free Order
+            if (wasFree && !this.record.IsBookedOrder) {
+                for (const line of this.record.Lines?.Items ?? []) {
+                    if (Number(line.DiscountPct ?? 0) >= 1 && !line.JournalEntryID) {
+                        line.DiscountPct = 0;
+                        line.DiscountAmount = 0;
+                    }
+                }
+            }
+        }
+        this.StatusError = null;
+        this.cdr?.detectChanges();
+    }
+
+    public OnFreeOrderReasonChange(value: string): void {
+        if (!this.record || !this.CanEditFreeOrder) return;
+        this.record.FreeOrderReason = value;
+        this.StatusError = null;
+        this.cdr?.detectChanges();
     }
 
     protected navigationService = inject(NavigationService, { optional: true });
@@ -265,6 +337,8 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         }
         // Registered before anything is read: a read that fails must not take Confirm, Void and
         // Reopen off the toolbar with it (golive #505 follow-up).
+        const md = new Metadata();
+        this.CanCreateFreeOrder = UserCanCreateFreeOrder(md.CurrentUser, Metadata.Provider);
         this.registerStatusToolbarItems();
         await this.loadOrderData();
         await this.loadPaymentTypes();

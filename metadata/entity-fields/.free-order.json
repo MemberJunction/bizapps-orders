@@ -1,0 +1,23 @@
+[
+  {
+    "_comments": [
+      "Places IsFreeOrder and FreeOrderReason in the Financial Summary section of the generated Order Header form so they never land in the generic Details panel."
+    ],
+    "fields": {
+      "Category": "Financial Summary",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=IsFreeOrder"
+    }
+  },
+  {
+    "fields": {
+      "Category": "Financial Summary",
+      "GeneratedFormSection": "Category"
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Orders: Order Headers&Name=FreeOrderReason"
+    }
+  }
+]

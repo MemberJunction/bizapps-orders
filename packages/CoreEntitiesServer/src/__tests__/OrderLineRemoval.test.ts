@@ -87,6 +87,10 @@ function dependentRow(label: string, log: string[], succeeds = true) {
             log.push(`delete-dependent:${label}`);
             return succeeds;
         }),
+        Save: vi.fn(async () => {
+            log.push(`detach-dependent:${label}`);
+            return succeeds;
+        }),
         LatestResult: { CompleteMessage: succeeds ? '' : 'row is referenced elsewhere' },
         ResultHistory: [],
         Validate: () => ({ Success: true, Errors: [] }),
@@ -155,6 +159,7 @@ describe('OrderEntityServer.deleteRemovedLines', () => {
             'MJ_BizApps_Orders: Order Line Dimensions',
             'MJ_BizApps_Orders: Instalment Line Allocations',
             'MJ_BizApps_Orders: Order Line Choices',
+            'MJ_BizApps_Orders: Standing Order Fulfillments',
         ]);
     });
 

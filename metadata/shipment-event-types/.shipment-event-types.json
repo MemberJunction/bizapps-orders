@@ -1,0 +1,138 @@
+[
+  {
+    "fields": {
+      "Code": "LabelCreated",
+      "Name": "Label Created",
+      "Description": "Shipping label purchased or tracking number assigned; box not yet in carrier possession.",
+      "Sequence": 10,
+      "ResultingStatus": "LabelCreated",
+      "IsCarrierPossession": false,
+      "IsTerminal": false,
+      "IsException": false,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "1E94D5C5-2E6C-4699-8C59-8A626D8DDD9D"
+    }
+  },
+  {
+    "fields": {
+      "Code": "DroppedOff",
+      "Name": "Dropped Off / Picked Up",
+      "Description": "First carrier-possession scan (origin scan / pickup); triggers Orders.FulfillOrderLines.",
+      "Sequence": 20,
+      "ResultingStatus": "InTransit",
+      "IsCarrierPossession": true,
+      "IsTerminal": false,
+      "IsException": false,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "50DBABF7-3223-4F62-8F20-0EE7600867F0"
+    }
+  },
+  {
+    "fields": {
+      "Code": "InTransit",
+      "Name": "In Transit",
+      "Description": "Package moving through carrier network.",
+      "Sequence": 30,
+      "ResultingStatus": "InTransit",
+      "IsCarrierPossession": true,
+      "IsTerminal": false,
+      "IsException": false,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "919EA14F-8426-42A5-86D1-F0BA29209BC9"
+    }
+  },
+  {
+    "fields": {
+      "Code": "OutForDelivery",
+      "Name": "Out For Delivery",
+      "Description": "Package loaded on delivery vehicle for final-mile delivery.",
+      "Sequence": 40,
+      "ResultingStatus": "OutForDelivery",
+      "IsCarrierPossession": true,
+      "IsTerminal": false,
+      "IsException": false,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "CC8CF560-2154-4321-8CA3-06DF7A54FBEA"
+    }
+  },
+  {
+    "fields": {
+      "Code": "Delivered",
+      "Name": "Delivered",
+      "Description": "Package delivered to recipient.",
+      "Sequence": 50,
+      "ResultingStatus": "Delivered",
+      "IsCarrierPossession": true,
+      "IsTerminal": true,
+      "IsException": false,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "1CF7EC36-9820-4659-837F-E7D792C64062"
+    }
+  },
+  {
+    "fields": {
+      "Code": "Exception",
+      "Name": "Carrier Exception",
+      "Description": "Delivery exception, weather delay, address issue, or customs hold.",
+      "Sequence": 60,
+      "ResultingStatus": "Exception",
+      "IsCarrierPossession": false,
+      "IsTerminal": false,
+      "IsException": true,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "D7A22322-A1CE-4035-8188-D19FED2406E9"
+    }
+  },
+  {
+    "fields": {
+      "Code": "Cancelled",
+      "Name": "Cancelled / Voided",
+      "Description": "Label voided or shipment cancelled prior to carrier pickup.",
+      "Sequence": 70,
+      "ResultingStatus": "Cancelled",
+      "IsCarrierPossession": false,
+      "IsTerminal": true,
+      "IsException": false,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "957AD049-BEBA-444F-8BCF-ED8B2B983BF2"
+    }
+  },
+  {
+    "fields": {
+      "Code": "Returned",
+      "Name": "Returned to Sender",
+      "Description": "Package refused or undeliverable and returned to sender.",
+      "Sequence": 80,
+      "ResultingStatus": "Returned",
+      "IsCarrierPossession": false,
+      "IsTerminal": true,
+      "IsException": true,
+      "RaisesOutboundEvent": true,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "0F4C33CC-8F7F-4CEF-8747-3665ED217B6F"
+    }
+  }
+]

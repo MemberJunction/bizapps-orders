@@ -95,5 +95,33 @@
     "primaryKey": {
       "ID": "0F6ED885-376E-4F8C-81D0-B9B00408B474"
     }
+  },
+  {
+    "fields": {
+      "Name": "Shipment Exception",
+      "Code": "ORDERS_SHIPMENT_EXCEPTION",
+      "Description": "Action required on a shipment exception — such as a label already tendered to the carrier when cancelled, or repeated label generation failures.",
+      "IconClass": "fa-solid fa-truck-fast",
+      "DefaultPriority": "High",
+      "IsActive": true,
+      "IsApproval": false
+    },
+    "primaryKey": {
+      "ID": "DFF5AF5C-6D75-45F3-81FA-563E5065115E"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Standing Order Review",
+      "Code": "ORDERS_STANDING_ORDER_REVIEW",
+      "Description": "Review a paused or held standing order — triggered by a declined card, SCA authentication requirement, unknown payment outcome, price cap hold, or CRM key-contact departure signal.",
+      "IconClass": "fa-solid fa-repeat",
+      "DefaultPriority": "High",
+      "IsActive": true,
+      "IsApproval": false
+    },
+    "primaryKey": {
+      "ID": "2861E38D-2ABC-479B-832D-E1584B8F9347"
+    }
   }
 ]

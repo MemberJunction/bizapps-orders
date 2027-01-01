@@ -25,7 +25,9 @@ The files in this folder describe the system as it is built. Plans for work not 
 | [checkout-widget-and-session-architecture.md](checkout-widget-and-session-architecture.md) | The embeddable checkout: widgets, distributions, sessions, the public endpoints and configuration keys. |
 | [workflows.md](workflows.md) | For business users and administrators: the moments in Orders worth automating, the conditions that catch them, the invoice-on-confirmation automation Orders ships, and the rules Orders adds. Builds on MemberJunction's workflow guides. |
 | [finance-reversals.md](finance-reversals.md) | For finance: early terminations, settlements, refunds and credit moves with today's operations, and the authorization that makes them finance's. |
-| [outbound-events.md](outbound-events.md) | Events Orders sends to registered consumers when a sale confirms or a grant changes. |
+| [outbound-events.md](outbound-events.md) | Events Orders sends to registered consumers when a sale confirms, a grant changes, or a shipment status advances. |
+| [shipping-engine.md](shipping-engine.md) | Carrier-agnostic shipping engine: 6 tables, `MJ: Credentials`, all 6 carrier drivers (`FedEx`, `UPS`, `USPS`, `DHL Express`, `EasyPost`, `Manual`), webhooks, weekly throttling, and UI. |
+| [standing-orders.md](standing-orders.md) | Automatic edition-triggered standing orders: `Product.EditionNumber`, 3 payment modes, header/line precedence, holds & `Task Links`, and UI. |
 | [billcom-invoice-rail.md](billcom-invoice-rail.md) | Sending invoices to Bill.com and recording the payments made there. |
 | [hubspot-payments.md](hubspot-payments.md) | Reading the payments a company's HubSpot portal collects, before the payout. |
 | [overdue-and-layered-base-views.md](overdue-and-layered-base-views.md) | How overdue is decided, and the CodeGen steps for the layered `vwOrderHeaders` view. |
@@ -38,7 +40,8 @@ The files in this folder describe the system as it is built. Plans for work not 
 |---|---|
 | [reviewing-the-data.md](reviewing-the-data.md) | The two committed datasets and the queries to inspect them. |
 | [adversarial-order-cases.md](adversarial-order-cases.md) | Edge cases tried against booking, with each bug's status and the integration check that covers it. |
-| [../packages/IntegrationTests/README.md](../packages/IntegrationTests/README.md) | How to run the integration suite and add a bundle. |
+| [../packages/IntegrationTests/README.md](../packages/IntegrationTests/README.md) | How to run the dual-DB integration suite (SQL Server + PostgreSQL) and `ORD-WORLD` fixtures (`catalog-world`, `free-orders`, `shipping`, `standing-orders`). |
+| [../e2e/omnibus-ux.spec.mjs](../e2e/omnibus-ux.spec.mjs) | 15-scenario compiled Angular Playwright UX regression suite (`pnpm run test:ux`) & HiDPI capture pipeline (`pnpm run screenshots:omnibus` → `docs/images/omnibus/`). |
 
 ## Records
 

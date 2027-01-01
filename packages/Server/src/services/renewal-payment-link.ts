@@ -36,7 +36,7 @@ export const RENEWAL_LINK_BODY_TEMPLATE = 'Orders: Renewal Payment Link';
 export const RENEWAL_LINK_SUBJECT_TEMPLATE = 'Orders: Renewal Payment Link Subject';
 
 /** The data both templates are rendered with. */
-export interface RenewalLinkTemplateData {
+export type RenewalLinkTemplateData = {
     FirstName: string;
     OrderNumber: string;
     SubscriptionNumber: string;
@@ -50,7 +50,7 @@ export interface RenewalLinkTemplateData {
     NextAttemptDay: string;
     /** True when the bank asked for the buyer to authenticate, rather than declining. */
     AuthenticationRequired: boolean;
-}
+};
 
 /** Send the update-card link for a renewal order's first failed charge. Never throws. */
 export async function SendRenewalPaymentLink(

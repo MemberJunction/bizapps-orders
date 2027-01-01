@@ -18,6 +18,9 @@
                         @if (ShowStatusChip) {
                             <span [class]="StatusChipClass">{{ record.Status }}</span>
                         }
+                        @if (record.IsFreeOrder) {
+                            <span class="mjo-oh-chip mjo-oh-chip--free" data-testid="free-order-badge">Free order</span>
+                        }
                     </div>
                     <div class="mjo-oh-sub">{{ HeaderExpanded ? HeaderSubtitle : HeaderCollapsedMeta }}</div>
                 </div>
@@ -352,6 +355,48 @@
 
         @if (ActiveTab === 'details') {
             <div class="mjo-oh-tabpane">
+                @if (ShowFreeOrderSection) {
+                    <div class="mjo-oh-free" [class.is-active]="record.IsFreeOrder" data-testid="free-order-section">
+                        <div class="mjo-oh-free__head">
+                            <label class="mjo-oh-free__toggle">
+                                <input
+                                    type="checkbox"
+                                    class="mjo-oh-free__checkbox"
+                                    [ngModel]="!!record.IsFreeOrder"
+                                    (ngModelChange)="OnFreeOrderToggle($event)"
+                                    [disabled]="!CanEditFreeOrder"
+                                    data-testid="free-order-checkbox"
+                                    aria-label="Free order">
+                                <span class="mjo-oh-free__label">Free order</span>
+                            </label>
+                            @if (record.IsFreeOrder) {
+                                <span class="mjo-oh-chip mjo-oh-chip--free">100% Giveaway Discount · $0.00 Net</span>
+                            }
+                        </div>
+                        @if (record.IsFreeOrder) {
+                            <div class="mjo-oh-free__reason">
+                                <label class="mjo-oh-free__reason-label" for="mjo-free-order-reason">Reason</label>
+                                <input
+                                    id="mjo-free-order-reason"
+                                    type="text"
+                                    class="mj-input mjo-oh-free__input"
+                                    [ngModel]="record.FreeOrderReason ?? ''"
+                                    (ngModelChange)="OnFreeOrderReasonChange($event)"
+                                    [disabled]="!CanEditFreeOrder"
+                                    [attr.maxlength]="FreeOrderReasonMaxLength"
+                                    placeholder="Why is this order free? (e.g., CEO welcome box)"
+                                    autocomplete="off"
+                                    data-testid="free-order-reason-input"
+                                    aria-label="Free order reason">
+                                @if (FreeOrderReasonHint; as hint) {
+                                    <span class="mjo-oh-free__hint" [class.is-error]="FreeOrderReasonMissing">{{ hint }}</span>
+                                }
+                            </div>
+                        } @else if (CanEditFreeOrder) {
+                            <span class="mjo-oh-free__hint">Keeps engine pricing with a 100% giveaway discount: bills $0 with no AR or concession approval.</span>
+                        }
+                    </div>
+                }
                 <div class="mjo-oh-fields">
                     <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="RequestedDeliveryDate" Type="datepicker" [EditMode]="EditMode" [FormContext]="formContext" (Navigate)="OnFormNavigate($event)"></mj-form-field>
                     <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="DueDate" Type="datepicker" [EditMode]="EditMode" [FormContext]="formContext" (Navigate)="OnFormNavigate($event)"></mj-form-field>

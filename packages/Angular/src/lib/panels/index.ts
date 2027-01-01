@@ -34,6 +34,9 @@ export * from './aging-bar.component';
 export * from './journal-entry-preview.component';
 export * from './line-price-picker.component';
 export * from './order-review-queue.component';
+export * from './shipping-setup.component';
+export * from './shipment-tracking-timeline.component';
+export * from './product-edition-chain.component';
 
 import { MJOMoneyStripComponent } from './money-strip.component';
 import { MJODecompositionLadderComponent } from './decomposition-ladder.component';

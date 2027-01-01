@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FedEx API Credentials",
+  "type": "object",
+  "required": [
+    "clientId",
+    "clientSecret",
+    "environment"
+  ],
+  "properties": {
+    "clientId": {
+      "type": "string",
+      "title": "Client ID",
+      "description": "FedEx OAuth2 API client ID."
+    },
+    "clientSecret": {
+      "type": "string",
+      "title": "Client Secret",
+      "x-secret": true,
+      "description": "FedEx OAuth2 API client secret."
+    },
+    "childKey": {
+      "type": "string",
+      "title": "Child Key",
+      "description": "Optional compliant-integrator child key."
+    },
+    "childSecret": {
+      "type": "string",
+      "title": "Child Secret",
+      "x-secret": true,
+      "description": "Optional compliant-integrator child secret."
+    },
+    "webhookSecurityToken": {
+      "type": "string",
+      "title": "Webhook Security Token",
+      "x-secret": true,
+      "description": "Shared HMAC-SHA256 secret for FedEx Advanced Integrated Visibility tracking webhooks."
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "sandbox",
+        "production"
+      ],
+      "title": "Environment",
+      "description": "Target FedEx API environment; must match ShippingProviderAccount.IsLiveMode."
+    }
+  },
+  "additionalProperties": false
+}

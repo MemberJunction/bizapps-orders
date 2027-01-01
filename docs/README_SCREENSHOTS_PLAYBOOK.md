@@ -13,6 +13,10 @@ pnpm run test:integration:live
 
 # 3. Capture & optimize all 7 HiDPI marketing screenshots (0 console errors, < 500 KB)
 pnpm run screenshots:refresh -- --url http://localhost:4208 --out docs/images/readme
+
+# 4. Run the 15-scenario compiled Angular Playwright UX regression suite & refresh docs/images/omnibus/*.png
+pnpm run test:ux
+pnpm run screenshots:omnibus
 ```
 
 ## 2. Canonical Shot Manifest

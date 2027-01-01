@@ -157,6 +157,14 @@ export const ORDERS_SETTING = {
      * Optional webhook URL that receives a JSON POST notification when an invoice is created in Bill.com.
      */
     BillComInvoiceReadyWebhookURL: 'BillComInvoiceReadyWebhookURL',
+    /** Default weekly shipping label batch cap per shipping provider account (empty = unlimited). */
+    ShippingWeeklyLabelLimit: 'ShippingWeeklyLabelLimit',
+    /** Whether confirming an order with fulfillable lines auto-plans Pending OrderShipments inside the confirm transaction. */
+    ShippingAutoPlanOnConfirm: 'ShippingAutoPlanOnConfirm',
+    /** Minimum days between automated standing-order runs (7 weekly, 14 biweekly). */
+    StandingOrderRunIntervalDays: 'StandingOrderRunIntervalDays',
+    /** Fallback MJ role assigned ORDERS_STANDING_ORDER_REVIEW Tasks when a standing order has no OwnerUserID. */
+    StandingOrderReviewRole: 'StandingOrderReviewRole',
 } as const;
 
 /**
@@ -174,6 +182,8 @@ const DEFAULTS = {
     OrderReviewServiceStartMonths: 13,
     OrderReviewLineTermMonths: 12,
     BillComCreateCustomerOnSend: true,
+    ShippingAutoPlanOnConfirm: true,
+    StandingOrderRunIntervalDays: 7,
 } as const;
 
 /** Anything other than an explicit falsey string is true — an unparseable value should not disable a feature silently. */
@@ -499,6 +509,30 @@ export class OrdersSettings {
     public static ExternalReferenceUrlPattern(typeCode: string | null | undefined, kind: ExternalReferenceKind): string | null {
         const name = ExternalReferenceUrlSettingName(typeCode, kind);
         const value = name ? this.raw(name)?.trim() : '';
+        return value ? value : null;
+    }
+
+    /** Default weekly label cap per shipping provider account, or `null` when unlimited. */
+    public static get ShippingWeeklyLabelLimit(): number | null {
+        return asDaysOrNull(this.raw(ORDERS_SETTING.ShippingWeeklyLabelLimit));
+    }
+
+    /** Whether confirming an order auto-plans Pending OrderShipments inside the confirm transaction. */
+    public static get ShippingAutoPlanOnConfirm(): boolean {
+        return asBoolean(this.raw(ORDERS_SETTING.ShippingAutoPlanOnConfirm), DEFAULTS.ShippingAutoPlanOnConfirm);
+    }
+
+    /** Minimum days between automated standing-order runs (default 7; set 14 for biweekly). */
+    public static get StandingOrderRunIntervalDays(): number {
+        return asPositiveWholeNumber(
+            this.raw(ORDERS_SETTING.StandingOrderRunIntervalDays),
+            DEFAULTS.StandingOrderRunIntervalDays,
+        );
+    }
+
+    /** Fallback MJ role assigned ORDERS_STANDING_ORDER_REVIEW Tasks when OwnerUserID is unset. */
+    public static get StandingOrderReviewRole(): string | null {
+        const value = this.raw(ORDERS_SETTING.StandingOrderReviewRole)?.trim();
         return value ? value : null;
     }
 

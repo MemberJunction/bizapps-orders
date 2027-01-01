@@ -241,6 +241,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     /** One in-flight sync per line — see {@link syncStagedDiscount}. */
     private readonly discountSyncQueue = new Map<string, Promise<void>>();
     private orderEvents: MJOReleasable | null = null;
+    private lastFreeOrder: boolean | undefined = undefined;
 
     public get Lines(): mjBizAppsOrdersOrderLineEntity[] {
         return [...(this._order?.Lines.Items ?? [])];
@@ -1725,7 +1726,13 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
      * read (#878). The catalog itself is read once per order; only this list depends on the company.
      */
     public ngDoCheck(): void {
-        if (this.companyValuesReadFor === undefined || !this._order) return;
+        if (!this._order) return;
+        const isFreeOrder = !!this._order.IsFreeOrder;
+        if (this.lastFreeOrder !== undefined && this.lastFreeOrder !== isFreeOrder) {
+            this.lastFreeOrder = isFreeOrder;
+            this.schedulePricing();
+        }
+        if (this.companyValuesReadFor === undefined) return;
         const companyID = String(this._order.CompanyID ?? '');
         if (companyID.toLowerCase() === this.companyValuesReadFor) return;
         void this.loadCompanyDimensionValues().then(() => this.cdr.detectChanges());
@@ -1862,6 +1869,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
             this._order?.RegisterEventHandler((event) => {
                 if (event.type === 'save') this.onOrderSaved();
             }) ?? null;
+        this.lastFreeOrder = !!this._order?.IsFreeOrder;
         this.schedulePricing();
         void this.refreshAllApplicable();
         void this.refreshCoverage();
@@ -1871,6 +1879,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     private unbindOrder(): void {
         this.orderEvents?.unsubscribe();
         this.orderEvents = null;
+        this.lastFreeOrder = undefined;
         // Drafts and staged rows belong to the order that is going away. The rows themselves live on
         // that order's own collection, so dropping the bookkeeping here is enough.
         this.discountDrafts.clear();

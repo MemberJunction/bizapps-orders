@@ -144,45 +144,104 @@ const ALL_BUNDLES = [
     'outbound-events',
     'billcom-rail',
     'service-period-lock',
+    'free-orders',
+    'shipping',
+    'standing-orders',
     'volume',
 ];
 
 const args = process.argv.slice(2);
 const only = args.filter((a) => !a.startsWith('-'));
 
-const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD } = process.env;
-const pool = await new sql.ConnectionPool({
-    server: DB_HOST,
-    port: Number(DB_PORT ?? 1433),
-    database: DB_DATABASE,
-    user: DB_USERNAME,
-    password: DB_PASSWORD,
-    options: { trustServerCertificate: true, encrypt: false },
-    pool: { max: 10, min: 1 },
-    // GIVE A CONFIRM LONGER THAN THE LIBRARY DEFAULT.
-    //
-    // `mssql` defaults `requestTimeout` to 15s. Confirming an order writes one journal entry PER
-    // LINE through accounting's remote operation, inside one transaction — and the volume bundle
-    // runs eighty of those back to back. Under sustained load a single request occasionally crossed
-    // 15s and the confirm failed with `Timeout: Request failed to complete in 15000ms`, surfacing as
-    // "journal entry save failed (rolled back): unknown error" in a DIFFERENT check on every run.
-    //
-    // That reads exactly like a real intermittent defect, and it cost several full-suite runs to
-    // characterise. The operations are not slow because anything is wrong; they are slow because
-    // this is a laptop running SQL Server in Docker alongside everything else. 60s is a budget that
-    // reflects what booking actually costs here, and it still fails loudly on anything genuinely
-    // hung rather than waiting forever.
-    requestTimeout: 60_000,
-}).connect();
+const { DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_PLATFORM } = process.env;
+const isPostgres = (DB_PLATFORM ?? '').trim().toLowerCase() === 'postgresql';
+const mjCoreSchema = process.env.MJ_CORE_SCHEMA || '__mj';
 
-const { setupSQLServerClient, SQLServerProviderConfigData } = await import(
-    '@memberjunction/sqlserver-dataprovider'
-);
 // UserCache moved packages in MJ #3734 (no re-export left behind).
 const { UserCache } = await import('@memberjunction/generic-database-provider');
-const provider = await setupSQLServerClient(
-    new SQLServerProviderConfigData(pool, process.env.MJ_CORE_SCHEMA || '__mj'),
-);
+let pool = null;
+let provider;
+let closePool = async () => undefined;
+
+if (isPostgres) {
+    const requireFromCli = createRequire(import.meta.resolve('@memberjunction/cli'));
+    const pgProvPath = requireFromCli.resolve('@memberjunction/postgresql-dataprovider');
+    const { MJPostgresTypes, PostgreSQLDataProvider, PostgreSQLProviderConfigData } = await import(pgProvPath);
+    const requireFromPgProv = createRequire(pgProvPath);
+    const pg = requireFromPgProv('pg');
+    const { SetProvider } = await import('@memberjunction/core');
+
+    const pgPool = new pg.Pool({
+        host: DB_HOST,
+        port: Number(DB_PORT ?? 5432),
+        database: DB_DATABASE,
+        user: DB_USERNAME,
+        password: DB_PASSWORD,
+        ssl: false,
+        max: 10,
+        min: 1,
+        types: MJPostgresTypes,
+    });
+    const pgConfigData = new PostgreSQLProviderConfigData(
+        {
+            Host: DB_HOST,
+            Port: Number(DB_PORT ?? 5432),
+            Database: DB_DATABASE,
+            User: DB_USERNAME,
+            Password: DB_PASSWORD,
+            SSL: false,
+            MaxConnections: 10,
+            MinConnections: 1,
+        },
+        mjCoreSchema,
+        1,
+    );
+    const pgProvider = new PostgreSQLDataProvider();
+    if (!(await pgProvider.ConfigWithSharedPool(pgConfigData, pgPool))) {
+        throw new Error('PostgreSQLDataProvider.ConfigWithSharedPool failed.');
+    }
+    SetProvider(pgProvider);
+    provider = pgProvider;
+    closePool = async () => {
+        if (typeof pgProvider.Dispose === 'function') await pgProvider.Dispose();
+        await pgPool.end();
+    };
+} else {
+    pool = await new sql.ConnectionPool({
+        server: DB_HOST,
+        port: Number(DB_PORT ?? 1433),
+        database: DB_DATABASE,
+        user: DB_USERNAME,
+        password: DB_PASSWORD,
+        options: { trustServerCertificate: true, encrypt: false },
+        pool: { max: 10, min: 1 },
+        // GIVE A CONFIRM LONGER THAN THE LIBRARY DEFAULT.
+        //
+        // `mssql` defaults `requestTimeout` to 15s. Confirming an order writes one journal entry PER
+        // LINE through accounting's remote operation, inside one transaction — and the volume bundle
+        // runs eighty of those back to back. Under sustained load a single request occasionally crossed
+        // 15s and the confirm failed with `Timeout: Request failed to complete in 15000ms`, surfacing as
+        // "journal entry save failed (rolled back): unknown error" in a DIFFERENT check on every run.
+        //
+        // That reads exactly like a real intermittent defect, and it cost several full-suite runs to
+        // characterise. The operations are not slow because anything is wrong; they are slow because
+        // this is a laptop running SQL Server in Docker alongside everything else. 60s is a budget that
+        // reflects what booking actually costs here, and it still fails loudly on anything genuinely
+        // hung rather than waiting forever.
+        requestTimeout: 60_000,
+    }).connect();
+
+    const { setupSQLServerClient, SQLServerProviderConfigData } = await import(
+        '@memberjunction/sqlserver-dataprovider'
+    );
+    provider = await setupSQLServerClient(
+        new SQLServerProviderConfigData(pool, mjCoreSchema),
+    );
+    closePool = async () => {
+        await pool.close();
+    };
+}
+
 await UserCache.Instance.Refresh(provider);
 const user = UserCache.Users.find((u) => u?.Type?.trim().toLowerCase() === 'owner') ?? UserCache.Users[0];
 if (!user) throw new Error('No context user in UserCache.');
@@ -288,5 +347,5 @@ if (failures.length && process.env.IT_VERBOSE) {
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} passed, ${fail} failed\n`);
-await pool.close();
+await closePool();
 process.exit(fail === 0 ? 0 : 1);

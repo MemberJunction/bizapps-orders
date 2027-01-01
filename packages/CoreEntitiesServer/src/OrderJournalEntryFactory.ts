@@ -71,6 +71,7 @@
 import { IMetadataProvider, IRunViewProvider, RunView, UserInfo } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import {
+    IsFreeOrderFlag,
     LineGross,
     LoadOrdersEngine,
     OrdersEngine,
@@ -466,6 +467,14 @@ export class OrderJournalEntryFactory {
                     `totals with them, or those lines' balances are wrong.`,
             );
         }
+
+        // Free orders (IsFreeOrder = true) keep engine catalog UnitPrice with DiscountPct = 1
+        // (100% discount) and LineTotalNet = 0. They flow through the standard booking path below:
+        //   · UpFront lines with a SalesDiscounts GL account book Dr Sales Discounts / Cr Sales
+        //     for the gross giveaway value, with $0 AR (AR line is zero and dropped).
+        //   · Lines without a SalesDiscounts GL account, or Deferred lines at $0 net, emit zero
+        //     entries cleanly via the zero-line filter.
+        //   · Inventory & COGS accounting will be added once inventory tracking exists.
 
         const products = await this.loadProducts(lines.map((l) => l.ProductID));
         const giftCardTypeIDs = await this.loadGiftCardTypeIDs();
@@ -1169,6 +1178,9 @@ export class OrderJournalEntryFactory {
         measurementDate: string,
         note: string,
     ): Promise<JEDraft> {
+        if (IsFreeOrderFlag(order.IsFreeOrder)) {
+            throw new Error(`Order ${order.OrderNumber} is a free order ($0 billed) and produces no progress recognition entries.`);
+        }
         if (money(delta) === 0) {
             throw new Error(`Order line ${line.ID}: a zero delta has no entry to build.`);
         }

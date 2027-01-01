@@ -164,10 +164,10 @@ export interface OrderReviewScopeFacts {
 
 /**
  * The `Origin` values only this app's own processes write, exactly as they write them: `Widget` by
- * checkout (`CheckoutSessionService`) and `ProviderPayment` by `CreateOrderFromProviderPaymentOperation`.
- * The only origins exempt from review.
+ * checkout (`CheckoutSessionService`), `ProviderPayment` by `CreateOrderFromProviderPaymentOperation`,
+ * and `StandingOrder` by `RunStandingOrdersOperation`. The only origins exempt from review.
  */
-export const SYSTEM_ORDER_ORIGINS = ['Widget', 'ProviderPayment'] as const;
+export const SYSTEM_ORDER_ORIGINS = ['Widget', 'ProviderPayment', 'StandingOrder'] as const;
 
 export type SystemOrderOrigin = (typeof SYSTEM_ORDER_ORIGINS)[number];
 
