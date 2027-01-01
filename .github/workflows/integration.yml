@@ -83,7 +83,6 @@ jobs:
               try {
                 const pool = await new sql.ConnectionPool({ ...cfg, database: 'master' }).connect();
                 await pool.request().query('CREATE DATABASE [bizapps_orders_it]');
-                await pool.request().query('ALTER DATABASE [bizapps_orders_it] SET READ_COMMITTED_SNAPSHOT ON');
                 await pool.close();
                 break;
               } catch (err) {
@@ -177,6 +176,13 @@ jobs:
                 INSERT INTO __mj.[UserRole] (ID, UserID, RoleID)
                 SELECT NEWID(), @u2, ID FROM __mj.[Role] WHERE Name IN (N'Developer', N'UI', N'Integration');
               END
+              INSERT INTO __mj.[UserRole] (ID, UserID, RoleID)
+              SELECT NEWID(), u.ID, r.ID
+              FROM __mj.[User] u
+              CROSS JOIN __mj.[Role] r
+              WHERE LOWER(LTRIM(RTRIM(u.Type))) = N'owner'
+                AND r.Name = N'Account Director'
+                AND NOT EXISTS (SELECT 1 FROM __mj.[UserRole] ur WHERE ur.UserID = u.ID AND ur.RoleID = r.ID);
             \`);
             await pool.close();
           "

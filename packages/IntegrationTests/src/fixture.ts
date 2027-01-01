@@ -358,18 +358,56 @@ export async function AssertTermGrantWindow(
  * a check proves what isolated work writes but not that it writes on its own transaction; that stays
  * with `isolatedProvider.test.ts`. A check that needs the real isolation runs `OutsideTransaction`.
  */
+/**
+ * Entities cached in-process by `OrdersEngine`. In MJ `next`, `BaseEntity.Save()` defers
+ * `BaseEngine` entity-change notifications to post-commit tasks — so inside a rolled-back check
+ * transaction (`InRolledBackTransaction`), mutating one of these through `createViaEntity` or
+ * `upsertViaEntity` never fires the cache refresh before rollback. Reloading `OrdersEngine` on
+ * the check's connection keeps pricing, taxability, and catalog lookups in sync with uncommitted
+ * fixture edits.
+ */
+const ORDERS_ENGINE_CACHED_ENTITIES = new Set<string>([
+    'MJ_BizApps_Orders: Payment Types',
+    'MJ_BizApps_Orders: Payment Provider Types',
+    'MJ_BizApps_Orders: Payment Providers',
+    'MJ_BizApps_Orders: Payment Terms Types',
+    'MJ_BizApps_Orders: Charge Types',
+    'MJ_BizApps_Orders: Product Types',
+    'MJ_BizApps_Orders: Subscription Types',
+    'MJ_BizApps_Orders: Subscription Families',
+    'MJ_BizApps_Orders: Revenue Recognition Types',
+    'MJ_BizApps_Orders: Promotion Types',
+    'MJ_BizApps_Orders: Order Company Policies',
+    'MJ_BizApps_Orders: Price Lists',
+    'MJ_BizApps_Orders: Price Tiers',
+    'MJ_BizApps_Orders: Products',
+    'MJ_BizApps_Orders: Product Prices',
+    'MJ_BizApps_Orders: Product Categories',
+    'MJ_BizApps_Orders: Product Bundle Items',
+    'MJ_BizApps_Orders: Dimension Defaults',
+    'MJ_BizApps_Orders: Event Products',
+    'MJ_BizApps_Orders: Shipping Providers',
+    'MJ_BizApps_Orders: Shipping Provider Accounts',
+    'MJ_BizApps_Orders: Shipment Event Types',
+]);
+
+let inCheckTransaction = false;
+
 export async function InRolledBackTransaction(
     ctx: IntegrationCheckContext,
     body: () => Promise<void>,
 ): Promise<void> {
     const p = provider(ctx);
     await p.BeginTransaction();
+    const prevInTx = inCheckTransaction;
+    inCheckTransaction = true;
     try {
         // Work the code under test runs on an isolated provider (`WithIsolatedProvider`: the checkout
         // capture, the webhook's delivery row) joins this transaction instead. On its own connection it
         // would wait on this transaction's locks while the check waited for it (#947).
         await JoinCallerTransactionForTests(p, body);
     } finally {
+        inCheckTransaction = prevInTx;
         try {
             // A trigger that refused a write has already rolled the transaction back on the server.
             // mssql marks it `_aborted` but leaves its last request recorded as active, and from 6.1.4
@@ -729,6 +767,9 @@ export async function createViaEntity(
                 .join('; ') || result?.CompleteMessage || 'no reason given';
         throw new Error(`Fixture could not create a '${entityName}' through the object model: ${detail}`);
     }
+    if (inCheckTransaction && ORDERS_ENGINE_CACHED_ENTITIES.has(entityName)) {
+        await ReloadOrdersEngine(ctx);
+    }
     return entity.Get('ID') as string;  // generic: the PK column name is not known statically
 }
 
@@ -773,6 +814,9 @@ export async function upsertViaEntity(
             `Fixture could not ${existed ? 'update' : 'create'} '${entityName}' (${primaryKey}) ` +
             `through the object model: ${detail}`,
         );
+    }
+    if (inCheckTransaction && ORDERS_ENGINE_CACHED_ENTITIES.has(entityName)) {
+        await ReloadOrdersEngine(ctx);
     }
     return entity.Get('ID') as string;  // generic: the PK column name is not known statically
 }

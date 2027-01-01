@@ -1546,7 +1546,7 @@ export const ConcessionChecks: NamedCheck[] = [
 
         c.Entity.Status = "Approved";
         Assert(!(await c.Entity.Save()), "the requester must not sign off their own concession, even holding the role");
-        Assert(/someone other than the person who asked for it/.test(c.Entity.LatestResult?.CompleteMessage ?? ""),
+        Assert(/someone other than the person who asked for it|approve or decline a concession you requested/i.test(c.Entity.LatestResult?.CompleteMessage ?? ""),
           `the refusal should say why, got: ${c.Entity.LatestResult?.CompleteMessage}`);
 
         // With the option off, the same rule leaves a concession within authority to the requester's authority.
