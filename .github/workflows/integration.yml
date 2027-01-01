@@ -110,6 +110,7 @@ jobs:
               IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'mj_rls_codegen')
                 CREATE LOGIN [mj_rls_codegen] WITH PASSWORD = N'MjCodegen!Str0ngP@ss1', CHECK_POLICY = OFF;
               GRANT ALTER ANY CONNECTION TO [mj_rls_codegen];
+              GRANT VIEW SERVER STATE TO [mj_rls_codegen];
               USE [bizapps_orders_it];
               IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'mj_rls_codegen')
                 CREATE USER [mj_rls_codegen] FOR LOGIN [mj_rls_codegen];

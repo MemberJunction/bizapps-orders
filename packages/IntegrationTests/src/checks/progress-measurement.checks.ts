@@ -89,7 +89,7 @@ import {
 } from '../fixture.js';
 import { RegisterOrderLineEditVeto, Today } from '@mj-biz-apps/orders-entities';
 import { ConfirmOrder } from '../order-builder.js';
-import { ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
+import { ORDER_HEADER_ENTITY, ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY } from '../entity-names.js';
 import { issue, scheduledOrder, type Instalment } from './payment-schedule.checks.js';
 
 const SALES = '40100';
@@ -179,7 +179,7 @@ async function bookedProjectLine(ctx: IntegrationCheckContext, productID = Fx().
     } as Parameters<typeof ConfirmOrder>[1]);
     Assert(result.Saved, `confirm failed: ${result.Message}`);
     const orderID = result.Order.ID as string;
-    const headerEntity = ctx.Provider.EntityByName('MJ_BizApps_Orders: Order Headers');
+    const headerEntity = ctx.Provider.EntityByName(ORDER_HEADER_ENTITY);
     if (headerEntity?.ID) {
         // Grant read visibility inside the rolled-back check transaction so Engagement Lead /
         // Orders Revenue Supervisor test personas satisfy RecordAccess RLS on GetProgressWorklist.
@@ -195,7 +195,7 @@ async function bookedProjectLine(ctx: IntegrationCheckContext, productID = Fx().
                   MaxVisibilityTier, InheritUpHierarchy, PropagatesToLinked, SourceKind, SourceEntityID, SourceRecordKey)
              VALUES
                  ('${headerEntity.ID}', '${orderID}', '${key}', N'Everyone', NULL, 1, 0, 0, 0,
-                  1, 0, 1, N'Manual', '${headerEntity.ID}', '${key}')`,
+                  1, 0, 1, N'Owner', '${headerEntity.ID}', '${key}')`,
         );
     }
     return { orderID, lineID: result.Lines[0].ID as string };

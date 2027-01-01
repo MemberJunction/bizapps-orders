@@ -366,16 +366,22 @@ const exceptionRow = (ctx: IntegrationCheckContext, id: string) =>
   TxOne<{ Status: string; ReviewNote: string | null; ReviewedByUserID: string | null }>(ctx,
     `SELECT Status, ReviewNote, ReviewedByUserID FROM ${ACCT_SCHEMA}.FinanceException WHERE ID='${id}'`);
 
-/** Context user with the Finance role attached in-memory so ResolveChargeException authorizes it. */
-function asFinanceUser(ctx: IntegrationCheckContext): UserInfo {
+/** Another active user holding the Finance role (plus context roles) so ResolveChargeException passes both Finance auth and CREATOR_CANNOT_CLEAR. */
+async function asFinanceUser(ctx: IntegrationCheckContext): Promise<UserInfo> {
   const financeRole = ctx.Provider.Roles.find((r) => r.Name === "Finance");
   Assert(financeRole != null, "role 'Finance' is not in metadata — run mj sync push for this app");
-  const existing = ctx.User.UserRoles ?? [];
-  if (existing.some((ur) => ur.Role === "Finance" || ur.RoleID?.toLowerCase() === financeRole!.ID.toLowerCase())) {
-    return ctx.User;
+  const other = await TxOne<{ ID: string }>(
+    ctx,
+    `SELECT TOP 1 ID FROM __mj.[User] WHERE IsActive = 1 AND ID <> '${ctx.User.ID}' ORDER BY ID`,
+  );
+  Assert(other != null, "ResolveChargeException needs a second active user distinct from the creator");
+  const existing = (ctx.User.UserRoles ?? []).map(
+    (ur) => new UserRoleInfo({ UserID: other.ID, RoleID: ur.RoleID, Role: ur.Role }),
+  );
+  if (!existing.some((ur) => ur.Role === "Finance" || ur.RoleID?.toLowerCase() === financeRole!.ID.toLowerCase())) {
+    existing.push(new UserRoleInfo({ UserID: other.ID, RoleID: financeRole!.ID, Role: financeRole!.Name }));
   }
-  const roleInfo = new UserRoleInfo({ UserID: ctx.User.ID, RoleID: financeRole!.ID, Role: financeRole!.Name });
-  return new UserInfo(ctx.Provider, { ...ctx.User, UserRoles: [...existing, roleInfo] });
+  return new UserInfo(ctx.Provider, { ...ctx.User, ID: other.ID, Name: "Finance Reviewer", UserRoles: existing });
 }
 
 export const PaymentProvidersChecks: NamedCheck[] = [
@@ -909,7 +915,7 @@ export const PaymentProvidersChecks: NamedCheck[] = [
         const charge = unmatchedCharge(300);
         const exceptionID = await raiseChargeException(ctx, "ChargeWithoutPayment", charge, { Entity: PAYMENT_PROVIDER_ENTITY, ID: providerID });
 
-        const financeUser = asFinanceUser(ctx);
+        const financeUser = await asFinanceUser(ctx);
         const out = await ResolveChargeException(
           { FinanceExceptionID: exceptionID, ProductID: f.Products.WidgetA, BillToPersonID: f.Customers.PersonID },
           bookWith(ctx, charge),
@@ -927,7 +933,7 @@ export const PaymentProvidersChecks: NamedCheck[] = [
 
         const ex = await exceptionRow(ctx, exceptionID);
         AssertEqual(ex.Status, "Corrected", "the exception is Corrected");
-        Assert(ex.ReviewedByUserID?.toLowerCase() === ctx.User.ID.toLowerCase(), "by the person who booked it");
+        Assert(ex.ReviewedByUserID?.toLowerCase() === financeUser.ID.toLowerCase(), "by the person who booked it");
         Assert(!!out.OrderNumber && ex.ReviewNote!.includes(out.OrderNumber), `the note names the order: ${ex.ReviewNote}`);
         Assert(!!out.PaymentNumber && ex.ReviewNote!.includes(out.PaymentNumber), "and the payment");
 
@@ -952,7 +958,7 @@ export const PaymentProvidersChecks: NamedCheck[] = [
         const providerID = await makeProvider(ctx, "Stripe");
         const input = (id: string) => ({ FinanceExceptionID: id, ProductID: f.Products.WidgetA, BillToPersonID: f.Customers.PersonID });
 
-        const financeUser = asFinanceUser(ctx);
+        const financeUser = await asFinanceUser(ctx);
         const refunded = unmatchedCharge(300);
         const r1ID = await raiseChargeException(ctx, "RefundNotBooked", refunded, { Entity: PAYMENT_PROVIDER_ENTITY, ID: providerID });
         const r1 = await ResolveChargeException(input(r1ID), bookWith(ctx, refunded), ctx.Provider, financeUser);
