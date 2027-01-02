@@ -3634,7 +3634,7 @@ export class OrdersCancelSubscriptionOperation extends BaseRemotableOperation<Ca
 export class OrdersCapturePaymentOperation extends BaseRemotableOperation<OrdersCapturePaymentInput, OrdersCapturePaymentOutput> {
     public readonly OperationKey = "Orders.CapturePayment";
     public readonly ExecutionMode = 'Sync' as const;
-    public readonly RequiredScope = "orders:write";
+    public readonly RequiredScope = "orders:payments:write";
     public readonly RequiresSystemUser = false;
     public readonly ContractFingerprint = "ro_fp_5bbf926c5b32e229";
 }

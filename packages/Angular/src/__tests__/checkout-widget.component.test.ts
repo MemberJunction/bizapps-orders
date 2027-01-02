@@ -722,6 +722,26 @@ describe('MJCheckoutWidgetComponent', () => {
         });
     });
 
+    describe('secure session key generation', () => {
+        it('refuses to initialize when no secure random source is available instead of falling back to Math.random', () => {
+            const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+            try {
+                Object.defineProperty(globalThis, 'crypto', {
+                    value: undefined,
+                    configurable: true,
+                    writable: true,
+                });
+                const insecure = new MJCheckoutWidgetComponent();
+                insecure.ngOnInit();
+                expect(insecure.internalErrorMessage()).toContain('secure random source');
+            } finally {
+                if (originalCrypto) {
+                    Object.defineProperty(globalThis, 'crypto', originalCrypto);
+                }
+            }
+        });
+    });
+
     describe('event registration UX and 100% comp discounts', () => {
         it('bypasses payment readiness when a 100% promo code reduces totalGross to 0', () => {
             component.config = { unitPrice: 275, allowCoupons: true, allowQuantity: true } as CheckoutWidgetConfig;

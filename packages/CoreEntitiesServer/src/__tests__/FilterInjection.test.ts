@@ -111,8 +111,20 @@ describe('sql guards', () => {
         expect(() => RequireOptionalDay(new Date('garbage'), 'AsOf')).toThrow('AsOf is not a valid date.');
     });
 
-    it('escapes free text by doubling the quote', () => {
+    it('escapes free text by doubling quotes and stripping null bytes', () => {
         expect(EscapeText("O'Brien")).toBe("O''Brien");
+        expect(EscapeText("O'Brien\0admin")).toBe("O''Brienadmin");
+    });
+
+    it('keeps hand-rolled quote doubling out of CoreEntitiesServer source', () => {
+        // Match SQL single-quote doubling (e.g. `.replace(/'/g, "''")` or `.replaceAll("'", "''")`)
+        // without false-positiving on HTML entity escaping like `.replace(/'/g, '&#39;')`.
+        const handRolledQuoteDoubling = /\.replace\(\s*\/'\/g\s*,\s*(?:"''"|`''`)\s*\)|\.replaceAll\(\s*"'"\s*,\s*"''"\s*\)/;
+        const offenders = readdirSync(SRC, { recursive: true })
+            .map(String)
+            .filter((f) => f.endsWith('.ts') && !f.includes('__tests__'))
+            .filter((f) => handRolledQuoteDoubling.test(readFileSync(join(SRC, f), 'utf8')));
+        expect(offenders).toEqual([]);
     });
 });
 
