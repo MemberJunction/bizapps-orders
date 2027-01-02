@@ -13,6 +13,7 @@
  *   R2  Wire Auth (Marco Bellini, Finance/AR): reads Confirmed Orders, Open AR & Captured Payments
  *   R3  Wire Auth (Astrid Lindqvist, non-finance UI user): blocked from mutating Orders/Payments/Products
  *   R4  Wire Auth (Marco Bellini, non-Owner): Party Order Lifetime / Party Orders Overview run and match the order view; Astrid (UI only) is refused
+ *   R5  Wire Auth: Developer can run the customer roster and overlap review, UI alone cannot
  *   AI1 Live-LLM Chief of Staff (`C05A8E01-4C11-4E8A-9B01-1A2B3C4D5E00`): grounded ICF billing & AR briefing + 0 mutations
  *
  * Usage:
@@ -275,6 +276,27 @@ async function main() {
             assert(run && !run.Success, `${queryName} ran for Astrid, whose order read is filtered by Record Access`);
         }
         return `Marco ran both party queries: ${counts.join(', ')} orders, same as the order view; Astrid was refused both`;
+    });
+
+    // R5 (#1228): Run each unfiltered query first as Developer so missing metadata or invalid SQL
+    // cannot pass as a denial. Even an empty overlap result must be refused for a UI-only user.
+    await runCheck('R5', 'Wire Auth: customer roster and overlap review require cross-company access', async () => {
+        const request = `
+          query RunCrossCompanyQuery($name: String!, $category: String!) {
+            GetQueryDataByName(QueryName: $name, CategoryPath: $category) { Success ErrorMessage RowCount }
+          }
+        `;
+        for (const variables of [
+            { name: 'Party Customer Roster', category: 'Party Signals' },
+            { name: 'Overlapping Subscriptions', category: 'Orders' },
+        ]) {
+            const allowed = (await gql(marcoToken, request, variables)).data.GetQueryDataByName;
+            assert(allowed.Success, `${variables.name} refused for Marco: ${allowed.ErrorMessage}`);
+            const denied = (await gql(astridToken, request, variables)).data.GetQueryDataByName;
+            assert(!denied.Success && denied.RowCount === 0 && /permission/i.test(denied.ErrorMessage),
+                `${variables.name} expected a permission denial for Astrid, got ${JSON.stringify(denied)}`);
+        }
+        return 'Marco ran both queries and Astrid was denied both';
     });
 
     // AI1: Live-LLM Chief of Staff Orders & AR briefing

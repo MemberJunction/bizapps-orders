@@ -15,14 +15,14 @@
  * Reading another app's entity is legitimate and would need that app's entities added here.
  */
 import { describe, expect, it } from 'vitest';
-import { ClientClauseScreen } from '@memberjunction/generic-database-provider';
-import { SQLServerDialect } from '@memberjunction/sql-dialect';
+import { BuildProtectedRLSBaseTableSet, ClientClauseScreen } from '@memberjunction/generic-database-provider';
 import { ReadRegisteredEntities, ReadSavedQueries, Renderings } from './savedQueries';
 
 describe('saved queries pass the MJ 6.3 relation gate (#1225)', () => {
     const queries = ReadSavedQueries();
     const entities = ReadRegisteredEntities();
-    const dialect = new SQLServerDialect();
+    // Under full database RLS enforcement MJ refuses direct reads of protected base tables (#1228).
+    const protectedTables = BuildProtectedRLSBaseTableSet(entities, { Mode: 'all' });
 
     it('finds the queries and the entities it checks against', () => {
         // Anti-vacuity: an empty list would pass every check below.
@@ -30,9 +30,15 @@ describe('saved queries pass the MJ 6.3 relation gate (#1225)', () => {
             expect.arrayContaining(['Party Orders Overview', 'Party Order Lifetime', 'Party Customer Roster', 'Overlapping Subscriptions']),
         );
         expect(entities.map((e) => e.BaseView)).toEqual(expect.arrayContaining(['vwOrderHeaders', 'vwSubscriptions']));
+        for (const table of ['orderheader', 'orderline', 'product', 'subscriptionterm']) {
+            expect(protectedTables.has(table), table).toBe(true);
+        }
     });
 
-    it.each(queries.flatMap(Renderings).map((r) => [r.Label, r.SQL] as const))('%s reads only registered entities', (label, sql) => {
-        expect(() => ClientClauseScreen.ResolveStatementEntities(sql.trim(), entities, dialect, `query '${label}'`)).not.toThrow();
+    const statements = queries.flatMap((q) =>
+        Renderings(q).map((r) => [`${r.Label} (${q.Dialect.PlatformKey})`, r.SQL, q.Dialect] as const),
+    );
+    it.each(statements)('%s reads registered views under full RLS enforcement', (label, sql, dialect) => {
+        expect(() => ClientClauseScreen.ResolveStatementEntities(sql.trim(), entities, dialect, `query '${label}'`, protectedTables)).not.toThrow();
     });
 });

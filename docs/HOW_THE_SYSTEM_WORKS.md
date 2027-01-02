@@ -54,6 +54,18 @@ Orders is the orchestrator, not the ledger. Every event that needs accounting (l
 
 The prefix is `MJ_BizApps_Orders:` (underscores). Never `Orders` or `Payments` unprefixed — those names do not exist.
 
+### Company access for saved queries
+
+`RunView` applies the caller's company Record Access filters. MJ runs a saved query's SQL as written.
+The four cross-company queries (`Party Order Lifetime`, `Party Orders Overview`, `Party Customer Roster`
+and `Overlapping Subscriptions`) therefore grant `MJ: Query Permissions` only to Developer and Integration.
+Both roles already have unfiltered read access. The overlap query's optional `CompanyID` narrows the
+report for authorized callers.
+
+For a UI-only user, party forms use scoped views and party pickers can still search the directory
+without the Orders counts. The overlap review requires cross-company access. Run the scheduled
+overlap check under an identity authorized to run that query.
+
 ---
 
 ## 3. Packages
