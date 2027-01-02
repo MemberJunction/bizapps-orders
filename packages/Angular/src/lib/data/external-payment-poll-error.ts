@@ -3,7 +3,7 @@
  *
  * A long-running Bill.com poll can exceed the API gateway's ~60s timeout and surface as
  * `GraphQL Error (Code: 504)` even while the server-side poll finishes in the background
- * (golive #512). Turn raw gateway/network/GraphQL errors into calm, actionable messages.
+ *. Turn raw gateway/network/GraphQL errors into calm, actionable messages.
  */
 
 export interface ExternalPaymentPollNotice {

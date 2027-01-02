@@ -1,5 +1,5 @@
 /**
- * InstalmentAllocation — which order lines an instalment bills, when the contract says so (golive #505).
+ * InstalmentAllocation — which order lines an instalment bills, when the contract says so.
  *
  * A schedule row with no allocation bills what is left of the order's lines pro rata, as it always has.
  * A row WITH allocations (`InstalmentLineAllocation`: row, order line, gross amount) bills exactly those
@@ -43,7 +43,7 @@ export interface LineAllocation {
     Amount: number;
     /** What the user typed, as a percent of the line. Display only; `Amount` is what is billed. */
     Percent?: number | null;
-    /** Optional per-allocation invoice wording (golive #510); falls back to OrderLine.InvoiceText, then product name. */
+    /** Optional per-allocation invoice wording; falls back to OrderLine.InvoiceText, then product name. */
     InvoiceText?: string | null;
 }
 

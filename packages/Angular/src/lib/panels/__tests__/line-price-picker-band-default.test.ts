@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The picker's first row on a price typed against a picked revenue band (golive #509): it names the
+ * The picker's first row on a price typed against a picked revenue band: it names the
  * band's price, works on a saved line, and leaves the select showing the band. Rendered through the real
  * template, because the last of those is about the DOM: the band's option was selected before and after,
  * so its binding does not change and nothing but the handler moves the select off the first row.
@@ -84,7 +84,7 @@ function render(line: mjBizAppsOrdersOrderLineEntity) {
     return { select, pick, firstRow: () => select.options[0] };
 }
 
-describe('the first row on a price typed against a picked band (golive #509)', () => {
+describe('the first row on a price typed against a picked band', () => {
     it('names the band’s price, and picking it restores that price with the band still showing', () => {
         const { line, fields } = savedLine(12000, true);
         const { select, pick, firstRow } = render(line);

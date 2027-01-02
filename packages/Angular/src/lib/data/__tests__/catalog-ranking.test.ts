@@ -50,8 +50,8 @@ describe('RankCatalogMatches', () => {
     it("puts the order's own company first within a tier", () => {
         const ranked = RankCatalogMatches(
             [
-                option({ ID: 'a', Name: 'Membership — Annual', CompanyID: OTHER_COMPANY, CompanyName: 'SoundPost' }),
-                option({ ID: 'b', Name: 'Membership — Student', CompanyID: OWN_COMPANY, CompanyName: 'BCC' }),
+                option({ ID: 'a', Name: 'Membership — Annual', CompanyID: OTHER_COMPANY, CompanyName: 'Wavecrest' }),
+                option({ ID: 'b', Name: 'Membership — Student', CompanyID: OWN_COMPANY, CompanyName: 'Northstar' }),
             ],
             'member',
             OWN_COMPANY,
@@ -63,8 +63,8 @@ describe('RankCatalogMatches', () => {
         // Cross-company selling is intended, so company breaks ties — it does not bury an exact hit.
         const ranked = RankCatalogMatches(
             [
-                option({ ID: 'a', Name: 'Premium Summit Pass', CompanyID: OWN_COMPANY, CompanyName: 'BCC' }),
-                option({ ID: 'b', Name: 'Summit Ticket', CompanyID: OTHER_COMPANY, CompanyName: 'SoundPost' }),
+                option({ ID: 'a', Name: 'Premium Summit Pass', CompanyID: OWN_COMPANY, CompanyName: 'Northstar' }),
+                option({ ID: 'b', Name: 'Summit Ticket', CompanyID: OTHER_COMPANY, CompanyName: 'Wavecrest' }),
             ],
             'summit',
             OWN_COMPANY,
@@ -98,11 +98,11 @@ describe('RankCatalogMatches', () => {
 
     it('keeps another company’s products in the results', () => {
         const ranked = RankCatalogMatches(
-            [option({ ID: 'a', Name: 'SoundPost Journal', CompanyID: OTHER_COMPANY, CompanyName: 'SoundPost' })],
+            [option({ ID: 'a', Name: 'Wavecrest Journal', CompanyID: OTHER_COMPANY, CompanyName: 'Wavecrest' })],
             'journal',
             OWN_COMPANY,
         );
-        expect(names(ranked)).toEqual(['SoundPost Journal']);
+        expect(names(ranked)).toEqual(['Wavecrest Journal']);
     });
 
     it('drops rows that match neither name nor SKU', () => {
@@ -119,8 +119,8 @@ describe('RankCatalogMatches', () => {
     it('returns the whole catalog, own company first, when the query is empty', () => {
         const ranked = RankCatalogMatches(
             [
-                option({ ID: 'a', Name: 'Zebra Poster', CompanyID: OWN_COMPANY, CompanyName: 'BCC' }),
-                option({ ID: 'b', Name: 'Aardvark Mug', CompanyID: OTHER_COMPANY, CompanyName: 'SoundPost' }),
+                option({ ID: 'a', Name: 'Zebra Poster', CompanyID: OWN_COMPANY, CompanyName: 'Northstar' }),
+                option({ ID: 'b', Name: 'Aardvark Mug', CompanyID: OTHER_COMPANY, CompanyName: 'Wavecrest' }),
             ],
             '   ',
             OWN_COMPANY,

@@ -1,6 +1,6 @@
 /**
  * Refund requests — a refund is requested by one person and approved by another
- * (bc-aidp-next-golive#355).
+ *.
  *
  * Shared so the browser and the server hold the same rule for who may decide a request
  * ({@link RefundRequestDecisionRefusal}). Whom a request's approval task is assigned to is read with

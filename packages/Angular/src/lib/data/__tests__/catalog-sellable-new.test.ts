@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Metadata, RunView } from '@memberjunction/core';
 
 /**
- * bc-aidp-next-golive#360: products kept for existing orders, imports and renewals (IsSellableNew = 0)
+ * products kept for existing orders, imports and renewals (IsSellableNew = 0)
  * stay Active, so pricing keeps accepting them, but the add-product pickers stop offering them.
  */
 const { PRODUCTS } = vi.hoisted(() => ({ PRODUCTS: [
@@ -42,7 +42,7 @@ describe('the add-product catalog and IsSellableNew', () => {
         expect(ids).toEqual(['p-sell']);
     });
 
-    it('keeps it, marked, when the caller also describes existing lines (including Discontinued products, golive #524)', async () => {
+    it('keeps it, marked, when the caller also describes existing lines (including Discontinued products)', async () => {
         vi.spyOn(RunView.prototype, 'RunView').mockResolvedValue({ Success: true, Results: [] } as never);
         const options = await GetCatalogOptions(undefined, true);
         expect(options.map((o) => [o.ID, !!o.NotSellableNew])).toEqual([

@@ -1,5 +1,5 @@
 /**
- * Removed order lines must actually be deleted — golive #187.
+ * Removed order lines must actually be deleted — tracking issue.
  *
  * `OrderEntityServer.Save()` opts out of MJ's standard companion-collection pass
  * (`SkipRelatedCollections`) because lines have to be expanded, priced and taxed before they can be
@@ -51,7 +51,7 @@ type FakeLine = {
     IsSaved: boolean;
     Delete: ReturnType<typeof vi.fn>;
     Save: ReturnType<typeof vi.fn>;
-    /** Read to see whether the save changes the line's value (golive #511); nothing is dirty here. */
+    /** Read to see whether the save changes the line's value; nothing is dirty here. */
     GetFieldByName: () => undefined;
     LatestResult?: { CompleteMessage: string };
     // `ExtractEntityErrorMessage` walks both on its way to a human-readable reason.

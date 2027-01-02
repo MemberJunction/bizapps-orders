@@ -1,5 +1,5 @@
 /**
- * A stated term end, through to recognition (golive #338).
+ * A stated term end, through to recognition.
  *
  * Confirm builds a schedule per term, each over its own window at its own amount
  * (`OrderJournalEntryFactory`). These cases run the terms `SubscriptionBehavior.Decide` plans for an
@@ -61,7 +61,7 @@ function recognition(end: string, existing?: { LatestTermEnd: Date; LatestTermNu
 
 const total = (entries: Array<{ Amount: number }>) => Math.round(entries.reduce((a, e) => a + e.Amount, 0) * 100) / 100;
 
-describe('recognition spreads over the stated months (golive #338)', () => {
+describe('recognition spreads over the stated months', () => {
     it.each([
         ['6 months', '2027-04-30', 6, '2026-11', '2027-04', 1833.33],
         ['12 months', '2027-10-31', 12, '2026-11', '2027-10', 916.67],

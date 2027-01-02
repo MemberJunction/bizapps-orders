@@ -91,7 +91,7 @@ function render() {
       <div class="issuer">
         <div class="co"><i class="fa-solid fa-cart-shopping"></i> ${co.name}</div>
         <div class="addr">${co.address.join('<br>')}<br>
-          billing@bluecypress.io · +1 215 555 0140<br>
+          billing@example.com · +1 215 555 0140<br>
           EIN 47-••••318</div>
       </div>
       <div class="docmeta">
@@ -206,7 +206,7 @@ function render() {
         above. ACH: routing 031•••••4, account ••••7719. To pay by card, reply to this bill and we will send a
         secure link.`}
       <div style="margin-top:var(--mj-space-3)">
-        Questions about this ${credit ? 'credit' : 'invoice'}? Reply to billing@bluecypress.io and quote
+        Questions about this ${credit ? 'credit' : 'invoice'}? Reply to billing@example.com and quote
         <b>${o.number}</b>. ${org ? `Registered to ${org.name} under terms ${org.terms}.` : ''}
       </div>
       <div style="margin-top:var(--mj-space-3);display:flex;gap:var(--mj-space-6);flex-wrap:wrap">

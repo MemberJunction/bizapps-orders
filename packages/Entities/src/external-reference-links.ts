@@ -5,7 +5,7 @@
  * an external payment its own (`ExternalPayment.ExternalPaymentRef`), and a bill-to party the
  * provider's customer (`ExternalCustomer.ExternalCustomerRef`). A person who wants to see one of
  * those in the provider's site otherwise copies the reference and builds the address by hand
- * (bc-aidp-next-golive#514).
+ *.
  *
  * THE PATTERN IS A SETTING, ONE PER PROVIDER TYPE. The address is the provider's, and it differs by
  * provider and by environment (a sandbox has another host), so it is not in code. Each provider type

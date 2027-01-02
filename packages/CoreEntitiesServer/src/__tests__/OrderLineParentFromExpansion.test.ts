@@ -1,5 +1,5 @@
 /**
- * Only bundle expansion gives an order line a parent (bc-aidp-next-golive#292).
+ * Only bundle expansion gives an order line a parent.
  *
  * The concession confirm gate does not re-price a line with a `ParentOrderLineID`, because a bundle
  * component is priced at its share of the bundle. A parent set by any other writer would carry a

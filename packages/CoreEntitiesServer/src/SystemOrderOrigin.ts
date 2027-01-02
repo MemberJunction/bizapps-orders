@@ -3,7 +3,7 @@
  *
  * `Origin` says which process created an order (`Direct` for hand entry, `Widget` for checkout,
  * `ProviderPayment` for an order booked from a provider charge), and order review exempts the system
- * origins (golive #320 §5). The column is free text that `spUpdateOrderHeader` accepts from anyone with
+ * origins. The column is free text that `spUpdateOrderHeader` accepts from anyone with
  * Update on Order Headers, so without a guard the person an exemption protects against could claim it.
  *
  * So the order's server save refuses a write of `Origin` unless the code that set it marked the write

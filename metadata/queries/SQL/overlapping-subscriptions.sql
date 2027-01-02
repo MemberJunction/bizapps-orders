@@ -1,13 +1,4 @@
--- Overlapping subscriptions for one holder. Finance exception review, golive #279 type 5.
---
--- Two live subscriptions covering the same holder for the same thing over the same dates each carry
--- their own receivable and their own revenue recognition, so the customer is billed twice unless
--- someone cancels one by hand. Booking does not always prevent it:
---
---   - SubscriptionType.ConcurrencyMode = AllowMultiple creates a second subscription on purpose.
---   - A different band of the same product is a different ProductID. Confirm refuses it when both
---     bands share a SubscriptionFamily, unless the line acknowledges the overlap; a product with no
---     family is not checked at all (golive #276).
+-- Overlapping subscriptions for one holder. Finance exception review).
 --   - That lookup matches organization AND person exactly, so a subscription held by an
 --     organization and one held by the same organization for a named person do not match.
 --

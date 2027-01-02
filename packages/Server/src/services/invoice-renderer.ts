@@ -93,9 +93,8 @@ export interface RenderInvoiceResult {
 /**
  * Build and render the document an order produces.
  *
- * An order has ONE document, from the order's company, whatever company owns each product (golive
- * golive #311). The result is still an array: an instalment of a schedule written per product company before
- * golive #311 renders per company, and the array keeps that case and this one on the same contract.
+ * An order has ONE document, from the order's company, whatever company owns each product . The result is still an array: an instalment of a schedule written per product company before
+ * tracking issue renders per company, and the array keeps that case and this one on the same contract.
  */
 export async function RenderInvoiceDocuments(
     orderID: string,

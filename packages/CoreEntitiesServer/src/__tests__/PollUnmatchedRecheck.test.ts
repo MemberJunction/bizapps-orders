@@ -1,6 +1,6 @@
 /**
  * Open `Unmatched` payments are re-checked on every poll, not only when the rail returns the payment
- * again (bc-aidp-next-golive#446). A Bill.com payment against an invoice loaded after cutover was
+ * again. A Bill.com payment against an invoice loaded after cutover was
  * parked Unmatched, and once the rail stopped returning it nothing ever looked at it again.
  *
  * The selection is pure and tested directly. The recheck itself runs through the real poller against

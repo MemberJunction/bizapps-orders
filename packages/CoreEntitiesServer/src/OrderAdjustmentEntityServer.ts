@@ -2,7 +2,7 @@
  * OrderAdjustment server subclass — a recorded discount is not rewritten or removed by hand.
  *
  * An adjustment row is how the confirm gate sees a manual discount held for approval: a row with no
- * promotion, no authority and no approver (`HeldManualDiscounts`, golive #328). The line's own
+ * promotion, no authority and no approver (`HeldManualDiscounts`). The line's own
  * `DiscountAmount` carries the money; the row is the only thing saying the discount still needs a
  * decision. So a row that could be edited would let whoever recorded a held discount stamp an
  * authority or an approver on it, or delete it, and the gate would stop seeing a discount the line

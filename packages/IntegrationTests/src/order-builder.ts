@@ -54,7 +54,7 @@ export interface LineSpec {
     ShipToAddressID?: string;
     /** Renew this exact subscription rather than letting the engine resolve one (D61). */
     RenewsSubscriptionID?: string;
-    /** `OrderLine.SubscriptionAction`: the answer to "the customer already holds this product" (golive #299, #467). */
+    /** `OrderLine.SubscriptionAction`: the answer to "the customer already holds this product". */
     SubscriptionAction?: 'ExtendExisting' | 'CreateNew';
     /** `OrderLine.AcknowledgesCoverageOverlap` — the line is meant to run alongside another band. */
     AcknowledgesCoverageOverlap?: boolean;
@@ -287,7 +287,7 @@ export async function BuildOrder(
  * `Save()` returning false is the normal failure signal — the caller decides whether that's the
  * expected outcome (all-or-none checks) or a failure.
  *
- * A LINE WITH A `DiscountPct` IS A CONCESSION (golive #305), and the confirm gate holds it until an
+ * A LINE WITH A `DiscountPct` IS A CONCESSION, and the confirm gate holds it until an
  * Approved Price concession covers it. A fixture that discounts a line is testing what the discount
  * books, not the gate, so the order is saved as a draft, its discounts approved through
  * {@link ApproveLineDiscounts}, and then confirmed — the path a rep takes. The concessions bundle

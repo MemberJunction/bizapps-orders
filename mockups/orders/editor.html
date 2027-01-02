@@ -242,7 +242,7 @@
           <div class="grid-2">
             <div>
               <div class="sec-label">Nexus — about the seller</div>
-              <div class="small">BC Media is registered in <b>California</b> since Jun 2024, so it must collect
+              <div class="small">NS Media is registered in <b>California</b> since Jun 2024, so it must collect
               there. Nexus lives in accounting: it is a fact about our own legal entity.</div>
             </div>
             <div>
@@ -479,7 +479,7 @@
         <div class="mj-banner mj-banner--error">
           <i class="fa-solid fa-circle-exclamation"></i>
           <div class="body">
-            <strong>Line 2 has no Sales Tax Payable account for BC Media.</strong>
+            <strong>Line 2 has no Sales Tax Payable account for NS Media.</strong>
             The resolution walk found nothing at the product, its category, that category's ancestors, or the
             company default — and a guessed account would still balance, so the misposting would be invisible.
             <div style="margin-top:var(--mj-space-2)">
@@ -502,7 +502,7 @@
         <details class="mj-panel" style="margin-top:var(--mj-space-4)">
           <summary><i class="fa-solid fa-scale-balanced"></i> Journal entries
             <span class="right"><span class="mjo-chip mjo-chip--error">1 of 2 resolvable</span></span></summary>
-          <div class="mj-panel-body small muted">Sidecar Learning's entry resolves cleanly. BC Media's cannot be
+          <div class="mj-panel-body small muted">Meridian Learning's entry resolves cleanly. NS Media's cannot be
             built at all, and a partial booking is not a thing — the confirm is refused as a whole.</div>
         </details>
       </div>
@@ -753,7 +753,7 @@ function renderCharges() {
       <div class="row"><b>Line ${l.n} · ${p.name}</b>
         <span class="spacer mj-num strong">${F.money(l.tax)}</span></div>
       <div class="small muted">Taxable — ${p.taxCategory}, resolved from ${p.taxableFrom}. Ship-to is California,
-        BC Media has nexus there, and this buyer holds no exemption.</div>
+        NS Media has nexus there, and this buyer holds no exemption.</div>
       <div class="small" style="margin-top:4px">${l.taxLayers.map(x =>
         `<div class="row"><span class="muted">${x.name} · ${F.rate(x.rate)}</span>
          <span class="spacer mj-num">${F.money(x.amount)}</span></div>`).join('')}</div></div>`;

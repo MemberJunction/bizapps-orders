@@ -14,7 +14,7 @@ import {
 
 /**
  * A line for a product the subscriber already holds is extended at confirm unless it says otherwise
- * (golive #299, #318). These pin which lines are asked, and that a failed read is never "holds none".
+ *. These pin which lines are asked, and that a failed read is never "holds none".
  */
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 const ONE_TIME = '22222222-2222-4222-8222-222222222222';
@@ -102,7 +102,7 @@ describe('FindExistingHolding', () => {
     });
 
     it('finds a subscription whose first term has not started yet', async () => {
-        // Sold for next month: Active from booking, terms in the future (golive #339).
+        // Sold for next month: Active from booking, terms in the future.
         const future: Rows = {
             ...held,
             'MJ_BizApps_Orders: Subscription Terms': [
@@ -179,7 +179,7 @@ describe('FindUnansweredHeldLines', () => {
     });
 
     it('asks about a product that inherits its subscription type from its product type', async () => {
-        // Confirm builds a term from the product type's default, so the line is a subscription (golive #339).
+        // Confirm builds a term from the product type's default, so the line is a subscription.
         const inherited: Rows = {
             ...held,
             'MJ_BizApps_Orders: Products': [{ ID: PRODUCT, SubscriptionTypeID: null, ProductTypeID: TYPE }],
@@ -216,7 +216,7 @@ describe('FindUnansweredHeldLines', () => {
     });
 });
 
-describe('a paused holding: what "extend" does (golive #339)', () => {
+describe('a paused holding: what "extend" does', () => {
     const TYPE = '55555555-5555-4555-8555-555555555555';
     const pausedRows = (mode: string, windowDays: number | null = null): Rows => ({
         ...held,

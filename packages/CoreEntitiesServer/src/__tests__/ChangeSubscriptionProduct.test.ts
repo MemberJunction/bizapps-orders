@@ -105,10 +105,10 @@ async function run(input: unknown, provider: IMetadataProvider): Promise<OrdersC
 
 beforeEach(() => {
     mocks.products = [
-        { ID: CONVERTED, Name: 'Betty (converted pricing)', Status: 'Active', CompanyID: 'co-a', SubscriptionTypeID: 'annual' },
-        { ID: REAL, Name: 'Betty Knowledge Assistant', Status: 'Active', CompanyID: 'co-a', SubscriptionTypeID: 'annual' },
-        { ID: OTHER_TYPE, Name: 'Betty Monthly', Status: 'Active', CompanyID: 'co-b', SubscriptionTypeID: 'monthly' },
-        { ID: INACTIVE, Name: 'Old Betty', Status: 'Discontinued', CompanyID: 'co-a', SubscriptionTypeID: 'annual' },
+        { ID: CONVERTED, Name: 'Aurora Suite (converted pricing)', Status: 'Active', CompanyID: 'co-a', SubscriptionTypeID: 'annual' },
+        { ID: REAL, Name: 'Aurora Knowledge Assistant', Status: 'Active', CompanyID: 'co-a', SubscriptionTypeID: 'annual' },
+        { ID: OTHER_TYPE, Name: 'Aurora Monthly', Status: 'Active', CompanyID: 'co-b', SubscriptionTypeID: 'monthly' },
+        { ID: INACTIVE, Name: 'Old Aurora', Status: 'Discontinued', CompanyID: 'co-a', SubscriptionTypeID: 'annual' },
     ];
 });
 
@@ -117,10 +117,10 @@ describe('Orders.ChangeSubscriptionProduct', () => {
         const { provider, store } = world();
         const out = await run({ SubscriptionIDs: [S1, S2, S3], ProductID: REAL }, provider);
         expect(out).toMatchObject({ Success: true, Updated: 1, Unchanged: 1, Failed: 1 });
-        expect(out.Changes[0]).toMatchObject({ SubscriptionNumber: 'SUB-1', PreviousProductName: 'Betty (converted pricing)', CurrentProductName: 'Betty Knowledge Assistant', TypeMoved: false, Changed: true });
+        expect(out.Changes[0]).toMatchObject({ SubscriptionNumber: 'SUB-1', PreviousProductName: 'Aurora Suite (converted pricing)', CurrentProductName: 'Aurora Knowledge Assistant', TypeMoved: false, Changed: true });
         expect(out.Changes[1]).toMatchObject({ SubscriptionNumber: 'SUB-2', Changed: false, CurrentProductID: REAL });
         expect(out.Changes[2]).toMatchObject({ SubscriptionNumber: 'SUB-3', Changed: false, Error: 'the gateway bills this subscription' });
-        expect(out.Message).toBe('Product set to Betty Knowledge Assistant: 1 subscription updated, 1 already there, 1 failed.');
+        expect(out.Message).toBe('Product set to Aurora Knowledge Assistant: 1 subscription updated, 1 already there, 1 failed.');
         expect(store.saved).toEqual([{ ID: S1, ProductID: REAL, SubscriptionTypeID: 'annual' }]);
     });
 

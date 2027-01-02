@@ -11,7 +11,7 @@
  *
  * THE CHECKS THAT EARN THEIR KEEP
  *   · IV2 — the document SUMS BACK to the order. An order sold by two companies produces ONE
- *     document, from the order's company (golive #311), and its gross must equal
+ *     document, from the order's company, and its gross must equal
  *     `OrderHeader.TotalGross`. A line left off it is money nobody is ever billed for.
  *   · IV6 — a PERCENTAGE discount appears on the ladder. `OrderLine.DiscountAmount` is zero on those
  *     lines, so a renderer that trusts the column prints a subtotal and a total sixty dollars apart

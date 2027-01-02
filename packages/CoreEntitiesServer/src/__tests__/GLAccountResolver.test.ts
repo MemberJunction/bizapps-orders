@@ -101,7 +101,7 @@ async function rejectionOf(p: Promise<unknown>): Promise<GLAccountResolutionErro
     throw new Error('expected a GLAccountResolutionError, but the promise resolved');
 }
 
-describe('GLAccountResolutionError says WHY it failed (golive #261)', () => {
+describe('GLAccountResolutionError says WHY it failed', () => {
     it("reports nothing linked as 'NotLinked', which a tolerant caller may fall back on", async () => {
         const { impl } = resolver({});
         const err = await rejectionOf(

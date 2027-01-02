@@ -7,7 +7,7 @@ import {
     TextStatesMoneyFigures,
 } from '../RenewalCarryForward.js';
 
-describe('RenewalCarryForward (golive #529)', () => {
+describe('RenewalCarryForward', () => {
     it('shifts dates in copied InvoiceText and Description including leap-year month ends', () => {
         expect(
             ShiftTextDates(

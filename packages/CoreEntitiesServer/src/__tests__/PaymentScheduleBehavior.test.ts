@@ -76,7 +76,7 @@ describe('ScheduleShortfalls', () => {
         expect(ScheduleShortfalls([], lines, CO_A)).toEqual([]);
     });
 
-    it('accepts a pre-golive-#311 per-company schedule where every company ties, ignoring cancelled rows and case', () => {
+    it('accepts a legacy per-company schedule where every company ties, ignoring cancelled rows and case', () => {
         const rows = [
             { CompanyID: CO_A.toUpperCase(), Amount: 50, Status: 'Scheduled' },
             { CompanyID: CO_A, Amount: 50, Status: 'Invoiced' },
@@ -86,7 +86,7 @@ describe('ScheduleShortfalls', () => {
         expect(ScheduleShortfalls(rows, lines, CO_A)).toEqual([]);
     });
 
-    it('ties the order company\'s rows to the whole order when no product company has rows of its own (golive #311)', () => {
+    it('ties the order company\'s rows to the whole order when no product company has rows of its own', () => {
         const rows = [
             { CompanyID: CO_C, Amount: 150, Status: 'Scheduled' },
             { CompanyID: CO_C, Amount: 150, Status: 'Scheduled' },
@@ -126,7 +126,7 @@ describe('ScheduleShortfalls', () => {
     });
 });
 
-describe('ScheduleCoverage (golive #311)', () => {
+describe('ScheduleCoverage', () => {
     it('puts every line company under the order company when only the order company has rows', () => {
         const map = ScheduleCoverage([{ CompanyID: CO_C, Amount: 1, Status: 'Scheduled' }], [CO_A, CO_B.toUpperCase()], CO_C);
         expect([...map]).toEqual([
@@ -159,12 +159,12 @@ describe('ScheduledCompanyIDs', () => {
         expect(ScheduledCompanyIDs([], CO_A, [CO_A]).size).toBe(0);
     });
 
-    it('names each company that has a live row of its own, lower-cased (a pre-golive-#311 schedule)', () => {
+    it('names each company that has a live row of its own, lower-cased (a legacy schedule)', () => {
         const ids = ScheduledCompanyIDs([row(), row({ CompanyID: CO_B.toUpperCase() })], CO_A, [CO_A, CO_B]);
         expect([...ids].sort()).toEqual([CO_A, CO_B]);
     });
 
-    it('names every line company once the order company has a live row, even one with no lines itself (golive #311)', () => {
+    it('names every line company once the order company has a live row, even one with no lines itself', () => {
         const ids = ScheduledCompanyIDs([row({ CompanyID: CO_C })], CO_C, [CO_A, CO_B.toUpperCase()]);
         expect([...ids].sort()).toEqual([CO_A, CO_B]);
     });
@@ -196,7 +196,7 @@ describe('ScheduledCompanyIDs', () => {
     });
 });
 
-describe('RenewalScheduleRows (#305, golive #311)', () => {
+describe('RenewalScheduleRows (#305)', () => {
     it('writes one row from the order company for the whole gross, due on the invoice day, and ties', () => {
         const lines = [
             { CompanyID: CO_A, LineTotalGross: 1000.01 },
@@ -214,7 +214,7 @@ describe('RenewalScheduleRows (#305, golive #311)', () => {
     });
 });
 
-describe('CompanySlices (golive #311)', () => {
+describe('CompanySlices', () => {
     const lines = [
         { CompanyID: CO_A, LineTotalGross: 1000 },
         { CompanyID: CO_B, LineTotalGross: 250 },
@@ -284,7 +284,7 @@ describe('CompanySlices (golive #311)', () => {
     });
 });
 
-describe('RenewalDueDate (golive #477)', () => {
+describe('RenewalDueDate', () => {
     it('is the day before the new term starts, the last day of the expiring term', () => {
         expect(RenewalDueDate('2026-12-01')).toBe('2026-11-30');
         expect(RenewalDueDate('2027-01-01')).toBe('2026-12-31');
@@ -305,7 +305,7 @@ describe('RenewalDueDate (golive #477)', () => {
     });
 });
 
-describe('InstalmentsToIssueAtConfirm (D92, #963, golive #477)', () => {
+describe('InstalmentsToIssueAtConfirm (D92, #963)', () => {
     const row = (n: number, due: string | Date, status = 'Scheduled') => ({ InstallmentNumber: n, DueDate: due, Status: status });
 
     it('issues the Scheduled rows due on or before the cutoff, in installment order', () => {
@@ -317,7 +317,7 @@ describe('InstalmentsToIssueAtConfirm (D92, #963, golive #477)', () => {
         expect(InstalmentsToIssueAtConfirm([row(1, '2027-06-30')], '2026-12-14')).toEqual([]);
     });
 
-    it("issues a renewal's row whatever its due date when the operation placed it confirmed (golive #477)", () => {
+    it("issues a renewal's row whatever its due date when the operation placed it confirmed", () => {
         // Placed from the Renewals page 200 days out with a 30-day lead: due far past the cutoff.
         const placed = InstalmentsToIssueAtConfirm([row(1, '2027-06-30')], '2026-12-14', true);
         expect(placed.map((r) => r.InstallmentNumber)).toEqual([1]);

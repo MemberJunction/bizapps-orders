@@ -1,5 +1,5 @@
 /**
- * The bill-to name and the invoice number must fit the rail's fields (bc-aidp-next-golive#280). The
+ * The bill-to name and the invoice number must fit the rail's fields. The
  * limit engine is stubbed with rows shaped like the BILL connector metadata, so these pin which
  * fields are checked and when a company is checked at all. Business Central holds no customer or
  * invoice data, so BILL's limits are the only ones.

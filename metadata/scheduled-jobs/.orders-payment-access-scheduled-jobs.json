@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "THE NIGHTLY PAYMENT-GATED ACCESS PASS (bc-aidp-next-golive#223).",
+      "THE NIGHTLY PAYMENT-GATED ACCESS PASS.",
       "",
       "IT SHIPS DISABLED AND SET TO PREVIEW, the same two-step gate as the renewal job:",
       "  · Status Disabled keeps a lower environment from cutting customers off the moment this lands.",

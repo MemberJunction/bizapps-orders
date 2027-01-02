@@ -1,5 +1,5 @@
 /**
- * @fileoverview Order review by trigger (bc-aidp-next-golive#320 §5): the rules, without the database.
+ * @fileoverview Order review by trigger: the rules, without the database.
  *
  * ── WHAT THIS IS ────────────────────────────────────────────────────────────────────────────────
  *

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Which subscription type a product uses, shared by confirm and every screen that
- * decides whether a line is a subscription (golive #339).
+ * decides whether a line is a subscription.
  *
  * A product either names its subscription type or inherits its product type's default. Confirm
  * has always honored both; a screen that read only the product's own column treated every

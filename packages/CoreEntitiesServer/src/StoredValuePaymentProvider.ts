@@ -1,7 +1,7 @@
 /**
  * StoredValuePaymentProvider — money we already hold, in the two forms it takes.
  *
- * ONE DRIVER, TWO INSTRUMENT SHAPES, and that was a deliberate call (Amith 2026-07-30). A gift card and
+ * ONE DRIVER, TWO INSTRUMENT SHAPES, and that was a deliberate design call (2026-07-30). A gift card and
  * an over-payment are genuinely different things:
  *
  *   GIFT CARD        a `StoredValueAccount` with a redeemable `Code`, a stored balance and a

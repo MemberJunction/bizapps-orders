@@ -31,7 +31,7 @@
  *        instalment bills exactly its row (and each line exactly its amount)
  *   PM14 the same on a single taxed line, net and tax sliced together
  *   PM15 unnamed cash beyond the whole schedule credits AR, not Customer Deposits, and its refund
- *        nets both accounts to zero (Jeremy's ruling)
+ *        nets both accounts to zero (finance ruling)
  *
  * PM1 is the cascade half and PM2/PM3 the ledger half of one rule; they are in one bundle because
  * a change that satisfies either alone is wrong.
@@ -463,7 +463,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // Andrew's example from PM2: 150 against a single 100 invoice, then all 150 back.
+                // Example from PM2: 150 against a single 100 invoice, then all 150 back.
                 // The refund used to read the schedule AFTER the payment, see the invoice paid and
                 // treat the whole refund as a deposit coming back. It must mirror the capture.
                 const f = Fx();
@@ -589,7 +589,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // Andrew's worked example, with a product that carries its OWN Customer Deposits link
+                // Worked example, with a product that carries its OWN Customer Deposits link
                 // (EDIT-COURSE → 21410) and a shipping charge, so the AR debit (220) and the revenue
                 // part (200) differ and a basis slip shows. Capture: Dr Cash 220 / Cr Deposits 220.
                 // Issue: Dr AR 220 / Cr Deferred 200 / Cr Shipping 20, then Dr Deposits 220 / Cr AR 220.
@@ -637,7 +637,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // Harbor House is left unlinked on purpose. Jeremy can link the role to Deferred
+                // Harbor House is left unlinked on purpose. Finance can link the role to Deferred
                 // Revenue if he wants fewer accounts, so there is no reason to fall back silently.
                 // Harbor House links no Unbilled Receivable either, and since #258 a confirm that
                 // recognises ahead of billing is refused for that. Its membership is deferred, so the
@@ -663,7 +663,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // Andrew's worked example (#234 third review, item 1): lines 1,000 and 250 in three
+                // Worked example (#234 third review, item 1): lines 1,000 and 250 in three
                 // equal instalments, rows 416.67 / 416.67 / 416.66. Sliced line by line, instalment 2
                 // billed 416.66, so the 416.67 deposit met a smaller bill and the issue threw.
                 const f = Fx();
@@ -735,7 +735,7 @@ export const PaymentDepositChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // Jeremy's ruling on #234: pay 400 on a 300 order with instalment 1 issued. 100
+                // Finance ruling on #234: pay 400 on a 300 order with instalment 1 issued. 100
                 // settles the invoice, 200 is held against instalments 2 and 3, and the 100 beyond
                 // every row is a credit on the customer's account in AR, not a deposit.
                 const f = Fx();

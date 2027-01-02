@@ -574,7 +574,7 @@ async function applyCategoryParents(
     }
 }
 
-/** The bands of one subscription offering (golive #276), keyed `CompanyCode:Code`. */
+/** The bands of one subscription offering, keyed `CompanyCode:Code`. */
 async function loadSubscriptionFamilies(ctx: IntegrationCheckContext, world: WorldState): Promise<void> {
     for (const row of ReadCsv(join(DATA, 'subscription-families.csv'))) {
         const company = world.Companies[row.CompanyCode];
@@ -874,7 +874,7 @@ async function loadShippingAccounts(ctx: IntegrationCheckContext, world: WorldSt
             StateProvince: 'CA',
             PostalCode: '92501',
             Country: 'US',
-            RecipientName: 'Blue Cypress Press Warehouse',
+            RecipientName: 'Beacon Crest Press Warehouse',
             Phone: '555-0100',
         },
     });

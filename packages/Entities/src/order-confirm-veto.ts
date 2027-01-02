@@ -9,7 +9,7 @@
  * on every line that needs one. What it cannot know is that some other app has a reason of its own to
  * say "not yet".
  *
- * The case that prompted this (bc-aidp-next-golive#323): Sales closes a deal Won, which mints an
+ * The case that prompted this: Sales closes a deal Won, which mints an
  * order; the deal is then REOPENED, putting it back to Open. Twenty seconds later the order was
  * confirmed from the order screen and booked — a booking entry, a subscription and twelve recognition
  * entries — leaving an Open deal at 75% sitting on a booked order. Sales already refuses the reverse
@@ -35,7 +35,7 @@
  * consults it returns early, and no host behaves differently.
  *
  * A registry nothing registers into is worse than no registry if it stays that way. What stops that
- * here is bc-aidp-next-golive#323, which is not closed until the Sales side registers one.
+ * here is the downstream Sales registration, which is not closed until the Sales side registers one.
  *
  * @module @mj-biz-apps/orders-entities
  */

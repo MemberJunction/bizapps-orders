@@ -6,7 +6,7 @@
 
 Orders can already **create** entitlements. It cannot **answer a question about one**. That gap was parked on purpose. The LXP going live is what forces the read contract.
 
-> “Hey Orders API, does John Doe have access to Sidecar AI Learning Hub Premium?”
+> “Hey Orders API, does John Doe have access to Meridian AI Learning Hub Premium?”
 
 Not today, and not by adding an endpoint that merely queries `EntitlementGrant.Status`.
 

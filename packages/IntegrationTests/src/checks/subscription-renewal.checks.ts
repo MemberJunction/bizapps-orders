@@ -25,7 +25,7 @@
  *   SR13  Preview arrives from a scheduler as the STRING "true" and still writes nothing
  *   SR14  the schedule points at this Action, and ships disabled and set to preview
  *   SR15  the renewal carries one Invoiced schedule row per company, due the day before the new term
- *         starts whatever the terms and the pass day (golive #477), and AR is dated the business day
+ *         starts whatever the terms and the pass day, and AR is dated the business day
  *         it was invoiced, never on the new term's first day (#305)
  *   SR16  a renewal of a product recognised at sale books Dr Unbilled / Cr Sales, then the invoice
  *         moves it to AR (Dr AR / Cr Unbilled)
@@ -37,7 +37,7 @@
  *   SR21  cancelling a NoRefund subscription after the renewal is booked and invoiced cancels the
  *         renewal and keeps its money: no reversal order, and the invoiced amount stays on AR (#560)
  *
- *   What a renewal is priced at (golive #304):
+ *   What a renewal is priced at:
  *   SR22  a first-term discount lapses: the renewal is at the undiscounted price with no discount
  *   SR23  CarryDiscountOnRenewal keeps the discount
  *   SR24  the increase comes from the subscription, else the product, else the nearest category up
@@ -103,8 +103,8 @@
  *   SR58  a subscription renewed at a price of zero books: the $0-line refusal leaves the renewal
  *         pass's own price alone (#954)
  *   SR59  a lead time changed on the subscription type is the one the job uses, and a subscription's
- *         own lead days still override it (bc-aidp-next-golive#349)
- *   SR60  a subscription moved to another type renews on that type's lead time (bc-aidp-next-golive#349)
+ *         own lead days still override it
+ *   SR60  a subscription moved to another type renews on that type's lead time
  *
  *   Handing a subscription to the gateway that bills it (option E, E2), against a fake gateway driver
  *   (`ITGatewayBilling`) on a live account, so the database half runs for real and no gateway is called:
@@ -199,7 +199,7 @@
  *            door and the cancel door each reading the gateway before the other commits, in both orders: credited
  *            once, applied on the renewal (owes 0)
  *
- *   A line that bought several terms (golive #338):
+ *   A line that bought several terms:
  *   SR100  a 24-month line typed at 20,000 on a 12-month type renews for one 12-month term at 10,000, and the
  *         preview reports that term's dates, which the live renewal then books
  *
@@ -215,12 +215,12 @@
  *   SR104  the worklist says a term with auto-renew off has Ended once its last day is past (WillEnd on the
  *          day itself), and that the same term with auto-renew on Lapsed
  *   SR106  a renewal draft arrives with the prior order's bill-to person and terms, due the day before
- *          the new term; a renewal placed confirmed is due the same day (golive #477)
+ *          the new term; a renewal placed confirmed is due the same day
  *   SR107  a renewal a person places confirmed while its term is outside the lead window is still
- *          invoiced in that confirm: its row is Invoiced for the whole order, not left Scheduled (golive #477)
+ *          invoiced in that confirm: its row is Invoiced for the whole order, not left Scheduled
  *   SR108  a renewal-card renewal placed by the pass on the first day its term is inside the lead window is
  *          invoiced, its row due on the term start; a draft for a renewal-card subscription is due on the
- *          term start too (golive #477, #289)
+ *          term start too
  *
  *   Outside the harness transaction (#950):
  *   SR46-OT  SR46's payment, committed, so the capture runs on its own provider as in production
@@ -1004,7 +1004,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 // Net 30 for the seller, and a pass 60 days out: neither moves the due date, which is
-                // the day before the new term starts (golive #477).
+                // the day before the new term starts.
                 await setCompanyDefaultTerms(ctx, 'Net30');
                 const { SubscriptionID, Term } = await buySubscription(ctx, 'SubRolling', 1200);
                 const asOf = daysBefore(Term.EndDate, 60);
@@ -1257,7 +1257,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                 AssertEqual(Number(billed.BilledToDate), 1200, 'the invoiced renewal stays billed, so it stays on AR');
             }),
     },
-    // ─── What a renewal is priced at (golive #304) ──────────────────────────────────────────────
+    // ─── What a renewal is priced at ──────────────────────────────────────────────
     {
         Id: 'subscription-renewal.SR22',
         Name: 'SR22: a first-term discount lapses at renewal',
@@ -3346,7 +3346,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                 AssertEqual((await termsOf(ctx, g.SubscriptionID)).length, 2, 'nothing booked twice');
 
                 // Not recorded in Orders, on the price Orders sells here: one Task, however often the gateway says so.
-                fakeGateway.held.push({ ProviderSubscriptionID: 'sub_it_unknown', Status: 'active', IsLive: true, Customer: 'cus_sam', Metadata: {}, PriceID: 'price_it_rolling', Email: 'ethan.testing.bc+sam@gmail.com' });
+                fakeGateway.held.push({ ProviderSubscriptionID: 'sub_it_unknown', Status: 'active', IsLive: true, Customer: 'cus_sam', Metadata: {}, PriceID: 'price_it_rolling', Email: 'test.billing+sam@example.com' });
                 await deliver({ EventID: 'evt_it_unknown_1', Kind: 'invoice.paid', ProviderSubscriptionID: 'sub_it_unknown' });
                 await deliver({ EventID: 'evt_it_unknown_2', Kind: 'invoice.paid', ProviderSubscriptionID: 'sub_it_unknown' });
                 AssertEqual(await namedTasks(ctx, 'Gateway subscription not recorded in Orders: sub_it_unknown (UnknownGatewaySubscription)'), 1, 'one Task');
@@ -3386,13 +3386,13 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                 // someone else. The same id with the subscriber's own e-mail passes this check (the control).
                 const personal = await buySubscription(ctx, 'SubRolling', 1200, undefined, undefined, f.Customers.SecondOrganizationID, f.Customers.SecondPersonID);
                 await TxQuery(ctx, `UPDATE ${ORDERS_SCHEMA}.Subscription SET BeneficiaryPersonID = '${f.Customers.SecondPersonID}' WHERE ID = '${personal.SubscriptionID}' AND BeneficiaryPersonID IS NULL`);
-                await TxQuery(ctx, `UPDATE ${COMMON_SCHEMA}.Person SET Email = 'ethan.testing.bc+sr83-jane@gmail.com' WHERE ID = '${f.Customers.SecondPersonID}'`);
-                const otherCustomer = { ProviderSubscriptionID: 'sub_it_other', Status: 'active', IsLive: true, Customer: 'cus_y', Metadata: {} as Record<string, string>, Email: 'ethan.testing.bc+someone-else@gmail.com' };
+                await TxQuery(ctx, `UPDATE ${COMMON_SCHEMA}.Person SET Email = 'test.billing+sr83-jane@example.com' WHERE ID = '${f.Customers.SecondPersonID}'`);
+                const otherCustomer = { ProviderSubscriptionID: 'sub_it_other', Status: 'active', IsLive: true, Customer: 'cus_y', Metadata: {} as Record<string, string>, Email: 'test.billing+someone-else@example.com' };
                 fakeGateway.held.push(otherCustomer);
                 const linkPersonal = (preview: boolean) =>
                     LinkProviderSubscription({ SubscriptionID: personal.SubscriptionID, PaymentProviderID: account, ProviderSubscriptionID: 'sub_it_other', Preview: preview }, ctx.Provider, ctx.User);
                 AssertEqual((await linkPersonal(true)).Code, 'EmailMismatch', "another customer's");
-                otherCustomer.Email = 'ETHAN.testing.bc+sr83-jane@gmail.com';
+                otherCustomer.Email = 'TEST.billing+sr83-jane@example.com';
                 AssertEqual((await linkPersonal(true)).Code, 'WouldLink', 'control: the same e-mail (any case) passes');
                 // A plan this subscription is not on (a price the account maps to no product, or another product): refused
                 // unless a person confirms the subscription's product is right.
@@ -3752,7 +3752,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
                     Assert(!/started a new billing period/.test(cancelled.Message ?? ''), `${timing}: not the unbooked-period refusal`);
                     const asked = fakeGateway.cancelled[fakeGateway.cancelled.length - 1];
                     if (timing === 'EndOfTerm') {
-                        // Ethan, 29 Oct: end of term on a subscription the gateway still bills is the end of the LATEST
+                        // Review note (29 Oct): end of term on a subscription the gateway still bills is the end of the LATEST
                         // booked term (term 2, which the gateway was paid for), and the gateway stops at that period end.
                         AssertEqual(isoDate(cancelled.Decision!.EffectiveDate!), isoDate(terms[1].EndDate), 'ends with term 2, the term the gateway was paid for');
                         // "Charge nothing after the end of term 2's last day"; Stripe's period ends at its anchor on that
@@ -4289,7 +4289,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
 
     {
         Id: 'subscription-renewal.SR100',
-        Name: 'SR100: a 24-month line at a typed price renews for one 12-month term at half its price, and the preview shows the term dates (golive #338)',
+        Name: 'SR100: a 24-month line at a typed price renews for one 12-month term at half its price, and the preview shows the term dates',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -4501,7 +4501,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
     },
     {
         Id: 'subscription-renewal.SR106',
-        Name: 'SR106: a renewal draft arrives with the prior order\'s bill-to person and terms and is due the day before the new term, and the confirm keeps them; a renewal placed confirmed is due the same day and takes no person from the prior order (golive #477)',
+        Name: 'SR106: a renewal draft arrives with the prior order\'s bill-to person and terms and is due the day before the new term, and the confirm keeps them; a renewal placed confirmed is due the same day and takes no person from the prior order',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -4560,7 +4560,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
     },
     {
         Id: 'subscription-renewal.SR107',
-        Name: 'SR107: a renewal a person places confirmed outside the lead window is invoiced in that confirm, not left Scheduled (golive #477)',
+        Name: 'SR107: a renewal a person places confirmed outside the lead window is invoiced in that confirm, not left Scheduled',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -4602,7 +4602,7 @@ export const SubscriptionRenewalChecks: NamedCheck[] = [
     },
     {
         Id: 'subscription-renewal.SR108',
-        Name: 'SR108: a renewal-card renewal the pass places on the first day inside the lead window is invoiced, and a renewal-card draft is due on the term start (golive #477)',
+        Name: 'SR108: a renewal-card renewal the pass places on the first day inside the lead window is invoiced, and a renewal-card draft is due on the term start',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -5421,7 +5421,7 @@ async function namedTasks(ctx: IntegrationCheckContext, name: string): Promise<n
     return Number(rows[0]?.N ?? 0);
 }
 
-/** Run `body` with the business zone America/Chicago (AIDP's), restored after; the engine is read by every caller. */
+/** Run `body` with the business zone America/Chicago, restored after; the engine is read by every caller. */
 async function withChicago<T>(body: () => Promise<T>): Promise<T> {
     const engine = BusinessTimeZoneEngine.Instance;
     Object.defineProperty(engine, 'Zone', { get: () => 'America/Chicago', configurable: true });

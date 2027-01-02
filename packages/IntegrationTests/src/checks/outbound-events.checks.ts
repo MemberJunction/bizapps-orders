@@ -7,7 +7,7 @@
  * only a sale records OrderConfirmed. And (access sync, A1/A3) that a grant whose dates move records one
  * event naming the fields and the old dates while a no-op save records none (OB9), and that a dead-lettered
  * delivery raises one Task per event, assigned to the `AlertTaskRole` role's active holders (OB10), and that a
- * Duration concession, the way Sess gives a free month, reaches the consumer as a ValidTo change ending at the
+ * Duration concession, such as granting a free month, reaches the consumer as a ValidTo change ending at the
  * business-day end of the new last day (OB11). An alert raised while no role could take it is assigned by the
  * next scheduled pass (OB12).
  *

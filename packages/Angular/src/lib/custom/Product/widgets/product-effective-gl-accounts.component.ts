@@ -46,7 +46,7 @@ export function OptionalRoleNote(role: string): string {
 
 /**
  * Where a role's account comes from, in the words of the table's "Assigned on" column: "This product",
- * "Category: Services", "Product type: Membership", "Company default: Betty Bot". The walk's own
+ * "Category: Services", "Product type: Membership", "Company default: Aurora Suite". The walk's own
  * `Scope` already reads that way for the middle levels; the product level names the product the
  * reader is looking at, and the company level names the product's company. Exported for the unit test.
  */
@@ -67,7 +67,7 @@ export function RoleFailureText(role: ExplainedGLRole): string {
 
 /**
  * The GL account each role books to for this product, and where in the walk it comes from
- * (golive#439).
+ *.
  *
  * The assignments card below shows only links set on the product itself, so a product that books
  * through its category, product type or company looked unassigned. This block asks the server, through

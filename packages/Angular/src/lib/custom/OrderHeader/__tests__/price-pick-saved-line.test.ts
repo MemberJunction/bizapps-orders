@@ -13,7 +13,7 @@ import { MJOOrderLinesEditorComponent } from '../order-lines-editor.component';
 import { MJOLinePricePickerComponent } from '../../../panels/line-price-picker.component';
 
 /**
- * What the picker WRITES on a saved, overridden line — golive #253 item 2, the review's hole.
+ * What the picker WRITES on a saved, overridden line — tracking issue item 2, the review's hole.
  *
  * A saved line's baseline is whatever was stored, which for an overridden line is the override
  * itself. "Back to the rules" therefore cannot be an undo of the dirty fields: undoing puts the
@@ -232,7 +232,7 @@ describe('an unsaved line', () => {
     });
 });
 
-describe('where the screen disallows a typed amount (golive #270)', () => {
+describe('where the screen disallows a typed amount', () => {
     it('ignores a typed amount outright', () => {
         const { c, changes } = picker({ engineKnown: true });
         Object.assign(c as object, { AllowCustomAmount: false, customAmountOpen: false });

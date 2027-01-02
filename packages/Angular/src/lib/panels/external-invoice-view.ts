@@ -63,7 +63,7 @@ export function CanSend(
  * Whether the order's open balance leaves nothing to invoice.
  *
  * An order paid in full, or priced at nothing, needs no invoice, and a Send button on it invites a
- * person to bill a customer for $0 (bc-aidp-next-golive#457). Only an exact zero counts: a negative
+ * person to bill a customer for $0. Only an exact zero counts: a negative
  * balance is a credit owed to the customer, which still shows so finance can see the rail's side of
  * it, and an unknown balance (not loaded, or never computed) is not evidence of anything.
  */

@@ -260,7 +260,7 @@ export class MJOPriceSourceBadgeComponent {
  * ## Example
  *
  * ```html
- * <mjo-stated-value Label="Service period" From="event dates (Sidecar Summit 2026)">
+ * <mjo-stated-value Label="Service period" From="event dates (Meridian Summit 2026)">
  *   Oct 14 – Oct 16, 2026
  * </mjo-stated-value>
  * ```

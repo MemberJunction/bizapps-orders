@@ -1,5 +1,5 @@
 /**
- * service-period-lock — a service period may be set on the order of a CLOSED deal (golive#322).
+ * service-period-lock — a service period may be set on the order of a CLOSED deal.
  *
  * The deal lock refuses order-line edits while the deal is closed, and its refusal names what it is
  * protecting: "what was sold". Service dates are the coverage WINDOW, not the thing — and because
@@ -68,7 +68,7 @@ function spec(): OrderSpec {
  *
  * `DeferredA` is the straight-line editorial course: its recognition type requires a window, it
  * carries no subscription type and is not an event product, so `ServicePeriodSource` answers `Line`
- * — "nothing supplies it: the person entering the order has to". That is the shape golive#322 is
+ * — "nothing supplies it: the person entering the order has to". That is the shape tracking issue is
  * about, and `spec()` above cannot reach it because WidgetA recognises Up Front.
  */
 function needsPeriodSpec(): OrderSpec {

@@ -1,6 +1,6 @@
 /**
  * term-extension — a booked term extended at no charge, with recognition, access and renewal following
- * (bc-aidp-next-golive#221, case B).
+ *.
  *
  * The approved Duration concession IS the amendment. Approving it moves the term's end and nets the staged
  * recognition schedule: every staged entry from the effective date on is mirrored on its own date and what

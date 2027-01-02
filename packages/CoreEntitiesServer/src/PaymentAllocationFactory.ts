@@ -48,7 +48,7 @@
  * A MISSING PAIR IS FATAL. There is no fallback account, because a guessed intercompany account
  * still balances — the misposting would be invisible until two entities' books disagree.
  *
- * INTERCOMPANY IS BETWEEN LEGAL ENTITIES, NOT COMPANIES (golive #313). A Division, Department or
+ * INTERCOMPANY IS BETWEEN LEGAL ENTITIES, NOT COMPANIES. A Division, Department or
  * Branch uses the books of its legal entity (`AccountingEngineBase.LegalEntityFor`). When the
  * collector and a line's company share a legal entity, that share is the collector's own: its
  * receivable is credited in the collector's entry, on the legal entity's AR account, tagged with the
@@ -138,7 +138,7 @@ export interface PaymentLineAllocationContext {
     OrderNumber: string;
     /**
      * The order's customer (billing organization, else billing person), named in each entry's
-     * description so accounting's batch view shows whose cash it is (bc-aidp-next-golive#452).
+     * description so accounting's batch view shows whose cash it is.
      * Absent or null, the description names the payment and order only.
      */
     CustomerName?: string | null;

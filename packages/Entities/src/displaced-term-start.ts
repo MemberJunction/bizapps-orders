@@ -28,7 +28,7 @@ export interface DisplacedTermStartEventData {
     TermStartDate: string;
     TermEndDate: string;
     /**
-     * The end the line stated, when it stated one (golive #338). The confirm keeps the stated length
+     * The end the line stated, when it stated one. The confirm keeps the stated length
      * from the new start, so `TermEndDate` is that length later. Absent on events recorded before
      * the confirm honored a stated end.
      */

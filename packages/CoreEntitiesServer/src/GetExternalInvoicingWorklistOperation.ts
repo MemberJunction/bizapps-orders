@@ -3,8 +3,7 @@
  *
  * Two sources, one list:
  *   · orders billed as a whole: Confirmed, Balance > 0, no schedule rows, the ORDER's company has an
- *     active rail (golive #311: one invoice per order, from the order's company, whatever company
- *     owns each product), and NO `ExternalInvoice` history for the unit (a cancelled or failed unit
+ *     active rail, and NO `ExternalInvoice` history for the unit (a cancelled or failed unit
  *     is a person's call — design D-B7 — and appears only under `IncludeFailed`). An order that
  *     already holds a live invoice for another company, sent when orders were invoiced once per
  *     product company, is left off: `Orders.IssueExternalInvoice` refuses it and names that invoice;
@@ -112,7 +111,7 @@ export async function BuildExternalInvoicingWorklist(
     const companyList = [...railCompanies.keys()].map((c) => `'${c}'`).join(',');
 
     // Every external-invoice row for those providers: history and state come from here.
-    // IgnoreMaxRows is mandatory (golive #523): truncating send history at 1,000 rows causes
+    // IgnoreMaxRows is mandatory: truncating send history at 1,000 rows causes
     // already-sent invoices past row 1,000 to reappear as unsent and risk duplicate invoicing.
     const history = await rv.RunView<ExternalInvoiceRow>(
         {
@@ -200,7 +199,7 @@ export async function BuildExternalInvoicingWorklist(
     );
     if (!confirmed.Success) throw new Error(`Could not read confirmed orders: ${confirmed.ErrorMessage}`);
     // Orders already holding a live whole-order invoice for a company other than their own were
-    // split per product company before golive #311; sending the order's own invoice would bill those
+    // split per product company before tracking issue; sending the order's own invoice would bill those
     // lines twice, so they are not offered.
     const splitOrderIDs = new Set<string>();
     for (const h of history.Results ?? []) {

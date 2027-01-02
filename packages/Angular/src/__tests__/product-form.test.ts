@@ -17,7 +17,7 @@ import { ProductHeaderPanel } from '../lib/form-panels/product-header.panel';
 import '../public-api';
 
 describe('Product form registration and pricing widget', () => {
-    // Golive #211: the save-guard subclass outranks the generated form. It reuses the generated
+    // tracking issue: the save-guard subclass outranks the generated form. It reuses the generated
     // TEMPLATE, so the rendered form is unchanged.
     it('registers the save-guard subclass over the generated Product form', () => {
         const activeReg = MJGlobal.Instance.ClassFactory.GetRegistration(
@@ -82,7 +82,7 @@ describe('Product form registration and pricing widget', () => {
     });
 });
 
-describe('Event product save guard (golive #211)', () => {
+describe('Event product save guard', () => {
     const UP_FRONT = 'rr-upfront';       // IsDeferred = false
     const ALL_BACK_END = 'rr-allbackend'; // IsDeferred = true
     const deferredByID: Record<string, boolean> = { [UP_FRONT]: false, [ALL_BACK_END]: true };
@@ -291,7 +291,7 @@ describe('Product lookup names (walkthrough Pin 28)', () => {
     });
 });
 
-describe('Product header follows lookup edits (bc-aidp-next-golive#277)', () => {
+describe('Product header follows lookup edits', () => {
     const engine = {
         EnsureLoaded: async () => undefined,
         ProductTypeByID: (id: string) => (id === 'pt-sub' ? { Name: 'Subscription' } : undefined),

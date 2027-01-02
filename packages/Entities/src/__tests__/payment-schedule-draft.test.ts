@@ -196,7 +196,7 @@ describe('the payment schedule draft', () => {
         expect(issues.map((i) => i.Text)).toEqual(ScheduleDraftProblems(draft([first, second])));
     });
 
-    it('stores per-allocation invoice text, preserves it when adjusting amount/percent, and sends it in ReplacePaymentSchedule input (golive #510)', () => {
+    it('stores per-allocation invoice text, preserves it when adjusting amount/percent, and sends it in ReplacePaymentSchedule input', () => {
         const first = row({ Amount: 90 });
         const d = draft([first]);
         SetAllocationAmount(first, LICENCE, 90);
@@ -216,7 +216,7 @@ describe('the payment schedule draft', () => {
         expect(ToReplaceScheduleInput(d).Rows[0].Allocations).toEqual([{ OrderLineID: LICENCE, Amount: 45, Percent: 25 }]);
     });
 
-    it('spreads Remaining balance installments across unallocated line pools and lowers Left to bill (golive #513)', () => {
+    it('spreads Remaining balance installments across unallocated line pools and lowers Left to bill', () => {
         // Order lines: Team = 120, Licence = 180 (total 300).
         const first = row({ Key: 'r1', Amount: 100 });
         const second = row({ Key: 'r2', Amount: 100 });
@@ -242,7 +242,7 @@ describe('the payment schedule draft', () => {
         expect(RemainingBalanceShares(d).get('r3')?.get(LICENCE.toLowerCase())).toBe(60);
     });
 
-    it('recomputes Remaining balance shares when another installment explicitly allocates a line (golive #513)', () => {
+    it('recomputes Remaining balance shares when another installment explicitly allocates a line', () => {
         // Team = 120, Licence = 180. Installment 1 explicitly bills all 120 of Team.
         const first = row({ Key: 'r1', Amount: 120, Allocations: [{ OrderLineID: TEAM, Amount: 120, Percent: 100 }] });
         const second = row({ Key: 'r2', Amount: 90 });

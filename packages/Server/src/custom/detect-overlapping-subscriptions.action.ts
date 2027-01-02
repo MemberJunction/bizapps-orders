@@ -1,6 +1,6 @@
 /**
  * @fileoverview `Orders: Detect Overlapping Subscriptions` — the scheduling surface for
- * `Orders.DetectOverlappingSubscriptions`, finance exception type 5 (golive #279).
+ * `Orders.DetectOverlappingSubscriptions`, finance exception type 5.
  *
  * MJ's scheduler dispatches Actions, and no driver takes an operation key, so this Action is the
  * adapter between the nightly job and the operation — the same shape as `spawn-renewals.action.ts`.

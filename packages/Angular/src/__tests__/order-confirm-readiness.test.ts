@@ -1,6 +1,6 @@
 /**
  * The order form's "Before this can be confirmed" list carries the concession problems the server's
- * confirm gate reports (golive #340), and Confirm stays off while any remain.
+ * confirm gate reports, and Confirm stays off while any remain.
  */
 import '@angular/compiler';
 import '../public-api';

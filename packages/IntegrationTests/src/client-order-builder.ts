@@ -34,7 +34,7 @@ export interface ClientLineSpec {
     ShipToAddressID?: string;
     ServicePeriodStart?: string;
     ServicePeriodEnd?: string;
-    /** `OrderLine.SubscriptionAction`: the answer to "the customer already holds this product" (golive #467). */
+    /** `OrderLine.SubscriptionAction`: the answer to "the customer already holds this product". */
     SubscriptionAction?: 'ExtendExisting' | 'CreateNew';
     /** After confirm, persist an Event Order Line with this PersonID. */
     EventPersonID?: string;

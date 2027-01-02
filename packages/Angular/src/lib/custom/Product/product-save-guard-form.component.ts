@@ -9,7 +9,7 @@ import { mjBizAppsOrdersProductFormComponent } from '../../generated/Entities/mj
 /** The product type extension entity that makes a product an event product. */
 export const EVENT_PRODUCT_EXTENSION_ENTITY = 'MJ_BizApps_Orders: Event Products';
 
-/** Wording is from golive #211. */
+/** Wording is from tracking issue. */
 export const EVENT_REV_REC_CONFIRM_MESSAGE =
     'This event product will recognize revenue at booking, not at the event date.';
 
@@ -44,7 +44,7 @@ export function ShouldConfirmEventRevRec(input: EventRevRecConfirmInput): boolea
 }
 
 /**
- * The Product form Explorer mounts, plus one save-time confirmation (golive #211).
+ * The Product form Explorer mounts, plus one save-time confirmation.
  *
  * It reuses the GENERATED template verbatim, so the UI is unchanged and keeps tracking CodeGen;
  * the only behavioural delta is `SaveRecord`. Priority 2 puts it ahead of the generated form's own

@@ -28,7 +28,7 @@ import {
 } from '../order-review';
 
 /**
- * ORDER REVIEW BY TRIGGER (bc-aidp-next-golive#320 §5): the rules, without the database.
+ * ORDER REVIEW BY TRIGGER: the rules, without the database.
  *
  * An order confirms without review unless it hits a trigger a host switched on. These pin each trigger,
  * the configuration that must refuse rather than pass quietly, where a review stands, and who gets it.

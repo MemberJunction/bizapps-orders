@@ -1,5 +1,5 @@
 /**
- * AmountChangePlan — what lowering a booked term's amount would do to recognition and billing (#506, golive #221 case A).
+ * AmountChangePlan — what lowering a booked term's amount would do to recognition and billing (#506).
  *
  * RECOGNITION: CUMULATIVE CATCH-UP. The share of the reduction that belongs to periods already earned is taken
  * back in one go on the effective day (a posted period is never reopened), and the rest comes off the slices

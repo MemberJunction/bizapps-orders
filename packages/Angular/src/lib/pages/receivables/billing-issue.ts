@@ -1,5 +1,5 @@
 /**
- * Whether the billing worklist may offer "Issue invoice" for an instalment (golive #469).
+ * Whether the billing worklist may offer "Issue invoice" for an instalment.
  *
  * A MIRROR of the server rule, not the rule itself: `Orders.IssueInstalmentInvoice` refuses an
  * instalment whose order is not Confirmed, because an unbooked order has no receivable to invoice.

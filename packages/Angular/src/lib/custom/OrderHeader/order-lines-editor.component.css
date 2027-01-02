@@ -515,7 +515,7 @@
 
 .mjo-ol-pick__company i { font-size: 9.5px; color: var(--mj-text-muted); }
 
-/* Another company's product — offered on purpose (BCC sells SoundPost), so it is marked, not hidden. */
+/* Another company's product — offered on purpose for cross-company selling, so it is marked, not hidden. */
 .mjo-ol-pick__company.is-foreign i { color: var(--mj-status-info); }
 .mjo-ol-pick__company.is-foreign {
     color: var(--mj-text-primary);
@@ -534,7 +534,7 @@
     font-weight: var(--mj-font-semibold);
 }
 
-/* Coverage overlap with another band (golive #276). Warning colour while confirm would refuse the
+/* Coverage overlap with another band. Warning colour while confirm would refuse the
    line; muted once it will proceed, because then it is information, not a problem. */
 .mjo-ol-overlap {
     display: flex;
@@ -853,7 +853,7 @@
     color: var(--mj-text-muted);
 }
 
-/* An over-cap discount is saved held for approval (golive #328): a status, not an error. */
+/* An over-cap discount is saved held for approval: a status, not an error. */
 .mjo-ol-discount__approval {
     display: flex;
     align-items: flex-start;
@@ -872,7 +872,7 @@
     white-space: nowrap;
 }
 
-/* Beside a price typed as zero: how to give a line away instead (golive #328). */
+/* Beside a price typed as zero: how to give a line away instead. */
 .mjo-ol-override__hint {
     display: flex;
     align-items: baseline;
@@ -919,7 +919,7 @@
     background: color-mix(in srgb, var(--mj-status-success-text) 16%, transparent);
 }
 
-/* The customer already holds this product (golive #299). */
+/* The customer already holds this product. */
 .mjo-ol-holding {
     display: flex;
     flex-direction: column;

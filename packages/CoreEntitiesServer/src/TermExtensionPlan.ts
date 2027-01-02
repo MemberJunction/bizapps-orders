@@ -1,5 +1,5 @@
 /**
- * TermExtensionPlan — what extending a booked term at no charge writes to the ledger (golive #221, case B).
+ * TermExtensionPlan — what extending a booked term at no charge writes to the ledger.
  *
  * THE RULE. A term's recognition schedule is its forward-dated `RevenueRecognition` entries (D84). They are
  * never edited or deleted (D14): a change nets against them. Extending the term does two things:

@@ -156,7 +156,7 @@
                         <span class="mjo-oh-todo__hint">{{ ConfirmBlockedReason }}</span>
                     }
                 }
-                <!-- What the server's confirm gate would refuse on (golive #340), one item each. -->
+                <!-- What the server's confirm gate would refuse on, one item each. -->
                 @for (problem of ConcessionBlockers; track $index) {
                     <span class="mjo-oh-todo__hint">{{ problem }}</span>
                     @if (ConcessionTargetFor(problem); as target) {
@@ -181,8 +181,8 @@
                 <span>{{ ConcessionCheckError }}</span>
             </div>
         }
-        <!-- Subscription lengths other than the type's term (golive #338), and lines priced above list making
-             up for one below (golive #499). They do not block confirm, so they sit under their own neutral
+        <!-- Subscription lengths other than the type's term, and lines priced above list making
+             up for one below. They do not block confirm, so they sit under their own neutral
              heading rather than under "Before this can be confirmed". -->
         @if (ConfirmNotes.length > 0) {
             <div class="mjo-oh-todo mjo-oh-todo--info">
@@ -246,7 +246,7 @@
                 <div class="mjo-oh-fields">
                     <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="InitialPaymentTypeID" Type="textbox" [EditMode]="ComposeMode" [FormContext]="formContext" LinkType="Record" (Navigate)="OnFormNavigate($event)"></mj-form-field>
                     <mj-form-field [Record]="record" [ShowLabel]="true" FieldName="InitialPaymentAmount" Type="number" [EditMode]="ComposeMode" [FormContext]="formContext" (Navigate)="OnFormNavigate($event)"></mj-form-field>
-                    <!-- bc-aidp-next-golive#448: the day the money arrived, when it is not the order's date. -->
+                    <!-- the day the money arrived, when it is not the order's date. -->
                     <label class="mjo-oh-ref">
                         <span class="mjo-oh-ref__label">Received on</span>
                         <input

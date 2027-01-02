@@ -12,7 +12,7 @@
  * point-in-time snapshot of a customer's position, so re-deriving it later gives you a DIFFERENT
  * document with the same date on it. That one needs storage. This one must not have it.)
  *
- * ONE ORDER, ONE PAYER, ONE INVOICE (D61, golive #311). An order's lines can belong to products of
+ * ONE ORDER, ONE PAYER, ONE INVOICE (D61). An order's lines can belong to products of
  * more than one company, but the order is sold, and billed, by the company on its header. So an
  * order produces ONE document — per instalment when it has a schedule — from the order's company,
  * listing every line whatever company owns its product. A/R and revenue stay in each product's
@@ -23,7 +23,7 @@
  * OrderHeader.TotalGross`. A dropped charge produces an invoice that is internally consistent, adds
  * up perfectly, and undercharges the customer.
  *
- * THE ONE EXCEPTION is an instalment from a schedule written per product company before golive #311, on an
+ * THE ONE EXCEPTION is an instalment from a schedule written per product company before tracking issue, on an
  * order that had already issued under it. Such a row bills only its company's lines, and its
  * document is rebuilt the way it was issued: that company's lines, from that company, under the
  * number it froze. The per-company machinery below (attribution through line allocations, the
@@ -209,7 +209,7 @@ export interface LadderRow {
     Kind: 'Subtotal' | 'Discount' | 'Charge' | 'Tax' | 'Total' | 'Instalment' | 'Payment' | 'Due';
 }
 
-/** One order line an instalment is explicitly allocated to bill (golive #505, #510). */
+/** One order line an instalment is explicitly allocated to bill. */
 export interface InvoiceInstalmentAllocationFacts {
     OrderLineID: string;
     /** Gross amount this instalment bills of the order line, tax and charges included. */
@@ -239,7 +239,7 @@ export interface InvoiceInstalmentFacts {
     /** The schedule's invoice text for this instalment. Printed in place of "Installment 2 of 4" when unallocated, or as the document description/memo when itemized by allocations. */
     InvoiceText?: string | null;
     /**
-     * Explicit order-line allocations for this instalment (golive #505, #510). When non-empty on a
+     * Explicit order-line allocations for this instalment. When non-empty on a
      * multi-instalment schedule, the document itemizes one row per allocated order line in line-number order.
      */
     Allocations?: InvoiceInstalmentAllocationFacts[];
@@ -324,7 +324,7 @@ export interface InvoiceDocument {
 
     /**
      * Changes approved after the order was booked that moved its dates or terms and not what is owed,
-     * oldest first (golive #221). The document keeps its number; these say it is a revision and what
+     * oldest first. The document keeps its number; these say it is a revision and what
      * changed. Empty on a document never revised.
      */
     Revisions?: InvoiceRevision[];
@@ -337,7 +337,7 @@ export interface InvoiceDocument {
     Notes: string[];
 }
 
-// ── Revisions (golive #221) ──────────────────────────────────────────────────────────────────────
+// ── Revisions ──────────────────────────────────────────────────────────────────────
 
 /**
  * An approved concession that changed a booked order's dates or payment terms and not the amount due:
@@ -374,8 +374,7 @@ function revisionDay(iso: string | null): string {
 }
 
 /**
- * The "Revised" section of a document (golive #221, finance's rule: a free extension or a due-date fix
- * is a same-number revision, marked as changing no amount). Oldest first. An instalment's document
+ * The "Revised" section of a document. Oldest first. An instalment's document
  * leaves out payment terms changes, which do not move an instalment's due date.
  */
 export function DescribeRevisions(facts: readonly InvoiceRevisionFacts[], forInstalment: boolean): InvoiceRevision[] {
@@ -485,7 +484,7 @@ export function PaymentStatusLabel(gross: number, paid: number): string {
  *
  * An order prints the ORDER number, unchanged: the customer, the ledger, the aging report and the
  * person answering the phone all say the same string. The company letter (`-A`, `-B`) survives only
- * for an instalment of a schedule written per product company before golive #311 (`total > 1`),
+ * for an instalment of a schedule written per product company before tracking issue (`total > 1`),
  * so such an order's later instalments cannot collide with what it already issued. Companies are
  * ordered by ID, so the letter is stable across renders.
  */
@@ -501,7 +500,7 @@ export const MAX_DOCUMENT_NUMBER_LENGTH = 40;
  * The number a RE-ISSUE carries after a cancel — `ORD-1234-R1`, then `-R2`, `ORD-1234-A-R1` when the
  * order is also split by company.
  *
- * WHY A SUFFIX AND NOT THE OLD NUMBER AGAIN. Craig ruled this on golive #242 for traceability, and
+ * WHY A SUFFIX AND NOT THE OLD NUMBER AGAIN. Review ruled this on tracking issue for traceability, and
  * the sandbox says he was right for a sharper reason than the one first written down here.
  *
  * This comment used to claim Bill.com keeps an archived invoice's number and refuses the duplicate, so
@@ -530,7 +529,7 @@ export function ReissueDocumentNumber(baseNumber: string, attempts: number): str
 
 /**
  * The instalment's document number, derived from position — `ORD-1234-2`, or `ORD-1234-B2` for a
- * product company's own row left from a pre-golive-#311 per-company schedule. A one-instalment schedule
+ * product company's own row left from a legacy per-company schedule. A one-instalment schedule
  * prints the plain order number, so an order without a schedule is unchanged.
  *
  * ONE FUNCTION, because the format is unconfirmed against what Bill.com and Business Central accept
@@ -781,7 +780,7 @@ export function BuildLadder(input: {
 
 /**
  * Everything above, in the right order: an order and its satellites become one document, from the
- * order's company (golive #311). An instalment of a pre-golive-#311 per-company schedule is the one case
+ * order's company. An instalment of a legacy per-company schedule is the one case
  * that still renders per company; see the module note.
  *
  * @param asOf The date the document is being produced, used only for the days-until-due countdown.
@@ -801,7 +800,7 @@ export function BuildDocuments(input: {
     AsOf: string;
     /**
      * Render only this company's document. Every order has one document, from the order's company,
-     * so this narrows only an instalment of a pre-golive-#311 per-company schedule; any other company
+     * so this narrows only an instalment of a legacy per-company schedule; any other company
      * yields nothing.
      */
     OnlyCompanyID?: string | null;
@@ -815,14 +814,14 @@ export function BuildDocuments(input: {
      * an instalment's own credits come with the instalment instead.
      */
     Credits?: InvoiceCreditFacts[];
-    /** Approved changes to the order's dates or terms that left the amount due alone (golive #221). */
+    /** Approved changes to the order's dates or terms that left the amount due alone. */
     Revisions?: InvoiceRevisionFacts[];
 }): InvoiceDocument[] {
     const { Order: order, Charges: charges, Adjustments: adjustments, Payments: payments } = input;
 
     // ONE DOCUMENT FROM THE ORDER'S COMPANY: every line is attributed to it, so the per-company
     // machinery below produces exactly one document for the header company with no letter. Only an
-    // instalment of a product company's own pre-golive-#311 row keeps the lines' own companies, so its
+    // instalment of a product company's own legacy row keeps the lines' own companies, so its
     // document is rebuilt as it was issued.
     const legacyCompanyInstalment = !!input.Instalment && !UUIDsEqual(input.Instalment.CompanyID, order.CompanyID);
     const lines = legacyCompanyInstalment

@@ -1,7 +1,7 @@
 import { AccountingEngineBase, isAccountingResolutionError } from '@mj-biz-apps/accounting-engine-base';
 
 /**
- * The legal entity of a company, for the "intercompany entries will be created" hints (golive #313).
+ * The legal entity of a company, for the "intercompany entries will be created" hints.
  *
  * A company whose legal entity cannot be found (a Division with no parent) reads as its own here,
  * so the hint falls back to comparing companies. The hint is advisory: capture runs the same walk on

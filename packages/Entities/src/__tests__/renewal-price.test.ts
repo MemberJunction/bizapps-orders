@@ -82,7 +82,7 @@ describe('RenewalCrossesAnniversary', () => {
     });
 });
 
-describe('RenewalPriceStart (golive #478)', () => {
+describe('RenewalPriceStart', () => {
     /** The increase decision as the pricer makes it: anchor, expiring term, its line's first term, renewal start. */
     const crosses = (anchor: string, termStart: string, lineFirstTermStart: string | null | undefined, renewalStart: string) =>
         RenewalCrossesAnniversary(anchor, RenewalPriceStart(termStart, lineFirstTermStart), renewalStart);
@@ -227,7 +227,7 @@ describe('PriceRenewal', () => {
     });
 });
 
-describe('a line that bought several terms renews at one term of its price (golive #338)', () => {
+describe('a line that bought several terms renews at one term of its price', () => {
     const annual = 12;
     const priced = (lineMonths: number, unitPrice: number, overrides: Partial<RenewalPriceInput> = {}) =>
         PriceRenewal(
@@ -291,7 +291,7 @@ describe('a line that bought several terms renews at one term of its price (goli
         expect(p.BasePrice).toBe(11000);
     });
 
-    it('an engine-priced line longer than the term is cut to the term share too (golive #468)', () => {
+    it('an engine-priced line longer than the term is cut to the term share too', () => {
         // Converted lines carry the whole contract amount with PriceOverridden false.
         const p = priced(24, 48000, { PriorPriceOverridden: false });
         expect(p.BaseSource).toBe('PriorPrice');
@@ -326,7 +326,7 @@ describe('PriceRenewal reports the increase that is set, applied or not', () => 
     });
 });
 
-describe('PriorLineScaling: a prior line against the renewal term (golive #468)', () => {
+describe('PriorLineScaling: a prior line against the renewal term', () => {
     const renewal = (lineMonths: number, unitPrice: number) =>
         PriceRenewal(
             input({

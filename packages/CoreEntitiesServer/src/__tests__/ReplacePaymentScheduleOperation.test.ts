@@ -34,7 +34,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                 return {
                     RunViews: async (params: Array<{ EntityName: string }>) =>
                         params.map((p) => ({ Success: true, Results: results(p.EntityName) })),
-                    // Line allocations and billing records (golive #505): none on these orders.
+                    // Line allocations and billing records: none on these orders.
                     RunView: async (p: { EntityName: string }) => ({ Success: true, Results: results(p.EntityName) }),
                 };
             }

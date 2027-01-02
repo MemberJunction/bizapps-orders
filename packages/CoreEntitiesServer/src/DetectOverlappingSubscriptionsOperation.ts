@@ -1,5 +1,5 @@
 /**
- * Orders.DetectOverlappingSubscriptions — finance exception type 5, OVERLAPPING_SUBSCRIPTION (golive #279).
+ * Orders.DetectOverlappingSubscriptions — finance exception type 5, OVERLAPPING_SUBSCRIPTION.
  *
  * Booking can leave one holder with two live subscriptions covering the same dates, and each is then
  * billed and recognized twice until someone cancels one. The saved query "Overlapping Subscriptions"

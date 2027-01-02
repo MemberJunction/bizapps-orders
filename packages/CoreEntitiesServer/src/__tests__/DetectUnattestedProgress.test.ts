@@ -1,5 +1,5 @@
 /**
- * PROGRESS_UNATTESTED (golive #279, type 2) — the nightly pass that puts a percentage-of-completion
+ * PROGRESS_UNATTESTED — the nightly pass that puts a percentage-of-completion
  * line on finance's review list when nobody has attested it for too long.
  *
  * The set comes from the progress worklist, faked here at `GetProgressWorklistOperation.Build`, and

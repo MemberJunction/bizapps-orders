@@ -1,5 +1,5 @@
 /**
- * golive#433 — what the product header lists before activating a Draft product (g433.1 A).
+ * tracking issue — what the product header lists before activating a Draft product (g433.1 A).
  */
 import { describe, expect, it } from 'vitest';
 import type { ExplainedGLRole } from '@mj-biz-apps/orders-entities';

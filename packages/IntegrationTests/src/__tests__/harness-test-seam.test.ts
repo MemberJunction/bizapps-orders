@@ -1,5 +1,5 @@
 /**
- * The harness's test seam (#947, Robert's review of #950).
+ * The harness's test seam (#947, the review of #950).
  *
  * Two things only a unit test can pin, because the database-backed checks that rely on them (SR46,
  * SR52, SR53) need a database to run:

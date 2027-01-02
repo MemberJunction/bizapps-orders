@@ -1,5 +1,5 @@
 /**
- * The order keeps the customer's address as it was at the time of sale (golive #263).
+ * The order keeps the customer's address as it was at the time of sale.
  *
  * Two things are asserted here: the snapshot records what the Address row said, and a confirmed
  * order refuses a change to where it was sold before the round trip, as triggers 51015 / 51016 do

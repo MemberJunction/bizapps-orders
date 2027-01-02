@@ -2,7 +2,7 @@
  * ProviderSubscriptionCancel — carry an Orders cancel to the gateway that bills the subscription (E2b).
  *
  * Once a gateway bills a subscription (`IsProviderBilled`), cancelling it only in Orders leaves the
- * gateway charging: Sess cancels Jane in March, the Learning Hub removes her, and Stripe still charges
+ * gateway charging: staff cancels a subscriber in March, the learning portal removes access, and Stripe still charges
  * her $599 in October. So `Orders.CancelSubscription` asks the gateway FIRST, and writes nothing in
  * Orders unless the gateway confirmed it will charge nothing after Orders' coverage ends.
  *
@@ -68,7 +68,7 @@ export type GatewayCancelPlan = { When: 'Now' } | { When: 'EndOfCoverage'; Billi
  * @param today - the business day now.
  * @param zone - the business time zone.
  *
- * Example: Jane's term 1 ends 30 Oct 2027 and Sess cancels at end of term on 3 Mar 2027 →
+ * Example: a subscriber's term 1 ends 30 Oct 2027 and staff cancels at end of term on 3 Mar 2027 →
  * `{ When: 'EndOfCoverage', BillingEndsAt: 00:00 Central 31 Oct 2027 }` (05:00 UTC).
  */
 export function PlanGatewayCancel(effectiveDate: Date, today: CalendarDay, zone: string): GatewayCancelPlan {

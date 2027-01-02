@@ -1,11 +1,11 @@
 /**
- * The Bill.com rail bills an order once, through the ORDER company's rail (golive #311).
+ * The Bill.com rail bills an order once, through the ORDER company's rail.
  *
  * An order's lines can belong to products of several companies, but the order is sold and billed by
  * the company on its header. These cases pin the three things that follow: the worklist offers one
  * whole-order unit per order, for the order's company; issuing a unit names that company even when
  * the caller asks for a product company; and an order that already holds a per-company invoice from
- * before golive #311 is neither offered nor sent again, since that would bill its lines twice.
+ * before tracking issue is neither offered nor sent again, since that would bill its lines twice.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
@@ -74,7 +74,7 @@ beforeEach(() => {
     mocks.railAskedFor = [];
 });
 
-describe('the external invoicing worklist (golive #311)', () => {
+describe('the external invoicing worklist', () => {
     it("offers a two-company order once, for the order's company, numbered as the order, for its whole balance", async () => {
         const rows = await BuildExternalInvoicingWorklist({ CompanyIDs: null, IncludeFailed: false }, provider, user);
         expect(rows).toHaveLength(1);
@@ -86,7 +86,7 @@ describe('the external invoicing worklist (golive #311)', () => {
         expect(await BuildExternalInvoicingWorklist({ CompanyIDs: null, IncludeFailed: false }, provider, user)).toEqual([]);
     });
 
-    it('leaves off an order already holding a per-company invoice from before golive #311', async () => {
+    it('leaves off an order already holding a per-company invoice from before tracking issue', async () => {
         mocks.history = [
             { ID: 'x', PaymentProviderID: `provider-${PRODUCT_CO.toLowerCase()}`, OrderHeaderID: ORDER, CompanyID: PRODUCT_CO, OrderHeaderPaymentScheduleID: null, DocumentNumber: 'ORD-1234-B', Amount: 300, Status: 'Sent' },
         ];
@@ -94,7 +94,7 @@ describe('the external invoicing worklist (golive #311)', () => {
     });
 });
 
-describe('issuing a whole-order unit (golive #311)', () => {
+describe('issuing a whole-order unit', () => {
     it("asks the order company's rail, not a product company's", async () => {
         const out = await IssueOneUnit({ OrderHeaderID: ORDER, CompanyID: null, OrderHeaderPaymentScheduleID: null }, { Preview: true, AllowReissue: false }, provider, user);
         expect(out.ResultCode).toBe('NO_RAIL');
@@ -108,7 +108,7 @@ describe('issuing a whole-order unit (golive #311)', () => {
         expect(mocks.railAskedFor).toEqual([]);
     });
 
-    it('refuses to send beside a per-company invoice from before golive #311, naming it', async () => {
+    it('refuses to send beside a per-company invoice from before tracking issue, naming it', async () => {
         mocks.history = [
             { ID: 'x', OrderHeaderID: ORDER, CompanyID: PRODUCT_CO, OrderHeaderPaymentScheduleID: null, DocumentNumber: 'ORD-1234-B', Amount: 300, Status: 'Sent' },
         ];

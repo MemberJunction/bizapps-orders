@@ -1,6 +1,6 @@
 /**
  * Renewing a subscription sold at a price typed against a revenue band the rep picked, while the buyer
- * still has no revenue on record (golive #509). The pricer asked the engine for the prior list price,
+ * still has no revenue on record. The pricer asked the engine for the prior list price,
  * the engine refused because it cannot choose a band, and the renewal was skipped. The band on the line
  * is the list price, as it was at confirm.
  */
@@ -66,7 +66,7 @@ function provider(withSuccessor: boolean): IMetadataProvider {
         SubscriptionTypeID: TYPE,
         ProductTypeID: null,
     });
-    const chain = [product(PRODUCT, 'Betty.Pro'), ...(withSuccessor ? [product(SUCCESSOR, 'Betty.Max')] : [])];
+    const chain = [product(PRODUCT, 'Aurora.Pro'), ...(withSuccessor ? [product(SUCCESSOR, 'Aurora.Max')] : [])];
     return {
         ExecuteSQL: async () => chain,
         RunView: async () => ({ Success: true, Results: [] }),
@@ -125,7 +125,7 @@ beforeEach(() => {
     mockApplicable.mockReset().mockResolvedValue([{ ID: BAND.toUpperCase(), Name: '$5M-$10M', UnitPrice: 9000, BandUndecided: true }]);
 });
 
-describe('RenewalPricer — a price typed against a picked revenue band (golive #509)', () => {
+describe('RenewalPricer — a price typed against a picked revenue band', () => {
     it('lapses a price typed below the band to the band’s price', async () => {
         expect(await price()).toMatchObject({ BaseSource: 'PriorList', UnitPrice: 9000 });
     });

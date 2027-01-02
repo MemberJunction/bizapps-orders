@@ -3,7 +3,7 @@ import { DescribeDisplacedTermStart, ParseDisplacedTermStart } from '../displace
 
 /**
  * A confirm that extends a subscription the customer already holds replaces the line's stated
- * start — golive #299. The replaced date is recorded on the `Extended` event, and these pin how the
+ * start — tracking issue. The replaced date is recorded on the `Extended` event, and these pin how the
  * order screen reads it back.
  */
 const LINE_ID = '8C1F2A0E-7B4D-4E3A-9F6B-2D5C8A1E0B47';
@@ -64,7 +64,7 @@ describe('DescribeDisplacedTermStart', () => {
         );
     });
 
-    it('names the end a stated period keeps when the start moved (golive #338)', () => {
+    it('names the end a stated period keeps when the start moved', () => {
         const stated = JSON.stringify({ ...JSON.parse(displaced), RequestedEndDate: '2027-04-30', TermEndDate: '2028-03-31' });
         const d = ParseDisplacedTermStart(stated, lines)!;
         expect(d.StatedEnd).toBe('2027-04-30');

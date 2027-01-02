@@ -86,7 +86,7 @@ export type { OrderFormParty };
 /**
  * Everything that holds Confirm, in the order the banner lists it: the browser's own verdict
  * (bill-to, a line, service periods, a payment reference), then each concession problem the
- * server's confirm gate reported (golive #340). Empty when Confirm can go ahead.
+ * server's confirm gate reported. Empty when Confirm can go ahead.
  */
 export function ConfirmBlockerList(browserReason: string | null, concessionProblems: readonly string[]): string[] {
     return [...(browserReason ? [browserReason] : []), ...concessionProblems];
@@ -182,7 +182,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     public LoadError: string | null = null;
     public LoadRetrying = false;
     /**
-     * One sentence per subscription line whose stated start the confirm replaced (golive #299).
+     * One sentence per subscription line whose stated start the confirm replaced.
      * Read from the confirm's own record, so it shows right after Confirm and on every later visit.
      */
     public DisplacedStartNotices: string[] = [];
@@ -199,14 +199,14 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
 
     /**
      * What the server's confirm gate would refuse this saved, unbooked order for, one sentence each
-     * (`Orders.ConfirmReadiness`, golive #340): concessions awaiting approval, and lines priced or
+     * (`Orders.ConfirmReadiness`): concessions awaiting approval, and lines priced or
      * discounted below catalog with no approved concession. Read from the saved order, so it is
      * refreshed on load, after every save (lines save with the header) and after a refresh.
      */
     public ConcessionProblems: string[] = [];
     /**
      * What the confirm gate let through on the order as a whole and does not hold Confirm for, one
-     * sentence each: lines priced above their engine price making up for one below (golive #499).
+     * sentence each: lines priced above their engine price making up for one below.
      */
     public ConcessionNotes: string[] = [];
     /** Set when the readiness check itself failed. Confirm stays offered: the server still checks. */
@@ -215,7 +215,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     private concessionsSeq = 0;
     private recordEvents: { unsubscribe(): void } | null = null;
 
-    /** Concessions recorded on this order, shown directly on the order form (golive #511). */
+    /** Concessions recorded on this order, shown directly on the order form. */
     public OrderConcessions: mjBizAppsOrdersOrderConcessionEntity[] = [];
     public ConcessionSalesRules: Map<string, PendingConcessionRuleFacts> = new Map();
     public ConcessionProductNames: Map<string, string> = new Map();
@@ -238,7 +238,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     /**
      * Money composition (lines, tender) and the sale's identity (selling company,
      * order type, order date, bill-to) are editable only while the order is still
-     * a draft/quote. After Confirm the ledger owns them (golive #262); the form Edit
+     * a draft/quote. After Confirm the ledger owns them; the form Edit
      * toggle may still open notes, ship-to and the other party details.
      */
     public get ComposeMode(): boolean {
@@ -336,7 +336,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
             this.HeaderExpanded = true;
         }
         // Registered before anything is read: a read that fails must not take Confirm, Void and
-        // Reopen off the toolbar with it (golive #505 follow-up).
+        // Reopen off the toolbar with it.
         const md = new Metadata();
         this.CanCreateFreeOrder = UserCanCreateFreeOrder(md.CurrentUser, Metadata.Provider);
         this.registerStatusToolbarItems();
@@ -523,7 +523,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
 
     /**
      * Subscription lines whose stated end gives them a length other than their type's term, one
-     * sentence each. Confirm keeps their stated length; they do not block it (golive #338).
+     * sentence each. Confirm keeps their stated length; they do not block it.
      */
     public get TermLengthNotes(): string[] {
         return this.record?.StatedTermLengthNotes() ?? [];
@@ -595,7 +595,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
     }
 
     /**
-     * Resolve a line-level concession blocker to its saved line for the "Request concession" button (golive #511).
+     * Resolve a line-level concession blocker to its saved line for the "Request concession" button.
      * Null while the line's request is already Pending: the server would keep that one and drop the new reason.
      */
     public ConcessionTargetFor(problem: string): ConcessionDialogTarget | null {
@@ -1123,7 +1123,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
      * A DASH HERE MEANS "NOT COMPUTED YET" AND NOTHING ELSE. `FormatMoney` renders null as an
      * em-dash for loading states; a real zero prints `$0.00`. So an unpaid $895 order that showed
      * `—` for Balance was not saying "nothing due", it was saying "I don't know" — and a collections
-     * screen that cannot tell those apart is worse than one that guesses (bc-aidp-next-golive#186).
+     * screen that cannot tell those apart is worse than one that guesses.
      *
      * Both figures therefore fall back rather than give up. `AmountPaid` is NOT NULL in the schema,
      * so nothing but an absent record can make it unknown. `Balance` is the rollup the database
@@ -1261,7 +1261,7 @@ export class BizAppsOrderHeaderFormComponent extends mjBizAppsOrdersOrderHeaderF
         return this.record.Lines.Items.map((line) => line.ID).filter((id): id is string => !!id);
     }
 
-    /** Subscriptions referenced by any line on this order (created, extended, or renewed, golive #522). */
+    /** Subscriptions referenced by any line on this order (created, extended, or renewed). */
     private get subscriptionIDs(): string[] {
         if (!this.record?.Lines?.IsLoaded) return [];
         const ids: string[] = [];

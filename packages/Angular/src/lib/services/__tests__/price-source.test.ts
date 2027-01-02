@@ -3,9 +3,9 @@ import type { OrderHeaderEntity } from '@mj-biz-apps/orders-entities';
 import { MJOPricingScheduler, WinningRuleLabel } from '../pricing-scheduler.service';
 
 /**
- * golive #194 — the order line named every resolved price `'base price'`.
+ * tracking issue — the order line named every resolved price `'base price'`.
  *
- * Craig reproduced it against a product carrying two active rules (`Member 195` on a
+ * Reproduced against a product carrying two active rules (`Member 195` on a
  * member list, `Base 275` on none): resolution was CORRECT and the list rule won at
  * $195.00, but the badge still read "base price". That is not vagueness, it is a false
  * statement — someone checking an order against a signed contract reads it as proof the
@@ -102,7 +102,7 @@ describe('MJOLinePrice.PriceSource', () => {
 });
 
 /**
- * golive #253 — the editor compares every pick against the engine default, so the pass has to
+ * tracking issue — the editor compares every pick against the engine default, so the pass has to
  * carry it, pinned line or not, and name the rule that produced the priced amount.
  */
 describe('MJOLinePrice.Default and ProductPriceID', () => {

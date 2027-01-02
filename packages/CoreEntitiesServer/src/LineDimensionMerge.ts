@@ -3,7 +3,7 @@
  *
  * TWO SOURCES, AND THEY ARE NOT ALTERNATIVES. `OrderLineDimension` is the long-standing child
  * table, which `OrderJournalEntryFactory` has always read. `OrderLine.DimensionID` /
- * `.DimensionValueID` are the single tag stated on the line itself (golive #236) — the one an
+ * `.DimensionValueID` are the single tag stated on the line itself — the one an
  * order taker can actually set, since nothing ever wrote a child row. A line may carry both.
  *
  * CONNECTS TO:

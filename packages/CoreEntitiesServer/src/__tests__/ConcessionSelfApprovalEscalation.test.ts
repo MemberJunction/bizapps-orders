@@ -1,5 +1,5 @@
 /**
- * Who decides a concession its requester would otherwise approve themselves (bc-aidp-next-golive#320): the
+ * Who decides a concession its requester would otherwise approve themselves: the
  * `ConcessionSelfApprovalEscalation` targets, tried in order, never the requester, and a refusal when no one
  * else is there.
  */

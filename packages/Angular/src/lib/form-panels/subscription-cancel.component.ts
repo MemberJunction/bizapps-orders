@@ -29,7 +29,7 @@ const CANCELLABLE_STATUSES = new Set(['Active', 'Trialing', 'Paused']);
  * stale preview can never be confirmed.
  *
  * Offered only to a viewer who may update subscriptions and holds MJ.BizApps.Orders.Order.Reverse
- * (the Finance role; the operation refuses everyone else, bc-aidp-next-golive#454), and only while the subscription is in a
+ * (the Finance role; the operation refuses everyone else), and only while the subscription is in a
  * status it can be cancelled from. While the form is in edit mode the control is shown disabled: the
  * form reloads the record after a cancellation, and it will not reload over unsaved edits
  * (bizapps-orders#749).

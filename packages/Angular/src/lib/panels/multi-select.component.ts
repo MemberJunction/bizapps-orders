@@ -8,7 +8,7 @@
  * host passes the options and the selection and hears the new selection back.
  *
  * The options carry a count because a filter is a question about the data ("how many of these are
- * Blue Cypress?"), and answering it before the click saves the click.
+ * Northstar?"), and answering it before the click saves the click.
  *
  * ## Example
  *

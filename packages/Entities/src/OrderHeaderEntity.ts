@@ -143,8 +143,8 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      * The generated class declares Lines, Adjustments, Charges and Checkout Answers as related-record
      * collections with `OnRemove: 'delete'`, so MJ's plan puts every LOADED child ahead of the header.
      * In the browser that plan runs as one ordinary mutation per child, not atomically. The Orders form
-     * loads its lines, so deleting an order there deleted its lines one at a time: in AIDP production
-     * the first one failed on FK_OrderLineDimension_OrderLine (ORD-004906). Had the lines gone and the
+     * loads its lines, so deleting an order there deleted its lines one at a time: in production
+     * the first one failed on FK_OrderLineDimension_OrderLine. Had the lines gone and the
      * header then failed — a deal pointing at it is enough — the order would have been left with none.
      *
      * `OrderEntityServer.Delete` already deletes those children, everything that points at them and the
@@ -656,7 +656,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
     protected addressSnapshotsStamped = false;
 
     /**
-     * Refuse a change to where a confirmed order was sold (golive #263).
+     * Refuse a change to where a confirmed order was sold.
      *
      * A confirmed order keeps the addresses it was sold to for the life of the order: the state a
      * sale counts in is decided by where the customer was on the date of sale. An address that is
@@ -886,7 +886,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
 
     /**
      * Subscription lines whose stated end gives them a length other than their subscription type's
-     * term, each as one sentence for the confirm checklist (golive #338). Confirm honors the stated
+     * term, each as one sentence for the confirm checklist. Confirm honors the stated
      * dates, so this does not block confirm; it says beforehand what will happen. The
      * `SUBSCRIPTION_TERM_LENGTH` finance exception confirm raises for such a line is recorded only
      * where accounting has seeded that type, so the note does not promise a review.

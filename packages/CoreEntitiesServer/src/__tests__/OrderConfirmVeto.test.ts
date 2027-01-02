@@ -8,7 +8,7 @@ import {
 } from '@mj-biz-apps/orders-entities';
 
 /**
- * THE SEAM FOR REFUSING A CONFIRM FROM ANOTHER APP (bc-aidp-next-golive#323).
+ * THE SEAM FOR REFUSING A CONFIRM FROM ANOTHER APP.
  *
  * Confirming is where an order stops being a proposal: journal entries are written, a subscription
  * may be created, recognition follows. Orders enforces its own rules; it cannot know that Sales has

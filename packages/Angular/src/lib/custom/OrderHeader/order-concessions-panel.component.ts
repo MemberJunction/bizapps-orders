@@ -1,7 +1,7 @@
 /**
  * @fileoverview `mjo-order-concessions-panel` — compact list of concessions on an order, with
  * Approve / Decline for the people who decide a Pending concession, and Withdraw for the requester while
- * it is Pending, or Approved on an order not yet confirmed (golive #511 item 4).
+ * it is Pending, or Approved on an order not yet confirmed.
  */
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';

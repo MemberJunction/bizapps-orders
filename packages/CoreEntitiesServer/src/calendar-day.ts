@@ -6,7 +6,7 @@
  * A SQL `DATE` column is a calendar day with no time. `new Date()` is an instant, and an instant
  * serialises in UTC — so a record stamped at 9 PM Eastern is dated tomorrow, and the payment, the
  * order and the journal entry that describe one event end up on two different days and, at a month
- * boundary, in two different accounting periods (#209, bc-aidp-next-golive#168).
+ * boundary, in two different accounting periods (#209).
  *
  * The same mistake was written six ways across this package: `x.PaymentDate = new Date()`,
  * `this.PaymentDate ? new Date(this.PaymentDate) : new Date()`, `this.OrderDate ?? new Date()`.

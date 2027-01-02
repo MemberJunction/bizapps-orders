@@ -1,5 +1,5 @@
 /**
- * What a closed approval task means for its refund request (bc-aidp-next-golive#355). No database.
+ * What a closed approval task means for its refund request. No database.
  */
 import { describe, expect, it, vi } from 'vitest';
 

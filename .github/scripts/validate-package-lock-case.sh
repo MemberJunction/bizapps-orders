@@ -32,8 +32,8 @@ PATHS=$(sed -n '/^importers:/,/^[a-zA-Z]/p' "$LOCKFILE" \
 
 # Every workspace package.json git actually tracks, enumerated ONCE with no pathspec filtering.
 #
-# ⚠️ THIS LIST IS THE FIX. The inherited version of this script (bizapps-caliber, bizapps-tasks and
-# BlueCypress/SaaS all still carry it) looked for the case-variant with
+# ⚠️ THIS LIST IS THE FIX. The inherited version of this script (from earlier sibling repos)
+# looked for the case-variant with
 #     git ls-files "$path*/package.json" | grep -i "^$path/package.json$"
 # and that can never match: a git PATHSPEC GLOB is case-sensitive regardless of core.ignorecase, so
 # `packages/entities*` does not match `packages/Entities` and the glob returns EMPTY — the `grep -i`

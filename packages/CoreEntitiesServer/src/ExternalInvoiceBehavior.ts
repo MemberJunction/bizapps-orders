@@ -3,11 +3,10 @@
  *
  * A BILLING UNIT is what one rail invoice represents: `(order, order's company, instalment | none)`.
  * An order is invoiced by its own company through that company's rail, whatever company owns each
- * product (golive #311), so the money arrives at the order's company and the intercompany legs
+ * product, so the money arrives at the order's company and the intercompany legs
  * move each product company's share. An order without a payment schedule is one unit and
  * becomes invoiceable at Confirmed; an order with a schedule has one unit per row and it becomes
- * invoiceable when `Orders.IssueInstalmentInvoice` has frozen the row's number (design §4.1, golive
- * #242). A product company's own row, left from a pre-golive-#311 per-company schedule, is its own unit on
+ * invoiceable when `Orders.IssueInstalmentInvoice` has frozen the row's number (design §4.1). A product company's own row, left from a legacy per-company schedule, is its own unit on
  * that company's rail.
  *
  * Nothing here does I/O. `Orders.IssueExternalInvoice` reads the order, the document and the
@@ -52,7 +51,7 @@ export interface ExternalInvoiceUnitFacts {
     DocumentNumber: string | null;
     /** The schedule's invoice text for this instalment. When unallocated it is the whole text of the line; when itemized by allocations it is sent as the invoice-level memo. */
     InvoiceText?: string | null;
-    /** Explicit order-line allocations for this instalment (golive #505, #510). When non-empty on a multi-instalment schedule, the rail receives one row per allocated order line in line-number order. */
+    /** Explicit order-line allocations for this instalment. When non-empty on a multi-instalment schedule, the rail receives one row per allocated order line in line-number order. */
     Allocations?: InvoiceInstalmentAllocationFacts[];
 }
 
@@ -101,7 +100,7 @@ const TIE_TOLERANCE = 0.005;
  * order value and the "2 of 4" ladder are on OUR document; the rail's invoice is the amount now due.
  * When the schedule row has invoice text, that text is the line.
  *
- * INSTALMENT (allocated to order lines, golive #510): one line per allocated order line, sorted by
+ * INSTALMENT (allocated to order lines): one line per allocated order line, sorted by
  * `OrderLine.LineNumber` ascending, each at quantity 1 and the allocation's gross amount, tying to the
  * instalment amount. Row wording falls back from `allocation.InvoiceText` → `orderLine.InvoiceText` →
  * product name (with service period). When the instalment itself has `InvoiceText`, it is sent as the
@@ -120,7 +119,7 @@ export function BuildExternalInvoicePayload(
     invoiceDate: string,
     /**
      * Money captured against THIS unit, from `PaidOnBillingUnit`. Pass it: `doc.AmountPaid` is what
-     * the document prints, which for an instalment of a pre-golive-#311 per-company schedule is a pro-rata
+     * the document prints, which for an instalment of a legacy per-company schedule is a pro-rata
      * share of the order's payments, not what was paid on the unit. Omitted only by tests that
      * construct a document directly.
      */
@@ -276,7 +275,7 @@ function indexRowsByLineID(rows: InvoiceRow[]): Map<string, InvoiceRow> {
 }
 
 /**
- * The text of one itemized row on an allocated instalment invoice (golive #510):
+ * The text of one itemized row on an allocated instalment invoice:
  * allocation InvoiceText → order line InvoiceText → product name (with description/service period).
  */
 function allocatedLineText(alloc: InvoiceInstalmentAllocationFacts, row: InvoiceRow): string {
@@ -370,7 +369,7 @@ export function DecideInvoiceable(i: {
             }
             break;
         case 'Canceled':
-            // AN INSTALMENT IS NEVER RE-ISSUED — Craig's ruling on golive #242, Jeremy agreeing. The
+            // AN INSTALMENT IS NEVER RE-ISSUED — per finance policy. The
             // replacement comes from a new `Scheduled` row carrying the next instalment number.
             //
             // This used to add that the old number "cannot come back anyway" because the rail refuses a
@@ -436,7 +435,7 @@ export type CancelCode = 'OK' | 'NOT_SENT' | 'HAS_PAYMENT' | 'PAYMENT_PENDING_ON
 
 /**
  * May this rail invoice be withdrawn? Blocked, not warned, when money has been applied: a paid
- * invoice follows the refund path (O-US5), not this one (golive #147).
+ * invoice follows the refund path (O-US5), not this one.
  */
 export function DecideCancel(i: {
     Status: ExternalInvoiceStatus;

@@ -117,7 +117,7 @@ export type InstalmentSibling = Pick<
     'ID' | 'InstallmentNumber' | 'Amount' | 'Status' | 'DocumentNumber'
 > & {
     /**
-     * Not yet invoiced, but its line allocations say what it will bill (golive #505). The slicing of the
+     * Not yet invoiced, but its line allocations say what it will bill. The slicing of the
      * other rows takes that as billed, and `BilledSoFar` carries the amounts.
      */
     Committed?: boolean;
@@ -209,7 +209,7 @@ export interface InstalmentInvoiceContext {
     BilledSoFar: number[];
     /**
      * This instalment's piece of every amount, aligned like `BilledSoFar`, when its line allocations
-     * decide it (golive #505; `PiecesOfRow` in ./InstalmentAllocation.ts). Absent, the row is sliced
+     * decide it (`PiecesOfRow` in ./InstalmentAllocation.ts). Absent, the row is sliced
      * across what the lines have left.
      */
     Pieces?: number[];
@@ -322,7 +322,7 @@ export function TiedSlice(totals: number[], rows: number[], index: number, bille
 /**
  * The company's Unbilled Receivable account, or a refusal when nobody has linked one.
  *
- * NOT LINKED IS FATAL here (golive #261), as it is at booking. Crediting Deferred for the whole
+ * NOT LINKED IS FATAL here, as it is at booking. Crediting Deferred for the whole
  * amount instead balanced and misstated no revenue, but the contract asset this line carries was
  * never relieved and only a server log said so. Only `NotLinked` becomes the explanatory refusal;
  * a cross-company link (D6) or any other failure propagates as it is. Throwing rolls the caller's
@@ -431,7 +431,7 @@ export async function EmitInstalmentInvoiceEntry(
         // An earlier revision credited Deferred for GROSS and debited the discount slice, while the
         // recognition entry credited Sales gross and debited the discount again. Sales Discounts
         // ended at double the real discount and small credits were stranded in Unbilled and
-        // Deferred. Both entries balanced, so nothing caught it (Andrew, #225 review).
+        // Deferred. Both entries balanced, so nothing caught it (#225 review).
         //
         // Billing is not earning, and a discount is a fact about what was EARNED. So the invoice
         // credits NET — what the customer actually owes for this instalment — and the recognition
@@ -480,7 +480,7 @@ export async function EmitInstalmentInvoiceEntry(
         // whole amount would leave the contract asset standing while also deferring revenue that
         // was already earned: both balances wrong, and the entry balancing either way.
         //
-        // An order billed in advance — the Blue Cypress norm — has no unbilled balance, so this is
+        // An order billed in advance — the standard norm — has no unbilled balance, so this is
         // a no-op and the entry stays Dr AR / Cr Deferred.
         //
         // THE TOTALS ARE SIGNED — negative on a reversal line, so an origin and its reversals net

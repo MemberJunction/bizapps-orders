@@ -171,7 +171,7 @@
                                 [FormContext]="formContext"
                                 (Navigate)="OnFormNavigate($event)">
                             </mj-form-field>
-                            <!-- bc-aidp-next-golive#448: finance corrects a captured payment's date; its entries move with it. -->
+                            <!-- finance corrects a captured payment's date; its entries move with it. -->
                             @if (!ComposeMode) {
                                 <mjo-change-payment-date [Payment]="record" (Changed)="OnPaymentDateChanged()"></mjo-change-payment-date>
                             }
@@ -357,7 +357,7 @@
             <main class="mjo-ph-alloc-pane">
 
                 @if (IsCaptured) {
-                    <!-- Captured: the allocations are booked, so show what the payment was applied to (golive #342) -->
+                    <!-- Captured: the allocations are booked, so show what the payment was applied to -->
                     <div class="mjo-alloc-hero" [class.is-balanced]="UnappliedAmount === 0">
                         <div class="mjo-alloc-hero__stats">
                             <div class="mjo-alloc-stat">

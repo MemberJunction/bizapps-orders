@@ -123,7 +123,7 @@ export async function CreateEntitlementGrants(
     lines: GrantableLine[],
     /**
      * The term or terms each subscription line bought. A line that states an end past its first term
-     * bought several (golive #338); a grant that follows the term is written once per term, so
+     * bought several; a grant that follows the term is written once per term, so
      * extending, shifting or cancelling one term moves the access that term gave.
      */
     termsByLine: Map<string, TermForLine | readonly TermForLine[]>,

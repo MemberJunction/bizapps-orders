@@ -17,7 +17,7 @@ export function EmptyAgingBuckets(): MJOAgingBuckets {
 }
 
 /**
- * Which bucket a balance belongs in, as of a business day (bc-aidp-next-golive#361).
+ * Which bucket a balance belongs in, as of a business day.
  *
  * THE AGE RULE, STATED ONCE. It was stated twice: the Customer A/R page bucketed inline, and the
  * Orders dashboard had four getters of its own whose first one swept everything up to thirty days
@@ -41,7 +41,7 @@ export function AgingBucketOf(dueDate: DateCell, today: Date | string): keyof MJ
 
 /**
  * The day an order's balance is next due: its next unpaid instalment's, else the header's own
- * (bc-aidp-next-golive#481).
+ *.
  *
  * `NextDueDate` is the day `IsOverdue` and the overdue list already read (`overdue.ts`). A screen
  * that sorts or labels by the header's `DueDate` calls an instalment order late by a day that never
@@ -96,7 +96,7 @@ export function GroupInstalmentsByOrder<T extends MJOAgingInstalment>(instalment
 
 /**
  * Add one order's open balance to a set of aging buckets, EACH INSTALMENT ON ITS OWN DUE DATE
- * (bc-aidp-next-golive#481).
+ *.
  *
  * Both aging screens put an order's whole balance in the bucket of the header's `DueDate`. For an
  * order billed in instalments that is wrong twice over: the header date never moves as instalments

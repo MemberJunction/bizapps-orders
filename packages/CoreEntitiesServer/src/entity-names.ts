@@ -50,22 +50,22 @@ export const PAYMENT_LINE_ENTITY = 'MJ_BizApps_Orders: Payment Lines';
 export const ORGANIZATION_ENTITY = 'MJ_BizApps_Common: Organizations';
 export const PERSON_ENTITY = 'MJ_BizApps_Common: People';
 export const ADDRESS_ENTITY = 'MJ_BizApps_Common: Addresses';
-/** One instalment of an order's billing schedule (AIDP-24). */
+/** One instalment of an order's billing schedule. */
 export const ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY = 'MJ_BizApps_Orders: Order Header Payment Schedules';
 
-/** One attested progress observation on a percentage-of-completion line (AIDP-26, D90). */
+/** One attested progress observation on a percentage-of-completion line (D90). */
 export const ORDER_LINE_PROGRESS_MEASUREMENT_ENTITY = 'MJ_BizApps_Orders: Order Line Progress Measurements';
 
 /** One post-payment step of one checkout session: what ran, how often, and how it ended (#326). */
 export const CHECKOUT_SESSION_STEP_ENTITY = 'MJ_BizApps_Orders: Checkout Session Steps';
 
-/** A concession granted on an order, valued whatever form it takes (golive #222). */
+/** A concession granted on an order, valued whatever form it takes. */
 export const ORDER_CONCESSION_ENTITY = 'MJ_BizApps_Orders: Order Concessions';
 
-/** Subscription families — the bands of one subscription offering, per company (golive #276). */
+/** Subscription families — the bands of one subscription offering, per company. */
 export const SUBSCRIPTION_FAMILY_ENTITY = 'MJ_BizApps_Orders: Subscription Families';
 
 /** What each instalment invoice billed each line, part by part (#681). */
 export const INSTALMENT_LINE_BILLING_ENTITY = 'MJ_BizApps_Orders: Instalment Line Billings';
-/** Which lines an instalment bills, when the contract says so (golive #505). */
+/** Which lines an instalment bills, when the contract says so. */
 export const INSTALMENT_LINE_ALLOCATION_ENTITY = 'MJ_BizApps_Orders: Instalment Line Allocations';

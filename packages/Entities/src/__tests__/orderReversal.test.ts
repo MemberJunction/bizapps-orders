@@ -8,7 +8,7 @@ vi.mock('../pricing/priceOverride', () => ({
 import { ORDER_REVERSE_AUTH, ReversalRefusal, UserCanReverse } from '../order-reversal.js';
 
 /**
- * bc-aidp-next-golive#454 — cancelling, refunding, moving a credit and lowering an agreed amount are
+ * cancelling, refunding, moving a credit and lowering an agreed amount are
  * finance's, through one authorization.
  */
 describe('reversing booked money', () => {

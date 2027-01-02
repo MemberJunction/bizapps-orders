@@ -1,5 +1,5 @@
 /**
- * A draft's cleanup deletes as the system user, once the signed-in user's right is checked (golive #461).
+ * A draft's cleanup deletes as the system user, once the signed-in user's right is checked.
  *
  * The business roles hold Create and Update on an order line and the rows its saves write (price
  * components, dimensions, allocations), not Delete. The cleanup deleted those rows as the signed-in

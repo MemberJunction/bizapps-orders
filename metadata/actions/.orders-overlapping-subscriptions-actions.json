@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "THE NIGHTLY OVERLAPPING-SUBSCRIPTION CHECK (golive #279, finance exception type 5). MJ's scheduler",
+      "THE NIGHTLY OVERLAPPING-SUBSCRIPTION CHECK. MJ's scheduler",
       "dispatches Actions, not operations, so this row is the adapter to `Orders.DetectOverlappingSubscriptions`;",
       "the class behind it holds no detection logic.",
       "",

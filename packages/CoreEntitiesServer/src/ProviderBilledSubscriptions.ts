@@ -79,7 +79,7 @@ export function ProviderBilledSql(alias?: string): string {
  *
  * Example: Jane's SUB-000110 is Stripe-billed through 30 Oct 2027. An admin order for another year of
  * Professional for Jane would extend it to 2028 and invoice her, while Stripe charges her on 30 Oct 2027
- * as well: refused. After Sess cancelled SUB-000110 (and Stripe with it), a new Professional order
+ * as well: refused. After staff cancelled SUB-000110 (and Stripe with it), a new Professional order
  * reactivates it, without the old `sub_...`, and the checkout gives it a new Stripe subscription.
  */
 export type ProviderBilledPurchaseVerdictResult = { Kind: 'Allow' } | { Kind: 'FreshStart' } | { Kind: 'Refuse'; Message: string };

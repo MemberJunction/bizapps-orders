@@ -19,7 +19,7 @@
  *
  * THE STUB IS THE POINT. `PaymentProvider.IsLiveMode = 0` selects Stripe's deterministic stub, so this
  * bundle exercises the real capture path — resolver, driver, fee split, journal entry — with no network
- * and no Stripe account. The live path is Marcelo's to verify against a sandbox.
+ * and no Stripe account. The live path must be verified manually against a sandbox.
  *
  * CONNECTS TO:
  *   CODE: PaymentProviderResolver · BasePaymentProvider · PaymentHeaderEntityServer.settleWithProvider

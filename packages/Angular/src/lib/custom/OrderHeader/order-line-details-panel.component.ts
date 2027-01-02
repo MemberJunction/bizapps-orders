@@ -16,7 +16,7 @@ import { DefaultReplacedBy, StampedOn, type MJOStampedTag } from './line-stamped
 /**
  * The details a line has but the line card should not carry.
  *
- * THE GL DIMENSION IS WHY THIS EXISTS (golive #236). `OrderJournalEntryFactory` has ridden dimension
+ * THE GL DIMENSION IS WHY THIS EXISTS. `OrderJournalEntryFactory` has ridden dimension
  * tags onto every journal entry line an order line produces since the baseline, but an order line
  * was never tagged, so order-originated entries reached the ledger carrying none. This is where the
  * tag is stated.

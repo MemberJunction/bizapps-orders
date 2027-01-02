@@ -1,6 +1,6 @@
 /**
  * Orders.RequestRefund, Orders.RecordRefundRequestDecision and Orders.WithdrawRefundRequest
- * (bc-aidp-next-golive#355).
+ *.
  *
  * Thin: the rules, the authorization checks and the writes are in `RefundRequest.ts`. Logical
  * refusals come back as `Success: false` with the reason; only faults throw.

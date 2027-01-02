@@ -79,7 +79,7 @@ describe('LoadPaymentScheduleDraft', () => {
         for (const filter of Filters) expect(filter).not.toMatch(/IN \(\s*\)/);
     });
 
-    it('loads per-allocation and order-line invoice text onto the draft (golive #510)', async () => {
+    it('loads per-allocation and order-line invoice text onto the draft', async () => {
         const { Provider } = provider({
             Header: HEADER,
             Rows: ROWS,

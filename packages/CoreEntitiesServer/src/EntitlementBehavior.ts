@@ -314,8 +314,8 @@ export interface FirstPaymentScheduleRow {
  * How much has to be paid before a new purchase counts as paid for its first payment.
  *
  * An order with no schedule is due in one amount, so its first payment is the whole order. An order
- * with a schedule bills from the order's company (golive #311), so its first payment is its first
- * live instalment. A schedule written before golive #311 may still carry rows per selling company; its first
+ * with a schedule bills from the order's company, so its first payment is its first
+ * live instalment. A schedule written before tracking issue may still carry rows per selling company; its first
  * payment is then the first live instalment of EACH company's rows, summed — the customer's first
  * bill either way. A cancelled instalment was never due and does not count.
  */
@@ -349,7 +349,7 @@ const suspended = (Reason: SuspensionReason): GrantStatusDecision => ({ Status: 
  *
  *   OnConfirm       Active immediately. A confirmed order is a claim on the seller.
  *   OnPaidInFull    Suspended until the order's balance reaches zero. Access follows cash.
- *   OnFirstPayment  The payment-and-access rule (bc-aidp-next-golive#223), in two halves:
+ *   OnFirstPayment  The payment-and-access rule, in two halves:
  *                   · a NEW purchase is Suspended until its first payment has been received — the
  *                     first instalment, or the whole order when there is no schedule;
  *                   · a RENEWAL is Active, because the customer already has the service, and is

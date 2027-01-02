@@ -1,5 +1,5 @@
 /**
- * Superseding a posted progress observation (golive #260) — the pieces with no I/O.
+ * Superseding a posted progress observation — the pieces with no I/O.
  *
  * WHY SUPERSEDE EXISTS. `Orders.RecordProgress` refuses an observation dated on or before the last
  * posted one, and a posted observation is immutable. Both are right; together, one mistyped date
@@ -12,7 +12,7 @@
  * books-closed-through date (accounting's `AccountingCompanyProfile.BooksClosedThroughDate`) is the
  * last day of the latest month finance has closed. A measurement date on or before it is refused,
  * the date entered on a supersede included, so the replacement's catch-up always posts on the date
- * entered (golive #316).
+ * entered.
  *
  * WHERE THE REVERSAL LANDS ({@link ReversalDate}). On the replaced observation's own date while that
  * day is after the books-closed-through date, so a mistyped future date nets to zero on the day it
@@ -98,7 +98,7 @@ export function MonthEnd(isoDate: string): string {
     return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
 }
 
-/** The refusal for a measurement date in a month finance has closed (golive #316). */
+/** The refusal for a measurement date in a month finance has closed. */
 export const CLOSED_BOOKS_REFUSAL = 'This month has already been closed by finance. Please contact them to proceed.';
 
 /**

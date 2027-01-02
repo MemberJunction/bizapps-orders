@@ -43,7 +43,7 @@ const authority: ConcessionAuthority = {
     MaxConcessionPctOfContract: 0.2,
 };
 
-describe('FormatOrderLineOption (golive #511)', () => {
+describe('FormatOrderLineOption', () => {
     it('formats line number, product name, net amount, and list price for the dialog', () => {
         expect(
             FormatOrderLineOption({
@@ -70,7 +70,7 @@ describe('FormatOrderLineOption (golive #511)', () => {
     });
 });
 
-describe('ParseLineConcessionBlocker (golive #511)', () => {
+describe('ParseLineConcessionBlocker', () => {
     it('parses Price concession blockers', () => {
         expect(
             ParseLineConcessionBlocker(
@@ -114,7 +114,7 @@ describe('ParseLineConcessionBlocker (golive #511)', () => {
     });
 });
 
-describe('EvaluateConcessionPreviewOutcome (golive #511)', () => {
+describe('EvaluateConcessionPreviewOutcome', () => {
     it('says sales authority covers it when within limits', () => {
         const res = EvaluateConcessionPreviewOutcome({
             DeliveryForm: 'Price',
@@ -195,7 +195,7 @@ describe('EvaluateConcessionPreviewOutcome (golive #511)', () => {
     });
 });
 
-describe('ConcessionActionsForUser (golive #511)', () => {
+describe('ConcessionActionsForUser', () => {
     const pending = {
         Status: 'Pending',
         DeliveryForm: 'Price',

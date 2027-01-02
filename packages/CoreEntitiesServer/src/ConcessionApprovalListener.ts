@@ -1,6 +1,6 @@
 /**
  * ConcessionApprovalListener — a decision recorded on a concession's approval task decides that concession
- * (golive #274).
+ *.
  *
  * The tasks app records a decision as a `TaskDecision` row and offers no typed callback, so this listens for
  * that row being created. A terminal outcome is applied to the Pending concession the task links (one per

@@ -104,7 +104,7 @@ export interface OrdersFixture {
     /**
      * REAL US tax geography (D73). Seeded HERE, in the integration fixture, and deliberately NOT in
      * `metadata/` — these are test facts, not application seed data, and shipping a US rate table
-     * with the app would be a maintenance promise nobody made (Amith 2026-07-28).
+     * with the app would be a maintenance promise nobody made (2026-07-28).
      *
      * The set is chosen to exercise the four shapes that actually occur:
      *   - COUNTY VARIATION inside one state: Santa Clara 9.125% vs San Mateo 9.375%
@@ -723,7 +723,7 @@ export async function CreatePromotion(
  * raw-SQL price in this suite walked straight past it. That is why ambiguity kept surfacing at CONFIRM
  * time, far from the rule that caused it, instead of loudly at creation.
  *
- * THE BOUNDARY MOVED (Amith 2026-07-30). This used to say that rows we do not own — accounting's
+ * THE BOUNDARY MOVED (2026-07-30). This used to say that rows we do not own — accounting's
  * `GLAccount`/`GLAccountLink`, common's `Person` — stay on SQL, because creating them through their
  * own entity APIs tests THEIR software rather than ours. That reasoning is sound for rows we merely
  * reference, and wrong for the ones our own logic depends on.
@@ -1456,7 +1456,7 @@ function teardownStatements(companyIDs: string[], run: string): string[] {
         // ProductEntitlement — four FKs into rows this sweep is about to remove. Missing it does not
         // fail loudly: the deletes are individually caught, so the FIRST conflict silently aborts
         // the REST of the cascade and the whole fixture run survives. That is how two runs' worth of
-        // review data ended up in the database looking like one, with the seeder reporting success.
+        // Review data ended up in the database looking like one, with the seeder reporting success.
         //
         // Scoped by ORDER LINE rather than by company, because that is the link a grant always has —
         // the subscription and term references are optional.
@@ -1589,7 +1589,7 @@ function teardownStatements(companyIDs: string[], run: string): string[] {
 }
 
 /**
- * Configure who acknowledges an amendment, for the check that is running (bc-aidp-next-golive#221).
+ * Configure who acknowledges an amendment, for the check that is running.
  *
  * An approved Duration concession extends its term and assigns accounting a task to confirm the re-cut, and
  * is refused when no one but the requester holds the acknowledgment role. So this names a role the context

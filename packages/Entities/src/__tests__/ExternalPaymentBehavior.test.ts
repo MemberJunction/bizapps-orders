@@ -202,7 +202,7 @@ describe('idempotency key and tender', () => {
     });
 
     it('leaves the tenders Finance says cannot occur falling to ACH', () => {
-        // Unreachable rather than a guess: AIDP uses no PayPal or wallet, which is what freed OTHER
+        // Unreachable rather than a guess: this deployment uses no PayPal or wallet, which is what freed OTHER
         // for wires in the first place. Recorded as a test so the day one DOES arrive, this is a
         // deliberate decision somebody changed rather than an oversight.
         for (const t of ['PAYPAL', 'WALLET', 'UNDEFINED']) {

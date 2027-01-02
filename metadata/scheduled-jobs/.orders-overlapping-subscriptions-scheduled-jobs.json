@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "THE NIGHTLY OVERLAPPING-SUBSCRIPTION CHECK (golive #279, finance exception type 5).",
+      "THE NIGHTLY OVERLAPPING-SUBSCRIPTION CHECK.",
       "",
       "IT SHIPS DISABLED, like the other orders jobs, so a lower environment does not start filling the",
       "finance review list the moment this metadata lands. It has no Preview parameter: a run only adds",

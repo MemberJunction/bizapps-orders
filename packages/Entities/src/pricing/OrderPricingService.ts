@@ -103,7 +103,7 @@ export interface OrderPricingContext {
     ManualDiscounts: ManualDiscountRequest[];
     /**
      * True when this walk prices an order that books on the same save. A manual discount above the
-     * user's authority is held for approval (golive #328), and the confirm gate that would hold it
+     * user's authority is held for approval, and the confirm gate that would hold it
      * has already run, so on a booking walk it is refused instead: save the order first, then confirm
      * once a concession covering it is approved.
      */
@@ -154,7 +154,7 @@ export interface OrderPricingContext {
     IncludeDefaultsForStatedLines?: boolean;
     /**
      * Leave a line whose revenue band the rep has not picked yet unpriced, with the reason in
-     * `LineErrors`, instead of refusing the whole order (golive #470).
+     * `LineErrors`, instead of refusing the whole order.
      *
      * The order screen prices every line in one pass. An unpicked band on one line used to fail that
      * pass, so every other line lost its price on screen too, a band already picked included, until
@@ -164,7 +164,7 @@ export interface OrderPricingContext {
     LeaveUndecidedBandsUnpriced?: boolean;
     /**
      * Record a sellability failure (e.g. a Discontinued product on a draft/quote line) in
-     * `LineErrors` instead of throwing and aborting the whole pricing pass (golive #524).
+     * `LineErrors` instead of throwing and aborting the whole pricing pass.
      * Preview paths set this so the line still shows its stated price alongside the warning and
      * other lines on the order still price; save/confirm leaves it off and still refuses.
      */

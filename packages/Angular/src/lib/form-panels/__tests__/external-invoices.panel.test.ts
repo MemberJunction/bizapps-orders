@@ -64,7 +64,7 @@ beforeEach(() => {
     mocks.batches = [];
 });
 
-describe('External invoices panel — links to the provider (golive #514)', () => {
+describe('External invoices panel — links to the provider', () => {
     const PROVIDER = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
     const ORG = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
     /** A panel on an order with a bill-to organization, whose rail provider is known and whose links resolve. */

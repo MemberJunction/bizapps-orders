@@ -332,7 +332,7 @@
             <span class="chip chip--entity">Order Header</span>
             <span class="chip chip--ok" id="status-chip"><i class="fa-solid fa-circle-check"></i> Confirmed</span>
           </h1>
-          <div class="sub" id="subtitle">Jane Chen · Meridian Association · Blue Cypress Press</div>
+          <div class="sub" id="subtitle">Jane Chen · Meridian Association · Beacon Crest Press</div>
         </div>
       </div>
       <div class="actions">
@@ -344,7 +344,7 @@
 
     <div class="facts">
       <div class="fact"><span class="l">Type</span><span class="v">Standard</span></div>
-      <div class="fact"><span class="l">Selling as</span><span class="v">Blue Cypress Press</span></div>
+      <div class="fact"><span class="l">Selling as</span><span class="v">Beacon Crest Press</span></div>
       <div class="fact"><span class="l">Order date</span><span class="v">Aug 13, 2026</span></div>
       <div class="fact"><span class="l">Due</span><span class="v" id="due">Net 30 · Sep 12</span></div>
       <div class="fact"><span class="l">Their PO</span><span class="v mono" id="po">PO-4419</span></div>
@@ -563,8 +563,8 @@
       ? '<i class="fa-solid fa-pen"></i> Draft'
       : '<i class="fa-solid fa-circle-check"></i> Confirmed';
     document.getElementById('subtitle').textContent = isNew
-      ? 'No party yet · Blue Cypress Press · today'
-      : 'Jane Chen · Meridian Association · Blue Cypress Press';
+      ? 'No party yet · Beacon Crest Press · today'
+      : 'Jane Chen · Meridian Association · Beacon Crest Press';
     document.getElementById('due').textContent = isNew ? '—' : 'Net 30 · Sep 12';
     document.getElementById('po').textContent = isNew ? '—' : 'PO-4419';
     document.getElementById('paystat').textContent = isNew ? 'No tender' : 'Paid · Check 4419';

@@ -1,5 +1,5 @@
 /**
- * @fileoverview golive #168 — every screen that shows or compares a day, through the REAL methods.
+ * @fileoverview tracking issue — every screen that shows or compares a day, through the REAL methods.
  *
  * Two kinds of column carry a day, and they are read differently:
  *
@@ -69,7 +69,7 @@ afterAll(() => {
     else process.env.TZ = original.tz;
 });
 
-describe.each(['America/Chicago', 'Asia/Kolkata', 'Pacific/Auckland'])('golive #168 call sites, browser in %s, business zone Central', (tz) => {
+describe.each(['America/Chicago', 'Asia/Kolkata', 'Pacific/Auckland'])('tracking issue call sites, browser in %s, business zone Central', (tz) => {
     beforeEach(() => {
         process.env.TZ = tz;
         vi.useFakeTimers({ toFake: ['Date'] });

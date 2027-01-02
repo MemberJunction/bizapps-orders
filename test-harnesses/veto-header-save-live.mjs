@@ -7,7 +7,7 @@
  *
  * The unit test added for that item drives `savePendingLines()` directly, through `Object.create`.
  * It proves the LOOP is scoped correctly, but it assumes the loop is reached. The premise the whole
- * review argument rests on is the routing above it:
+ * Review argument rests on is the routing above it:
  *
  *     if (!booking && !this.Lines.Dirty && this.IsSaved) { ...header-only shortcut... }
  *

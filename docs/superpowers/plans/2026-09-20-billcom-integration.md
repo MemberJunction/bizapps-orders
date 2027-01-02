@@ -31,7 +31,7 @@
 - `metadata/` is dev-time only (`mj sync push`). Rows reach a host only via a `*__Metadata_Sync.sql` migration at release (phase 4).
 - Spelling in code follows PR #220: `Instalment`.
 - Build/test commands: `pnpm run build:packages`, `pnpm run test:unit` (vitest), `pnpm run test:integration` (needs a live dev DB), `pnpm run verify`.
-- **PR #208 (`feat/168-business-today`) and PR #220 (`aidp-24`) are merged INTO this branch** (2026-09-20) in that order, with the two reconciled: `OverdueSQL(alias, dueDateExpression, todayExpression)`, `OverdueViewSQL()` emitting `vwOrderHeaders` with both the `nd` CROSS APPLY (next unpaid instalment) and the `bt` CROSS JOIN (business day), and PR #220's `V202609211200` carrying that exact view text. When #208 and #220 land on `next` with the same resolution this branch merges cleanly; if #220's author resolves differently, re-merge here.
+- **PR #208 (`feat/168-business-today`) and PR #220 (`feat/payment-schedule`) are merged INTO this branch** (2026-09-20) in that order, with the two reconciled: `OverdueSQL(alias, dueDateExpression, todayExpression)`, `OverdueViewSQL()` emitting `vwOrderHeaders` with both the `nd` CROSS APPLY (next unpaid instalment) and the `bt` CROSS JOIN (business day), and PR #220's `V202609211200` carrying that exact view text. When #208 and #220 land on `next` with the same resolution this branch merges cleanly; if #220's author resolves differently, re-merge here.
 - **Migration order is fixed:** `V202609211200`/`V202609211300` (#220) → `V202609221000`, `V202609241000`, `V202609261000` (this branch). `ExternalInvoice`'s FK to `OrderHeaderPaymentSchedule` is therefore plain, not conditional.
 - **Deploy order (from #208):** the bizapps-common migration that creates `[__mj_BizAppsCommon].[fnBusinessToday]()` must be applied before any migration that creates `vwOrderHeaders` (#208's `V202609161000` and #220's `V202609211200`), and the `BizApps.BusinessTimeZone` configuration row must be set or everything silently falls back to UTC.
 - **DDL style (from the review of #220):** plain `CREATE TABLE` / `ALTER TABLE` / `CREATE INDEX` / `sp_addextendedproperty`, GO-separated, no existence checks, no cursor or table variable — a cursor breaks the PostgreSQL conversion. This branch's three migrations follow it. **Ruled:** this is the repo rule; `CLAUDE.md` and `docs/database-migrations.md` no longer ask for idempotent migrations (#514).
@@ -199,7 +199,7 @@ switch (process.env.BILLCOM_PROBE ?? 'login') {
 
 ```bash
 git add test-harnesses/billcom-live.mjs docs/superpowers/specs/2026-09-20-billcom-spike-results.md
-git commit -m "chore(orders): Bill.com sandbox harness and spike results (golive #146 #147 #148)"
+git commit -m "chore(orders): Bill.com sandbox harness and spike results"
 ```
 
 ---
@@ -219,7 +219,7 @@ git commit -m "chore(orders): Bill.com sandbox harness and spike results (golive
 ```json
 {
   "_comments": [
-    "Bill.com — the retained AR rail for invoiced ACH/check collection (golive #146/#147/#148).",
+    "Bill.com — the retained AR rail for invoiced ACH/check collection.",
     "NOT a checkout rail: the driver refuses CreateIntent/Capture/Refund. It exists so a company can",
     "configure one row per Bill.com organisation, so Orders' invoice rail (BaseInvoiceRail, same code)",
     "resolves from it, and so payments the poller captures carry a PaymentProviderID.",
@@ -246,7 +246,7 @@ git commit -m "chore(orders): Bill.com sandbox harness and spike results (golive
 ```sql
 -- =============================================================================
 -- PaymentProvider.CompanyIntegrationID — which MJ Company Integration a provider row uses.
--- Added for the Bill.com rail (golive #146/#148): the connector resolves its own credentials from
+-- Added for the Bill.com rail: the connector resolves its own credentials from
 -- the MJ: Company Integrations row, so Orders stores a POINTER to that row, never a secret.
 -- Nullable; existing Stripe/Manual/StoredValue rows are untouched.
 -- =============================================================================
@@ -1141,7 +1141,7 @@ export class IssueExternalInvoiceOperation extends OrdersIssueExternalInvoiceOpe
 - Modify: `packages/Angular/src/lib/sections/section-nav.model.ts` + `orders-sections.component.ts` (`resolvePage` case) — rail entry "Invoicing queue" under Receivables; `packages/Angular/src/lib/pages/receivables/billing.page.ts` (add `Sent` column reading the schedule row's `SentAt`); `public-api.ts`
 - Test: `packages/Angular/src/lib/sections/__tests__/rail-coverage.test.ts` (auto-covers the new rail entry), `packages/Angular/src/lib/panels/__tests__/external-invoices-panel.test.ts` (render states)
 
-- [x] **Step 1: Panel** — inputs `orderID`; loads `ExternalInvoice` rows via `RunView` (`EXTERNAL_INVOICE_ENTITY`, `ExtraFilter` on `OrderHeaderID`), shows `DocumentNumber`, `Status`, `ExternalInvoiceRef`, `SentAt`, `LastError`; buttons **Send to {{providerName}}** (`new OrdersIssueExternalInvoiceOperation().Execute({ OrderHeaderID, CompanyID, OrderHeaderPaymentScheduleID, AllowReissue })` — shown when the company has a rail and the unit is unsent/canceled/failed; confirm dialog via `MJConfirmService`) and **Cancel in {{providerName}}** (`OrdersCancelExternalInvoiceOperation`, prompts for `Reason`). Hidden entirely when the panel's first load finds no rail for any of the order's companies (call `Orders.GetExternalInvoicingWorklist`? No — expose rail presence cheaply: `RunView` on `PaymentProvider` with `IsActive=1` and the BillCom type, same subquery as `FindInvoiceRailForCompany`). Plain-English copy (golive #210 precedent).
+- [x] **Step 1: Panel** — inputs `orderID`; loads `ExternalInvoice` rows via `RunView` (`EXTERNAL_INVOICE_ENTITY`, `ExtraFilter` on `OrderHeaderID`), shows `DocumentNumber`, `Status`, `ExternalInvoiceRef`, `SentAt`, `LastError`; buttons **Send to {{providerName}}** (`new OrdersIssueExternalInvoiceOperation().Execute({ OrderHeaderID, CompanyID, OrderHeaderPaymentScheduleID, AllowReissue })` — shown when the company has a rail and the unit is unsent/canceled/failed; confirm dialog via `MJConfirmService`) and **Cancel in {{providerName}}** (`OrdersCancelExternalInvoiceOperation`, prompts for `Reason`). Hidden entirely when the panel's first load finds no rail for any of the order's companies (call `Orders.GetExternalInvoicingWorklist`? No — expose rail presence cheaply: `RunView` on `PaymentProvider` with `IsActive=1` and the BillCom type, same subquery as `FindInvoiceRailForCompany`). Plain-English copy.
 - [x] **Step 2: Queue page** — two tabs: *Unsent invoices* (`OrdersGetExternalInvoicingWorklistOperation`, `IncludeFailed: true`, row action Send) and *Payment exceptions* (`RunView` on `EXTERNAL_PAYMENT_ENTITY` with `Disposition IN ('Held','Unmatched','ReversalNeeded')`, columns ref/amount/date/status/reason, link to the ScheduledJobRun is not needed). A **Run now** button per tab calls the sweep/poll operation with `Preview:false` behind a confirm.
 - [x] **Step 3: Billing worklist** — **deviated, deliberately.** A `Sent` column would be empty on
   every row for ever: `Orders.GetBillingWorklist` filters `Status = 'Scheduled'`, and a schedule row
@@ -1156,13 +1156,13 @@ export class IssueExternalInvoiceOperation extends OrdersIssueExternalInvoiceOpe
 
 ### Task 20: Release plumbing
 
-**Files:** `migrations/V2026MMDDHHMM__v5.14.0__BillCom_Metadata_Sync.sql`; changesets; `aidp-next` PR.
+**Files:** `migrations/V2026MMDDHHMM__v5.14.0__BillCom_Metadata_Sync.sql`; changesets; host application PR.
 
 - [ ] **Step 1: Metadata_Sync migration** generated from a **fresh** database per `docs/database-migrations.md` (a push against a dev DB emits `spUpdate*`, which the generator refuses). It must carry: the `BillCom` provider type row, five remote operations, two Actions with params, two scheduled jobs — each guarded on ID **or** natural key (the V202609041700 pattern). Run `node scripts/check-release-seed-coverage.mjs` → zero undeclared.
 - [ ] **Step 2: Changesets** `minor` on entities, core-entities-server, server, ng; `pnpm run verify` green.
-- [ ] **Step 3: Host PR in `aidp-next`** (upstream ask U3): add `"@memberjunction/connector-bill-com": "0.3.1"` (0.3.2 or later since design §13.11) to `apps/MJAPI/package.json`; document the per-company setup runbook in `plans/`: create `MJ: Credentials` (type `Bill.com Session`, sandbox first), `MJ: Company Integrations` (Integration `Bill.com`, `CompanyID`), then the Orders `PaymentProvider` row (`BillCom`, `CompanyIntegrationID`, `IsLiveMode 0`), then enable the two jobs in Preview and read one run with Finance before flipping Preview.
+- [ ] **Step 3: Host PR in the host application** (upstream ask U3): add `"@memberjunction/connector-bill-com": "0.3.1"` (0.3.2 or later since design §13.11) to `apps/MJAPI/package.json`; document the per-company setup runbook in `plans/`: create `MJ: Credentials` (type `Bill.com Session`, sandbox first), `MJ: Company Integrations` (Integration `Bill.com`, `CompanyID`), then the Orders `PaymentProvider` row (`BillCom`, `CompanyIntegrationID`, `IsLiveMode 0`), then enable the two jobs in Preview and read one run with Finance before flipping Preview.
 - [x] **Step 4: Upstream asks** filed as issues on `MemberJunction/Integrations`: [#391](https://github.com/MemberJunction/Integrations/issues/391) archive verb (S1 failed, so it was needed) and [#390](https://github.com/MemberJunction/Integrations/issues/390) the double `/v3` plus array-shaped errors, both fixed by PR [#392](https://github.com/MemberJunction/Integrations/pull/392) (merged, released in connector 0.3.2). U2 (watermark filter) is not filed — the full-scan fallback is adequate at current volumes. Linked from the spike results doc.
-- [ ] **Step 5: Commit** and open the Orders PR referencing golive #146, #147, #148, #242, with the spec, the spike results and the verification section (bundle counts, unit counts, sandbox end-to-end run log).
+- [ ] **Step 5: Commit** and open the Orders PR referencing the tracking issues, with the spec, the spike results and the verification section (bundle counts, unit counts, sandbox end-to-end run log).
 
 ---
 

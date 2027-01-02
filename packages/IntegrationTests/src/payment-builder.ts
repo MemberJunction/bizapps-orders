@@ -35,7 +35,7 @@ export interface AllocationSpec {
     Amount: number;
     /** Optional line-level targeting — supported by the schema, used by the split-payment checks. */
     OrderLineID?: string | null;
-    /** Aim the allocation at one instalment of the order's payment schedule (AIDP-24). */
+    /** Aim the allocation at one instalment of the order's payment schedule. */
     OrderHeaderPaymentScheduleID?: string | null;
 }
 

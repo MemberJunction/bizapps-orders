@@ -1,8 +1,8 @@
 #!/bin/bash
 # Fixture tests for validate-package-lock-case.sh (which reads pnpm-lock.yaml).
 #
-# WHY THIS EXISTS. The version of this guard inherited from bizapps-caliber / bizapps-tasks /
-# BlueCypress/SaaS could not detect a mis-cased lockfile path AT ALL. It searched for the case
+# WHY THIS EXISTS. The version of this guard inherited from earlier sibling repos could not
+# detect a mis-cased lockfile path AT ALL. It searched for the case
 # variant with `git ls-files "$path*/package.json" | grep -i ...`, but a git pathspec glob is
 # case-sensitive regardless of core.ignorecase — `packages/entities*` never matches
 # `packages/Entities`, so the glob returned empty and the `grep -i` behind it had nothing to work

@@ -49,7 +49,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "AmendmentAcknowledgmentRole",
       "Value": "",
-      "Comments": "The NAME of the MJ role whose active holders acknowledge an amendment to a booked arrangement (bc-aidp-next-golive#221). When an amendment takes effect, every active holder except the user who requested it is assigned a task carrying the old and new recognition schedules; the re-cut counts as confirmed when that task is completed. Empty refuses every amendment, so no change to a booked arrangement takes effect without someone in accounting being told."
+      "Comments": "The NAME of the MJ role whose active holders acknowledge an amendment to a booked arrangement. When an amendment takes effect, every active holder except the user who requested it is assigned a task carrying the old and new recognition schedules; the re-cut counts as confirmed when that task is completed. Empty refuses every amendment, so no change to a booked arrangement takes effect without someone in accounting being told."
     },
     "primaryKey": {
       "ID": "D67B8DE9-CE80-4FC7-B249-46F8D3152B10"
@@ -64,7 +64,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "AccessOverrideFallbackApproverRole",
       "Value": "",
-      "Comments": "The NAME of the MJ role whose active holders approve a request the company's ApprovalCFOUserID would otherwise approve, when that user is the requester: an access override (WaivePaymentHold or DeferCutoff, bizapps-orders#360), or a refund above RefundApprovalThreshold (bc-aidp-next-golive#355). Every active holder except the requester is assigned the approval task. Empty refuses such a request, since nobody may approve their own."
+      "Comments": "The NAME of the MJ role whose active holders approve a request the company's ApprovalCFOUserID would otherwise approve, when that user is the requester: an access override (WaivePaymentHold or DeferCutoff, bizapps-orders#360), or a refund above RefundApprovalThreshold. Every active holder except the requester is assigned the approval task. Empty refuses such a request, since nobody may approve their own."
     },
     "primaryKey": {
       "ID": "9DF2DE35-392B-47E2-AA91-9C948AF72DD3"
@@ -119,7 +119,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "ConcessionSelfApprovalEscalation",
       "Value": "",
-      "Comments": "Who decides a concession requested by a holder of its ConcessionLimit rule's role, who would otherwise approve their own (bc-aidp-next-golive#320). Comma-separated targets, tried in order: CompanyCFO (the order company's ApprovalCFOUserID in its Accounting Company Profile) or the NAME of an MJ role (its active holders). The first target that names an active user other than the requester is assigned the approval task, and only those users can decide it; the requester never is. When no target names anyone else, the concession is refused. Empty keeps the previous behavior: the requester's own concession is approved on save."
+      "Comments": "Who decides a concession requested by a holder of its ConcessionLimit rule's role, who would otherwise approve their own. Comma-separated targets, tried in order: CompanyCFO (the order company's ApprovalCFOUserID in its Accounting Company Profile) or the NAME of an MJ role (its active holders). The first target that names an active user other than the requester is assigned the approval task, and only those users can decide it; the requester never is. When no target names anyone else, the concession is refused. Empty keeps the previous behavior: the requester's own concession is approved on save."
     },
     "primaryKey": {
       "ID": "5C169A56-0698-49DA-A2FC-C8D1DF64FFA3"
@@ -130,7 +130,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "OrderReviewTriggers",
       "Value": "",
-      "Comments": "Comma-separated order review triggers that are switched on (bc-aidp-next-golive#320 section 5): any of NoDeal, PriceVariance, ChangedAfterDealOrReview, OverThreshold, ServicePeriod. A Direct order that hits one cannot confirm until the reviewer role approves its review task. Empty switches review off, so orders confirm as before. An entry that names no trigger refuses every reviewed confirm until it is corrected."
+      "Comments": "Comma-separated order review triggers that are switched on: any of NoDeal, PriceVariance, ChangedAfterDealOrReview, OverThreshold, ServicePeriod. A Direct order that hits one cannot confirm until the reviewer role approves its review task. Empty switches review off, so orders confirm as before. An entry that names no trigger refuses every reviewed confirm until it is corrected."
     },
     "primaryKey": {
       "ID": "E0E1703F-EB3F-4FE9-A5EA-B7472F433FC2"
@@ -196,7 +196,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "NoDealConfirmRoles",
       "Value": "",
-      "Comments": "Comma-separated NAMES of the MJ roles whose holders may confirm an order that no deal created (bc-aidp-next-golive#390), for example Finance,Senior Finance (AR),CFO. A user holding any one of them may confirm. Checkout, provider-payment, reversal and renewal-only orders are exempt, and so is every order on a host where no order-to-deal link is registered. Empty switches the check off, so orders confirm as before."
+      "Comments": "Comma-separated NAMES of the MJ roles whose holders may confirm an order that no deal created, for example Finance,Senior Finance (AR),CFO. A user holding any one of them may confirm. Checkout, provider-payment, reversal and renewal-only orders are exempt, and so is every order on a host where no order-to-deal link is registered. Empty switches the check off, so orders confirm as before."
     },
     "primaryKey": {
       "ID": "B3917D3A-4865-4B8D-992B-85E2CF2122C5"
@@ -207,7 +207,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "RefundApprovalThreshold",
       "Value": "",
-      "Comments": "Turns on refund approval and sets who approves (bc-aidp-next-golive#320, #355). While set, a refund is first requested on its payment (Orders.RequestRefund), approved through a Tasks approval by someone other than the requester, then issued by the requester for exactly the approved amount. At or below the threshold the approval goes to the other holders of RefundApproverRole; above it, or when no other holder exists, to the receiving company's approver (ApprovalCFOUserID on its Accounting Company Profile), or, when that approver is the requester, to the AccessOverrideFallbackApproverRole holders. The amount compared is what the payment's refunds come to with the new one, so a refund cannot be split to pass; it is counted per payment, not per order. A deactivated approver counts as none. A refund the payment gateway already made, booked by the system user, is exempt. Empty, the default, switches approval off, so a refund is issued directly. A value that is not a number of 0 or more is read as 0, so every refund needs the company approver."
+      "Comments": "Turns on refund approval and sets who approves. While set, a refund is first requested on its payment (Orders.RequestRefund), approved through a Tasks approval by someone other than the requester, then issued by the requester for exactly the approved amount. At or below the threshold the approval goes to the other holders of RefundApproverRole; above it, or when no other holder exists, to the receiving company's approver (ApprovalCFOUserID on its Accounting Company Profile), or, when that approver is the requester, to the AccessOverrideFallbackApproverRole holders. The amount compared is what the payment's refunds come to with the new one, so a refund cannot be split to pass; it is counted per payment, not per order. A deactivated approver counts as none. A refund the payment gateway already made, booked by the system user, is exempt. Empty, the default, switches approval off, so a refund is issued directly. A value that is not a number of 0 or more is read as 0, so every refund needs the company approver."
     },
     "primaryKey": {
       "ID": "AC8E2930-5EEB-4490-986A-37E7C1B30FD8"
@@ -218,7 +218,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "RefundApproverRole",
       "Value": "",
-      "Comments": "The NAME of the MJ role whose holders approve a refund at or below RefundApprovalThreshold (bc-aidp-next-golive#320, #355), never their own. Empty, the company approver approves every refund while the threshold is set. A name that is not a role refuses every refund request that reads it, with a message naming this setting."
+      "Comments": "The NAME of the MJ role whose holders approve a refund at or below RefundApprovalThreshold, never their own. Empty, the company approver approves every refund while the threshold is set. A name that is not a role refuses every refund request that reads it, with a message naming this setting."
     },
     "primaryKey": {
       "ID": "495299D2-D154-4F0B-9C9B-A4A3D7CDE526"
@@ -273,7 +273,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "BillComInvoiceUrlPattern",
       "Value": "https://app02.us.bill.com/neo/invoice/{ref}",
-      "Comments": "The address that opens a Bill.com invoice, with {ref} where the invoice reference goes. The order form's External invoicing section shows each Bill.com invoice reference as a link built from it, and the invoice-ready task and webhook carry the same address (bc-aidp-next-golive#514). Empty shows the reference as plain text. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>InvoiceUrlPattern; a type with no setting has no link."
+      "Comments": "The address that opens a Bill.com invoice, with {ref} where the invoice reference goes. The order form's External invoicing section shows each Bill.com invoice reference as a link built from it, and the invoice-ready task and webhook carry the same address. Empty shows the reference as plain text. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>InvoiceUrlPattern; a type with no setting has no link."
     },
     "primaryKey": {
       "ID": "C6DFECD5-3F10-4DDE-A101-36D55453B98B"
@@ -284,7 +284,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "BillComPaymentUrlPattern",
       "Value": "https://app02.us.bill.com/neo/advanced-payments-in/{ref}",
-      "Comments": "The address that opens a received payment in Bill.com, with {ref} where the payment reference goes. When set, a payment's side panel on Receivables > External invoicing > Payments shows its reference as a link built from it (bc-aidp-next-golive#514). Empty shows no link. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>PaymentUrlPattern."
+      "Comments": "The address that opens a received payment in Bill.com, with {ref} where the payment reference goes. When set, a payment's side panel on Receivables > External invoicing > Payments shows its reference as a link built from it. Empty shows no link. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>PaymentUrlPattern."
     },
     "primaryKey": {
       "ID": "BC550651-351E-4E78-BE6D-F0B5E82BA707"
@@ -295,7 +295,7 @@
       "ApplicationID": "@lookup:MJ: Applications.Name=__mj_BizAppsOrders",
       "Name": "BillComCustomerUrlPattern",
       "Value": "https://app02.us.bill.com/neo/frame/customers/{ref}",
-      "Comments": "The address that opens a customer in Bill.com, with {ref} where the customer reference goes. The order form's External invoicing section shows the bill-to party's Bill.com customer as a link built from it, and so does the customer reference in a payment's side panel on Receivables > Invoicing queue (bc-aidp-next-golive#514). Empty shows the reference as plain text. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>CustomerUrlPattern."
+      "Comments": "The address that opens a customer in Bill.com, with {ref} where the customer reference goes. The order form's External invoicing section shows the bill-to party's Bill.com customer as a link built from it, and so does the customer reference in a payment's side panel on Receivables > Invoicing queue. Empty shows the reference as plain text. The address is the production site's: a provider row that is not in live mode (IsLiveMode off) is never linked. Every provider type has its own setting, named <PaymentProviderType.Code>CustomerUrlPattern."
     },
     "primaryKey": {
       "ID": "1F41DD90-A2B4-4E13-9072-24231F7B611C"

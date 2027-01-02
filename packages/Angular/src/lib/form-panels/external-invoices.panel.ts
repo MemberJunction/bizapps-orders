@@ -46,7 +46,7 @@ interface ExternalInvoiceRow {
     LastError: string | null;
     /**
      * Not a column: where `ExternalInvoiceRef` opens in the provider's site, worked out once when the
-     * rows load. Null shows the reference as text (bc-aidp-next-golive#514).
+     * rows load. Null shows the reference as text.
      */
     ReferenceUrl?: string | null;
 }
@@ -82,7 +82,7 @@ const SECTION_KEY = 'externalInvoices';
  * the rows, the warning that blocks a send, and the acts on one selected invoice. The button shows on
  * every order the rail applies to and is greyed out, with the reason as its tooltip, until the order
  * is confirmed and saved. It is not shown at all on an order with nothing left to bill — paid in full
- * or free — because invoicing one is never the next step (bc-aidp-next-golive#457).
+ * or free — because invoicing one is never the next step.
  *
  * IT HIDES ITSELF when no company on the order has an active rail, so the overwhelming majority of
  * orders — the ones invoiced natively — look exactly as they did before this feature existed.

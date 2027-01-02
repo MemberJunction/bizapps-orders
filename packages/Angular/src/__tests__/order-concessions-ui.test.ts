@@ -56,7 +56,7 @@ beforeEach(() => {
     Object.assign(mocks, { setting: undefined, settingsFail: false, asked: [], saleApproval: false });
 });
 
-describe('Order form ConcessionTargetFor (golive #511 item 1)', () => {
+describe('Order form ConcessionTargetFor', () => {
     const PRICE_BLOCKER =
         'Line 2 is priced 30000.00 below its engine price of 120000.00 with no approved Price concession recorded for it.';
 
@@ -133,7 +133,7 @@ describe('LoadConcessionEscalationTargets', () => {
     });
 });
 
-describe('MJOConcessionRequestDialogComponent (golive #511 items 2 & 3)', () => {
+describe('MJOConcessionRequestDialogComponent', () => {
     it('formats the line summary and requires a reason before enabling submit', () => {
         const dlg = Object.create(MJOConcessionRequestDialogComponent.prototype) as MJOConcessionRequestDialogComponent;
         Object.assign(dlg as object, {
@@ -170,7 +170,7 @@ describe('MJOConcessionRequestDialogComponent (golive #511 items 2 & 3)', () => 
     });
 });
 
-describe('MJOOrderConcessionsPanelComponent (golive #511 item 4)', () => {
+describe('MJOOrderConcessionsPanelComponent', () => {
     /** The panel's one row, as `user` sees it. */
     function rowFor(user: { ID: string; Roles?: string[] }, concession: object = {}, inputs: object = {}) {
         const panel = Object.create(MJOOrderConcessionsPanelComponent.prototype) as MJOOrderConcessionsPanelComponent;
@@ -241,7 +241,7 @@ describe('MJOOrderConcessionsPanelComponent (golive #511 item 4)', () => {
     });
 });
 
-describe('BizAppsOrderConcessionFormComponent (golive #511 item 5)', () => {
+describe('BizAppsOrderConcessionFormComponent', () => {
     it('shows formatted line label instead of GUID and updates record.OrderLineID on pick', () => {
         const form = Object.create(BizAppsOrderConcessionFormComponent.prototype) as BizAppsOrderConcessionFormComponent;
         const record = { OrderHeaderID: ORDER_ID, OrderLineID: LINE_2_ID as string | null };

@@ -13,7 +13,7 @@ const driver = (): BillComPaymentProvider => {
         ID: 'p',
         TypeCode: 'BillCom',
         CompanyID: 'c',
-        Name: 'Bill.com — Blue Cypress',
+        Name: 'Bill.com — Northstar',
         CredentialsRef: null,
         IsLiveMode: false,
         Capabilities: { SupportsTokenization: false, SupportsRefund: false, SupportsWebhooks: false },

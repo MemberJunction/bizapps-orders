@@ -1,4 +1,4 @@
-/** {@link RoleSeparationRefusal} — one person does not record and replace progress on the same order (golive #397). */
+/** {@link RoleSeparationRefusal} — one person does not record and replace progress on the same order. */
 import { describe, expect, it } from 'vitest';
 import { RoleSeparationRefusal } from '../ProgressRoleSeparation.js';
 

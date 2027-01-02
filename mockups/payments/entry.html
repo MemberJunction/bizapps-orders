@@ -74,8 +74,8 @@
             <div id="pe-instrument"></div>
 
             <div class="mj-field"><label>Receiving company</label>
-              <select class="mj-select"><option>Sidecar Learning, Inc.</option>
-                <option>Sidecar Events, LLC</option><option>Blue Cypress Media, LLC</option></select>
+              <select class="mj-select"><option>Meridian Learning, Inc.</option>
+                <option>Meridian Events, LLC</option><option>Northstar Media, LLC</option></select>
               <div class="hint">Where the cash actually landed — which is not necessarily who earned it.</div></div>
           </div>
         </div>
@@ -264,7 +264,7 @@ function render() {
 
   if (cross.size > 1) {
     eff.push(`<div class="mj-banner mj-banner--warning"><i class="fa-solid fa-building-columns"></i>
-      <div class="body"><strong>This allocation crosses companies.</strong> Cash landed with Sidecar Learning but
+      <div class="body"><strong>This allocation crosses companies.</strong> Cash landed with Meridian Learning but
       settles receivables owned by ${[...cross].map(c => DB.companies[c].short).join(' and ')}.
       <div class="small" style="margin-top:4px">Intercompany legs book <b>here, at allocation</b> — not at capture.
       A capture only says how much cash arrived; only an allocation says whose revenue it settles. Each

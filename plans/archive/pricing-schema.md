@@ -32,7 +32,7 @@ CREATE TABLE PriceList (
 **`Segment` is dropped.** It was `NVARCHAR(40)` matched against nothing — the assignment table below
 replaces it with something FK-enforced.
 
-**No `CompanyID` at all** — I proposed one and then withdrew it (Amith, 2026-07-26: *"not sure what
+**No `CompanyID` at all** — I proposed one and then withdrew it (2026-07-26: *"not sure what
 this means since a product is company specific"*, which is the right instinct).
 
 A price list is a **container of prices**, and every price in it points at a `Product` that already
@@ -175,7 +175,7 @@ CREATE TABLE OrderCompanyPolicy (
 `ID` = `Company.ID`, mirroring `AccountingCompanyProfile`'s IS-A shape. A company with no row takes
 the defaults, so this never needs backfilling.
 
-**`StackingMode` is configurable per company, both modes supported** (Amith, 2026-07-26), defaulting
+**`StackingMode` is configurable per company, both modes supported** (2026-07-26), defaulting
 to `Sequential` as the conservative choice — it discounts less, so a misconfiguration costs nothing.
 
 It is deliberately NOT per-promotion. The mode describes how a SET of promotions combines, not how
@@ -237,7 +237,7 @@ CREATE TABLE Promotion (
 `AllowsStacking` defaults **false** — the conservative default; a promotion must opt in. The
 company-level flip lives on `OrderCompanyPolicy`.
 
-**When two non-stacking promotions collide, the HIGHEST VALUE wins** (Amith, 2026-07-26). The loser
+**When two non-stacking promotions collide, the HIGHEST VALUE wins** (2026-07-26). The loser
 is still recorded — as an `OrderAdjustment`-shaped fact of what was offered and not applied — so
 "why didn't my code work?" has an answer. Resolving by `StackSequence` instead was rejected: it is
 deterministic but can silently hand the customer the worse of two offers, and reordering sequences
@@ -314,7 +314,7 @@ unexplained manual discount unstorable rather than merely discouraged.
 
 ### Manual discounts need authority — and the table already exists
 
-Amith asked whether manual discounts need an authorization level. They do, and **`SalesAuthority` was
+Design review asked whether manual discounts need an authorization level. They do, and **`SalesAuthority` was
 built for exactly this and has never been used**:
 
 ```sql
@@ -440,7 +440,7 @@ A string matching accounting's existing `TaxRate.TaxCategory`, rather than the n
 `ProductTaxCategory` table D23 imagined. Accounting already keys taxability by string; a table here
 would need syncing to it and could drift.
 
-### Accounting side *(needs Marcelo)*
+### Accounting side *(needs accounting review)*
 
 **`CompanyTaxNexus`** *(new)* — nexus is a property of a legal entity and a jurisdiction, so it
 belongs with the entity, not the order:
@@ -502,7 +502,7 @@ needs — no schema change in accounting for new charge or promotion kinds.
 
 ---
 
-## Decisions taken (Amith, 2026-07-26)
+## Decisions taken (2026-07-26)
 
 | Question | Answer |
 |---|---|
@@ -529,7 +529,7 @@ shape that landed is different in three ways, each for a reason worth recording.
 
 It was inert — zero readers in either repo — and it was the only customer-shaped table in a schema
 otherwise made of companies, accounts and entries, reaching into bizapps-common for `Organization`
-to exist at all. Extending it would have deepened a dependency pointing the wrong way. Marcelo
+to exist at all. Extending it would have deepened a dependency pointing the wrong way. Accounting review
 independently raised the same constraint from the accounting side (BA-D30: accounting must not
 reference an orders entity), which the orders-side model satisfies by construction.
 
@@ -584,5 +584,5 @@ migration.
 
 **Still enumerated and still too narrow:** `CK_TaxRate_Category` allows only
 `Standard | Reduced | Zero | Exempt | Custom`. Real product taxability needs groceries, prescription
-drugs, digital goods, clothing and publications as distinct categories. Marcelo has offered to
+drugs, digital goods, clothing and publications as distinct categories. Accounting has offered to
 promote it to a first-class lookup; until then the fixture speaks the vocabulary that exists.

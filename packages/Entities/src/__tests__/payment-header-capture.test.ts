@@ -1,5 +1,5 @@
 /**
- * Capturing a payment (golive #283).
+ * Capturing a payment.
  *
  * The payment detail takes its company and tender from the header at save time. The detail is
  * created by the first instrument field typed, and used to copy the header's company only then —
@@ -45,7 +45,7 @@ describe('PaymentHeaderEntity.SyncPaymentDetailFromHeader', () => {
 });
 
 /**
- * A saved detail is never edited (golive #303): the database refuses a change to its company or
+ * A saved detail is never edited: the database refuses a change to its company or
  * tender. The payment gets a new detail with the same writable fields instead. `Clear()` then
  * `EnsureObject()` resets the same object to a new record, which the stand-in reproduces.
  */

@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 /**
- * THE RETURNS PAGE HAS TO BE REACHABLE (bc-aidp-next-golive#250).
+ * THE RETURNS PAGE HAS TO BE REACHABLE.
  *
  * O-US4 had no user-facing route at all. The page rendered its origin card only when `Origin` was
  * set, `ngOnInit` returned immediately unless `@Input() OriginOrderID` was populated — and a
@@ -69,7 +69,7 @@ function returnPageSource(): string {
 }
 
 const ORDERS = [
-    { ID: 'o-1', OrderNumber: 'ORD-000010', Status: 'Confirmed', TotalGross: 1200, BillToOrganization: 'Sidecar' },
+    { ID: 'o-1', OrderNumber: 'ORD-000010', Status: 'Confirmed', TotalGross: 1200, BillToOrganization: 'Meridian' },
     { ID: 'o-2', OrderNumber: 'ORD-000011', Status: 'Confirmed', TotalGross: 340, BillToPerson: 'Marcus Webb' },
 ];
 

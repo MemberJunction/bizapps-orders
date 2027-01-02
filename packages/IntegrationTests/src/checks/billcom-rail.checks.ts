@@ -1,5 +1,5 @@
 /**
- * billcom-rail — the Bill.com invoice rail against a real database (golive #146/#148, #591).
+ * billcom-rail — the Bill.com invoice rail against a real database.
  *
  * WHAT THE UNIT TESTS ALREADY PROVE, AND WHAT THEY CANNOT. `BillComInvoiceRail.test.ts` pins the wire
  * shape (`customer:{id}`, never `customerId`), the read-back mapping and the payment fan-out, and the

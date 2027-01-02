@@ -1,5 +1,5 @@
 /**
- * `Orders.DetectUnattestedProgress` Action (golive #279, type 2) — a failed raise is a failed run.
+ * `Orders.DetectUnattestedProgress` Action — a failed raise is a failed run.
  *
  * The operation reports a raise accounting refused inside its output rather than throwing. The
  * Action is what the scheduler records, so it must turn that into `Success: false`: a green run

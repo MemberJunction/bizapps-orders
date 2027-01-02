@@ -1,5 +1,5 @@
 /**
- * `Orders.ConfirmReadiness` (golive #340): the order form's list of concession problems comes from
+ * `Orders.ConfirmReadiness`: the order form's list of concession problems comes from
  * the gate confirm refuses with, over the saved order, and writes nothing.
  *
  * The order is a stub; the operation is real. What the gate itself decides is ConcessionGate.test.ts.
@@ -57,7 +57,7 @@ describe('Orders.ConfirmReadiness', () => {
         expect((await ask(order)).output.ConcessionProblems).toHaveLength(1);
     });
 
-    it('passes the gate notes on as sentences, apart from the problems (golive #499)', async () => {
+    it('passes the gate notes on as sentences, apart from the problems', async () => {
         const order = stubOrder('Draft', [], true, ['line 2 is priced 2012.00 below its engine price, made up for by line 1']);
         const { output } = await ask(order);
         expect(output.ConcessionProblems).toEqual([]);

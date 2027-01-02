@@ -56,7 +56,6 @@
  * CONNECTS TO:
  *   SERVICE: @mj-biz-apps/orders-core-entities-server → CheckoutSessionService
  *   CONFIG:  mj.config.cjs → serverExtensions[] (DriverClass 'OrdersCheckoutEdge')
- *   PLAN:    aidp-next plans/aidp-unified-transactions-plan.md §3.2
  */
 import BodyParser from 'body-parser';
 import type { Application, NextFunction, Request, Response } from 'express';

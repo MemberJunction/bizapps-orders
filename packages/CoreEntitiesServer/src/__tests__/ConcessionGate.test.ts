@@ -1,5 +1,5 @@
 /**
- * The confirm gate re-prices every line with a stated price (golive #222). It used to read only lines
+ * The confirm gate re-prices every line with a stated price. It used to read only lines
  * flagged `PriceOverridden`, which the order-lines editor sets — so a line priced through the API
  * without the flag gave away value no approval ever saw.
  */
@@ -160,7 +160,7 @@ describe('FindUnapprovedConcessions — line prices', () => {
 });
 
 /**
- * A `DiscountPct` gives value away as surely as a lower price (golive #305). A deal's Discount %, the
+ * A `DiscountPct` gives value away as surely as a lower price. A deal's Discount %, the
  * API and an import all write it straight onto the line, so the gate counts it whoever set it.
  */
 describe('FindUnapprovedConcessions — DiscountPct', () => {
@@ -242,11 +242,11 @@ describe('FindUnapprovedConcessions — DiscountPct', () => {
 });
 
 /**
- * A giveaway is the list price with a 100% discount (golive #328). A line charged nothing once its
+ * A giveaway is the list price with a 100% discount. A line charged nothing once its
  * concession is taken off is Scope, worth list price times quantity; a manual discount above the rep's
  * authority is saved held and counted until an approved concession covers it.
  */
-describe('FindUnapprovedConcessions — giveaways and held discounts (golive #328)', () => {
+describe('FindUnapprovedConcessions — giveaways and held discounts', () => {
     const atEngine = { EngineUnitPrice: 100, IsEnginePrice: true, IsNamedListPick: false };
     const listLine = { ...apiLine, UnitPrice: 100 };
     const heldRow = (amount: number) => ({ OrderLineID: LINE_ID, Amount: amount });
@@ -403,7 +403,7 @@ describe('FindUnapprovedConcessions — share of the order', () => {
     });
 
     /**
-     * golive #494: the share is of the order at its catalog prices. Divided by the total after the
+     * tracking issue: the share is of the order at its catalog prices. Divided by the total after the
      * discount, a 10% discount read as 11.1% and broke a 10.01% limit.
      */
     describe('measured against the catalog total', () => {
@@ -449,7 +449,7 @@ describe('FindUnapprovedConcessions — share of the order', () => {
         expect(await FindUnapprovedConcessions(ORDER_ID, [], false, provider, user)).toEqual([]);
     });
 
-    describe('mix tiers (golive #281)', () => {
+    describe('mix tiers', () => {
         const TYPE_A = '3f2504e0-4f89-41d3-9a0c-0305e82c3320';
         const TYPE_B = '3f2504e0-4f89-41d3-9a0c-0305e82c3321';
         const PRODUCT_A = '3f2504e0-4f89-41d3-9a0c-0305e82c3322';
@@ -494,7 +494,7 @@ describe('FindUnapprovedConcessions — share of the order', () => {
     });
 });
 
-describe('FindUnapprovedConcessions — products that always need approval (golive #281)', () => {
+describe('FindUnapprovedConcessions — products that always need approval', () => {
     const PRODUCT_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3310';
     const CATEGORY_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3311';
     const PARENT_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3312';
@@ -574,7 +574,7 @@ describe('FindUnapprovedConcessions — products that always need approval (goli
 });
 
 /** Recording a concession measures it against the share limit the order earns by its product mix. */
-describe('ApplyShareLimitMixTiers (golive #281)', () => {
+describe('ApplyShareLimitMixTiers', () => {
     const AUTHORITY_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3330';
     const PRODUCT_A = '3f2504e0-4f89-41d3-9a0c-0305e82c3331';
     const PRODUCT_B = '3f2504e0-4f89-41d3-9a0c-0305e82c3332';
@@ -610,7 +610,7 @@ describe('ApplyShareLimitMixTiers (golive #281)', () => {
     });
 });
 
-describe('the order judged as a whole on price (golive #499)', () => {
+describe('the order judged as a whole on price', () => {
     const UPSELL_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3311';
     const PLAN_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3312';
     // An upgrade split across two lines: the upsell lists at 3000, the existing plan at 8000.
@@ -772,7 +772,7 @@ describe('the order judged as a whole on price (golive #499)', () => {
 
 /**
  * The order form offers "Request concession" beside the problems `ParseLineConcessionBlocker` recognises
- * (golive #511). It reads them by their words, so these are the gate's own, not copies: rewording one here
+ *. It reads them by their words, so these are the gate's own, not copies: rewording one here
  * has to keep the button.
  */
 describe('the problems the order form offers a concession request for', () => {

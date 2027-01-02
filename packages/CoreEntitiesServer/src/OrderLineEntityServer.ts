@@ -249,7 +249,7 @@ function money(value: number): number {
 }
 
 /**
- * The columns that set WHEN the thing is delivered rather than WHAT was sold (golive#322).
+ * The columns that set WHEN the thing is delivered rather than WHAT was sold.
  *
  * Kept beside the class rather than inline so the exemption below reads as a list someone may extend
  * deliberately, and so a reader can see at a glance how short it is.
@@ -274,7 +274,7 @@ function IsBlankValue(value: unknown): boolean {
 @RegisterClass(BaseEntity, ORDER_LINE_ENTITY)
 export class OrderLineEntityServer extends OrderLineEntity {
     /**
-     * Set only by bundle expansion, on the component lines it writes (bc-aidp-next-golive#292).
+     * Set only by bundle expansion, on the component lines it writes.
      *
      * TRANSIENT: not a column. A line with a `ParentOrderLineID` is a bundle
      * component, priced at its share of the bundle, and the concession confirm gate does not re-price
@@ -312,7 +312,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
             );
         }
 
-        // The GL dimension tag is a PAIR (golive #236). `CK_OrderLine_DimensionPair` already refuses
+        // The GL dimension tag is a PAIR. `CK_OrderLine_DimensionPair` already refuses
         // a half-set row, but a raw CHECK violation names the constraint rather than the field, and
         // arrives from inside the order's transaction after every other line has been written. Said
         // here, it names which half is missing while the caller can still fix it.
@@ -342,7 +342,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     /**
-     * A line flagged `PriceOverridden` has to say why (bc-aidp-next-golive#253 item 4).
+     * A line flagged `PriceOverridden` has to say why.
      *
      * The reason is the audit trail for a price that left the rules; without it the flag records that
      * a concession happened and nothing about it. Refused here, in validation, rather than by a
@@ -369,7 +369,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     /**
-     * A parent line is written by bundle expansion and nothing else (bc-aidp-next-golive#292).
+     * A parent line is written by bundle expansion and nothing else.
      *
      * The concession confirm gate skips a line with a `ParentOrderLineID`, because a bundle component
      * is priced at its share of the bundle rather than at a concession. Set by an API caller on an
@@ -394,7 +394,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     /**
-     * Ask whoever else has a stake in this line whether it may change (bc-aidp-next-golive#206 item 1).
+     * Ask whoever else has a stake in this line whether it may change.
      *
      * COVERS EDITS, NOT JUST CREATES. `refuseNewLineOnBookedOrder` above returns early on `IsSaved`,
      * because Orders' own booked rule is about ADDING to a booked order. A deal lock is not: a line
@@ -410,18 +410,18 @@ export class OrderLineEntityServer extends OrderLineEntity {
         if (!veto || !this.OrderHeaderID || this.BypassExternalEditVeto) return;
 
         /**
-         * A SERVICE PERIOD IS NOT WHAT WAS SOLD (bc-aidp-next-golive#322).
+         * A SERVICE PERIOD IS NOT WHAT WAS SOLD.
          *
          * The lock's own refusal says it: "before changing what was sold". Service dates are the
          * coverage WINDOW, not the thing — the product, quantity and price are untouched.
          *
          * Why it matters rather than being a nicety: `ConfirmEligibility` refuses to confirm a line
          * whose product has `RequiresServicePeriod` until it has BOTH a start and an end. Sales can
-         * state a term START on a deal line (golive#32) and nothing else — `DealLine` carries no date
+         * state a term START on a deal line and nothing else — `DealLine` carries no date
          * columns at all — so the end can only be set on the order. With the lock covering every
          * field, a perfectly ordinary Won deal could not have its order confirmed without reopening
          * the deal, setting the dates and closing it again. That reopen is itself now refused for the
-         * confirm (golive#323), so the workaround was getting narrower, not wider.
+         * confirm, so the workaround was getting narrower, not wider.
          *
          * NARROWED TO FILLING A BLANK. Only a save whose every dirty field is one of those two columns
          * AND was empty beforehand is exempt; correcting a date that is already set still meets the
@@ -519,7 +519,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
      *
      * What runs as whom. The caller's own right to delete the line is checked first, and the veto has
      * already answered; the dependents then go as the system user, for the reason
-     * `DraftCleanupUser` gives (golive #461: the business roles hold no Delete on those rows). The
+     * `DraftCleanupUser` gives. The
      * line itself is deleted as the caller.
      *
      * A bundle line takes the lines beneath it, children first, each with its own rows
@@ -717,7 +717,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
         if (!dirty.every((f) => SERVICE_PERIOD_FIELDS.includes(f.Name))) return false;
 
         /**
-         * FILLING A BLANK, NOT CHANGING A DATE (review on golive#322).
+         * FILLING A BLANK, NOT CHANGING A DATE (review on tracking issue).
          *
          * The exemption exists because a date that was never set cannot be set anywhere else: Sales
          * states only a term START on a deal line, so the END arrives blank and the order is the only
@@ -797,7 +797,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
 
     /**
      * Set by `OrderEntityServer` around its own write of this line: it checks the order's concessions itself,
-     * once the discount rows are written too, and not at all while confirming (golive #511).
+     * once the discount rows are written too, and not at all while confirming.
      */
     public ConcessionsCheckedByOrder = false;
 
@@ -941,7 +941,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     /**
      * Derived from the product while the order is open — plan D6 — and kept once it is booked.
      *
-     * A BOOKED LINE KEEPS THE COMPANY IT WAS SOLD UNDER (golive #262). Tax obligations are counted
+     * A BOOKED LINE KEEPS THE COMPANY IT WAS SOLD UNDER. Tax obligations are counted
      * per selling company from confirmed orders, and the invoice renders from this column. Re-deriving
      * it on every save meant that moving a product to another company and then touching an old
      * confirmed line moved that sale too, leaving nothing on the order to say who actually made it.
@@ -951,7 +951,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
      * The status is only read when the product's company actually differs from the line's, so the
      * common save — nothing moved — costs no extra query.
      *
-     * A PRODUCT THIS PROCESS HAS NOT CACHED IS RELOADED, NOT SKIPPED (golive #301). Returning on a
+     * A PRODUCT THIS PROCESS HAS NOT CACHED IS RELOADED, NOT SKIPPED. Returning on a
      * cache miss left `CompanyID` null for any product written outside this process after it
      * started, and the save failed on "Company cannot be null", which names neither the product nor
      * the cache. `RequireProduct` reloads the catalog once and throws naming the product if it is

@@ -39,7 +39,7 @@ export interface PriceOrderOutput {
         ProductPriceID?: string | null;
         /**
          * Why this line has no price while the rest of the order does: a revenue band the rep still
-         * has to pick, because the buyer has no revenue on record (golive #470). Absent otherwise.
+         * has to pick, because the buyer has no revenue on record. Absent otherwise.
          */
         Error?: string | null;
         /**

@@ -1,6 +1,6 @@
 /**
  * Wording for a refusal a person reads when an action's authorization is missing
- * (bc-aidp-next-golive#493). A message on screen says what the person cannot do, who can, and what
+ *. A message on screen says what the person cannot do, who can, and what
  * to do next. It never names an authorization, an operation, a setting or an entity: those go to
  * the log, where an administrator reads them.
  */

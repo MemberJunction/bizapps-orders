@@ -6,7 +6,7 @@
  * a cadence and a first due date and emits rows that tie by construction, through the same
  * largest-remainder split the invoice already uses for its per-company money.
  *
- * ONE SCHEDULE PER ORDER, FROM THE ORDER'S COMPANY (D61, golive #311). An order is billed by the
+ * ONE SCHEDULE PER ORDER, FROM THE ORDER'S COMPANY (D61). An order is billed by the
  * company that sold it, whatever company owns each product, so its rows carry the order's
  * `CompanyID` and together bill the whole order. The LEDGER stays per product company (D13): every
  * consumer that books or splits cash reads the schedule through {@link CompanySlices}, which divides
@@ -140,7 +140,7 @@ export function RenewalScheduleRows(
 }
 
 /**
- * When a renewal is due (golive #477): the day BEFORE the new term starts, which is the last day of
+ * When a renewal is due: the day BEFORE the new term starts, which is the last day of
  * the expiring term, so the renewal is payable before the coverage it buys begins. The renewal's
  * order date is the new term's first day, so this is the order date less one day. It is the same
  * day however the renewal is placed (a draft, confirmed from the page, or by the nightly pass), and
@@ -170,7 +170,7 @@ export function RenewalDueDate(orderDate: DateCell, hasRenewalCard = false): str
  * a renewal the as-of day plus its lead days, so an instalment due months later waits (#963).
  *
  * `issueEveryRow` is for the schedule `Orders.SpawnRenewals` writes on a renewal it places confirmed
- * (golive #477): one row per company, together the renewal's whole invoice, due the day before the
+ *: one row per company, together the renewal's whole invoice, due the day before the
  * new term starts. A person can place a renewal from the Renewals page months before its lead window opens,
  * and nothing issues a Scheduled row later on its own, so a cutoff there would leave a confirmed
  * renewal with no invoice and no receivable. Placing it confirmed is the instruction to invoice it.
@@ -204,7 +204,7 @@ export interface ScheduleLineFacts {
 
 /** One covering company whose schedule does not match the lines it covers. */
 export interface ScheduleShortfall {
-    /** The company on the rows: the order's company, or a product company on a pre-golive-#311 order. */
+    /** The company on the rows: the order's company, or a product company on a legacy order. */
     CompanyID: string;
     Scheduled: number;
     Lines: number;
@@ -220,7 +220,7 @@ const lower = (id: string | null | undefined): string => String(id ?? '').toLowe
 /**
  * Which company's rows bill each line company, lower-cased: line company → row company.
  *
- * A product company with live rows of its own (a schedule written before golive #311 that had
+ * A product company with live rows of its own (a schedule written before tracking issue that had
  * already issued an instalment, so the migration left it) is billed by those rows. Every other line
  * company, the order's own included, is billed by the order company's rows. A company that appears
  * only on rows is not in the map; {@link ScheduleShortfalls} reports it, since it has no lines.
@@ -277,7 +277,7 @@ export interface SliceableScheduleRow extends ScheduleRowFacts {
 
 /**
  * The schedule as the LEDGER sees it: every row divided among the product companies whose lines it
- * bills (golive #311, D13).
+ * bills.
  *
  * An order-company row on a multi-company order bills every company's lines, but each company books
  * its own receivable, deposits and revenue. So each live row becomes one copy per covered company,
@@ -296,7 +296,7 @@ export interface SliceableScheduleRow extends ScheduleRowFacts {
  * company stamped and the amounts unchanged. Cancelled rows and a product company's own rows pass
  * through as they are. `AmountPaid` and `AmountCredited` are divided in proportion to the row's pieces.
  *
- * `fixed` holds the rows that say for themselves what they bill each company (golive #505): an invoiced
+ * `fixed` holds the rows that say for themselves what they bill each company: an invoiced
  * row from its billing record, an uninvoiced row from its line allocations (`FixedCompanyPieces`,
  * keyed by lower-cased row id then lower-cased company id). Those rows take their pieces as given and
  * the others split what each company has left. Omitted, or on a single-company order, nothing changes.
@@ -380,7 +380,7 @@ function splitRows(totals: number[], rows: number[], given: Array<number[] | nul
         totals.every((t) => t >= 0) && rows.reduce((s, r) => s + cents(r), 0) === totals.reduce((s, t) => s + cents(t), 0);
     if (!ties) return rows.map((r, i) => given[i] ?? SplitExactly(r, weights));
 
-    // Rows that say what they bill (golive #505) come off first; the others split what is left.
+    // Rows that say what they bill come off first; the others split what is left.
     let remaining = totals.map(cents);
     for (const pieces of given) {
         if (pieces) remaining = remaining.map((r, j) => r - cents(pieces[j]));
@@ -424,7 +424,7 @@ export interface ScheduleTimingFacts extends ScheduleRowFacts {
  * at least one live schedule row raises no BILLING entry at confirm — its receivable reaches the
  * ledger one instalment at a time, as each is invoiced. An order with no rows is untouched.
  *
- * Coverage is {@link ScheduleCoverage}: under golive #311 the order company's rows bill every
+ * Coverage is {@link ScheduleCoverage}: under tracking issue the order company's rows bill every
  * product company's lines, so every line company is scheduled once the order company has a live
  * row, though the rows carry only the order's `CompanyID`.
  *
@@ -544,7 +544,7 @@ export function SplitCashForCompany(
 
     const settles = Money(Math.min(share, capacity));
 
-    // UNNAMED CASH BEYOND THE WHOLE SCHEDULE IS A CUSTOMER CREDIT IN AR, NOT A DEPOSIT (Jeremy,
+    // UNNAMED CASH BEYOND THE WHOLE SCHEDULE IS A CUSTOMER CREDIT IN AR, NOT A DEPOSIT (Finance,
     // 2026-09-25 on #234). Customer Deposits holds only cash against a specific scheduled instalment
     // not yet invoiced; the cascade places unnamed cash on no row once every row is full, so that
     // excess belongs to no instalment and credits AR exactly as on an unscheduled order. The refund

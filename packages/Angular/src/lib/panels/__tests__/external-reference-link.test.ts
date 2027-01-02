@@ -1,5 +1,5 @@
 /**
- * Whether a provider reference shows as a link or as text in the browser (bc-aidp-next-golive#514).
+ * Whether a provider reference shows as a link or as text in the browser.
  *
  * The linker goes from the provider row to its type's code to the Orders application setting named
  * from that code. Every miss on the way has to come out as "no link", never as an error on screen.

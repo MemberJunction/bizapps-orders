@@ -10,8 +10,8 @@ export type { GLRole, GLRoleExplanation, GLWalkLevel, GLWalkStep, ResolverEntity
 
 export { GetOverdueWorklistOperation, LoadGetOverdueWorklistOperation } from './GetOverdueWorklistOperation.js';
 
-// Payment schedules (AIDP-24, plan D85–D88): instalments on the order, the tie invariant, the
-// invoicing act, the billing worklist, and the AR reclass seam AIDP-25 fills.
+// Payment schedules (plan D85–D88): instalments on the order, the tie invariant, the
+// invoicing act, the billing worklist, and the AR reclass seam.
 export { GetBillingWorklistOperation, LoadGetBillingWorklistOperation } from './GetBillingWorklistOperation.js';
 export { IssueInstalmentInvoiceOperation, LoadIssueInstalmentInvoiceOperation } from './IssueInstalmentInvoiceOperation.js';
 export { ReplacePaymentScheduleOperation, LoadReplacePaymentScheduleOperation } from './ReplacePaymentScheduleOperation.js';
@@ -42,7 +42,7 @@ export type { AmountChangeRequest, CheckedAmountChange } from './AmountChange.js
 export { PlanAmountChange, PlanReduction } from './AmountChangePlan.js';
 export type { AmountChangeInput, AmountChangePlan, CreditApplication, InstalmentChange, ReductionInput, ReductionInstalment, ReductionPlan } from './AmountChangePlan.js';
 export type { StagedEntry, StagedLine, TermExtensionInput, TermExtensionPlan } from './TermExtensionPlan.js';
-// Each Pending concession is routed to its approvers as its own tasks-app approval task (golive #274).
+// Each Pending concession is routed to its approvers as its own tasks-app approval task.
 export {
     APPROVAL_TASK_TYPE_CODE,
     ApprovalTaskName,
@@ -103,14 +103,14 @@ export {
 export { EmitInstalmentInvoiceEntry } from './InstalmentInvoiceEntry.js';
 export type { InstalmentInvoiceContext, InstalmentLineFacts, InstalmentSibling } from './InstalmentInvoiceEntry.js';
 export { BeginInstalmentIssue, EndInstalmentIssue, IsInstalmentIssueInProgress } from './instalmentIssueGuard.js';
-// Percentage-of-completion (AIDP-26, plan D90): the attestation, the catch-up entry, the worklist.
+// Percentage-of-completion (plan D90): the attestation, the catch-up entry, the worklist.
 export { RecordProgressOperation, LoadRecordProgressOperation } from './RecordProgressOperation.js';
 export {
     OrderLineProgressMeasurementEntityServer,
     LoadOrderLineProgressMeasurementEntityServer,
 } from './OrderLineProgressMeasurementEntityServer.js';
 export { GetProgressWorklistOperation, LoadGetProgressWorklistOperation } from './GetProgressWorklistOperation.js';
-// Finance exception review for progress (golive #279): the judgment call raised at attestation, and
+// Finance exception review for progress: the judgment call raised at attestation, and
 // the nightly pass for lines left unattested.
 export {
     JudgmentCallReasons,
@@ -385,7 +385,7 @@ export { RefundPaymentOperation, LoadRefundPaymentOperation } from './RefundPaym
 export { CapturePaymentOperation, LoadCapturePaymentOperation } from './CapturePaymentOperation.js';
 export { AdvanceOrderStateOperation, LoadAdvanceOrderStateOperation } from './AdvanceOrderStateOperation.js';
 export type { RefundPaymentInput, RefundPaymentOutput } from './RefundPaymentOperation.js';
-// Refund requests (bc-aidp-next-golive#355): no one approves their own refund.
+// Refund requests: no one approves their own refund.
 export {
     IsProviderOriginatedRefund,
     RefundApprovers,
@@ -508,7 +508,7 @@ export {
     RevokeGrantsForCanceledSubscription,
 } from './EntitlementEngine.js';
 export type { CancelAccessEnd, GrantableLine, GrantableOrder, TermForLine, GrantOutcome } from './EntitlementEngine.js';
-// Payment-gated access (bc-aidp-next-golive#223) — grant status kept in step with the order's cash.
+// Payment-gated access — grant status kept in step with the order's cash.
 export {
     LoadApprovedAccessOverrides,
     LoadOrderPaymentFacts,

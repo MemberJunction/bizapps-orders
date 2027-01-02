@@ -52,7 +52,7 @@ describe('price override helpers', () => {
 });
 
 /**
- * golive #253 item 4 — a flagged line has to say why.
+ * tracking issue item 4 — a flagged line has to say why.
  *
  * The helper only answers "is a reason missing from a line that claims an override"; whether the
  * flag is TRUE is the client's decision at pick time. Converted lines with a flag and no reason are

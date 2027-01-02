@@ -1,6 +1,6 @@
 /**
  * @fileoverview `mjo-concession-request-dialog` — small, pre-filled dialog for requesting a line-level
- * Price or Scope concession directly from the order form (golive #511 items 2 & 3).
+ * Price or Scope concession directly from the order form.
  *
  * Pre-fills the order, line summary, delivery form, and computed concession value, and previews
  * before saving whether the user's own sales authority covers it or who must approve it.

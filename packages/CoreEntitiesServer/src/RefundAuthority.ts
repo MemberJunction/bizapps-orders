@@ -1,5 +1,5 @@
 /**
- * Who approves a refund, and when one may be issued (bc-aidp-next-golive#320 §3, #355).
+ * Who approves a refund, and when one may be issued.
  *
  * No one approves their own refund. While the `RefundApprovalThreshold` setting is set, a refund is
  * first requested (a `RefundRequest` row, ./RefundRequest.ts), approved through Tasks by someone other

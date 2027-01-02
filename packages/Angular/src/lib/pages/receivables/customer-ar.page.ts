@@ -90,7 +90,7 @@ const PRESET_LABELS: Record<ARPreset, string> = {
  * next customer is one click (or an arrow key) and the book never leaves the screen. Choosing the
  * same customer again, "All customers", Close or Escape unfolds it.
  *
- * INVOICED AND NOT YET INVOICED ARE SHOWN APART (bc-aidp-next-golive#481). A scheduled installment
+ * INVOICED AND NOT YET INVOICED ARE SHOWN APART. A scheduled installment
  * has no invoice behind it, so it is not receivable and is never aged; see the page model.
  *
  * IT IS A PLACE TO WORK FROM, NOT ONLY TO READ. From a customer you can record a payment, and issue

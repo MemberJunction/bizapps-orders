@@ -5,7 +5,7 @@
  * coverage ends, whatever start the line stated ({@link DisplacedTermStart}). The payment schedule is
  * the order's, not the line's, so nothing moved it: a schedule planned around the stated dates kept
  * them, and its instalments fell due, and were invoiced, before the term they pay for began
- * (golive #467).
+ *.
  *
  * Confirm refuses such an order instead of moving the instalments itself. The schedule covers the
  * whole order, so on an order with several lines there is no single shift that is right, and moving

@@ -40,7 +40,7 @@ export type { MJOOrderStage, MJOStepperStage };
  * ```typescript
  * onBeforeStageChange(e: MJOStageChangeRequestEventArgs): void {
  *   if (e.To === 'Confirmed') {
- *     e.Cancel = true;          // review first; the pre-flight confirms for real
+ *     e.Cancel = true;          // Review first; the pre-flight confirms for real
  *     this.openPreflight();
  *   }
  * }

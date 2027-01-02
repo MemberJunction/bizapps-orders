@@ -3,7 +3,7 @@
  *
  * Once a gateway bills a subscription (option E), the gateway renews it: it charges the card at the
  * period end and Orders never does. Orders then records what the gateway did, so the subscription has its
- * next term, the money is on the books, and the Learning Hub hears of the new access. Andrew's rule
+ * next term, the money is on the books, and the Learning Hub hears of the new access. this rule
  * (22 Oct): once the gateway has charged, it's done. A payment already taken is never refused, held up or
  * second-guessed; anything unusual is booked anyway and someone is told.
  *

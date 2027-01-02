@@ -1,6 +1,6 @@
 /**
  * `Orders.DetectUnattestedProgress` — `PROGRESS_UNATTESTED`, the nightly finance exception for a
- * percentage-of-completion line nobody has attested for too long (golive #279, type 2).
+ * percentage-of-completion line nobody has attested for too long.
  *
  * A POC line recognises revenue only when somebody attests its progress, so a line left alone
  * recognises nothing and reports nothing: the silence looks exactly like a project with no news.

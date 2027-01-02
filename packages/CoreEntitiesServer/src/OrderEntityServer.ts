@@ -180,7 +180,7 @@ interface ProductRow {
     ProductTypeID?: string | null;
     RevenueRecognitionTypeID: string;
     CompanyID: string;
-    /** `Product.SubscriptionFamilyID` — the bands of one offering share it (golive #276). */
+    /** `Product.SubscriptionFamilyID` — the bands of one offering share it. */
     SubscriptionFamilyID?: string | null;
 }
 
@@ -193,7 +193,7 @@ export interface LineCoverageOverlap {
 
 /**
  * Terms created during a confirm, and the recognition cadence each line inherits from its type. A line
- * that states an end past its first term has several terms, in order (golive #338).
+ * that states an end past its first term has several terms, in order.
  */
 interface SubscriptionMaterialization {
     TermsByLine: Map<string, Array<{ ID: string; StartDate: Date; EndDate: Date; Amount: number; Quantity: number }>>;
@@ -278,10 +278,10 @@ interface SubscriptionDecisionForLine {
     /**
      * The start the line stated before the confirm, or null. Kept because the confirm overwrites
      * `ServicePeriodStart` with the settled term, and a displaced start is recorded on the
-     * subscription's `Extended` event (golive #299).
+     * subscription's `Extended` event.
      */
     RequestedStart: Date | null;
-    /** The end the line stated before the confirm, or null; kept for the same reason (golive #338). */
+    /** The end the line stated before the confirm, or null; kept for the same reason. */
     RequestedEnd: Date | null;
     /**
      * The gateway id a cancelled, gateway-billed subscription carried, when this line reactivates it
@@ -340,7 +340,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     private _renewalPricedLines = new Map<mjBizAppsOrdersOrderLineEntity, number>();
 
     /**
-     * Record that the renewal pass priced this line (golive #304).
+     * Record that the renewal pass priced this line.
      *
      * A renewal is priced from the prior term, not today's list: a lapsed discount, a grandfathered
      * price raised by the annual increase. That can sit below the engine's price, and it is the
@@ -370,7 +370,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * Read back the marks for a renewal order saved by an EARLIER object: the pass leaves a draft for a
      * person to confirm from the order form, and that confirm runs in a fresh entity whose map is
      * empty. Without this, the pass's own price reads as a typed one and the concession gate refuses
-     * the confirm the pass would have made without question (golive #304 would have come back).
+     * the confirm the pass would have made without question.
      *
      * The persisted record is the `RenewalOrderSpawned` event the pass writes per renewed subscription
      * in the same transaction as the order, carrying the unit price it placed. A line that renews that
@@ -460,7 +460,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Set by `Orders.SpawnRenewals` on a renewal it places confirmed: this confirm issues the
-     * renewal's one schedule row whatever its due date (golive #477). Left false, a renewal issues
+     * renewal's one schedule row whatever its due date. Left false, a renewal issues
      * only the rows due inside its lead window (#963). See `InstalmentsToIssueAtConfirm`.
      */
     public IssueRenewalScheduleAtConfirm = false;
@@ -672,7 +672,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * The bill-to name must fit the customer fields of every invoice rail a selling company on
-     * this order invoices through (bc-aidp-next-golive#280). The rail creates its customer from
+     * this order invoices through. The rail creates its customer from
      * that name, so a name it cannot hold would otherwise fail at send time, days later.
      *
      * Checked when the payer is set or changed and when the order books, so an existing draft
@@ -689,7 +689,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     /**
-     * ASKS ANOTHER APP WHETHER THIS ORDER MAY BOOK (bc-aidp-next-golive#323).
+     * ASKS ANOTHER APP WHETHER THIS ORDER MAY BOOK.
      *
      * Orders enforces its own rules above. This is the seam for a rule it cannot know: Sales closes a
      * deal Won, which mints this order, and the deal is then REOPENED. Twenty seconds later the order
@@ -757,7 +757,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         if (!this.passesStatusTransition()) return false;
 
         // ORIGIN IS SET BY THE PROCESS THAT CREATES THE ORDER, never by the person saving it. Order
-        // review exempts the system origins (golive #320 §5), so a writable Origin was a way round it.
+        // Review exempts the system origins, so a writable Origin was a way round it.
         if (!this.passesOriginGuard()) return false;
 
         // CONFIRMEDAT AND CONFIRMEDBYUSERID ARE WRITTEN ONLY BY THE BOOKING SAVE (#915, #969).
@@ -766,7 +766,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // FREE ORDER REQUIRES BOTH A NON-EMPTY REASON AND THE FREE-ORDER PERMISSION (OR SYSTEM WORKFLOW).
         if (!(await this.passesFreeOrderGate())) return false;
 
-        // A CHANGE THAT SENDS THE ORDER TO REVIEW (golive #320 §5) is read before the party defaults
+        // A CHANGE THAT SENDS THE ORDER TO REVIEW is read before the party defaults
         // below fill anything in, so it sees only what the caller changed. It raises the review before
         // the write: a spare task for a save that then fails is the safe side of the trade.
         if (!(await this.passesOrderReviewOnChange())) return false;
@@ -777,7 +777,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
         // A form that saved the draft and then confirmed reloads the HEADER only. Booking needs the
         // collection before the gates below, which read the lines (a renewal-only order is exempt from
-        // review and the no-deal check), and before it decides subscriptions. Toggling IsFreeOrder on
+        // Review and the no-deal check), and before it decides subscriptions. Toggling IsFreeOrder on
         // a saved draft also needs the lines so every line's billed total updates in step with the flag.
         const freeOrderToggled = this.IsSaved && this.safeFieldDirty('IsFreeOrder');
         if ((booking || freeOrderToggled) && this.IsSaved && !this.Lines.IsLoaded) await this.Lines.Load();
@@ -802,13 +802,12 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
         // A REMOVAL ANOTHER APP REFUSES FAILS THE SAVE, before anything is written (#799).
         if (!booking && !(await this.passesRemovalVeto())) return false;
-        // AND ONE THE PERSON MAY NOT MAKE, before the cleanup runs as the system user (golive #461).
+        // AND ONE THE PERSON MAY NOT MAKE, before the cleanup runs as the system user.
         if (!this.passesCleanupRight('remove lines from', EntityPermissionType.Update)) return false;
 
-        // NO CONFIRM AHEAD OF AN ORDER REVIEW (golive #320 §5), once concessions are decided, so the
+        // NO CONFIRM AHEAD OF AN ORDER REVIEW, once concessions are decided, so the
         // reviewer sees the order as it will book. Off until a host switches a trigger on.
-        // ONLY THE ROLES THE NoDealConfirmRoles SETTING NAMES CONFIRM AN ORDER NO DEAL CREATED (golive
-        // #390), ahead of the review so a confirm the user may not make raises no review. Off by default.
+        // ONLY THE ROLES THE NoDealConfirmRoles SETTING NAMES CONFIRM AN ORDER NO DEAL CREATED , ahead of the review so a confirm the user may not make raises no review. Off by default.
         if (booking && !(await this.passesNoDealConfirmGate())) return false;
         if (booking && !(await this.passesOrderReviewGate())) return false;
 
@@ -869,7 +868,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // The values land on `this`, so they are persisted by the same `super.Save()` as everything
         // else and remain atomic with the booking.
         if (booking) await this.resolveDueDate();
-        // A LINE FOR A PRODUCT THE CUSTOMER ALREADY HOLDS MUST SAY WHAT IT IS (golive #467). Reads
+        // A LINE FOR A PRODUCT THE CUSTOMER ALREADY HOLDS MUST SAY WHAT IT IS. Reads
         // only, so outside the transaction like the due date above. A refusal reads like every other
         // confirm refusal: `false`, with the reason on `LatestResult`, not a throw.
         if (booking) {
@@ -903,7 +902,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // Taking over the writes without taking over the deletes left the removals queued and
             // unissued: the deleted row kept LineNumber 1, the replacement was re-stamped to 1, and
             // UQ_OrderLine_OrderHeader_LineNumber refused it. Worse, a removal with nothing added
-            // raised no error at all and simply left the row on disk (golive #187).
+            // raised no error at all and simply left the row on disk.
             //
             // It runs HERE rather than inside `savePendingLines` for two reasons: `expandBundles`
             // renumbers the survivors just below, so the numbers must already be free; and a
@@ -967,7 +966,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // it writes a row, and none of it needs the header's key — the collection stamps the
             // foreign key itself.
             await this.expandBundles();
-            // EVERY LINE'S PRODUCT IN THE CATALOG CACHE, reloaded once if any is missing (golive #301).
+            // EVERY LINE'S PRODUCT IN THE CATALOG CACHE, reloaded once if any is missing.
             // Subscription decisions, the company stamp, dimension tags and booking all read the
             // product from `OrdersEngine`; a product written outside this process since it started
             // was invisible to all of them. One reload here serves the whole save.
@@ -983,7 +982,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             await this.inheritReversalAddresses();
             await this.prepareLines(decisions);
 
-            // THE ADDRESS AS SOLD, copied onto the order at the first confirm (golive #263).
+            // THE ADDRESS AS SOLD, copied onto the order at the first confirm.
             //
             // HERE, before either line write below: a draft's existing lines are written while the
             // header is still Draft, and `trg_OrderLine_ImmutableAfterConfirm` (51016) refuses the
@@ -1049,13 +1048,13 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 const lines = await this.loadLinesForBooking();
 
                 // A LINE BOOKED BELOW ITS ENGINE PRICE WITH NO APPROVED CONCESSION IS RECORDED FOR
-                // FINANCE (golive #279). The gate above refuses most of these; this catches the ones
+                // FINANCE. The gate above refuses most of these; this catches the ones
                 // that book anyway — see `raisePriceBelowEngineExceptions`. Here, once every line is
                 // written and priced, and inside the transaction: a raise that fails rolls the
                 // booking back rather than losing the exception.
                 await this.raisePriceBelowEngineExceptions(lines);
                 // A SUBSCRIPTION SOLD FOR A LENGTH OTHER THAN ITS TYPE'S TERM is recorded for finance
-                // too (golive #338), on the same terms: refuses nothing, fails the booking if the raise
+                // too, on the same terms: refuses nothing, fails the booking if the raise
                 // fails.
                 await this.raiseTermLengthExceptions(lines, decisions);
 
@@ -1065,13 +1064,13 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 // whole confirm back: no journal entries, no subscription, no sequence number spent.
                 // An order with no schedule rows has nothing to check and books exactly as before.
                 const scheduleRows = await this.verifyScheduleTies(lines);
-                // AND IT MUST NOT FALL DUE BEFORE A TERM THE CONFIRM MOVED (golive #467). Before
+                // AND IT MUST NOT FALL DUE BEFORE A TERM THE CONFIRM MOVED. Before
                 // `issueDueInstalments`, which would otherwise invoice those rows today.
                 this.refuseInstalmentsBeforeMovedTerms(lines, decisions, scheduleRows);
 
                 // Subscriptions before booking: a term must exist so recognition entries can anchor
                 // to it (D46) and use its anchored/prorated window rather than raw line dates.
-                // EACH REVERSING LINE'S ORIGIN, READ ONCE (Andrew, #237). Cadence, credit memo,
+                // EACH REVERSING LINE'S ORIGIN, READ ONCE (#237). Cadence, credit memo,
                 // entitlements and the schedule all need it, and four reads per line was four
                 // chances to see the origin in four different states.
                 const reversals = await this.loadReversalContexts(lines);
@@ -1252,9 +1251,9 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * worse outcome than an order that falls back to due-on-receipt and says so in the log.
      *
      * Public so `Orders.SpawnRenewals` can settle the terms on its order before it states the renewal's
-     * due date, the day before the new term starts (golive #477). A renewal DRAFT
+     * due date, the day before the new term starts. A renewal DRAFT
      * passes the terms of the order it renews (`PriorPaymentTermsTypeID`), which answer only when
-     * the customer has no terms of their own (golive #477).
+     * the customer has no terms of their own.
      */
     public async resolveDueDate(options: { PriorPaymentTermsTypeID?: string | null } = {}): Promise<void> {
         const orderDate = this.OrderDate ? new Date(this.OrderDate).toISOString().slice(0, 10) : null;
@@ -1334,7 +1333,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Refuse the confirm while a concession on this order awaits a decision, or a line's typed price
-     * gives away value no approved concession covers (golive #222). The order itself saves; only
+     * gives away value no approved concession covers. The order itself saves; only
      * the move to Confirmed waits, so the work is kept and the concession stays visible as a queue.
      */
     private async passesConcessionGate(): Promise<boolean> {
@@ -1402,7 +1401,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     /**
-     * What the concession gate would refuse this order's confirm for, without confirming (golive #340).
+     * What the concession gate would refuse this order's confirm for, without confirming.
      * Writes nothing. Loads the saved lines first when they are not in memory, so a freshly loaded
      * order is judged on the lines confirm would book. `Orders.ConfirmReadiness` answers with this.
      */
@@ -1412,7 +1411,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * {@link PreviewConcessionProblems}, with the gate's notes alongside: what it let through on the order
-     * as a whole, such as lines priced above their engine price making up for one below (golive #499).
+     * as a whole, such as lines priced above their engine price making up for one below.
      */
     public async PreviewConcessionReadiness(): Promise<ConcessionGateReport> {
         if (this.IsSaved && !this.Lines.IsLoaded) await this.Lines.Load();
@@ -1588,7 +1587,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Refuse the confirm while the order's review is outstanding, and send an order that hit a review
-     * trigger with no review to one (golive #320 §5). Like the concession gate, a refusal refuses the
+     * trigger with no review to one. Like the concession gate, a refusal refuses the
      * whole save, not only the move to Confirmed: nothing else the save carried is written either. A
      * save with no context user is not reviewed: there is nobody to route the review as, and the
      * processes that save without one are not direct entry.
@@ -1605,7 +1604,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         return false;
     }
 
-    /** Refuse a confirm of an order with no deal by a user outside the NoDealConfirmRoles setting (golive #390). */
+    /** Refuse a confirm of an order with no deal by a user outside the NoDealConfirmRoles setting. */
     private async passesNoDealConfirmGate(): Promise<boolean> {
         const user = this.ContextCurrentUser;
         if (!user) return true;
@@ -1621,7 +1620,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     /**
      * A save of an unconfirmed order that changes its bill-to, company, prices or service dates sends a
      * deal-created or already-reviewed order (back) to review, and an edit to a renewal's carried-forward
-     * price sends any order there (golive #320 §5). Refuses the save only when such a review could not be
+     * price sends any order there. Refuses the save only when such a review could not be
      * raised.
      */
     private async passesOrderReviewOnChange(): Promise<boolean> {
@@ -1632,7 +1631,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
         const change: OrderReviewChangeFacts = {
             HeaderFieldsChanged: REVIEWED_HEADER_FIELDS.filter((f) => this.GetFieldByName(f)?.Dirty === true),
-            // A renewal line still at the price the renewal pass wrote is not a hand edit (golive #304).
+            // A renewal line still at the price the renewal pass wrote is not a hand edit.
             LinesChanged: this.Lines.Items.filter((line) => line.IsSaved && !this.isUneditedRenewalPrice(line))
                 .map((line) => ({
                     LineNumber: line.LineNumber ?? null,
@@ -1655,7 +1654,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         return false;
     }
 
-    /** The order as the review reads it (golive #320 §5). */
+    /** The order as the review reads it. */
     private reviewOrderInput(): ReviewOrderInput {
         const items = this.Lines.Items;
         return {
@@ -1692,7 +1691,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             DiscountPct: line.DiscountPct,
             RenewsSubscriptionID: line.RenewsSubscriptionID ?? null,
             ServicePeriodStart: line.ServicePeriodStart ?? null,
-            // A renewal line's price is the renewal pass's own decision (golive #304), not a stated one.
+            // A renewal line's price is the renewal pass's own decision, not a stated one.
             // A saved line whose product changed without a price edit is about to be re-priced (#907).
             PriceStated:
                 !this.isUneditedRenewalPrice(line) &&
@@ -1704,7 +1703,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Record every line of this booking that is priced below its engine price with no Approved
-     * concession covering it (finance exception type 4, golive #279). Refuses nothing.
+     * concession covering it (finance exception type 4). Refuses nothing.
      *
      * `passesConcessionGate` already holds most such confirms. What still books: a save with no
      * context user, which skips the gate; and a line the gate judged against state this save then
@@ -1745,7 +1744,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Record every subscription line of this booking whose stated period gives it a length other than
-     * its type's term (golive #338). Refuses nothing; see `TermLengthExceptions`.
+     * its type's term. Refuses nothing; see `TermLengthExceptions`.
      */
     private async raiseTermLengthExceptions(
         lines: mjBizAppsOrdersOrderLineEntity[],
@@ -1804,7 +1803,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * the client's fields onto the row (`SaveEntityGraphOperation.rebuildRoot`), so a
      * `ConfirmedByUserID` arriving on the payload is overwritten here rather than trusted. The
      * finance exception review uses it to keep a person from clearing an exception raised against an
-     * order they confirmed themselves (golive #279).
+     * order they confirmed themselves.
      *
      * A booking run by an unattended process records whichever user that process runs as — the
      * renewal job's user for a renewal, for instance. With no context user at all it records NULL
@@ -1876,7 +1875,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             if (term) {
                 if (term.StartDate) line.ServicePeriodStart = term.StartDate;
                 // The end of the whole coverage: a line that states an end past its first term buys
-                // several terms, and the line covers all of them (golive #338).
+                // several terms, and the line covers all of them.
                 const coverageEnd = CoverageEndOf(decided!.Decision);
                 if (coverageEnd) line.ServicePeriodEnd = coverageEnd;
             }
@@ -2235,7 +2234,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * price components, dimensions, concessions, adjustments and allocations — are written by
      * Orders' own saves and never edited by hand, so the business roles hold Create and Update on
      * them and not Delete. Deleting them as the signed-in user refused every line removal for those
-     * roles (golive #461). The person's right is checked once, at the order, and the deletes that
+     * roles. The person's right is checked once, at the order, and the deletes that
      * follow are Orders' own. The change log names the system user as the deleter; the order's own
      * save names the person.
      */
@@ -2273,7 +2272,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     /**
-     * Issue the deletes this save's line pass would otherwise never issue (golive #187).
+     * Issue the deletes this save's line pass would otherwise never issue.
      *
      * Only lines that reached the database are here to delete: a line added and removed in the same
      * editing session was dropped from `removed` at `Remove()` time by MJ itself, so this does not
@@ -2342,7 +2341,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
         const persisted: mjBizAppsOrdersOrderLineEntity[] = [];
         // Read before the saves below clear the dirty state. None while confirming: the gate has already
-        // judged the concessions, and this write carries the quantities confirm prorated (golive #511).
+        // judged the concessions, and this write carries the quantities confirm prorated.
         const valueEdited = this.bookingInFlight ? [] : this.linesWithEditedValue();
         for (const line of this.Lines.Items) {
             const serverLine = line as unknown as { BypassBookedCheck?: boolean; BypassExternalEditVeto?: boolean };
@@ -2355,7 +2354,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
              * Orders' own", and THIS LOOP CANNOT CLAIM THAT — it runs on any header save with dirty
              * lines, including one a person started from the deal workspace's Add/Remove buttons.
              *
-             * Setting it unconditionally put golive#206 item 1's defect back on a different screen: the
+             * Setting it unconditionally put tracking issue item 1's defect back on a different screen: the
              * deal form's grid refused a line on a locked deal while the workspace, one screen over,
              * saved the whole order and was never asked. Item 1 says "whichever screen or API path it
              * comes from".
@@ -2822,7 +2821,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     /**
-     * Copy the bill-to and ship-to addresses onto the order and its lines (golive #263).
+     * Copy the bill-to and ship-to addresses onto the order and its lines.
      *
      * `confirm` — the booking save. Every address the order and its lines name is copied, replacing
      * whatever the in-memory record carried.
@@ -3151,7 +3150,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             }));
 
             if (!(await IsWholeOrderReversed(originOrder, provider, user))) {
-                // The spread below goes by instalment amount, not by line (golive #505).
+                // The spread below goes by instalment amount, not by line.
                 if (reductions.some((r) => Math.round(r.gross * 100) > 0)) {
                     const refusal = await OpenAllocationRefusal(originOrder, 'return', provider, user);
                     if (refusal) throw new Error(refusal);
@@ -3257,7 +3256,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * no schedule of its own. Idempotent, because a row already `Canceled` is not selected, so
      * re-saving a confirmed return is a no-op rather than an error.
      *
-     * ONLY ONCE THE WHOLE ORDER IS TAKEN BACK (Andrew, #237). Returning one line of three, or 4 units
+     * ONLY ONCE THE WHOLE ORDER IS TAKEN BACK (#237). Returning one line of three, or 4 units
      * of 10, leaves goods the schedule still bills for; withdrawing it then would stop billing for
      * what the customer kept. A partial reversal leaves the schedule for a person to re-shape.
      */
@@ -3453,10 +3452,10 @@ export class OrderEntityServer extends OrderHeaderEntity {
         }
 
         // Due as of the REVERSAL's date, not today: a return back-dated to November names the
-        // instalment that was due in November (Andrew, #237).
+        // instalment that was due in November (#237).
         const asOfDay = ToISODate(this.OrderDate) ?? Today();
 
-        // NOT DATED BEFORE A CONFIRMED REVERSAL OF THE SAME LINE (Andrew, #237 third pass). That
+        // NOT DATED BEFORE A CONFIRMED REVERSAL OF THE SAME LINE (#237 third pass). That
         // reversal kept as earned the months up to its own date; one dated earlier would credit them
         // back again. Scheduled origins only — the memo is where it over-credits.
         const earlier = context.OriginScheduled ? RefuseEarlierThanPriorReversal(context.PriorReversals, asOfDay) : null;
@@ -3550,7 +3549,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         // term is created — which leaves a deferred line with no window at all, and `EvenOverTime`
         // refuses to build a schedule without one. Every Subscription and Membership product defaults
         // to `EvenOverTime`, so before this a subscription order simply could not be returned
-        // (golive #235). The window is not derivable from anywhere else: today's product rules would
+        //. The window is not derivable from anywhere else: today's product rules would
         // compute the term this purchase WOULD get if bought now, which is not the one being unwound.
         //
         // PER FIELD, so a caller that states only a start gets the origin's end and a coherent window
@@ -3765,7 +3764,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * Derive each draft line's GL dimension tags and write them as `OrderLineDimension` rows.
      *
      * WHY THIS EXISTS. Order lines were never tagged, so every order-originated journal entry
-     * reached the ledger carrying no dimensions (golive #236). A line can now state ONE tag by hand,
+     * reached the ledger carrying no dimensions. A line can now state ONE tag by hand,
      * but the chart-of-accounts design needs five axes on a revenue line and needs them with no
      * human in the loop. This is that: the values are DERIVED, from the product's mapping and from
      * what the line itself is.
@@ -3854,7 +3853,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // A reversal line carries no SubscriptionAction of its own, so DeriveLineDimensions cannot
             // compute its ARR-Type (or any other tag the original line was booked with). Carry the
             // reversed line's stored tags forward so the booking reversal and unrecognize entries net
-            // to zero on every dimension axis — especially ARR-Type — in Business Central (golive #566).
+            // to zero on every dimension axis — especially ARR-Type — in Business Central.
             const reversedTags: LineDimensionTag[] = line.ReversesOrderLineID
                 ? (existing.get(uuidKey(line.ReversesOrderLineID)) ?? []).map((row) => ({
                       DimensionID: row.DimensionID,
@@ -4390,7 +4389,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // prorated quantity. Taking the terms' amounts from it makes booking (line net), the
             // terms, and the recognition schedules reconcile exactly; numbers that must agree or
             // deferred revenue never clears to zero. Several terms split it by their shares, the
-            // last taking the rounding, so they still add up to the line (golive #338).
+            // last taking the rounding, so they still add up to the line.
             const lineNet = Number(line.LineTotalNet ?? planned.reduce((a, t) => a + t.Amount, 0));
             let allocated = 0;
             const written: Array<{ ID: string; StartDate: Date; EndDate: Date; Amount: number; Quantity: number }> = [];
@@ -4449,7 +4448,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // continuing existing coverage), the stored period must follow the term rather than the
             // request, or the line would advertise coverage the subscription does not have.
             //
-            // The END is the last term's. A stated end is honored (golive #338), so it changes only
+            // The END is the last term's. A stated end is honored, so it changes only
             // when an extension moved the start, and then the stated length moves with it.
             line.ServicePeriodStart = planned[0].StartDate;
             line.ServicePeriodEnd = planned[planned.length - 1].EndDate;
@@ -4470,7 +4469,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
              * Orders' own", and THIS LOOP CANNOT CLAIM THAT — it runs on any header save with dirty
              * lines, including one a person started from the deal workspace's Add/Remove buttons.
              *
-             * Setting it unconditionally put golive#206 item 1's defect back on a different screen: the
+             * Setting it unconditionally put tracking issue item 1's defect back on a different screen: the
              * deal form's grid refused a line on a locked deal while the workspace, one screen over,
              * saved the whole order and was never asked. Item 1 says "whichever screen or API path it
              * comes from".
@@ -4506,7 +4505,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * The subscription lines of this draft whose terms overlap coverage in their family, and what
-     * confirm will do with each (golive #276). Writes nothing.
+     * confirm will do with each. Writes nothing.
      *
      * Runs the same decision pass confirm runs, over the SAVED lines. A saved draft already carries
      * its bundle children (every draft save expands bundles), so a band sold inside a bundle is
@@ -4614,7 +4613,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             // locked afterward. That lock is load-bearing for this design: were an order ever made
             // re-confirmable, the second pass would read the first pass's term as a stated start.
             const requestedStart = line.ServicePeriodStart ? new Date(line.ServicePeriodStart) : null;
-            // The stated END, read under the same rule and for the same reason (golive #338): the
+            // The stated END, read under the same rule and for the same reason: the
             // coverage runs to it, as one term or one per type term length.
             const requestedEnd = line.ServicePeriodEnd ? new Date(line.ServicePeriodEnd) : null;
 
@@ -4631,7 +4630,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 IsRenewal: !!line.RenewsSubscriptionID,
                 RequestedStartDate: requestedStart,
                 RequestedEndDate: requestedEnd,
-                // The line's answer to "the subscriber already holds this product" (golive #299).
+                // The line's answer to "the subscriber already holds this product".
                 RequestedAction: line.SubscriptionAction,
                 // A renewal the payment gateway already charged for (E4): continue the subscription it names.
                 GatewayRenewal: !!line.RenewsSubscriptionID && IsGatewayRenewal(this),
@@ -4661,12 +4660,12 @@ export class OrderEntityServer extends OrderHeaderEntity {
                 throw new Error(`Order line ${line.LineNumber} (${product.Name}) cannot be confirmed: ${gatewayVerdict.Message}`);
             }
 
-            // ANOTHER BAND of the same offering (golive #276). The lookup above matches on the
+            // ANOTHER BAND of the same offering. The lookup above matches on the
             // product, so a holder with coverage under a sibling band found nothing and a second
             // subscription for the same dates was created and billed. A renewal names its target
             // outright, so it continues that subscription and is not checked.
             // The whole coverage the line buys, which spans several terms when it states an end past
-            // the first (golive #338).
+            // the first.
             const coverageEnd = CoverageEndOf(decision);
             if (decision.Term && coverageEnd && product.SubscriptionFamilyID && !line.RenewsSubscriptionID) {
                 const familyKey = `${uuidKey(product.SubscriptionFamilyID)}|${identity.OrganizationID ?? ''}|${identity.PersonID ?? ''}`;
@@ -4738,7 +4737,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
                         `${decision.Term.StartDate.toISOString().slice(0, 10)}.`,
                 );
             }
-            // Its end moves with it: the stated length is kept from the new start (golive #338).
+            // Its end moves with it: the stated length is kept from the new start.
             if (!preview && decision.EndOverrideIgnored && coverageEnd && requestedEnd) {
                 LogStatus(
                     `Order ${this.OrderNumber ?? this.ID} line ${line.LineNumber} (${product.Name}): the coverage end ` +
@@ -4860,7 +4859,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * is exactly why the result is STAMPED onto the order rather than resolved on read: deriving it
      * later would silently rewrite the history of an order that is otherwise immutable once booked.
      *
-     * The rule, per Amith:
+     * The rule:
      *   zero qualifying affiliations → leave blank. That IS a personal order — no flag needed,
      *                                  because "person, no organization" already says it.
      *   exactly one                  → use it.
@@ -4917,7 +4916,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             if (!line.ProductID) continue;
             const p = OrdersEngine.Instance.ProductByID(line.ProductID);
             // Not skipped: a skipped line was silently treated as no subscription, so it got no term
-            // and no service period (golive #301).
+            // and no service period.
             if (!p) {
                 throw new Error(
                     `Order line ${line.LineNumber}: product ${line.ProductID} was not found in the product catalog, ` +
@@ -4977,7 +4976,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 
     /**
-     * Give each reversal line the recognition CADENCE of the line it unwinds (golive #235).
+     * Give each reversal line the recognition CADENCE of the line it unwinds.
      *
      * WHY THE WINDOW IS NOT ENOUGH. `applyReversalOrigin` inherits the origin's service period, which
      * says WHICH months the reversal covers. It does not say how those months are cut, and that is a
@@ -5111,7 +5110,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Terms that cover this holder under OTHER bands of the product's family and end on or after
-     * `start` (golive #276). Terms after `end` are included so the caller can say when coverage
+     * `start`. Terms after `end` are included so the caller can say when coverage
      * runs out.
      *
      * Bands are the family's other products in the product's own company. A subscription counts
@@ -5397,7 +5396,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * Extension or reactivation — the term is what changes; the subscription just re-activates.
      *
      * `renewedOnto` is the product a renewal line names. When it is not the subscription's product,
-     * the subscription moved to a successor at renewal (golive #304), and from this term on it is a
+     * the subscription moved to a successor at renewal, and from this term on it is a
      * subscription to the successor: its product and type follow, so the next renewal, entitlement
      * checks and reports all read the product the customer now holds.
      */
@@ -5442,7 +5441,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             }
         }
         if (decision.Action === 'Reactivate') {
-            // A renewal the gateway already charged for (E4, Andrew's rule): the gateway is billing this
+            // A renewal the gateway already charged for (E4, this rule): the gateway is billing this
             // subscription again, so it comes back with its gateway id. The one write that lets a cancelled
             // gateway-billed subscription become Active without a fresh start.
             if (gatewayRenewal) SanctionProviderBilledChange(sub);
@@ -5498,7 +5497,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
      * be gap-conscious. Taken with UPDLOCK+HOLDLOCK inside the caller's transaction so concurrent
      * confirms serialize on the counter rather than colliding on the UNIQUE index.
      *
-     * Currently a GLOBAL sequence per D30. Jeremy's global-vs-per-company call is still open; the
+     * Currently a GLOBAL sequence per D30. The global-vs-per-company call is still open; the
      * change would be a WHERE clause here plus a CompanyID on the sequence table.
      */
     private async assignOrderNumber(): Promise<string> {
@@ -5625,7 +5624,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
         payment.ReceivingCompanyID = this.CompanyID;
         payment.BillToOrganizationID = this.BillToOrganizationID;
         payment.BillToPersonID = this.BillToPersonID;
-        // The day the money arrived when finance gave one (bc-aidp-next-golive#448), else the order's
+        // The day the money arrived when finance gave one, else the order's
         // own day, else today's business day (#209). `OrderDate` is defaulted at `NewRecord()` since
         // #168, so the last fallback is very likely unreachable — but a `DATE` column fed `new Date()`
         // is dated tomorrow for the whole American evening, and the next caller to reach this method
@@ -5761,7 +5760,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
             const names = new Map((rows.Results ?? []).map((r) => [String(r.CompanyID).toLowerCase(), r.Company ?? r.CompanyID]));
             throw new Error(ExplainShortfalls(this.OrderNumber ?? '', shortfalls, (id) => String(names.get(id) ?? id)));
         }
-        // AND WHERE INSTALMENTS ARE ALLOCATED TO LINES, THE ALLOCATIONS MUST HOLD (golive #505): each
+        // AND WHERE INSTALMENTS ARE ALLOCATED TO LINES, THE ALLOCATIONS MUST HOLD: each
         // allocated instalment adds up to its amount and no line is allocated more than it carries. Lines
         // change freely on a draft without touching the schedule, so this is where a stale allocation stops.
         const provider = this.ProviderToUse as unknown as IMetadataProvider;
@@ -5794,7 +5793,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Refuse the confirm while a subscription line for a product its subscriber already holds has
-     * not said whether it extends that subscription or starts a new one (golive #467).
+     * not said whether it extends that subscription or starts a new one.
      *
      * Without an answer the type's `ConcurrencyMode` decides, and under `ExtendExisting` the line
      * becomes the next term and starts the day after current coverage ends, a year or more after the
@@ -5824,7 +5823,7 @@ export class OrderEntityServer extends OrderHeaderEntity {
 
     /**
      * Refuse the confirm when a line's stated start moved to the next term and the payment schedule
-     * still falls due before that term starts (golive #467).
+     * still falls due before that term starts.
      *
      * The schedule is the order's, so the confirm does not move it: on an order with several lines
      * there is no single shift that is right, and changing money dates unseen is the defect. The test

@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "WHERE A PRODUCT'S GL ACCOUNTS COME FROM (golive#439). Its own dot-json so it conflicts with no other",
+      "WHERE A PRODUCT'S GL ACCOUNTS COME FROM. Its own dot-json so it conflicts with no other",
       "change to the remote operations. Called by the product's Accounting tab so its Effective accounts block",
       "shows the walk confirm books through, not a copy of it."
     ],

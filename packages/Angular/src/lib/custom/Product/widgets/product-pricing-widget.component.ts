@@ -214,7 +214,7 @@ export class BizAppsProductPricingWidgetComponent implements OnInit, OnChanges {
     public NewPriceAmount = 0;
     /**
      * Effective From for the next price or tier added, as `YYYY-MM-DD` for the date input. Defaults to
-     * the business day; an order dated before it gets no list price from it (bc-aidp-next-golive#437).
+     * the business day; an order dated before it gets no list price from it.
      */
     public NewPriceEffectiveFrom = Today();
     public QuoteOrgType = 'Member';

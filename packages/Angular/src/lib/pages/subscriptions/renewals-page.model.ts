@@ -64,7 +64,7 @@ export function NeedsAttention(row: RenewalWorklistRow): boolean {
  * An expiring term that starts and ends on the same day. The cutover load split a line whose legacy
  * dates ran a year inclusive into a twelve-month term plus this one-day remainder, so the renewal
  * would start the day AFTER the anniversary and the new term sits a day off for good. The increase
- * is still applied: it is measured from the line's first term (golive #478). Flagged so the data
+ * is still applied: it is measured from the line's first term. Flagged so the data
  * gets fixed before the pass renews from it.
  */
 export function OneDayTerm(row: RenewalWorklistRow): boolean {
@@ -354,7 +354,7 @@ export function SettingsUpdateText(output: OrdersSetRenewalSettingsOutput): { To
 
 /* ── Changing the product ──────────────────────────────────────────────────── */
 
-/** "Betty (converted pricing) ×3, rasa.io Newsletter ×1": what the chosen rows are on now, most common first. */
+/** "Aurora Suite (converted pricing) ×3, Northstar Newsletter ×1": what the chosen rows are on now, most common first. */
 export function CurrentProductsNote(rows: ReadonlyArray<RenewalWorklistRow>): string {
     const counts = new Map<string, number>();
     for (const r of rows) counts.set(r.ProductName, (counts.get(r.ProductName) ?? 0) + 1);

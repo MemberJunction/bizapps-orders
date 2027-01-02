@@ -1,5 +1,5 @@
 /**
- * A line at a price of zero on a hand-entered order is refused before confirm (bc-aidp-next-golive#328).
+ * A line at a price of zero on a hand-entered order is refused before confirm.
  *
  * Products sold at a negotiated price sit in the catalog at zero, so a line left at the catalog price
  * would otherwise reach journal booking, where accounting refuses each recognition period of it.

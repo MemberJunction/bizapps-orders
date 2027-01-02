@@ -1,5 +1,5 @@
 /**
- * payment-schedule — instalments on the order header (AIDP-24 · golive #239 · plan D85–D88).
+ * payment-schedule — instalments on the order header (plan D85–D88).
  *
  * WHY IT EXISTS
  * An order used to carry one DueDate and one invoice for its whole value. A three-year contract
@@ -41,15 +41,15 @@
  *   PS-I  a discount spanning a due AND a future instalment is booked ONCE, at recognition
  *   PS-L  an order whose lines another app has frozen still issues its instalments, at confirm and after
  *   PS-V  a two-company order's schedule is the order company's; each instalment takes one number
- *         and books one billing entry per product company, each in its own books (golive #311)
+ *         and books one billing entry per product company, each in its own books
  *   PS-X  instalments allocated to lines bill those lines, the others bill what is left, and a payment
- *         naming an instalment settles the companies and lines it billed (golive #505)
+ *         naming an instalment settles the companies and lines it billed
  *   PS-Y  allocations are checked with the schedule, kept when a row is sent without them, and a
- *         draft's schedule may be short of its lines where a confirmed order's may not (golive #505, #507)
+ *         draft's schedule may be short of its lines where a confirmed order's may not
  *   PS-Z  an invoiced instalment keeps its allocations whatever is sent, and the database refuses a direct change
  *   PS-AA a paid instalment may be re-amounted on a two-company order, but not allocated away from a company holding part of it
  *   PS-W  a schedule left due before a term the confirm moved to the next one refuses the confirm;
- *         moved into the new term, the order books (golive #467)
+ *         moved into the new term, the order books
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  *
@@ -284,7 +284,7 @@ const AR_CODE = '11201';
 const DEFERRED_CODE = '21301';
 const SALES_CODE = '40100';
 const UNBILLED_CODE = '11300';
-/** Blue Cypress Press's company-level Customer Deposits account (world/data/gl-accounts.csv). */
+/** Beacon Crest Press's company-level Customer Deposits account (world/data/gl-accounts.csv). */
 const DEPOSITS_CODE = '21400';
 /** Linked on ONE product (WORKSHOP → `Products.DiscountedA`), so only PS-I books a discount contra. */
 const DISCOUNT_CODE = '41000';
@@ -943,7 +943,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
                 // still moved — the Unbilled balance was never relieved. Now the bill posts at full
                 // value (Dr AR / Cr Unbilled, rule 1) and the deposit clears against it (Dr Customer
                 // Deposits / Cr AR), so the entry's net effect is Dr Customer Deposits / Cr Unbilled.
-                // Andrew wrote it as Dr Deferred because deposits sat there before this PR; with the
+                // Originally written as Dr Deferred because deposits sat there before this PR; with the
                 // role linked to Deferred Revenue the two read the same.
                 const { orderID, ids, saved, message } = await scheduledOrder(ctx, THREE);
                 Assert(saved, `confirm: ${message}`);
@@ -976,7 +976,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // Andrew's Scenario 3, at this order's scale: the product is delivered, so all 300
+                // Scenario 3, at this order's scale: the product is delivered, so all 300
                 // is earned; 100 is billed and the other 200 is earned money not yet invoiceable,
                 // which is the one case where confirmation legitimately debits a contract asset.
                 const { orderID, saved, message } = await scheduledOrder(ctx, THREE);
@@ -1125,7 +1125,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             reloadingAccountingAfter(ctx, () =>
                 InRolledBackTransaction(ctx, async () => {
-                    // golive #311: the header is Co A, the lines are Co A (100) and Co B (200). The
+                    // tracking issue: the header is Co A, the lines are Co A (100) and Co B (200). The
                     // schedule is the ORDER's, so both rows carry Co A; each instalment takes ONE number
                     // with no company letter, and its billing entry is split so Co A books a third of it
                     // and Co B two thirds, each in its own accounts (D13).
@@ -1184,7 +1184,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-X',
-        Name: 'PS-X: installments allocated to lines bill those lines, the rest bill what is left, and cash follows (golive #505)',
+        Name: 'PS-X: installments allocated to lines bill those lines, the rest bill what is left, and cash follows',
         RequiresMutation: true,
         Fn: async (ctx) =>
             reloadingAccountingAfter(ctx, () =>
@@ -1272,7 +1272,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-Y',
-        Name: 'PS-Y: allocations are checked with the schedule, kept when a row is sent without them, and frozen once invoiced (golive #505)',
+        Name: 'PS-Y: allocations are checked with the schedule, kept when a row is sent without them, and frozen once invoiced',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -1332,7 +1332,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-Z',
-        Name: 'PS-Z: an invoiced installment keeps its line allocations whatever is sent for it, and the database refuses a direct change (golive #505)',
+        Name: 'PS-Z: an invoiced installment keeps its line allocations whatever is sent for it, and the database refuses a direct change',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -1386,7 +1386,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-AA',
-        Name: 'PS-AA: an installment holding a payment may be re-amounted on a two-company order, but not allocated away from a company that holds part of it (golive #505)',
+        Name: 'PS-AA: an installment holding a payment may be re-amounted on a two-company order, but not allocated away from a company that holds part of it',
         RequiresMutation: true,
         Fn: async (ctx) =>
             reloadingAccountingAfter(ctx, () =>
@@ -1433,7 +1433,7 @@ export const PaymentScheduleChecks: NamedCheck[] = [
     },
     {
         Id: 'payment-schedule.PS-W',
-        Name: 'PS-W: a schedule left before a term the confirm moved REFUSES the confirm; moved into it, the order books (golive #467)',
+        Name: 'PS-W: a schedule left before a term the confirm moved REFUSES the confirm; moved into it, the order books',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {

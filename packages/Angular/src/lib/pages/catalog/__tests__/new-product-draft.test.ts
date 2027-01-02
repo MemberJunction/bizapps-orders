@@ -1,5 +1,5 @@
 /**
- * golive#434 — the New product dialog's first step: what it requires, and the recognition default.
+ * tracking issue — the New product dialog's first step: what it requires, and the recognition default.
  */
 import { describe, expect, it } from 'vitest';
 

@@ -1,5 +1,5 @@
 /**
- * Withdrawing a concession sets its Status to Withdrawn and keeps the row (golive #403): stamped with who withdrew
+ * Withdrawing a concession sets its Status to Withdrawn and keeps the row: stamped with who withdrew
  * it and when, its open tasks closed in the same transaction. Its requester may do this without the right to
  * update concessions; nothing else gets through on that exception.
  */
@@ -144,7 +144,7 @@ describe('OrderConcessionEntityServer withdrawal', () => {
     });
 });
 
-describe('a withdrawal made by an edit to the line (golive #511)', () => {
+describe('a withdrawal made by an edit to the line', () => {
     const REASON = 'Withdrawn because line 2 was edited: it no longer gives anything away.';
 
     it.each([

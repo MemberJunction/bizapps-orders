@@ -1,5 +1,5 @@
 /**
- * A booked line keeps the company it was sold under — golive #262.
+ * A booked line keeps the company it was sold under — tracking issue.
  *
  * `OrderLine.CompanyID` is derived from the product while the order is open. Once the order is
  * Confirmed, a later save of the line must not re-derive it from the product's CURRENT company, or
@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * `products` is what this process has cached; `database` is what a reload would read. A product
- * only in `database` was written by another process after the cache loaded (golive #301). The real
+ * only in `database` was written by another process after the cache loaded. The real
  * reload is covered in orders-entities' `OrdersEngine.productMiss.test.ts`; this stands in for it.
  */
 const engine = vi.hoisted(() => ({
@@ -116,7 +116,7 @@ describe('the common save', () => {
     });
 });
 
-describe('a product written by another process after the cache loaded (golive #301)', () => {
+describe('a product written by another process after the cache loaded', () => {
     const LOADED_ELSEWHERE = 'a1b2c3d4-0000-4000-8000-000000000004';
     const PRODUCT_CO = 'a1b2c3d4-0000-4000-8000-0000000000c3';
 

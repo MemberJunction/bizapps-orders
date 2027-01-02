@@ -1,5 +1,5 @@
 /**
- * Refund requests — no one approves their own refund (bc-aidp-next-golive#355, #320 §3).
+ * Refund requests — no one approves their own refund.
  *
  * While the `RefundApprovalThreshold` setting is set, a refund goes through a `RefundRequest` row:
  * requested by someone who may reverse booked money, approved through a Tasks approval assigned to

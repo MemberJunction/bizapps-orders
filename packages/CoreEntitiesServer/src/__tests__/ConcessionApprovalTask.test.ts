@@ -1,6 +1,6 @@
 /**
  * The judgements behind a concession approval task: what a task outcome decides, what the task is called,
- * and who it is assigned to (golive #274).
+ * and who it is assigned to.
  */
 import { describe, expect, it, vi } from 'vitest';
 

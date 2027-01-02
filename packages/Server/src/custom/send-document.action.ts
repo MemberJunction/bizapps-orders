@@ -233,7 +233,7 @@ export class SendDocumentAction extends BaseAction {
         const outcomes: DocumentDeliveryOutcome[] = [];
         for (const doc of rendered.Documents) {
             const facts = this.toFacts(doc, orderStatus);
-            // A unit invoiced through Bill.com must not also go out natively (golive #146 AC5). An amount change's
+            // A unit invoiced through Bill.com must not also go out natively. An amount change's
             // credit memo is not such a unit: the rail carries no credit memos, so this is its only copy (#684).
             facts.ExternallyInvoiced = orderConcessionID ? false : await LoadExternallyInvoiced(orderID, doc.CompanyID, provider, user);
             const decision = DecideDelivery({

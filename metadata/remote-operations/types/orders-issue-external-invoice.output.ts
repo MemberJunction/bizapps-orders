@@ -3,7 +3,7 @@
  *
  * `ResultCode` says what happened in a word the UI and the sweep can branch on; `Message` says it in
  * a sentence a person can act on. Issuance never changes the order's Balance or PaymentStatus and
- * books no journal entry — payment is a separate event (golive #146).
+ * books no journal entry — payment is a separate event.
  *
  * NO import statements — definitions are emitted verbatim.
  */

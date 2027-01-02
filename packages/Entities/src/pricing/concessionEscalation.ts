@@ -1,9 +1,9 @@
 /**
- * Who decides a concession its requester would otherwise approve themselves (bc-aidp-next-golive#320).
+ * Who decides a concession its requester would otherwise approve themselves.
  *
  * Shared by both tiers: the server routes and enforces with it (`ConcessionApprovalTask`,
  * `OrderConcessionEntityServer`), and the order form shows Approve / Decline to the people it names
- * (golive #511). Each tier brings its own reads and its own copy of the setting: the server's
+ *. Each tier brings its own reads and its own copy of the setting: the server's
  * `OrdersSettings` and the browser's `ApplicationSettingEngine`.
  *
  * @module @mj-biz-apps/orders-entities

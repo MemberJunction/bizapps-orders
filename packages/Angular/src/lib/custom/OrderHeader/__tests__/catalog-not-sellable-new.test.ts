@@ -8,7 +8,7 @@ import type { MJOProductOption } from '../../../data/orders-queries';
 import { MJOOrderLinesEditorComponent } from '../order-lines-editor.component';
 
 /**
- * A product whose IsSellableNew is off (bc-aidp-next-golive#360) stays in the editor's catalog so a
+ * A product whose IsSellableNew is off stays in the editor's catalog so a
  * line already on the order keeps its name, subscription flag and quantity cap, but the add-product
  * picker does not offer it.
  */

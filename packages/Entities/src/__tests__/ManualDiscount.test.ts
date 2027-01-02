@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ManualDiscountAmount } from '../pricing/PromotionEngine';
 
 /**
- * A manual discount's value, however it was expressed — golive #252.
+ * A manual discount's value, however it was expressed — tracking issue.
  *
  * The concession is one thing whether it was agreed as "$240 off" or as "20%", and the cap on a
  * `SalesAuthority` is a percentage, so the two have to meet on one number before anything can be

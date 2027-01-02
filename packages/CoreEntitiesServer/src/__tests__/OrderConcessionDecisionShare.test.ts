@@ -98,7 +98,7 @@ describe('deciding a concession re-measures its share of the order', () => {
         expect(values.CumulativeShare).toBeNull();
     });
 
-    it('measures the share against the order at its catalog prices, not after its discounts (golive #494)', async () => {
+    it('measures the share against the order at its catalog prices, not after its discounts', async () => {
         // 10% off every line of a 40,000 order: 4,000 given away, 36,000 left to pay. The share is
         // 10% of the catalog total, where dividing by the net total read it as 11.1%.
         gate.OrderNetTotal.mockResolvedValue(36000);

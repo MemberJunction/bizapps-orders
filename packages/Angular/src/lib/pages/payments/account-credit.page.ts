@@ -32,10 +32,9 @@ import { GetOrders } from '../../data/orders-queries';
  * payment-equals-its-lines rule is satisfied exactly.
  *
  * FINANCE MOVES CREDIT. Without MJ.BizApps.Orders.Order.Reverse (the Finance role) the page lists the
- * credits and does not offer to apply one; the operation refuses it anyway (bc-aidp-next-golive#454).
+ * credits and does not offer to apply one; the operation refuses it anyway.
  *
- * THE LIST IS RE-READ when the page is shown again and when a selected row is not in it (golive
- * #475). The section caches this page, so a credit created by a return after the page first loaded
+ * THE LIST IS RE-READ when the page is shown again and when a selected row is not in it . The section caches this page, so a credit created by a return after the page first loaded
  * appeared in the grid but not in the list the panel reads, and selecting it showed nothing.
  *
  * When the two orders belong to different companies the intercompany legs are
@@ -269,7 +268,7 @@ export class MJOAccountCreditPageComponent implements OnInit {
     public Error: string | null = null;
     /** Why a selected row has no panel: it no longer holds a credit. Null otherwise. */
     public SelectionNote: string | null = null;
-    /** Whether the viewer holds the finance reversal authorization (bc-aidp-next-golive#454). */
+    /** Whether the viewer holds the finance reversal authorization. */
     public MayReverse = false;
     public readonly ReverseAuth = ORDER_REVERSE_AUTH;
 
@@ -306,7 +305,7 @@ export class MJOAccountCreditPageComponent implements OnInit {
      * Select a credit by the grid row's ID.
      *
      * The grid reads the database itself, so it can list a credit {@link Credits} has never seen. The
-     * panel reads `Credits`, so such a row selected and showed nothing (golive #475). A row missing
+     * panel reads `Credits`, so such a row selected and showed nothing. A row missing
      * from the list re-reads it first; one still missing no longer holds a credit, and says so.
      */
     private async selectByID(id: string): Promise<void> {

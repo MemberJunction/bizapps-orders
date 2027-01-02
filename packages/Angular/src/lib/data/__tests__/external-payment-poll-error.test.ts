@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FormatExternalPaymentPollError } from '../external-payment-poll-error';
 import { SubscriptionViewParams } from '../orders-queries';
 
-describe('FormatExternalPaymentPollError (golive #512)', () => {
+describe('FormatExternalPaymentPollError', () => {
     it('turns GraphQL Error (Code: 504) into a calm timeout warning for the order form', () => {
         const notice = FormatExternalPaymentPollError('GraphQL Error (Code: 504)', 'order');
         expect(notice.Tone).toBe('warning');
@@ -37,7 +37,7 @@ describe('FormatExternalPaymentPollError (golive #512)', () => {
     });
 });
 
-describe('SubscriptionViewParams (golive #522)', () => {
+describe('SubscriptionViewParams', () => {
     const LINE_1 = '11111111-1111-4111-8111-111111111111';
     const SUB_1 = '22222222-2222-4222-8222-222222222222';
 

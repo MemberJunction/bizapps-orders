@@ -1,5 +1,5 @@
 /**
- * InstalmentCashWeights — whose lines a payment on an instalment order settles (golive #505).
+ * InstalmentCashWeights — whose lines a payment on an instalment order settles.
  *
  * A payment line is divided between the order's product companies, and each company's share between
  * its lines' dimension tags, in proportion to an `OrderLineShare.Amount` per line

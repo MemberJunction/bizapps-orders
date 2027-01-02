@@ -46,7 +46,7 @@ const sources = new Map(pageFiles().map((p) => [p, readFileSync(join(PAGES, p), 
  * a menu item a user can press that has no effect, and a new entry means the pattern spread. The
  * catalog pages came off it when they moved to `mj-view-workspace`, and so did the payments list,
  * payments dashboard and subscriptions pages (#785), and Customer A/R when its open items became its
- * own table (bc-aidp-next-golive#481). The three left pass a synthetic filtered view
+ * own table. The three left pass a synthetic filtered view
  * (`[ViewEntity]`, plus `[GridState]` on the Order Headers ones); `mj-view-workspace` takes only a
  * saved view, so moving them needs those filters held another way first.
  */

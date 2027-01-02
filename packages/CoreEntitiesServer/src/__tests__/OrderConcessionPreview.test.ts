@@ -1,5 +1,5 @@
 /**
- * `OrderEntityServer.PreviewConcessionProblems` (golive #340) asks the concession gate exactly what
+ * `OrderEntityServer.PreviewConcessionProblems` asks the concession gate exactly what
  * confirm asks it, so the order form's list and confirm's refusal cannot disagree.
  *
  * `Object.create` matches the sibling order tests: it holds the server entity without standing up

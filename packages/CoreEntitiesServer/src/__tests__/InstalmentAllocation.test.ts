@@ -1,5 +1,5 @@
 /**
- * Instalments allocated to chosen lines (golive #505). The main fixture is a team billed quarterly,
+ * Instalments allocated to chosen lines. The main fixture is a team billed quarterly,
  * with advisory and two licences billed half with the first quarter and half on a date of their own.
  * One licence belongs to another company.
  */

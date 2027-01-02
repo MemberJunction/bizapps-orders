@@ -94,7 +94,7 @@ conclusion about archived ones was extrapolated, never probed. Probed directly (
 | D. same number now A is **archived** | **201 — accepted**, a second invoice |
 
 **What this changes: nothing in the code, everything in the reasoning.** The `-R1` suffix stays,
-because it was ruled on golive #242 for traceability — but it is no longer a workaround for a rail
+because it was ruled on tracking issue for traceability — but it is no longer a workaround for a rail
 that refuses. It is the thing that STOPS the rail doing something worse: reusing the number would put
 a second, different `ORD-1234` in front of a customer who already holds the first, and neither side
 would flag it. Every comment claiming "BILL refuses the duplicate, so we must suffix" has been

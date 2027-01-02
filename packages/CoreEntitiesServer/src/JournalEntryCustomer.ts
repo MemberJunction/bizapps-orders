@@ -1,5 +1,5 @@
 /**
- * The customer named in a journal entry's description (bc-aidp-next-golive#452).
+ * The customer named in a journal entry's description.
  *
  * Accounting's batch view lists each entry's description as its memo, and accounting cannot read
  * Orders tables to find the customer itself. So the entries Orders writes for an order or a payment

@@ -1,5 +1,5 @@
 /**
- * Percentage of Completion lines confirm without service dates (bc-aidp-next-golive#455).
+ * Percentage of Completion lines confirm without service dates.
  *
  * POC recognises by cumulative catch-up as progress is attested (`Orders.RecordProgress`); nothing on
  * that path reads the line's dates. The type was seeded with `RequiresServicePeriod = 1`, so an
@@ -77,7 +77,7 @@ const undated = (n: number, productID: string): Row => ({
     ServicePeriodEnd: null,
 });
 
-describe('Percentage of Completion service dates are optional (golive#455)', () => {
+describe('Percentage of Completion service dates are optional', () => {
     it('the shipped POC row does not require a service period', () => {
         expect(POC.ScheduleBasis).toBe('OnMeasurement');
         expect(POC.RequiresServicePeriod).toBe(false);

@@ -49,10 +49,10 @@ function row(overrides: Partial<RenewalWorklistRow> = {}): RenewalWorklistRow {
         ContactName: 'Ada Lovelace',
         AccountName: 'Analytical Engines Ltd',
         CompanyID: 'co-1',
-        CompanyName: 'Blue Cypress',
+        CompanyName: 'Northstar',
         ProductID: 'p-1',
-        ProductName: 'Sidecar Annual',
-        SubscriptionTypeName: 'Sidecar Annual',
+        ProductName: 'Meridian Annual',
+        SubscriptionTypeName: 'Meridian Annual',
         StartDate: '2025-04-01',
         TermNumber: 2,
         TermStartDate: '2026-04-01',
@@ -74,7 +74,7 @@ function row(overrides: Partial<RenewalWorklistRow> = {}): RenewalWorklistRow {
         ProjectedBasePriceSource: 'PriorPrice',
         ProjectedIncreasePercent: 5,
         ProjectedIncreaseSource: 'Subscription',
-        ProjectedProductName: 'Sidecar Annual',
+        ProjectedProductName: 'Meridian Annual',
         ProjectedTermStart: '2027-04-01',
         ProjectedTermEnd: '2028-03-31',
         ...overrides,
@@ -118,7 +118,7 @@ describe('search', () => {
     it('matches the customer, the account, the product, the subscription and either order number, ignoring case', () => {
         expect(MatchesSearch(row(), 'lovelace')).toBe(true);
         expect(MatchesSearch(row(), 'ANALYTICAL')).toBe(true);
-        expect(MatchesSearch(row(), 'sidecar')).toBe(true);
+        expect(MatchesSearch(row(), 'meridian')).toBe(true);
         expect(MatchesSearch(row(), 'sub-000001')).toBe(true);
         expect(MatchesSearch(row(), 'ord-0100')).toBe(true);
         expect(MatchesSearch(row({ RenewalOrderNumber: 'ORD-0200' }), '0200')).toBe(true);
@@ -160,8 +160,8 @@ describe('what the columns say', () => {
             { Label: 'Increase', Text: '+5% · set on the subscription' },
             { Label: 'New term', Text: '04/01/2027 – 03/31/2028' },
         ]);
-        expect(ProjectionLines(row({ ProjectedIncreasePercent: 0, ProjectedIncreaseSource: 'None', ProjectedBasePriceSource: 'SuccessorList', ProjectedProductName: 'Sidecar Plus' }))?.slice(0, 2)).toEqual([
-            { Label: 'Base', Text: '$1,100.00 · list price of Sidecar Plus' },
+        expect(ProjectionLines(row({ ProjectedIncreasePercent: 0, ProjectedIncreaseSource: 'None', ProjectedBasePriceSource: 'SuccessorList', ProjectedProductName: 'Meridian Plus' }))?.slice(0, 2)).toEqual([
+            { Label: 'Base', Text: '$1,100.00 · list price of Meridian Plus' },
             { Label: 'Increase', Text: 'none set' },
         ]);
         expect(ProjectionLines(row({ ProjectedUnitPrice: null, ProjectionProblem: 'no list price' }))).toEqual([{ Label: 'Cannot price', Text: 'no list price' }]);
@@ -231,14 +231,14 @@ describe('SummarizePlacement', () => {
 });
 
 describe('SharedOrderWarnings', () => {
-    const a = row({ SubscriptionID: 'a', ProductName: 'Sidecar', CurrentOrderID: 'o1', CurrentOrderNumber: 'ORD-1' });
-    const b = row({ SubscriptionID: 'b', ProductName: 'Betty', CurrentOrderID: 'o1', CurrentOrderNumber: 'ORD-1' });
+    const a = row({ SubscriptionID: 'a', ProductName: 'Meridian', CurrentOrderID: 'o1', CurrentOrderNumber: 'ORD-1' });
+    const b = row({ SubscriptionID: 'b', ProductName: 'Aurora', CurrentOrderID: 'o1', CurrentOrderNumber: 'ORD-1' });
     const c = row({ SubscriptionID: 'c', ProductName: 'Analytics', CurrentOrderID: 'o1', CurrentOrderNumber: 'ORD-1' });
-    const d = row({ SubscriptionID: 'd', ProductName: 'Sidecar', CurrentOrderID: 'o2', CurrentOrderNumber: 'ORD-2' });
+    const d = row({ SubscriptionID: 'd', ProductName: 'Meridian', CurrentOrderID: 'o2', CurrentOrderNumber: 'ORD-2' });
 
     it('warns when a sibling from the same original order is ending in the window but was not selected', () => {
         expect(SharedOrderWarnings([a], [a, b, c, d])).toEqual([
-            'Other subscriptions from the same original order are ending in this window and are not selected: ORD-1 (Betty, Analytics). Renewed later, they would go on a separate order.',
+            'Other subscriptions from the same original order are ending in this window and are not selected: ORD-1 (Aurora, Analytics). Renewed later, they would go on a separate order.',
         ]);
         // A sibling that already has its renewal order is not a missed one.
         expect(SharedOrderWarnings([a], [a, row({ ...b, RenewalOrderID: 'r' })])).toEqual([]);
@@ -279,55 +279,55 @@ describe('CompareRows', () => {
 
 describe('Company and Product facets', () => {
     const rows = [
-        row({ SubscriptionID: 's1', CompanyID: 'bc', CompanyName: 'Blue Cypress', ProductID: 'p1', ProductName: 'Sidecar' }),
-        row({ SubscriptionID: 's2', CompanyID: 'bc', CompanyName: 'Blue Cypress', ProductID: 'p2', ProductName: 'Betty' }),
-        row({ SubscriptionID: 's3', CompanyID: 'sp', CompanyName: 'SoundPost', ProductID: 'p1', ProductName: 'Sidecar' }),
-        row({ SubscriptionID: 's4', CompanyID: 'ci', CompanyName: 'cimatri', ProductID: 'p3', ProductName: 'Analytics' }),
+        row({ SubscriptionID: 's1', CompanyID: 'ns', CompanyName: 'Northstar', ProductID: 'p1', ProductName: 'Meridian' }),
+        row({ SubscriptionID: 's2', CompanyID: 'ns', CompanyName: 'Northstar', ProductID: 'p2', ProductName: 'Aurora' }),
+        row({ SubscriptionID: 's3', CompanyID: 'wc', CompanyName: 'Wavecrest', ProductID: 'p1', ProductName: 'Meridian' }),
+        row({ SubscriptionID: 's4', CompanyID: 'hl', CompanyName: 'harborlight', ProductID: 'p3', ProductName: 'Analytics' }),
     ];
 
     it('offers only what is in the window, by name, with how many rows carry each', () => {
         expect(FacetOptions(rows, 'Company')).toEqual([
-            { Value: 'bc', Text: 'Blue Cypress', Count: 2 },
-            { Value: 'ci', Text: 'cimatri', Count: 1 },
-            { Value: 'sp', Text: 'SoundPost', Count: 1 },
+            { Value: 'hl', Text: 'harborlight', Count: 1 },
+            { Value: 'ns', Text: 'Northstar', Count: 2 },
+            { Value: 'wc', Text: 'Wavecrest', Count: 1 },
         ]);
-        expect(FacetOptions(rows, 'Product').map((o) => o.Text)).toEqual(['Analytics', 'Betty', 'Sidecar']);
+        expect(FacetOptions(rows, 'Product').map((o) => o.Text)).toEqual(['Analytics', 'Aurora', 'Meridian']);
     });
 
     it('counts over the rows the other facet leaves, keeping a choice at 0 rather than dropping it', () => {
-        const forSoundPost = rows.filter((r) => MatchesFacets(r, { Companies: ['sp'], Products: [] }));
-        expect(FacetOptions(rows, 'Product', forSoundPost)).toEqual([
+        const forWavecrest = rows.filter((r) => MatchesFacets(r, { Companies: ['wc'], Products: [] }));
+        expect(FacetOptions(rows, 'Product', forWavecrest)).toEqual([
             { Value: 'p3', Text: 'Analytics', Count: 0 },
-            { Value: 'p2', Text: 'Betty', Count: 0 },
-            { Value: 'p1', Text: 'Sidecar', Count: 1 },
+            { Value: 'p2', Text: 'Aurora', Count: 0 },
+            { Value: 'p1', Text: 'Meridian', Count: 1 },
         ]);
     });
 
     it('an empty facet keeps everything; a set one keeps only its IDs; both must hold', () => {
         expect(rows.filter((r) => MatchesFacets(r, NO_FACETS))).toHaveLength(4);
-        expect(rows.filter((r) => MatchesFacets(r, { Companies: ['bc'], Products: [] })).map((r) => r.SubscriptionID)).toEqual(['s1', 's2']);
-        expect(rows.filter((r) => MatchesFacets(r, { Companies: ['bc', 'sp'], Products: ['p1'] })).map((r) => r.SubscriptionID)).toEqual(['s1', 's3']);
+        expect(rows.filter((r) => MatchesFacets(r, { Companies: ['ns'], Products: [] })).map((r) => r.SubscriptionID)).toEqual(['s1', 's2']);
+        expect(rows.filter((r) => MatchesFacets(r, { Companies: ['ns', 'wc'], Products: ['p1'] })).map((r) => r.SubscriptionID)).toEqual(['s1', 's3']);
     });
 
     it('drops a product tick the chosen company does not offer, and keeps the object when nothing changes', () => {
-        const offered = FacetOptions(rows.filter((r) => r.CompanyID === 'sp'), 'Product');
+        const offered = FacetOptions(rows.filter((r) => r.CompanyID === 'wc'), 'Product');
         expect(offered.map((o) => o.Value)).toEqual(['p1']);
-        expect(PruneProducts({ Companies: ['sp'], Products: ['p1', 'p2'] }, offered)).toEqual({ Companies: ['sp'], Products: ['p1'] });
-        const same = { Companies: ['sp'], Products: ['p1'] };
+        expect(PruneProducts({ Companies: ['wc'], Products: ['p1', 'p2'] }, offered)).toEqual({ Companies: ['wc'], Products: ['p1'] });
+        const same = { Companies: ['wc'], Products: ['p1'] };
         expect(PruneProducts(same, offered)).toBe(same);
     });
 
     it('names each applied choice as a chip, and removing a chip removes that one choice', () => {
         const companies = FacetOptions(rows, 'Company');
         const products = FacetOptions(rows, 'Product');
-        const facets = { Companies: ['sp'], Products: ['p1', 'p2'] };
+        const facets = { Companies: ['wc'], Products: ['p1', 'p2'] };
         expect(AppliedFacets(facets, companies, products)).toEqual([
-            { key: 'Company:sp', label: 'Company', value: 'SoundPost' },
-            { key: 'Product:p1', label: 'Product', value: 'Sidecar' },
-            { key: 'Product:p2', label: 'Product', value: 'Betty' },
+            { key: 'Company:wc', label: 'Company', value: 'Wavecrest' },
+            { key: 'Product:p1', label: 'Product', value: 'Meridian' },
+            { key: 'Product:p2', label: 'Product', value: 'Aurora' },
         ]);
-        expect(RemoveFacet(facets, 'Product:p1')).toEqual({ Companies: ['sp'], Products: ['p2'] });
-        expect(RemoveFacet(facets, 'Company:sp')).toEqual({ Companies: [], Products: ['p1', 'p2'] });
+        expect(RemoveFacet(facets, 'Product:p1')).toEqual({ Companies: ['wc'], Products: ['p2'] });
+        expect(RemoveFacet(facets, 'Company:wc')).toEqual({ Companies: [], Products: ['p1', 'p2'] });
         expect(RemoveFacet(facets, 'Nonsense')).toBe(facets);
     });
 });
@@ -341,7 +341,7 @@ describe('BuildRenewalsExport', () => {
         expect(out.Rows[0]).toMatchObject({
             Subscription: 'SUB-000001',
             Customer: 'Ada Lovelace',
-            Company: 'Blue Cypress',
+            Company: 'Northstar',
             AutoRenew: 'Yes',
             RenewalState: 'Auto-renews',
             AutoRenewsOn: '2026-12-31',
@@ -438,16 +438,16 @@ describe('a one-day expiring term', () => {
 
 describe('changing the product', () => {
     it('names what the chosen rows are on now, most common first', () => {
-        expect(CurrentProductsNote([row({ ProductName: 'Betty (converted pricing)' }), row({ ProductName: 'rasa.io Newsletter' }), row({ ProductName: 'Betty (converted pricing)' })])).toBe(
-            'Betty (converted pricing) ×2, rasa.io Newsletter ×1',
+        expect(CurrentProductsNote([row({ ProductName: 'Aurora Suite (converted pricing)' }), row({ ProductName: 'Northstar Newsletter' }), row({ ProductName: 'Aurora Suite (converted pricing)' })])).toBe(
+            'Aurora Suite (converted pricing) ×2, Northstar Newsletter ×1',
         );
-        expect(CurrentProductsNote([row({ ProductName: 'Sidecar' })])).toBe('Sidecar');
+        expect(CurrentProductsNote([row({ ProductName: 'Meridian' })])).toBe('Meridian');
     });
 
     it('reports the change, its warnings and its failures in one notice', () => {
         const text = ProductChangeText({
             Success: true,
-            Message: 'Product set to Betty Knowledge Assistant: 2 subscriptions updated, 1 failed.',
+            Message: 'Product set to Aurora Knowledge Assistant: 2 subscriptions updated, 1 failed.',
             Updated: 2,
             Unchanged: 0,
             Failed: 1,
@@ -459,7 +459,7 @@ describe('changing the product', () => {
         });
         expect(text.Tone).toBe('warning');
         expect(text.Text).toBe(
-            'Product set to Betty Knowledge Assistant: 2 subscriptions updated, 1 failed. SUB-3: the gateway bills this subscription. SUB-2: the product is sold by another company; the subscription keeps its own. Booked orders and deals are unchanged; the next renewal uses the new product at the current price plus increase.',
+            'Product set to Aurora Knowledge Assistant: 2 subscriptions updated, 1 failed. SUB-3: the gateway bills this subscription. SUB-2: the product is sold by another company; the subscription keeps its own. Booked orders and deals are unchanged; the next renewal uses the new product at the current price plus increase.',
         );
     });
 });

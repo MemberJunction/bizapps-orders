@@ -32,7 +32,7 @@
  * person signs it, and the entry names the observation and the signer. A posted observation is
  * immutable (trigger); corrections happen forward, in the next period.
  *
- * SUPERSEDE IS THE WAY OUT OF A WRONG ONE (golive #260). Forward correction cannot fix a DATE: an
+ * SUPERSEDE IS THE WAY OUT OF A WRONG ONE. Forward correction cannot fix a DATE: an
  * observation mistakenly dated a year ahead refuses every later one until that date arrives. With
  * `SupersedesMeasurementID`, a user holding `MJ.BizApps.Orders.Progress.Supersede` replaces the
  * line's latest observation instead. Nothing is edited. In one transaction the operation posts a
@@ -43,12 +43,12 @@
  * because a row points at it. A replacement may carry the replaced observation's date, so a wrong
  * percent is corrected on the day it was attested. See `./ProgressSupersede.ts`.
  *
- * WHOEVER RECORDS ON AN ORDER DOES NOT REPLACE ON IT, AND THE REVERSE (golive #397). Finance's rule:
+ * WHOEVER RECORDS ON AN ORDER DOES NOT REPLACE ON IT, AND THE REVERSE. Finance's rule:
  * the Engagement Lead and the Orders Revenue Supervisor on an order are different people. A user who
  * signed an ordinary posted observation on any line of the order is refused a supersede there; one who
  * signed a replacement is refused an ordinary observation. See `./ProgressRoleSeparation.ts`.
  *
- * A DATE IN A MONTH FINANCE HAS CLOSED IS REFUSED (golive #316), on preview and post, supersede
+ * A DATE IN A MONTH FINANCE HAS CLOSED IS REFUSED, on preview and post, supersede
  * included. "Closed" is a day on or before the line's company's books-closed-through date
  * (accounting's `AccountingCompanyProfile.BooksClosedThroughDate`), read once per call. A read that
  * fails REFUSES: the date decides a block and a posting date, and guessing "open" books into a period
@@ -64,13 +64,12 @@
  * A DATE AFTER TODAY, OR TWO OR MORE MONTHS BEFORE THE CURRENT MONTH, WARNS; it does not block. The
  * prior month and earlier this month are ordinary. A posted batch in the month does NOT warn: with
  * batches built daily, every past month has one, so it said nothing about whether finance had closed
- * the month. The books-closed-through date above is that test (golive #316).
+ * the month. The books-closed-through date above is that test.
  *
  * ATOMICITY: the journal entry and the observation row share one transaction opened here. The entry
  * goes through `Accounting.CreateJournalEntries`, which joins the caller's transaction — no new
  * accounting API. `Preview` computes the draft and returns before the transaction is opened, so it
- * cannot write by construction. The finance exception an observation may raise for review (golive
- * #279) is written inside the same transaction, so a failure to raise fails the attestation.
+ * cannot write by construction. The finance exception an observation may raise for review  is written inside the same transaction, so a failure to raise fails the attestation.
  *
  * FAILURE MODEL: logical failures (not a POC line, not booked, dated before the last observation or in
  * a closed month) come back INSIDE the output as `Success: false` with a message. Only genuine faults
@@ -156,7 +155,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
             return this.refuse(!!input?.Preview, "You don't have permission to record progress. This is limited to the Engagement Lead role.");
         }
         // PAST THE GATE, THE OPERATION IS THE AUTHORITY. The attester holds create rights on the
-        // observation entity and nothing in the ledger (Jeremy on #227: not a widened role), so the
+        // observation entity and nothing in the ledger (#227: not a widened role), so the
         // reads, the entry and the line's running total are made as the system user. The attester is
         // still who signs: the observation row is saved as them and names them, and so does the entry.
         const ledger = UserCache.Instance.GetSystemUser();
@@ -220,7 +219,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
             }
             replaced = latest;
         }
-        // ONE PERSON DOES NOT BOTH RECORD AND REPLACE ON AN ORDER (golive #397). Checked after the
+        // ONE PERSON DOES NOT BOTH RECORD AND REPLACE ON AN ORDER. Checked after the
         // supersede grant, so a user without it hears that first.
         const separation = RoleSeparationRefusal(supersedesID ? 'Supersede' : 'Record', user.ID, order.OrderNumber, await this.ownPostedOnOrder(order.ID, user.ID, provider, ledger));
         if (separation) return this.refuse(preview, separation, echo);
@@ -316,7 +315,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
             const journalEntryID = draft ? await this.createJournalEntry(draft, provider, ledger) : null;
             const measurementID = await this.writeObservation(line.ID, measurementDate, percent, methodCode, input, user, numbers, journalEntryID, replaced?.ID ?? null, reversalJournalEntryID, provider);
             await this.advanceRecognizedToDate(line, catchUp.Delta, reversal !== 0);
-            // FINANCE EXCEPTION REVIEW (golive #279, type 1). A backward slide, a first observation or
+            // FINANCE EXCEPTION REVIEW. A backward slide, a first observation or
             // an outsized catch-up still posts; it also lands on accounting's review list. In this
             // transaction, so the observation never commits without its review row: a failure to
             // raise throws into the rollback below and the attestation fails. Raised as the ledger
@@ -355,7 +354,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
     /** The line's rev-rec type, resolved the way booking resolves it: the product's, else its type's default. */
     private async revRecTypeOf(line: mjBizAppsOrdersOrderLineEntity, provider: IMetadataProvider, user: UserInfo) {
         const engine = OrdersEngine.Instance;
-        // Reloaded once on a miss, and throws naming the product if still missing (golive #301).
+        // Reloaded once on a miss, and throws naming the product if still missing.
         const product = await engine.RequireProduct(line.ProductID, user, provider);
         const id = ResolveRevenueRecognitionTypeID(product.RevenueRecognitionTypeID, engine.ProductTypeByID(product.ProductTypeID)?.DefaultRevenueRecognitionTypeID);
         return id ? engine.RevenueRecognitionTypes.find((t) => t.ID.toLowerCase() === id.toLowerCase()) ?? null : null;
@@ -448,7 +447,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
 
     /**
      * The line's company's books-closed-through date (accounting's
-     * `AccountingCompanyProfile.BooksClosedThroughDate`, golive #316), as `YYYY-MM-DD`.
+     * `AccountingCompanyProfile.BooksClosedThroughDate`), as `YYYY-MM-DD`.
      *
      * FAILS CLOSED: the date decides a refusal and a posting date, and guessing "open" books into a
      * period finance has closed. A read that fails returns a refusal. A line with no company, a
@@ -591,7 +590,7 @@ export class RecordProgressOperation extends OrdersRecordProgressOperationBase {
         row.ReversalJournalEntryID = reversalJournalEntryID;
         row.Status = 'Posted';
         // TELL THE ENTITY GUARD THIS ONE IS OURS. It refuses any row saved Posted that the operation
-        // did not name, which is the half of Jeremy's posting guard a trigger cannot see: an INSERT
+        // did not name, which is the half of the posting guard a trigger cannot see: an INSERT
         // of a Posted row is the same statement whoever issues it. Registered by ID and released in
         // `finally`, so the window is one save wide and a throw cannot leave it open.
         RegisterOperationPost(lineID, measurementDate);

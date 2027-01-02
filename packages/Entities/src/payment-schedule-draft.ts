@@ -1,5 +1,5 @@
 /**
- * PaymentScheduleDraft — an order's payment schedule as a person edits it (golive #505, #507).
+ * PaymentScheduleDraft — an order's payment schedule as a person edits it.
  *
  * The schedule editor works on a copy: the instalments, and for each one the order lines it bills when
  * the contract ties the payment to specific products. Nothing is written until the whole schedule is
@@ -44,7 +44,7 @@ export interface ScheduleDraftLine {
     LineNumber: number;
     /** The product name. The line's Description is an internal note and is not part of it. */
     Label: string;
-    /** The order line's own invoice text, used as the fallback when an allocation has none of its own (golive #510). */
+    /** The order line's own invoice text, used as the fallback when an allocation has none of its own. */
     InvoiceText?: string | null;
     /** The line's total, tax and charges included. */
     Gross: number;
@@ -58,7 +58,7 @@ export interface ScheduleDraftAllocation {
     Amount: number;
     /** The percent as typed, or null when the amount was typed. Shown and sent through {@link AllocationPercent}. */
     Percent: number | null;
-    /** Optional invoice text for this allocated line on this instalment (golive #510). */
+    /** Optional invoice text for this allocated line on this instalment. */
     InvoiceText?: string | null;
 }
 
@@ -157,7 +157,7 @@ function splitCents(totalCents: number, weights: number[]): number[] {
 /**
  * How each open "Remaining balance" installment (one with no explicit line allocations) spreads
  * across what is left of the order's lines after invoiced amounts and explicit open allocations
- * (golive #513). Uses the same instalment-order largest-remainder split the invoicing server uses.
+ *. Uses the same instalment-order largest-remainder split the invoicing server uses.
  *
  * Returns a map keyed by `row.Key`, then lower-cased `line.ID`, to the share in dollars.
  */
@@ -199,7 +199,7 @@ export function RemainingBalanceShares(draft: PaymentScheduleDraft): Map<string,
 
 /**
  * The computed share (in dollars) a Remaining balance installment bills of `lineID`, or null when
- * the installment is locked or already has explicit line allocations (golive #513).
+ * the installment is locked or already has explicit line allocations.
  */
 export function RemainingBalanceShareOf(
     draft: PaymentScheduleDraft,
@@ -214,7 +214,7 @@ export function RemainingBalanceShareOf(
 
 /**
  * The computed percent of `line.Gross` a Remaining balance installment bills of `lineID`, rounded to
- * four decimal places, or null when not applicable (golive #513).
+ * four decimal places, or null when not applicable.
  */
 export function RemainingBalancePercentOf(
     draft: PaymentScheduleDraft,
@@ -246,7 +246,7 @@ export function LineLeftFor(draft: PaymentScheduleDraft, lineID: string, row: Sc
 
 /**
  * What a line has left unbilled across the entire schedule — subtracting invoiced amounts, all
- * explicit open allocations, and all open Remaining balance shares (golive #513).
+ * explicit open allocations, and all open Remaining balance shares.
  */
 export function LineLeftAfterSchedule(draft: PaymentScheduleDraft, lineID: string): number {
     const line = draft.Lines.find((l) => lower(l.ID) === lower(lineID));
@@ -305,7 +305,7 @@ export function AllocationPercent(draft: PaymentScheduleDraft, allocation: Sched
     return derived > 0 && derived <= 100 ? derived : null;
 }
 
-/** Set the optional invoice text for a line already allocated to this instalment (golive #510). */
+/** Set the optional invoice text for a line already allocated to this instalment. */
 export function SetAllocationInvoiceText(row: ScheduleDraftRow, lineID: string, text: string | null): void {
     const existing = AllocationOf(row, lineID);
     if (!existing) return;

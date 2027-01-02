@@ -51,7 +51,7 @@ export class SubscriptionEntityServer extends SubscriptionEntity {
     /**
      * Defaults `RetainPaymentScheduleOnRenewal` on new subscriptions from
      * `OrderCompanyPolicy.DefaultRetainPaymentScheduleOnRenewal` only when the caller left the field
-     * unset (never overwriting an explicit `false` opt-out; golive #554).
+     * unset (never overwriting an explicit `false` opt-out; tracking issue).
      * No-ops before the columns exist in metadata.
      */
     private async applyDefaultRetainPaymentScheduleOnCreate(): Promise<void> {

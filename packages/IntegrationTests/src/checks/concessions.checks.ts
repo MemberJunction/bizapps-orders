@@ -2,7 +2,7 @@
  * concessions — value given away, however it is delivered, approved before the customer sees it.
  *
  * The guardrails valued a concession only as a percentage off price, so a term extended at no
- * charge computed to 0% and cleared every check (golive #222). These drive the real pieces:
+ * charge computed to 0% and cleared every check. These drive the real pieces:
  *
  *   CS1       a booked term's end date cannot be moved — the extension is a concession instead
  *   CS2/CS3   a Duration concession is valued at the term's own rate, and judged on value AND length
@@ -21,7 +21,7 @@
  *   CS16      a draft that shrinks after an approval on authority holds the confirm until the
  *             concession is withdrawn and recorded again
  *
- * A Pending concession is routed to its approvers through the tasks app (golive #274):
+ * A Pending concession is routed to its approvers through the tasks app:
  *
  *   CS17      one approval task per concession, titled with it, assigned to the role holders' person records
  *   CS18      an approval recorded on a task decides only that task's concession, as its decider
@@ -37,27 +37,27 @@
  *   CS25      Orders.AmendArrangement previews a change of terms without writing, then records it Pending
  *
  * A line's DiscountPct gives value away like a lower price, and is written by a deal, the API or an import
- * without passing the manual-discount check (golive #305):
+ * without passing the manual-discount check:
  *
  *   CS26      a DiscountPct holds the confirm until a Price concession covers it; inside authority it is Approved
  *   CS27      with no SalesAuthority the same concession is Pending, and the confirm stays held
  *
- * A product priced per engagement always needs an approver's sign-off (golive #281):
+ * A product priced per engagement always needs an approver's sign-off:
  *
  *   CS28      a line for a product that requires sale approval holds the confirm with no engine price to compare
  *             against; its concession is Pending at no value whatever the requester's authority, the requester
  *             cannot decide it, and another holder's approval releases the order
  *
- * Accounting hears of every approved concession, not only term extensions (golive #268):
+ * Accounting hears of every approved concession, not only term extensions:
  *
  *   CS29      a Price concession approved on the requester's authority raises the acknowledgment task, assigned to
  *             the acknowledgment role's other holders; withdrawing the concession cancels it
  *
- * A concession's signed contract amendment is recorded on it once signed (golive #268):
+ * A concession's signed contract amendment is recorded on it once signed:
  *
  *   CS30      an Approved concession takes a signed-amendment reference after its decision; a Pending one does not
  *
- * A referral's earned time is added to the renewed term and approved by its program (golive #268):
+ * A referral's earned time is added to the renewed term and approved by its program:
  *
  *   CS31      naming a referral program on a term that is not a renewal, or on a renewed term that has started, is
  *             refused; on the renewed term, time within the program's days is Approved by the program with no
@@ -78,36 +78,36 @@
  *   CS35      approved on a booked term, the term's seat count rises by the added seats; approved on a draft's line,
  *             confirm counts them with the seats bought
  *
- * A giveaway is the list price with a 100% discount, approved like any other concession (golive #328):
+ * A giveaway is the list price with a 100% discount, approved like any other concession:
  *
  *   CS36      a manual 100% discount above the rep's authority on a deferred line is saved held, holds the confirm,
  *             is recorded as a Scope concession worth the list price, and once approved the order confirms with no
  *             journal entries at all
  *   CS37      a line kept at list price with a 100% DiscountPct is a Scope concession worth list times quantity, and
  *             confirms once it is approved
- * The order form asks what still holds confirm before the rep presses it (golive #340):
+ * The order form asks what still holds confirm before the rep presses it:
  *
  *   CS38      Orders.ConfirmReadiness lists each concession problem confirm refuses with, in its wording, writes
  *             nothing, and lists none once a concession covers the line
  *
- * A price entered today does not apply to an order dated earlier (bc-aidp-next-golive#437):
+ * A price entered today does not apply to an order dated earlier:
  *
  *   CS39      a typed price on an order dated before the product's only price is in force confirms, measured as
  *             a product with no price is
  *
- * A withdrawn concession stays on the order as a record (golive #403):
+ * A withdrawn concession stays on the order as a record:
  *
  *   CS40      withdrawing a Pending one keeps it as Withdrawn with who and when, cancels its task, and releases the
  *             confirm; Withdrawn is final; one an approver decided on a draft can be withdrawn and keeps its
  *             decision; one applied to a booked term cannot
  *
- * A rep's share limit rises with the order's product mix (golive #281):
+ * A rep's share limit rises with the order's product mix:
  *
  *   CS41      a mix tier raises the share limit on an order spanning two product types, so 8% is approved on
  *             authority; when the order comes to span one type the limit drops back, the confirm is held, and the
  *             concession recorded again is Pending
  *
- * An approved Duration concession now extends its term (golive #221, the term-extension bundle), so the
+ * An approved Duration concession now extends its term, so the
  * checks that record one first configure who acknowledges it.
  *
  * CONNECTS TO:
@@ -283,7 +283,7 @@ async function approvalTasksOf(ctx: IntegrationCheckContext, concessionID: strin
   }));
 }
 
-/** Accounting's acknowledgment tasks linked to a concession (golive #268), newest first. */
+/** Accounting's acknowledgment tasks linked to a concession, newest first. */
 async function acknowledgmentTasksOf(ctx: IntegrationCheckContext, concessionID: string) {
   return TxQuery<{ ID: string; Status: string; Name: string }>(ctx,
     `SELECT t.ID, t.Status, t.Name
@@ -903,7 +903,7 @@ export const ConcessionChecks: NamedCheck[] = [
         await addRule(ctx, "ConcessionLimit", await roleTheUserLacks(ctx));
 
         // Price: 95 against 100 on two units is 10, which is 5% of the order at its catalog price of 200
-        // (golive #494: measured against 190, after the discount, it read as 5.3%). At the 5% limit.
+        //. At the 5% limit.
         const priced = await BuildOrder(ctx.User, {
           CompanyID: f.CoA.ID,
           Lines: [{ ProductID: f.Products.WidgetA, Quantity: 2, UnitPrice: 95 }],

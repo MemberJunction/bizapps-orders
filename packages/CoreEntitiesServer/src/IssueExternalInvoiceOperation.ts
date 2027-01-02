@@ -2,10 +2,10 @@
  * `Orders.IssueExternalInvoice` — one billing unit, one invoice on the company's AR rail, once.
  *
  * WHAT A BILLING UNIT IS (design §4.1). An order billed as a whole is one unit, sent through the
- * ORDER company's rail whatever company owns each product (golive #311), and is invoiceable at
+ * ORDER company's rail whatever company owns each product, and is invoiceable at
  * Confirmed; an order billed on a schedule has one unit per row and is invoiceable once
  * `Orders.IssueInstalmentInvoice` has frozen the row's number. For an order with no schedule "locked"
- * and "invoiceable" are the same moment — which is what golive #242 requires.
+ * and "invoiceable" are the same moment — which is what tracking issue requires.
  *
  * THE SEND IS DECOUPLED FROM BOTH EVENTS (D-B1). Nothing in the confirm transaction or the instalment
  * issue calls this; the sweep and the order form do, and both may call it twice. Idempotency is a
@@ -266,9 +266,9 @@ export async function IssueOneUnit(
         return refuse('ERROR', `Installment ${unit.OrderHeaderPaymentScheduleID} is not a live installment of order ${order.OrderNumber}.`);
     }
 
-    // 2. Whose rail bills this unit: the ORDER's company (golive #311), so the customer pays the
+    // 2. Whose rail bills this unit: the ORDER's company, so the customer pays the
     // company that sold the order and the intercompany legs move the product companies' shares. An
-    // instalment carries its own company, which is the order's for every row since golive #311; a product
+    // instalment carries its own company, which is the order's for every row since tracking issue; a product
     // company's own row left from a per-company schedule goes through that company's rail. The
     // database's casing is kept: the id is compared against the document's company downstream.
     if (!row && unit.CompanyID && !UUIDsEqual(unit.CompanyID, String(order.CompanyID))) {
@@ -334,7 +334,7 @@ export async function IssueOneUnit(
         return refuse('ERROR', built.Message ?? `Order ${order.OrderNumber} produced no document for company ${companyID}.`);
     }
     const doc = built.Documents[0];
-    // A WHOLE-ORDER RE-ISSUE IS RENUMBERED (Craig, golive #242). Not because the rail forces it — probed
+    // A WHOLE-ORDER RE-ISSUE IS RENUMBERED . Not because the rail forces it — probed
     // 2026-09-29, Bill.com ACCEPTS a number whose only other holder is archived — but because it does
     // not: reusing it would put a second, different ORD-1234 in front of a customer who already holds
     // the first, and neither side would say a word.
@@ -394,7 +394,7 @@ export async function IssueOneUnit(
               DocumentNumber: wholeOrderNumber!,
           };
     // The business zone has to be loaded before an instant is read as a business day: unloaded, the
-    // engine answers in UTC and the evening's invoices go out dated tomorrow (bc-aidp-next-golive#517).
+    // engine answers in UTC and the evening's invoices go out dated tomorrow.
     await BusinessTimeZoneEngine.Instance.Config(false, user, provider);
     const invoiceDate = ExternalInvoiceDate(row?.InvoicedAt ?? order.ConfirmedAt);
     const payload = BuildExternalInvoicePayload(
@@ -443,7 +443,7 @@ export async function IssueOneUnit(
         };
     }
 
-    // 5b. The invoice number must fit the rail's field (bc-aidp-next-golive#280). Refused before the
+    // 5b. The invoice number must fit the rail's field. Refused before the
     // customer is created, so nothing reaches the rail for an invoice that cannot be sent.
     const numberTooLong = await CheckRailInvoiceNumber(rail, payload.Payload.DocumentNumber, provider, user);
     if (numberTooLong) {
@@ -661,7 +661,7 @@ export async function LoadExternalInvoiceForUnit(
 
 /**
  * A live whole-order invoice this order already holds on a rail for a company OTHER than the order's,
- * sent when an order was invoiced once per product company (before golive #311), or null.
+ * sent when an order was invoiced once per product company (before tracking issue), or null.
  *
  * Its lines are already billed; the order company's invoice covers every line, so sending it beside
  * this one bills them twice. The caller refuses and names the invoice to cancel.
@@ -887,7 +887,7 @@ async function checkCustomerForRail(rail: BaseInvoiceRail, order: OrderRow, prov
     if (!party) return { OK: false, Code: 'ERROR', Reason: `The bill-to party on order ${order.OrderNumber} could not be read.` };
     const facts: RailCustomerFacts = { ...party, ...RailCustomerAddress(await orderBillToAddress(order, provider, user), party) };
     // Refused here rather than by the rail: the rail would refuse the same name, days after entry,
-    // with an error that does not say which field or limit (bc-aidp-next-golive#280).
+    // with an error that does not say which field or limit.
     const tooLong = await CheckRailCustomerName(rail, facts.PartyKind, facts.Name, provider, user);
     if (tooLong) return { OK: false, Code: 'RAIL_REFUSED', Reason: `Not sent to ${rail.Config.Name}: ${tooLong}` };
     const missing = rail.CheckCustomer(facts);

@@ -483,7 +483,7 @@ export interface GatewaySubscription {
  * driver decides how: end it now, at its period end, or at that instant, whichever stops every
  * charge after `BillingEndsAt` without one before it that Orders has not sold.
  *
- * Example: Sess cancels Jane's SUB-000110 at the end of term 1 (ends 30 Oct 2027). Orders asks the
+ * Example: staff cancels a customer's SUB-000110 at the end of term 1 (ends 30 Oct 2027). Orders asks the
  * gateway to bill nothing after 00:00 Central on 31 Oct 2027; Stripe's period ends at 00:00 Central on
  * 30 Oct 2027, so it is told not to renew at period end, and the $599 renewal never happens.
  */

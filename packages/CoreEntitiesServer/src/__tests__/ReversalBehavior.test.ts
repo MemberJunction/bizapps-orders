@@ -69,7 +69,7 @@ describe('NetAfterDiscount — the clamp is about over-discounting, not about si
     });
 
     it('a discount REDUCES a credit rather than enlarging it', () => {
-        // Marcelo, PR #17. `DiscountAmount` is a magnitude (the column is CHECK >= 0), and
+        // PR #17 review. `DiscountAmount` is a magnitude (the column is CHECK >= 0), and
         // subtracting it unconditionally gave -150 here: a 50 discount making the refund BIGGER.
         // A discount reduces what changes hands, in whichever direction it changes hands.
         expect(NetAfterDiscount(-100, 0, 50)).toBe(-50);
@@ -210,7 +210,7 @@ describe('InheritedTerms — a return refunds what was PAID', () => {
     });
 
     it('carries the ALLOCATED discount through PROPORTIONALLY', () => {
-        // The defect Marcelo's question led to. DiscountAmount is an allocated cash share of an
+        // The defect surfaced in review. DiscountAmount is an allocated cash share of an
         // order-level promotion, so returning half the units gives back half of it. Leaving it out
         // entirely — which is what happened — refunds the undiscounted price.
         const promoted = origin({ Quantity: 4, UnitPrice: 100, DiscountAmount: 50 });
@@ -352,7 +352,7 @@ describe('OriginExactAmount — lines booked before ExtendedAmount was stored', 
 });
 
 describe('InheritedTerms — the coverage window, which is what let a subscription be returned', () => {
-    // golive #235. A reversal buys no subscription, so no term is created for it and the line's
+    // tracking issue. A reversal buys no subscription, so no term is created for it and the line's
     // service period stayed empty — and EvenOverTime, which every Subscription and Membership
     // product defaults to, refuses to build a schedule without a window. The order simply could
     // not be confirmed.

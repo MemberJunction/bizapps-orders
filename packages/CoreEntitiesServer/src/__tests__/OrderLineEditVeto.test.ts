@@ -1,7 +1,7 @@
 /**
  * The order-line edit veto — the seam another app freezes a line through.
  *
- * WHAT IT IS FOR (bc-aidp-next-golive#206 item 1). Sales closes a deal; the deal locks because a
+ * WHAT IT IS FOR. Sales closes a deal; the deal locks because a
  * contract was derived from its terms. The order's lines are what that contract was derived from, so
  * editing one after the close falsifies the same provenance. A tester added a line to a Won deal
  * through the "What's being sold" grid and it saved, because the deal's lock only runs when the DEAL
