@@ -51,7 +51,10 @@
     "ml-models",
     "ml-model-scoring-bindings",
     "chief-of-staff-skills",
-    "page-widget-types"
+    "page-widget-types",
+    "tours",
+    "learning-paths",
+    "tour-publications"
   ],
   "sqlLogging": {
     "enabled": true,
