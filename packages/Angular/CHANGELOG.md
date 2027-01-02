@@ -1,5 +1,40 @@
 # @mj-biz-apps/orders-ng
 
+## 7.3.0
+
+### Minor Changes
+
+- ed11ef2: Omnibus release adding Free Orders (100% giveaway discount GL booking), Shipping Engine (6 tables, MJ: Credentials integration, 6 carrier drivers including FedEx/UPS/USPS v3/DHL Express/EasyPost/Manual, OutboundEvent ShipmentStatusChanged, webhook extension, shipping queue UI), and Standing Orders (Product.EditionNumber, 3 tables with line overrides and 3 mutually exclusive payment modes, linked review Tasks, CRM signal hook, standing order UI). Note: Inventory & COGS accounting is intentionally out of scope and will be added once inventory exists.
+- cc858c0: Add nullable `GiftMessage` (`NVARCHAR(1000)`) and `GiftCardSignature` (`NVARCHAR(250)`) columns across `OrderHeader`, `OrderLine`, `StandingOrder`, and `StandingOrderLine` (SQL Server + PostgreSQL parity):
+
+  - Shared L0 `ResolveEffectiveGiftNote(line, header)` and `PropagateStandingOrderGiftNotes(items)` helpers for clean order-level default + per-line override semantics without cross-standing-order leakage on combined runs.
+  - Automatic propagation in `Orders.RunStandingOrders` from `StandingOrder` → `OrderHeader` and `StandingOrderLine` → `OrderLine`.
+  - HTML-escaped, single-pass `RenderPackingSlipTemplate` and `'Orders: Standard Packing Slip'` template support for order-level gift notes and per-line gift note overrides.
+  - Angular UI controls on Order Header (Details tab), Order Line Details panel, Standing Order (Overview tab), and Standing Order Line inline override drawer.
+
+- 594904f: Scrub internal host, company, personal, and tracking references from comments, documentation, tests, mockups, changelogs, and metadata descriptions (`minor` required by the metadata changeset guard for scrubbed `metadata/` descriptions).
+- f3ac363: Wave 4 Unified Inbox notifications integration for BizApps Orders:
+  - Enriched `Payment Needs Review` metadata (`DefaultPriority: "High"`, `DefaultNeedsAction: true`, `WrapInBrandKit: true`) and updated `PaymentReviewNotification` to pass forward-compatible Edge 10 fields (`priority`, `needsAction`, `sourceApplicationId`, `resourceEntityName`).
+  - Added `Orders: Approval Outcome` notification type metadata and wired requester-only delivery when an Order Concession, Refund Request, or Entitlement Access Override approval is approved or rejected (zero approver duplication; self-decisions skipped).
+  - Registered `OrdersApprovalDetailPlugin` in `@mj-biz-apps/orders-ng` against the `BaseTaskApprovalDetailPlugin` `StampClassName` anchor for Order Concessions, Refund Requests, and Entitlement Access Overrides with synchronous `BuildSummary` and `RunView`-backed `LoadEnrichedSummary`.
+
+### Patch Changes
+
+- f56d2a2: Consolidated security hardening from reviews #770, #955, and #998:
+
+  - `Orders.CapturePayment` now requires the `orders:payments:write` API scope (previously `orders:write`), matching `Orders.ApplyAccountCredit`.
+  - `CapturePaymentOperation` rejects `IdempotencyKey` values longer than 200 characters (`IdempotencyKeyTooLong`) before querying or writing so database truncation cannot cause cross-caller collisions.
+  - `MJCheckoutWidgetComponent` now generates fallback checkout session keys exclusively from `crypto.randomUUID()` / `crypto.getRandomValues()` (failing closed rather than falling back to `Math.random`), and `CheckoutSessionService.InitializeSession` refuses keys shorter than 20 characters.
+  - `EscapeText` now delegates to `EscapeSQLString` (stripping null bytes at all server call sites); `OrderEntityServer` validates `ChargeTypeID` and `FromPersonID` with `RequireUUIDs`/`RequireUUID`; LIKE metacharacters (`[`, `%`, `_`) are escaped in `PaymentWebhookHandler`, `ProviderRenewalBooking`, and Angular's `orders-queries` `likeText`; remaining inline `.replace(/'/g, "''")` sites in Angular (`order-lines-editor`, `party-order-stats`, `orders-queries`) now use `EscapeSQLString`.
+  - `decomposition-ladder` renders `row.Why` as plain text (`{{ row.Why }}`) instead of `[innerHTML]`.
+
+- Updated dependencies [2b131ae]
+- Updated dependencies [ed11ef2]
+- Updated dependencies [cc858c0]
+- Updated dependencies [594904f]
+- Updated dependencies [f56d2a2]
+  - @mj-biz-apps/orders-entities@7.3.0
+
 ## 7.2.0
 
 ### Minor Changes
@@ -1424,8 +1459,8 @@
   `EntityFieldID` `F04330BA-4A37-4674-A2FE-237CE04E2C52`. CodeGen mints EntityField IDs per host, so that
   GUID exists only on the authoring database. Everywhere else:
 
-                                                                                                              The INSERT statement conflicted with the FOREIGN KEY constraint
-                                                                                                              "FK_EntityFieldValue_EntityField"
+                                                                                                                The INSERT statement conflicted with the FOREIGN KEY constraint
+                                                                                                                "FK_EntityFieldValue_EntityField"
 
   which aborts the entire migration. On the host application stage it killed the 5.15.0 upgrade at batch 19 of 30
   and left the app registered `Error`.
