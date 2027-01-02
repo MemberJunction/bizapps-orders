@@ -13,6 +13,26 @@
       "UsesTemplate": false
     },
     "relatedEntities": {
+      "MJ: Query Permissions": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "RoleID": "@lookup:MJ: Roles.Name=Developer"
+          },
+          "primaryKey": {
+            "ID": "E3EF1480-7FEF-4A84-99C8-061060BB8353"
+          }
+        },
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "RoleID": "@lookup:MJ: Roles.Name=Integration"
+          },
+          "primaryKey": {
+            "ID": "56C342AC-A46D-4F0B-B3E7-877E5EB71218"
+          }
+        }
+      ],
       "MJ: Query SQLs": [
         {
           "fields": {

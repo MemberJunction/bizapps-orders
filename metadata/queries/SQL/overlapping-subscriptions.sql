@@ -66,7 +66,7 @@ WITH live AS (
         s.Status,
         s.__mj_CreatedAt
     FROM [__mj_BizAppsOrders].vwSubscriptions s
-    INNER JOIN [__mj_BizAppsOrders].Product p
+    INNER JOIN [__mj_BizAppsOrders].vwProducts p
             ON p.ID = s.ProductID
     WHERE s.Status <> N'Migrated'
       {% if CompanyID %}
@@ -106,10 +106,10 @@ overlaps AS (
         MIN(CASE WHEN ta.StartDate > tb.StartDate THEN ta.StartDate ELSE tb.StartDate END) AS OverlapStart,
         MAX(CASE WHEN ta.EndDate   < tb.EndDate   THEN ta.EndDate   ELSE tb.EndDate   END) AS OverlapEnd
     FROM pairs pr
-    INNER JOIN [__mj_BizAppsOrders].SubscriptionTerm ta
+    INNER JOIN [__mj_BizAppsOrders].vwSubscriptionTerms ta
             ON ta.SubscriptionID = pr.EarlierID
            AND ta.Status NOT IN (N'Canceled', N'Lapsed')
-    INNER JOIN [__mj_BizAppsOrders].SubscriptionTerm tb
+    INNER JOIN [__mj_BizAppsOrders].vwSubscriptionTerms tb
             ON tb.SubscriptionID = pr.LaterID
            AND tb.Status NOT IN (N'Canceled', N'Lapsed')
            AND tb.StartDate <= ta.EndDate
@@ -148,21 +148,21 @@ INNER JOIN live l ON l.ID = ov.LaterID
 -- terms is counted once.
 OUTER APPLY (
     SELECT SUM(tb.Amount) AS LaterOverlappingTermsAmount
-    FROM [__mj_BizAppsOrders].SubscriptionTerm tb
+    FROM [__mj_BizAppsOrders].vwSubscriptionTerms tb
     WHERE tb.SubscriptionID = ov.LaterID
       AND tb.Status NOT IN (N'Canceled', N'Lapsed')
       AND EXISTS (
           SELECT 1
-          FROM [__mj_BizAppsOrders].SubscriptionTerm ta
+          FROM [__mj_BizAppsOrders].vwSubscriptionTerms ta
           WHERE ta.SubscriptionID = ov.EarlierID
             AND ta.Status NOT IN (N'Canceled', N'Lapsed')
             AND tb.StartDate <= ta.EndDate
             AND ta.StartDate <= tb.EndDate)
 ) amt
-LEFT JOIN [__mj_BizAppsOrders].OrderLine eol ON eol.ID = e.OrderLineID
-LEFT JOIN [__mj_BizAppsOrders].OrderHeader eo ON eo.ID = eol.OrderHeaderID
-LEFT JOIN [__mj_BizAppsOrders].OrderLine lol ON lol.ID = l.OrderLineID
-LEFT JOIN [__mj_BizAppsOrders].OrderHeader lo ON lo.ID = lol.OrderHeaderID
+LEFT JOIN [__mj_BizAppsOrders].vwOrderLines eol ON eol.ID = e.OrderLineID
+LEFT JOIN [__mj_BizAppsOrders].vwOrderHeaders eo ON eo.ID = eol.OrderHeaderID
+LEFT JOIN [__mj_BizAppsOrders].vwOrderLines lol ON lol.ID = l.OrderLineID
+LEFT JOIN [__mj_BizAppsOrders].vwOrderHeaders lo ON lo.ID = lol.OrderHeaderID
 WHERE 1 = 1
   {% if PeriodStart %}
   AND ov.OverlapEnd >= {{ PeriodStart | sqlString }}
