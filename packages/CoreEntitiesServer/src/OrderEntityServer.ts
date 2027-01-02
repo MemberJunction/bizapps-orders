@@ -77,6 +77,8 @@ import {
     IsProductReplacedWithoutPriceEdit,
     MarkLinePriceStated,
     InitialPaymentDay,
+    registerOrderLifecyclePolicy,
+    registerOrdersDocumentNumberingPolicies,
     ExplainInstalmentsBeforeMovedTerms,
     ExplainUnansweredHeldLines,
     FindInstalmentsBeforeMovedTerms,
@@ -6083,9 +6085,13 @@ export class OrderEntityServer extends OrderHeaderEntity {
     }
 }
 
+registerOrderLifecyclePolicy();
+registerOrdersDocumentNumberingPolicies();
+
 /** Tree-shaking anchor — call from the server bootstrap so @RegisterClass is retained. */
 export function LoadOrderEntityServer(): void {
-    // intentionally empty
+    registerOrderLifecyclePolicy();
+    registerOrdersDocumentNumberingPolicies();
 }
 
 
