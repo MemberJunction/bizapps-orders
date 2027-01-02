@@ -31,7 +31,7 @@
 
 ## 1. Who this is for
 
-**Two internal audiences. No e-commerce, no self-service buyer, ruled by Amith 2026-07-29.**
+**Two internal audiences. No e-commerce, no self-service buyer, design ruling 2026-07-29.**
 
 | Audience | What they do all day | What they need |
 |---|---|---|
@@ -94,12 +94,12 @@ doesn't get a fulfillment field. The engine's inheritance chains are a UX asset.
 
 | # | Decision | Rationale |
 |---|---|---|
-| **U1** | **Screens are organized by JOB, not by entity.** The nav says "Take an order", "Get paid", "Give money back" — not "OrderHeader", "PaymentLine". Generated entity forms remain the admin fallback for every table and are reachable, but they are not the navigation. | Amith 2026-07-29. An entity-per-screen IA makes the user assemble the workflow in their head; 51 tables would be 51 destinations. |
+| **U1** | **Screens are organized by JOB, not by entity.** The nav says "Take an order", "Get paid", "Give money back" — not "OrderHeader", "PaymentLine". Generated entity forms remain the admin fallback for every table and are reachable, but they are not the navigation. | 2026-07-29. An entity-per-screen IA makes the user assemble the workflow in their head; 51 tables would be 51 destinations. |
 | **U2** | **Every computed number carries a "why".** Any figure the engine derived — resolved price, discount, charge, tax layer, line net, balance — has an inline disclosure revealing the rule chain that produced it. Never a bare number. | The engine's value IS the computation; hiding it makes the app feel arbitrary and makes every disagreement a support ticket. Cheap to build: the engines already return component detail (`OrderLinePriceComponent`, `OrderCharge.BasisAmount/Rate`). |
-| **U3** | **Two lanes into an order: Fast entry and Full editor.** Fast entry is one centered column, keyboard-first, ~6 decisions, no tabs. The Full editor is the tabbed workspace for depth. **Escalation is one click and loses nothing** — the same draft opens in the editor. | Amith 2026-07-29 approved the split. The 80% order is one member, one or two products, one tender; making that order pay the cost of the multi-company/charge/dimension case is the usual ERP mistake. |
+| **U3** | **Two lanes into an order: Fast entry and Full editor.** Fast entry is one centered column, keyboard-first, ~6 decisions, no tabs. The Full editor is the tabbed workspace for depth. **Escalation is one click and loses nothing** — the same draft opens in the editor. | Split approved 2026-07-29. The 80% order is one member, one or two products, one tender; making that order pay the cost of the multi-company/charge/dimension case is the usual ERP mistake. |
 | **U4** | **Confirm is a pre-flight review overlay, never a bare button.** It states, before committing: N journal entries across M companies (balanced ✓), subscriptions created vs extended, entitlement grants issuing, approvals that will be raised, and any hard blocker with the reason from `LatestResult` (D50). | Thesis move #2. D8 makes the first Confirm the irreversible booking event; an irreversible action gets a review step. |
 | **U5** | **Drafts are persisted, not session-scoped.** `Draft` is a real status with a real row. Tabs restore across sessions and devices. | The prototype's session-only drafts were a self-inflicted limitation — the schema already models Draft, and an order taker who loses a half-entered order to a browser refresh stops trusting the tool. |
-| **U6** | **The order document is a first-class deliverable, not a report afterthought.** D2 says the confirmed Order IS the receivable and the bill is the Order rendered. So there is a real, print-quality document surface with remittance detail, tax breakdown, and a paid state. | Amith 2026-07-29: in scope. It is what the customer actually sees; the internal screens are scaffolding around it. |
+| **U6** | **The order document is a first-class deliverable, not a report afterthought.** D2 says the confirmed Order IS the receivable and the bill is the Order rendered. So there is a real, print-quality document surface with remittance detail, tax breakdown, and a paid state. | 2026-07-29: in scope. It is what the customer actually sees; the internal screens are scaffolding around it. |
 | **U7** | **Money typography is a component, not ad-hoc CSS.** Tabular numerals, right-aligned, decimal-aligned, gross as the hero weight, negatives in error color with parentheses in document contexts. | Numbers that don't align cannot be scanned or summed by eye, which is the entire job of an A/R screen. |
 | **U8** | **The shared MJ chrome trio is mandatory** — `<mj-page-layout>` / `<mj-page-header>` / `<mj-page-body>`, and `<mj-page-header-interior>` for sub-pages inside a left-nav shell. Slots obey MJ's rules: `[meta]` = state, `[actions]` = verbs with the primary rightmost, `[toolbar]` = search/filter row. | MJ's `DASHBOARD_BEST_PRACTICES.md` "Page Chrome" is binding for Explorer dashboards. The prototype hand-rolled a frame per mockup — 20 copies to fix whenever a token moves. The mockup style kit reproduces the trio's real CSS so the mockups and the build are the same design. |
 | **U9** | **Panels are the unit of reuse, via `BaseFormPanel` + slots.** Money strip, status stepper, charge/tax ladder, JE preview, recognition waterfall, promotion ledger, payment allocations: each is ONE component that mounts into the generated entity form via its slot AND composes directly into the workspace editor. | This is the honest implementation of D33 ("reusable widgets dashboards embed directly"). `PANELS.md` documents the out-of-slot composition case explicitly. Write once; appears in form, dialog, slide-in, window, and editor. |
@@ -111,7 +111,7 @@ doesn't get a fulfillment field. The engine's inheritance chains are a UX asset.
 | **U15** | **Required-state is a red dot on the tab, and save is completeness-gated.** Never a disabled Save with no explanation. | §15.6 (Matt), whose named concern case was exactly the order editor. |
 | **U16** | **Edit gating comes from status, and shows the state's real verbs.** A posted order offers `Create reversal…` / `Refund` / `Cancel` — not a greyed-out Save. The DB triggers (51001–51005, 51010/51011) are the enforcement authority; the UI mirrors them and never invents a rule. | §15.3 + D8/D9 (`Voided` reachable only from Draft/Quoted) + D68 (payment lines frozen after capture). |
 | **U17** | **Cash application always shows the unallocated remainder, and it must reach zero.** Over-applying an order is legal and is surfaced as *"creates a $250 account credit"* — never as an error, never as silent unapplied cash. | D68: the payment↔lines equality is checked at capture, and the negative order balance IS the credit. There is no "unapplied cash" concept to model, so the UI must not invent one. |
-| **U18** | **Origin is a first-class, filterable attribute of an order.** Staff-entered vs LXP checkout vs renewal-spawned vs migration is visible in the list, in the identity bar, and as a dashboard cut. | Amith 2026-07-29: LXP drives the engine and "we need to SEE them here." Also operationally necessary — a support call about a self-serve purchase needs the origin without inference. **Requires a schema addition; see §11.** |
+| **U18** | **Origin is a first-class, filterable attribute of an order.** Staff-entered vs LXP checkout vs renewal-spawned vs migration is visible in the list, in the identity bar, and as a dashboard cut. | 2026-07-29: LXP drives the engine and "we need to SEE them here." Also operationally necessary — a support call about a self-serve purchase needs the origin without inference. **Requires a schema addition; see §11.** |
 | **U19** | **Light and dark, both first-class, driven by MJ tokens only.** No hardcoded hex anywhere in app CSS. | MJ ships a full dark token set and a theme engine that re-tints brand overlays; hardcoding breaks org branding, not just dark mode. |
 | **U20** | **Keyboard is a designed surface, not an afterthought.** Fast entry is completable without the mouse: `/` focus search, `↵` commit the current step, `⌘↵` confirm, `⌘S` save draft, `⌥↑/↓` move between lines, `Esc` close any overlay. Shortcuts are *visible* in the footer strip, not hidden in a help modal. | The order taker is a repeat user doing the same six keystrokes hundreds of times a day. This is where perceived quality actually lives for the primary audience. |
 
@@ -310,7 +310,7 @@ will book at allocation, not capture (D66).
 
 The mockups use the **eight seeded scenarios** from `test-harnesses/seed-review-data.mjs`
 (documented in `docs/reviewing-the-data.md`) — real engine output, not invented numbers — inlined as
-plain JS objects in the mockup (per Amith: keep it simple, no fetch, opens from `file://`).
+plain JS objects in the mockup (keep it simple, no fetch, opens from `file://`).
 
 | # | Scenario | What it proves in the UI |
 |---|---|---|
@@ -328,7 +328,7 @@ different total than its mockup, one of them is wrong and it's worth finding out
 
 ---
 
-## 9a. Implementation architecture (CONFIRMED — Amith 2026-07-29)
+## 9a. Implementation architecture (CONFIRMED — 2026-07-29)
 
 ### Where code lives — four existing packages, no new ones
 
@@ -472,7 +472,7 @@ Named honestly, because each is a prerequisite the mockups will stub.
 5. **`IsOverdue` is view-computed** (D32) — fine, but the UI must not sort or filter on it as if it
    were a column without confirming the view exposes it.
 
-These are engine work, not UI work. Mockups stub them and annotate the call site, per Amith
+These are engine work, not UI work. Mockups stub them and annotate the call site, per design review
 2026-07-29: "stub out on mockups and otherwise where they would be called."
 
 ### One thing that landed while this was being written

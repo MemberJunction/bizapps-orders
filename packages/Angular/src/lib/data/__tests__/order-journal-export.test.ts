@@ -1,5 +1,5 @@
 /**
- * The accounting tab's Export (golive #371): By line exports one row per journal line, Rolled up one
+ * The accounting tab's Export: By line exports one row per journal line, Rolled up one
  * row per rollup row, and both follow the same As-of date and basis as the screen.
  */
 import { describe, expect, it } from 'vitest';

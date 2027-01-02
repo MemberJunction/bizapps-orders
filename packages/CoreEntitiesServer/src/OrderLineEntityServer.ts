@@ -33,16 +33,24 @@
 import {
     BaseEntity,
     BaseEntityResult,
+    CrossEntityPolicyEngine,
     EntityPermissionType,
     EntitySaveOptions,
+    IEntityDataProvider,
     IMetadataProvider,
     IRunViewProvider,
     LogError,
     RunView,
+    UserInfo,
     type DatabaseProviderBase,
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
+    type CrossEntityBatchItem,
+    type CrossEntityEvaluationScope,
+    type CrossEntityPolicyItemContext,
+    type CrossEntityPolicyVerdict,
+    type ICrossEntityPolicy,
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
@@ -50,6 +58,7 @@ import {
     HostOrderLineEditVeto,
     IsBooked,
     IsEditable,
+    IsFreeOrderFlag,
     LineGross,
     NetAfterDiscount,
     ORDER_LINE_MONEY_FIELDS,
@@ -69,17 +78,178 @@ import {
     WithdrawOutdatedConcessions,
     type OutdatedConcession,
 } from './LineConcessionWithdrawal.js';
-import { RequireUUID } from './sql-guards.js';
+import { RequireUUID, RequireUUIDs } from './sql-guards.js';
 import { DeleteComponentLines, DeleteOrderLineDependents, DraftCleanupUser } from './OrderLineDependents.js';
 
 const ORDER_LINE_ENTITY = 'MJ_BizApps_Orders: Order Lines';
+
+export interface OrderLineParentOrderFact {
+    ID: string;
+    Status: string | null;
+}
+
+export const PARENT_ORDER_CACHE_NAMESPACE = `entity:${ORDER_HEADER_ENTITY.toLowerCase()}:status`;
+
+function asMetadataProvider(provider: IEntityDataProvider | IMetadataProvider): IMetadataProvider {
+    return provider as IMetadataProvider;
+}
+
+function asRunViewProvider(provider: IEntityDataProvider | IMetadataProvider | IRunViewProvider): IRunViewProvider {
+    return provider as IRunViewProvider;
+}
+
+function parentOrderPartitionKey(orderHeaderId: string): string {
+    return orderHeaderId.trim().toLowerCase();
+}
+
+async function loadMemoizedParentOrder(
+    scope: CrossEntityEvaluationScope,
+    provider: IRunViewProvider,
+    contextUser: UserInfo | undefined,
+    orderHeaderId: string,
+): Promise<OrderLineParentOrderFact | null> {
+    const safeId = RequireUUID(orderHeaderId, 'OrderHeaderID');
+    return scope.GetOrLoad<OrderLineParentOrderFact | null>(
+        PARENT_ORDER_CACHE_NAMESPACE,
+        parentOrderPartitionKey(safeId),
+        async () => {
+            const rv = new RunView(provider);
+            const lookup = await rv.RunView<{ ID: string; Status: string }>(
+                {
+                    EntityName: ORDER_HEADER_ENTITY,
+                    ExtraFilter: `ID='${safeId}'`,
+                    Fields: ['ID', 'Status'],
+                    ResultType: 'simple',
+                },
+                contextUser,
+            );
+            const row = lookup?.Results?.[0];
+            if (!row) {
+                return null;
+            }
+            return {
+                ID: row.ID,
+                Status: row.Status ?? null,
+            };
+        },
+    );
+}
+
+async function prefetchParentOrders(
+    scope: CrossEntityEvaluationScope,
+    provider: IRunViewProvider,
+    contextUser: UserInfo | undefined,
+    orderHeaderIds: ReadonlyArray<string>,
+): Promise<void> {
+    const uniqueIds = Array.from(
+        new Set(orderHeaderIds.map((id) => id.trim()).filter((id) => id.length > 0)),
+    );
+    if (uniqueIds.length === 0) {
+        return;
+    }
+    const safeIds = RequireUUIDs(uniqueIds, 'OrderHeaderID');
+    const inClause = safeIds.map((id) => `'${id}'`).join(', ');
+    const rv = new RunView(provider);
+    const lookup = await rv.RunView<{ ID: string; Status: string }>(
+        {
+            EntityName: ORDER_HEADER_ENTITY,
+            ExtraFilter: `ID IN (${inClause})`,
+            Fields: ['ID', 'Status'],
+            ResultType: 'simple',
+        },
+        contextUser,
+    );
+    const byId = new Map<string, OrderLineParentOrderFact>();
+    for (const row of lookup?.Results ?? []) {
+        byId.set(row.ID.trim().toLowerCase(), {
+            ID: row.ID,
+            Status: row.Status ?? null,
+        });
+    }
+    for (const id of safeIds) {
+        const hit = byId.get(id.toLowerCase()) ?? null;
+        scope.Prime<OrderLineParentOrderFact | null>(
+            PARENT_ORDER_CACHE_NAMESPACE,
+            parentOrderPartitionKey(id),
+            hit,
+        );
+    }
+}
+
+async function evaluateOrderLineParentLock(
+    entity: OrderLineEntityServer,
+    scope: CrossEntityEvaluationScope,
+): Promise<CrossEntityPolicyVerdict> {
+    if (entity.IsSaved || entity.BypassBookedCheck) {
+        return { Allowed: true };
+    }
+    const orderHeaderId = entity.OrderHeaderID;
+    if (!orderHeaderId) {
+        return { Allowed: true };
+    }
+    const parent = await loadMemoizedParentOrder(
+        scope,
+        asRunViewProvider(scope.Provider),
+        scope.ContextUser,
+        orderHeaderId,
+    );
+    if (!parent?.Status || !IsBooked(parent.Status)) {
+        return { Allowed: true };
+    }
+    return {
+        Allowed: false,
+        FieldName: 'OrderHeaderID',
+        ErrorMessage:
+            'Order line cannot be added — the order is booked. Corrections to booked orders go through reversal orders.',
+    };
+}
+
+/**
+ * Transaction-memoized cross-entity policy for `MJ_BizApps_Orders: Order Lines` that caches
+ * parent `Order` (`MJ_BizApps_Orders: Order Headers`) status lookups across all lines in a save/batch.
+ */
+export const ORDER_LINE_CROSS_ENTITY_POLICY: ICrossEntityPolicy = {
+    PolicyKey: 'OrderLineParentOrderLockPolicy',
+    TargetEntityNames: [ORDER_LINE_ENTITY],
+    EvaluateBeforeSave: async (context: CrossEntityPolicyItemContext): Promise<CrossEntityPolicyVerdict> => {
+        return evaluateOrderLineParentLock(context.Entity as OrderLineEntityServer, context.Scope);
+    },
+    EvaluateBatch: async (
+        items: ReadonlyArray<CrossEntityBatchItem>,
+        scope: CrossEntityEvaluationScope,
+    ): Promise<Map<BaseEntity, CrossEntityPolicyVerdict>> => {
+        const out = new Map<BaseEntity, CrossEntityPolicyVerdict>();
+        if (items.length === 0) {
+            return out;
+        }
+        const parentIds = items
+            .map((item) => (item.Entity as OrderLineEntityServer).OrderHeaderID)
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+        await prefetchParentOrders(
+            scope,
+            asRunViewProvider(scope.Provider),
+            scope.ContextUser,
+            parentIds,
+        );
+        for (const item of items) {
+            out.set(item.Entity, await evaluateOrderLineParentLock(item.Entity as OrderLineEntityServer, scope));
+        }
+        return out;
+    },
+};
+
+export function registerOrderLineCrossEntityPolicy(): void {
+    CrossEntityPolicyEngine?.Instance?.RegisterPolicy(ORDER_LINE_CROSS_ENTITY_POLICY);
+}
+
+registerOrderLineCrossEntityPolicy();
 
 function money(value: number): number {
     return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 /**
- * The columns that set WHEN the thing is delivered rather than WHAT was sold (golive#322).
+ * The columns that set WHEN the thing is delivered rather than WHAT was sold.
  *
  * Kept beside the class rather than inline so the exemption below reads as a list someone may extend
  * deliberately, and so a reader can see at a glance how short it is.
@@ -104,7 +274,7 @@ function IsBlankValue(value: unknown): boolean {
 @RegisterClass(BaseEntity, ORDER_LINE_ENTITY)
 export class OrderLineEntityServer extends OrderLineEntity {
     /**
-     * Set only by bundle expansion, on the component lines it writes (bc-aidp-next-golive#292).
+     * Set only by bundle expansion, on the component lines it writes.
      *
      * TRANSIENT: not a column. A line with a `ParentOrderLineID` is a bundle
      * component, priced at its share of the bundle, and the concession confirm gate does not re-price
@@ -142,7 +312,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
             );
         }
 
-        // The GL dimension tag is a PAIR (golive #236). `CK_OrderLine_DimensionPair` already refuses
+        // The GL dimension tag is a PAIR. `CK_OrderLine_DimensionPair` already refuses
         // a half-set row, but a raw CHECK violation names the constraint rather than the field, and
         // arrives from inside the order's transaction after every other line has been written. Said
         // here, it names which half is missing while the caller can still fix it.
@@ -172,7 +342,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     /**
-     * A line flagged `PriceOverridden` has to say why (bc-aidp-next-golive#253 item 4).
+     * A line flagged `PriceOverridden` has to say why.
      *
      * The reason is the audit trail for a price that left the rules; without it the flag records that
      * a concession happened and nothing about it. Refused here, in validation, rather than by a
@@ -199,7 +369,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     /**
-     * A parent line is written by bundle expansion and nothing else (bc-aidp-next-golive#292).
+     * A parent line is written by bundle expansion and nothing else.
      *
      * The concession confirm gate skips a line with a `ParentOrderLineID`, because a bundle component
      * is priced at its share of the bundle rather than at a concession. Set by an API caller on an
@@ -224,7 +394,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     }
 
     /**
-     * Ask whoever else has a stake in this line whether it may change (bc-aidp-next-golive#206 item 1).
+     * Ask whoever else has a stake in this line whether it may change.
      *
      * COVERS EDITS, NOT JUST CREATES. `refuseNewLineOnBookedOrder` above returns early on `IsSaved`,
      * because Orders' own booked rule is about ADDING to a booked order. A deal lock is not: a line
@@ -240,18 +410,18 @@ export class OrderLineEntityServer extends OrderLineEntity {
         if (!veto || !this.OrderHeaderID || this.BypassExternalEditVeto) return;
 
         /**
-         * A SERVICE PERIOD IS NOT WHAT WAS SOLD (bc-aidp-next-golive#322).
+         * A SERVICE PERIOD IS NOT WHAT WAS SOLD.
          *
          * The lock's own refusal says it: "before changing what was sold". Service dates are the
          * coverage WINDOW, not the thing — the product, quantity and price are untouched.
          *
          * Why it matters rather than being a nicety: `ConfirmEligibility` refuses to confirm a line
          * whose product has `RequiresServicePeriod` until it has BOTH a start and an end. Sales can
-         * state a term START on a deal line (golive#32) and nothing else — `DealLine` carries no date
+         * state a term START on a deal line and nothing else — `DealLine` carries no date
          * columns at all — so the end can only be set on the order. With the lock covering every
          * field, a perfectly ordinary Won deal could not have its order confirmed without reopening
          * the deal, setting the dates and closing it again. That reopen is itself now refused for the
-         * confirm (golive#323), so the workaround was getting narrower, not wider.
+         * confirm, so the workaround was getting narrower, not wider.
          *
          * NARROWED TO FILLING A BLANK. Only a save whose every dirty field is one of those two columns
          * AND was empty beforehand is exempt; correcting a date that is already set still meets the
@@ -349,7 +519,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
      *
      * What runs as whom. The caller's own right to delete the line is checked first, and the veto has
      * already answered; the dependents then go as the system user, for the reason
-     * `DraftCleanupUser` gives (golive #461: the business roles hold no Delete on those rows). The
+     * `DraftCleanupUser` gives. The
      * line itself is deleted as the caller.
      *
      * A bundle line takes the lines beneath it, children first, each with its own rows
@@ -429,6 +599,13 @@ export class OrderLineEntityServer extends OrderLineEntity {
 
     /** Set by OrderEntityServer when saving lines as part of an order graph save/booking. */
     public BypassBookedCheck = false;
+
+    /**
+     * Set by OrderEntityServer when preparing/saving lines of an order so `computeTotals` knows
+     * whether the parent order is a free order without an extra database read. When `undefined`
+     * (standalone line save), `PrepareForSave()` reads `OrderHeader.IsFreeOrder` from the database.
+     */
+    public ParentIsFreeOrder?: boolean;
 
     /**
      * Set by Orders' OWN writers, so an external freeze does not stop Orders' bookkeeping.
@@ -540,7 +717,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
         if (!dirty.every((f) => SERVICE_PERIOD_FIELDS.includes(f.Name))) return false;
 
         /**
-         * FILLING A BLANK, NOT CHANGING A DATE (review on golive#322).
+         * FILLING A BLANK, NOT CHANGING A DATE (review on tracking issue).
          *
          * The exemption exists because a date that was never set cannot be set anywhere else: Sales
          * states only a term START on a deal line, so the END arrives blank and the order is the only
@@ -568,17 +745,34 @@ export class OrderLineEntityServer extends OrderLineEntity {
      */
     private async storedOrderStatus(): Promise<string | null> {
         if (!this.OrderHeaderID) return null;
+        const scope = CrossEntityPolicyEngine.Instance.ResolveScope(
+            asMetadataProvider(this.ProviderToUse),
+            this.ContextCurrentUser,
+            this.TransactionGroup,
+        );
+        const parent = await loadMemoizedParentOrder(
+            scope,
+            asRunViewProvider(this.ProviderToUse),
+            this.ContextCurrentUser,
+            this.OrderHeaderID,
+        );
+        return parent?.Status ?? null;
+    }
+
+    /** Whether the persisted parent order is a free order, read only on standalone line saves. */
+    private async storedOrderIsFreeOrder(): Promise<boolean> {
+        if (!this.OrderHeaderID) return false;
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
-        const lookup = await rv.RunView<{ ID: string; Status: string }>(
+        const lookup = await rv.RunView<{ ID: string; IsFreeOrder: boolean | number | null }>(
             {
                 EntityName: ORDER_HEADER_ENTITY,
                 ExtraFilter: `ID='${RequireUUID(this.OrderHeaderID, 'OrderHeaderID')}'`,
-                Fields: ['ID', 'Status'],
+                Fields: ['ID', 'IsFreeOrder'],
                 ResultType: 'simple',
             },
             this.ContextCurrentUser,
         );
-        return lookup?.Results?.[0]?.Status ?? null;
+        return IsFreeOrderFlag(lookup?.Results?.[0]?.IsFreeOrder);
     }
 
     /**
@@ -597,12 +791,13 @@ export class OrderLineEntityServer extends OrderLineEntity {
      */
     public async PrepareForSave(): Promise<void> {
         await this.stampCompanyFromProduct();
-        this.computeTotals();
+        const isFreeOrder = this.ParentIsFreeOrder ?? (await this.storedOrderIsFreeOrder());
+        this.computeTotals(isFreeOrder);
     }
 
     /**
      * Set by `OrderEntityServer` around its own write of this line: it checks the order's concessions itself,
-     * once the discount rows are written too, and not at all while confirming (golive #511).
+     * once the discount rows are written too, and not at all while confirming.
      */
     public ConcessionsCheckedByOrder = false;
 
@@ -746,7 +941,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
     /**
      * Derived from the product while the order is open — plan D6 — and kept once it is booked.
      *
-     * A BOOKED LINE KEEPS THE COMPANY IT WAS SOLD UNDER (golive #262). Tax obligations are counted
+     * A BOOKED LINE KEEPS THE COMPANY IT WAS SOLD UNDER. Tax obligations are counted
      * per selling company from confirmed orders, and the invoice renders from this column. Re-deriving
      * it on every save meant that moving a product to another company and then touching an old
      * confirmed line moved that sale too, leaving nothing on the order to say who actually made it.
@@ -756,7 +951,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
      * The status is only read when the product's company actually differs from the line's, so the
      * common save — nothing moved — costs no extra query.
      *
-     * A PRODUCT THIS PROCESS HAS NOT CACHED IS RELOADED, NOT SKIPPED (golive #301). Returning on a
+     * A PRODUCT THIS PROCESS HAS NOT CACHED IS RELOADED, NOT SKIPPED. Returning on a
      * cache miss left `CompanyID` null for any product written outside this process after it
      * started, and the save failed on "Company cannot be null", which names neither the product nor
      * the cache. `RequireProduct` reloads the catalog once and throws naming the product if it is
@@ -779,7 +974,7 @@ export class OrderLineEntityServer extends OrderLineEntity {
         this.CompanyID = product.CompanyID;
     }
 
-    private computeTotals(): void {
+    private computeTotals(isFreeOrder = false): void {
         // ROUND THE DISCOUNT TO ITS COLUMN'S SCALE FIRST, and store the rounded value.
         //
         // `DiscountPct` is `DECIMAL(7,4)`. Computing with an unrounded rate and storing a rounded one
@@ -813,6 +1008,19 @@ export class OrderLineEntityServer extends OrderLineEntity {
         // total, respect the rule the trigger already states: once booked, these
         // columns are history, not a derivation.
         if (this.JournalEntryID) return;
+
+        // A FREE ORDER keeps engine catalog UnitPrice (and ExtendedAmount) with a 100% discount
+        // (DiscountPct = 1) so the GL books gross Sales and offsetting Sales Discounts at $0 AR
+        // and $0 billed total (inventory & COGS accounting will be added when inventory exists).
+        if (isFreeOrder) {
+            this.DiscountPct = 1;
+            this.DiscountAmount = 0;
+            this.LineTax = 0;
+            this.ChargeAmount = 0;
+            this.LineTotalNet = 0;
+            this.LineTotalGross = 0;
+            return;
+        }
 
         const pct = Math.round((this.DiscountPct ?? 0) * 1e4) / 1e4;
         if (pct !== (this.DiscountPct ?? 0)) this.DiscountPct = pct;
@@ -869,5 +1077,5 @@ export function MarkAsOrdersOwnWrite(line: unknown): void {
 
 /** Tree-shaking anchor — call from the server bootstrap so @RegisterClass is retained. */
 export function LoadOrderLineEntityServer(): void {
-    // intentionally empty
+    registerOrderLineCrossEntityPolicy();
 }

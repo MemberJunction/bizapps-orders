@@ -40,7 +40,7 @@ import {
 } from '@mj-biz-apps/orders-entities';
 
 // The date arithmetic for a stated period lives in the shared package, so the order screen reads
-// the same months confirm does (golive #338). Re-exported for callers that import it from here.
+// the same months confirm does. Re-exported for callers that import it from here.
 export { MonthsCovered, WholeMonthsBetween } from '@mj-biz-apps/orders-entities';
 
 /** The rules row, as plain data. */
@@ -88,6 +88,8 @@ export interface ExistingSubscription {
     BeneficiaryPersonID?: string | null;
     /** End of the latest term, if any. */
     LatestTermEnd?: Date | null;
+    /** True when the latest term was immediately canceled (cut short rather than running to EndDate). */
+    LatestTermCanceled?: boolean;
     LatestTermNumber?: number | null;
     /** The gateway's id when a payment gateway bills it (E2b): another order must not change it unseen. */
     ProviderSubscriptionID?: string | null;
@@ -119,7 +121,7 @@ export interface SubscriptionDecision {
     /** The first term to create; absent only when Action = 'Reject'. Always `Terms[0]`. */
     Term?: PlannedTerm;
     /**
-     * Every term this purchase buys, in order (golive #338). One, unless the line states an end past
+     * Every term this purchase buys, in order. One, unless the line states an end past
      * the first term: then one term per type term length (a year on an annual type) up to the stated
      * end, the last one partial when the length does not divide evenly. Absent only when
      * Action = 'Reject'.
@@ -133,7 +135,7 @@ export interface SubscriptionDecision {
     EndOverrideIgnored?: boolean;
     /**
      * Set when the coverage follows a stated end and its length differs from what the type's rules
-     * compute (golive #338): the length in months, and the type's term length. A length other than
+     * compute: the length in months, and the type's term length. A length other than
      * the type's is sold under an exception, so confirm raises it for finance review.
      */
     StatedLength?: { Months: number; TypeMonths: number };
@@ -243,7 +245,7 @@ export interface CancellationDecision {
 
 /**
  * Coverage a holder already has for ANOTHER band of the same subscription family, overlapping the
- * term a line is about to create (golive #276).
+ * term a line is about to create.
  *
  * The dedupe lookup matches on `ProductID`, so a different band of one offering is invisible to
  * `ConcurrencyMode`. `Product.SubscriptionFamilyID` names the bands that belong together, and this
@@ -369,7 +371,7 @@ export interface SubscriptionPurchaseContext {
      */
     RequestedStartDate?: Date | null;
     /**
-     * The last day of coverage stated on the order line (golive #338). Absent, the type's rules
+     * The last day of coverage stated on the order line. Absent, the type's rules
      * decide the end, exactly as before.
      *
      * Present, the coverage runs to it: a length shorter than the type's term is one short term, and
@@ -383,7 +385,7 @@ export interface SubscriptionPurchaseContext {
     RequestedEndDate?: Date | null;
     /**
      * What the line says to do when the subscriber already holds this product
-     * (`OrderLine.SubscriptionAction`, golive #299). Absent or null, `ConcurrencyMode` decides.
+     * (`OrderLine.SubscriptionAction`). Absent or null, `ConcurrencyMode` decides.
      *
      * `CreateNew` starts a separate subscription on the line's own dates: a second seat, a second
      * site, a separate program. A `RejectDuplicate` type still refuses it — the line cannot
@@ -395,7 +397,7 @@ export interface SubscriptionPurchaseContext {
     /**
      * A renewal the payment gateway already charged for (E4, `SanctionGatewayRenewal`). It always
      * continues the subscription it names: an active one is extended, a lapsed or cancelled one is
-     * reactivated (never a second subscription, Andrew's rule), and either way the new term starts the
+     * reactivated (never a second subscription, this rule), and either way the new term starts the
      * day after the last one ended, because that is the period the gateway was paid for.
      */
     GatewayRenewal?: boolean;
@@ -409,7 +411,7 @@ function money(v: number): number {
  * The last day of coverage a decision buys: the end of its last term. Null for a rejection.
  *
  * Use this, not `Term.EndDate`, wherever the question is "how long is this line covered": a line that
- * states an end past the first term buys several terms (golive #338).
+ * states an end past the first term buys several terms.
  */
 export function CoverageEndOf(decision: SubscriptionDecision): Date | null {
     const terms = decision.Terms ?? (decision.Term ? [decision.Term] : []);
@@ -450,7 +452,7 @@ function daysBetween(a: Date, b: Date): number {
 
 /**
  * The months a line's price covers, when that line bought earlier terms as well as the one starting
- * on `termStart`; null when it bought only that term or states no period (golive #338).
+ * on `termStart`; null when it bought only that term or states no period.
  *
  * A line stating 24 months on a 12-month type buys two terms, and its price covers both. A line
  * whose period starts on the term's own start bought that term alone, whatever its length, so its
@@ -631,7 +633,7 @@ export class SubscriptionBehavior {
 
     /**
      * The last day of coverage the line asks for, or null when it states no end or one the coverage
-     * cannot use (golive #338).
+     * cannot use.
      *
      * Taken as given when the term starts where the line said it would. When existing coverage moved
      * the start, the stated length is kept and measured from the new start: whole months stay whole
@@ -650,7 +652,7 @@ export class SubscriptionBehavior {
     }
 
     /**
-     * Coverage from `start` through `coverageEnd`, as terms (golive #338): the first term as the type
+     * Coverage from `start` through `coverageEnd`, as terms: the first term as the type
      * computes it (`firstEnd`), then one term per type term length, each cut at `coverageEnd`. A
      * stated end inside the first term makes a single short term.
      *
@@ -836,7 +838,7 @@ export class SubscriptionBehavior {
         // second purchase follows the concurrency rule as it would for a live one (#737). Treating
         // it as lapsed reactivated it with a term over the same window and a second Active grant.
         const covering = isActive || this.CanceledCoverageRunning(ctx);
-        // The line's own answer, when it gives one (golive #299). Before this the type's rule was
+        // The line's own answer, when it gives one. Before this the type's rule was
         // the only answer, so every same-product purchase under `ExtendExisting` became the next
         // term and started a year late.
         if (!ctx.IsRenewal && ctx.RequestedAction === 'CreateNew') {
@@ -883,7 +885,7 @@ export class SubscriptionBehavior {
      */
     protected CanceledCoverageRunning(ctx: SubscriptionPurchaseContext): boolean {
         const existing = ctx.Existing;
-        if (!existing || existing.Status !== 'Canceled' || !existing.LatestTermEnd) return false;
+        if (!existing || existing.Status !== 'Canceled' || !existing.LatestTermEnd || existing.LatestTermCanceled) return false;
         return utcDay(existing.LatestTermEnd).getTime() >= ctx.PurchaseDate.getTime();
     }
 
@@ -950,7 +952,7 @@ export class SubscriptionBehavior {
     }
 
     /**
-     * Whether a line may create coverage that overlaps another band of its family (golive #276).
+     * Whether a line may create coverage that overlaps another band of its family.
      *
      * The type's `ConcurrencyMode` already answers "may this holder have two concurrent
      * subscriptions", so it answers this too — a second band IS a second concurrent subscription.
@@ -1023,7 +1025,7 @@ export class SubscriptionBehavior {
     //
     // The mechanics of a cancellation already work: a reversal order line with a negative quantity
     // produces mirrored journal entries through the ordinary booking path (D16). What was missing is
-    // the POLICY — and the raw mechanic is terrible data entry. Amith's case: a subscription running
+    // the POLICY — and the raw mechanic is terrible data entry. Canonical case: a subscription running
     // 1/1-12/31, cancelled on 7/1, needs a line of quantity -0.5. The user should pick a DATE; the
     // engine derives the fraction. That is what this computes.
 
@@ -1356,7 +1358,7 @@ export function SubscriptionTypeRulesFrom(row: SubscriptionTypeRules): Subscript
 
 /**
  * Which subscription type a product actually uses at confirm. Lives in orders-entities so the
- * screens that decide whether a line is a subscription apply the same rule (golive #339).
+ * screens that decide whether a line is a subscription apply the same rule.
  */
 export { ResolveSubscriptionTypeID } from '@mj-biz-apps/orders-entities';
 

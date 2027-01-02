@@ -1,5 +1,5 @@
 /**
- * Withdraws a Price or Scope concession that an edit to its draft line has put out of date (golive #511).
+ * Withdraws a Price or Scope concession that an edit to its draft line has put out of date.
  *
  * A concession is approved at a value. When the line is edited afterwards:
  *

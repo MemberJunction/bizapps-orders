@@ -96,7 +96,7 @@ export class ProductPromosPanel extends BaseFormPanel<mjBizAppsOrdersProductEnti
     // That query is also what drives the rail badge — a section that sees no fields reports
     // no required-and-empty count before a save and claims none of the field-named errors
     // after a failed one, so Accounting never badged even while CompanyID and
-    // RevenueRecognitionTypeID sat empty and red (golive #255).
+    // RevenueRecognitionTypeID sat empty and red.
     //
     // This used to keep its fields in the widget so the panel could never hide-when-empty
     // and take the GL links with it. That is not a risk: IsTaxable is a NOT NULL bit and
@@ -117,7 +117,7 @@ export class ProductPromosPanel extends BaseFormPanel<mjBizAppsOrdersProductEnti
                 [FormContext]="FormContext"
                 (Navigate)="FormComponent.OnFormNavigate($event)">
                 <!-- Read mode shows the name resolved by id, the value the header shows, instead of
-                     the record's virtual name, which can lag the id (bc-aidp-next-golive#436). -->
+                     the record's virtual name, which can lag the id. -->
                 @if (EditMode) {
                     <mj-form-field
                         [Record]="Record"
@@ -176,7 +176,7 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
         slot: 'after-related',
         sortKey: 50,
         contributionKey: 'fulfillment',
-        // Status, AvailableFrom and AvailableTo moved to the Lifecycle panel (golive#433);
+        // Status, AvailableFrom and AvailableTo moved to the Lifecycle panel;
         // SuccessorProductID stays here. The Details panel claims `catalogLifecycle`.
     },
 })
@@ -185,7 +185,7 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
     selector: 'mjo-product-fulfillment-panel',
     // The mj-form-fields are declared HERE, not inside the widget, so
     // mj-collapsible-panel's @ContentChildren hide-when-empty check can see them.
-    // The widget is the card shell and projects them. See golive#184.
+    // The widget is the card shell and projects them. See tracking issue.
     template: `
         <mj-collapsible-panel
             SectionKey="fulfillment"
@@ -224,6 +224,14 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
                 <mj-form-field
                     [Record]="Record"
                     [ShowLabel]="true"
+                    FieldName="EditionNumber"
+                    Type="number"
+                    [EditMode]="EditMode"
+                    [FormContext]="FormContext">
+                </mj-form-field>
+                <mj-form-field
+                    [Record]="Record"
+                    [ShowLabel]="true"
                     FieldName="SuccessorProductID"
                     Type="textbox"
                     [EditMode]="EditMode"
@@ -232,6 +240,13 @@ export class ProductAccountingPanel extends BaseFormPanel<mjBizAppsOrdersProduct
                     (Navigate)="FormComponent.OnFormNavigate($event)">
                 </mj-form-field>
             </bizapps-product-fulfillment-widget>
+            @if (Record.IsSaved && (Record.EditionNumber != null || Record.SuccessorProductID)) {
+                <div style="margin-top: 16px;">
+                    <orders-product-edition-chain
+                        [RootProductID]="Record.ID">
+                    </orders-product-edition-chain>
+                </div>
+            }
         </mj-collapsible-panel>
     `,
 })
@@ -241,7 +256,7 @@ export class ProductFulfillmentPanel extends BaseFormPanel<mjBizAppsOrdersProduc
  * Details: the selling company, Status, the availability window and IsSellableNew.
  *
  * Status decides whether a product is sellable: the deal and order pickers show Active products
- * only. It sat under Fulfillment, where nobody looked for it (golive#433), then in a Lifecycle
+ * only. It sat under Fulfillment, where nobody looked for it, then in a Lifecycle
  * panel of its own. It now sits with the company and the dates in one Details panel, directly
  * under the header. The header's Draft banner activates in one click; this is where any other
  * status is set.
@@ -268,7 +283,7 @@ export class ProductFulfillmentPanel extends BaseFormPanel<mjBizAppsOrdersProduc
 @Component({
     standalone: false,
     selector: 'mjo-product-details-panel',
-    // Declared directly under mj-collapsible-panel so its hide-when-empty check sees them (golive#184).
+    // Declared directly under mj-collapsible-panel so its hide-when-empty check sees them.
     template: `
         <!--
             SectionKey is NOT "details": the form hides every section whose key a panel claims, and
@@ -300,7 +315,7 @@ export class ProductFulfillmentPanel extends BaseFormPanel<mjBizAppsOrdersProduc
                 (Navigate)="FormComponent.OnFormNavigate($event)">
             </mj-form-field>
             <!-- Off for products kept for existing orders, imports and renewals: the add-product
-                 pickers stop offering them, and pricing still accepts them (golive#360). -->
+                 pickers stop offering them, and pricing still accepts them. -->
             <mj-form-field
                 [Record]="Record"
                 [ShowLabel]="true"
@@ -348,7 +363,7 @@ export class ProductDetailsPanel extends BaseFormPanel<mjBizAppsOrdersProductEnt
     selector: 'mjo-product-subscriptions-panel',
     // The mj-form-fields are declared HERE, not inside the widget, so
     // mj-collapsible-panel's @ContentChildren hide-when-empty check can see them.
-    // The widget is the card shell and projects them. See golive#184.
+    // The widget is the card shell and projects them. See tracking issue.
     template: `
         <mj-collapsible-panel
             SectionKey="subscriptions"
@@ -368,7 +383,7 @@ export class ProductDetailsPanel extends BaseFormPanel<mjBizAppsOrdersProductEnt
                     (Navigate)="FormComponent.OnFormNavigate($event)">
                 </mj-form-field>
                 <!-- Bands of one offering share a family, so confirm can tell a different band
-                     from a new subscription (golive #276). -->
+                     from a new subscription. -->
                 <mj-form-field
                     [Record]="Record"
                     [ShowLabel]="true"

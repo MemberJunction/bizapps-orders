@@ -52,7 +52,7 @@
  *   ach-settlement             money that arrives days late, and can leave again (D77/D78/D80)
  *   embedded-payment-detail    PaymentDetail as an owner-held 1:1 embed (D38/D39)
  *   payment-schedule           instalments on the order: tie, issue, per-instalment rollup and ageing (D85–D88)
- *   schedule-replace           an order's schedule set from a list: invoiced rows kept, tie enforced (golive #290)
+ *   schedule-replace           an order's schedule set from a list: invoiced rows kept, tie enforced
  *   payment-deposit            cash ahead of billing is a deposit, and only the operation issues (D91)
  *   contract-reversal          reversing a scheduled order: withdraw, credit back, or refuse (D92 §6)
  *   concessions                concessions valued in any form, approved before the customer sees them
@@ -144,6 +144,9 @@ export * from './checks/term-extension.checks.js';
 export * from './checks/amount-change.checks.js';
 export * from './checks/term-shift.checks.js';
 export * from './checks/billcom-rail.checks.js';
+export * from './checks/free-orders.checks.js';
+export * from './checks/shipping.checks.js';
+export * from './checks/standing-orders.checks.js';
 
 /**
  * Tree-shake guard. Importing this module registers the bundles; calling this makes that

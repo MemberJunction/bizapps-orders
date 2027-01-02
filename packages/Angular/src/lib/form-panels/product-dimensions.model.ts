@@ -1,6 +1,6 @@
 /**
  * Pure helper for resolving direct + inherited Dimension Defaults for a Product or Product Category
- * form's Dimensions section (golive #568).
+ * form's Dimensions section.
  */
 import { Today } from '@mj-biz-apps/orders-entities';
 import type { MJODimensionOption } from '../data/orders-queries';
@@ -145,7 +145,7 @@ export function FilterDimensionValuesForCompany(
 
 /**
  * True when an active, sellable product lacks an active `PRODUCT` dimension default (direct or
- * inherited), which would cause its orders to be refused at confirm (golive #568).
+ * inherited), which would cause its orders to be refused at confirm.
  */
 export function IsMissingProductDimensionDefault(
     rows: readonly ResolvedDimensionRow[],

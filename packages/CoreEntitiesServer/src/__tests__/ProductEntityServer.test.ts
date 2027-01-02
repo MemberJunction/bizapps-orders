@@ -6,7 +6,7 @@ import { ProductEntityServer } from '../SubscriptionFamilyRules';
 
 /**
  * Registered on the server, `ProductEntityServer` replaces `ProductEntity` for every product created
- * there. It must keep `ProductEntity`'s type defaults (golive #277), or an import, integration or
+ * there. It must keep `ProductEntity`'s type defaults, or an import, integration or
  * script that sets only the product type saves with no revenue recognition type and fails.
  */
 describe('ProductEntityServer', () => {

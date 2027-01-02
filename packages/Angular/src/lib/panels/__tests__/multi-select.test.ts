@@ -19,35 +19,35 @@ function picker(options: MJOMultiSelectOption[], selected: string[] = []): { p: 
 }
 
 const OPTIONS: MJOMultiSelectOption[] = [
-    { Value: 'bc', Text: 'Blue Cypress', Count: 12 },
-    { Value: 'ci', Text: 'Cimatri', Count: 3 },
-    { Value: 'sp', Text: 'SoundPost', Count: 7 },
+    { Value: 'ns', Text: 'Northstar', Count: 12 },
+    { Value: 'hl', Text: 'Harborlight', Count: 3 },
+    { Value: 'wc', Text: 'Wavecrest', Count: 7 },
 ];
 
 describe('mjo-multi-select', () => {
     it('reads "All" with nothing ticked, the name with one, and "n of m" with several', () => {
         expect(picker(OPTIONS).p.Summary).toBe('All');
-        expect(picker(OPTIONS, ['ci']).p.Summary).toBe('Cimatri');
-        expect(picker(OPTIONS, ['ci', 'sp']).p.Summary).toBe('2 of 3');
+        expect(picker(OPTIONS, ['hl']).p.Summary).toBe('Harborlight');
+        expect(picker(OPTIONS, ['hl', 'wc']).p.Summary).toBe('2 of 3');
     });
 
     it('ticking adds to the selection and unticking removes, without mutating the input', () => {
-        const { p, emitted } = picker(OPTIONS, ['bc']);
-        p.Toggle('ci', true);
-        p.Toggle('bc', false);
-        expect(emitted).toEqual([['bc', 'ci'], []]);
-        expect(p.Selected).toEqual(['bc']);
+        const { p, emitted } = picker(OPTIONS, ['ns']);
+        p.Toggle('hl', true);
+        p.Toggle('ns', false);
+        expect(emitted).toEqual([['ns', 'hl'], []]);
+        expect(p.Selected).toEqual(['ns']);
     });
 
     it('a tick without a stated direction flips the value', () => {
-        const { p, emitted } = picker(OPTIONS, ['bc']);
-        p.Toggle('bc');
-        p.Toggle('sp');
-        expect(emitted).toEqual([[], ['bc', 'sp']]);
+        const { p, emitted } = picker(OPTIONS, ['ns']);
+        p.Toggle('ns');
+        p.Toggle('wc');
+        expect(emitted).toEqual([[], ['ns', 'wc']]);
     });
 
     it('Clear emits an empty selection only when something was ticked', () => {
-        const a = picker(OPTIONS, ['bc']);
+        const a = picker(OPTIONS, ['ns']);
         a.p.Clear();
         expect(a.emitted).toEqual([[]]);
         const b = picker(OPTIONS);
@@ -56,9 +56,9 @@ describe('mjo-multi-select', () => {
     });
 
     it('the search narrows the list by name, case-insensitively, and leaves the selection alone', () => {
-        const { p, emitted } = picker(OPTIONS, ['bc']);
-        p.Filter = 'SOUND';
-        expect(p.FilteredOptions.map((o) => o.Value)).toEqual(['sp']);
+        const { p, emitted } = picker(OPTIONS, ['ns']);
+        p.Filter = 'WAVE';
+        expect(p.FilteredOptions.map((o) => o.Value)).toEqual(['wc']);
         p.Filter = '';
         expect(p.FilteredOptions).toHaveLength(3);
         expect(emitted).toEqual([]);
@@ -68,7 +68,7 @@ describe('mjo-multi-select', () => {
         const { p } = picker(OPTIONS);
         p.Toggle();
         expect(p.IsOpen).toBe(true);
-        p.Filter = 'bl';
+        p.Filter = 'no';
         p.Toggle();
         expect(p.IsOpen).toBe(false);
         expect(p.Filter).toBe('');

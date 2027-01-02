@@ -99,7 +99,7 @@ describe('BizAppsEventOrderLineFormComponent.LineEvent', () => {
     });
 });
 
-describe('Event Order Line attendee picker (bc-aidp-next-golive#372)', () => {
+describe('Event Order Line attendee picker', () => {
     it('renders the attendee as the fast party picker in the form edit mode', () => {
         const html = readFileSync(
             join(here, '../lib/custom/EventOrderLine/event-order-line-form.component.html'),

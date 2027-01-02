@@ -49,7 +49,7 @@ export interface DisplayLadderRow extends LadderRow {
 
 /** The whole document, ready for a template that does no arithmetic of its own. */
 export interface DisplayInvoice extends Omit<InvoiceDocument, 'Rows' | 'Ladder' | 'Payments' | 'Revisions'> {
-    /** The document's revisions with their dates formatted (golive #221). */
+    /** The document's revisions with their dates formatted. */
     Revisions: Array<NonNullable<InvoiceDocument['Revisions']>[number] & { DateText: string }>;
     /** The latest revision's date, formatted, or null when the document was never revised. */
     RevisedOnText: string | null;

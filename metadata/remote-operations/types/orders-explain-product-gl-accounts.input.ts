@@ -2,7 +2,7 @@
  * Input for `Orders.ExplainProductGLAccounts`.
  *
  * Which GL account each role books to for one product, and where in the walk (product, category
- * and its parents, product type, company) each comes from (golive#439). Read-only.
+ * and its parents, product type, company) each comes from. Read-only.
  *
  * NO import statements — definitions are emitted verbatim.
  */

@@ -26,7 +26,7 @@
  *
  * `overdue.test.ts` asserts the two agree on the same rows, which is the part that can be mechanised.
  *
- * ## Which day is "due" — the next unpaid instalment's (AIDP-24)
+ * ## Which day is "due" — the next unpaid instalment's
  *
  * An order billed in instalments is overdue when ANY unpaid instalment is past due, which is the same
  * as saying its EARLIEST unpaid instalment is. So the day this rule reads is the order's
@@ -132,7 +132,7 @@ export function OverdueSQL(alias: string, dueDateExpression: string = `${alias}.
  *
  * Stated once because two readers need it and must agree. `vwOrderHeaders.NextDueDate` is the
  * earliest due date among these rows ({@link OverdueViewSQL}), and the aging screens split an
- * order's balance across the same rows (bc-aidp-next-golive#481). If each typed its own list, an
+ * order's balance across the same rows. If each typed its own list, an
  * instalment could make an order overdue and yet not appear in its aging, or the reverse.
  *
  * `Paid`, `Canceled` and `WrittenOff` rows owe nothing; a `Scheduled` row counts although it is not
@@ -151,7 +151,7 @@ export function UnpaidInstalmentClauses(alias?: string): string[] {
  * `overdue.test.ts` asserts the newest one still matches, so the predicate cannot be retyped by hand.
  *
  * Two joins, one per rule: `nd` (CROSS APPLY) is the next unpaid instalment's due date, falling back
- * to the header's own (AIDP-24); `bt` (CROSS JOIN) is the business day from bizapps-common's
+ * to the header's own; `bt` (CROSS JOIN) is the business day from bizapps-common's
  * `fnBusinessToday()` (#168). An order without a schedule reads exactly as it always did.
  */
 export function OverdueViewSQL(): string {

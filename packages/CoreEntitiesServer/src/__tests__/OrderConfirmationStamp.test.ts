@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { OrderEntityServer } from '../OrderEntityServer.js';
 
 /**
- * WHO CONFIRMED THE ORDER is written by the booking save, from the save's context user (golive #279).
+ * WHO CONFIRMED THE ORDER is written by the booking save, from the save's context user.
  *
  * The finance exception review refuses to let a person clear an exception raised against an order
  * they booked, so the confirmer has to be the principal the save ran as, never a value on the

@@ -1,6 +1,6 @@
 /**
  * @fileoverview "The customer already holds this product" — the lookup behind the extend-or-new
- * question on a subscription line (golive #299, #318).
+ * question on a subscription line.
  *
  * At confirm, a subscription line whose subscriber already holds a live subscription to the product
  * follows the type's `ConcurrencyMode`, and under `ExtendExisting` it becomes the next term and
@@ -32,7 +32,7 @@ const SUBSCRIPTION_TYPE_ENTITY = 'MJ_BizApps_Orders: Subscription Types';
 
 /**
  * The subscription statuses that count as "the customer already holds this": every sold
- * subscription that has not ended (golive #339). `Canceled` ended it and `Migrated` moved it to another
+ * subscription that has not ended. `Canceled` ended it and `Migrated` moved it to another
  * subscription; every other status (`Active`, `Trialing`, `Paused`) is still held.
  *
  * Start date does not matter. A subscription sold to start next month is `Active` from the day it
@@ -124,7 +124,7 @@ export interface ExtendChoiceText {
 
 /**
  * Wording for the "extend" answer that says what the server will do with it. A next term reads as
- * "Renew" (golive #480): that is finance's word for continuing a subscription. It is priced as the
+ * "Renew": that is finance's word for continuing a subscription. It is priced as the
  * line states, without the renewal increase a spawned renewal order takes.
  */
 export function ExtendChoiceTextFor(holding: ExistingHolding, purchaseDay: Date): ExtendChoiceText {
@@ -186,7 +186,7 @@ export interface UnansweredHeldLine {
 }
 
 /**
- * The confirm's refusal for lines that have not answered extend-or-new (golive #467). Without an
+ * The confirm's refusal for lines that have not answered extend-or-new. Without an
  * answer the subscription type's rule decides, and under `ExtendExisting` that moves the line to the
  * next term, a year or more after the dates entered, with nothing said before confirm.
  *
@@ -452,7 +452,7 @@ async function heldSubscriptionsFor(rv: RunView, asked: readonly AskedLine[], us
             OrderBy: '__mj_CreatedAt DESC',
             Fields: ['ID', 'SubscriptionNumber', 'Status', 'ProductID', 'HolderOrganizationID', 'BeneficiaryPersonID'],
             ResultType: 'simple',
-            // The confirm refuses on this read (golive #467), so the entity's view row cap must not
+            // The confirm refuses on this read, so the entity's view row cap must not
             // decide which held subscriptions it sees: another product's rows could crowd out the one
             // that matters.
             IgnoreMaxRows: true,

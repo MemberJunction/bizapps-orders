@@ -1,14 +1,14 @@
 /**
- * OrderConcession server subclass — values a concession and decides who may approve it (golive #222).
+ * OrderConcession server subclass — values a concession and decides who may approve it.
  *
  * RECORDING ONE. The requester states what was given — the line, or the term and the days added — and
  * why. Everything else is derived here and whatever the caller sent is overwritten: the order it
  * belongs to, its value at the arrangement's own rate, the order's net total, the share the order's
- * concessions now come to of the order at its catalog prices (golive #494), the requester, and its status. Within the
+ * concessions now come to of the order at its catalog prices, the requester, and its status. Within the
  * requester's `SalesAuthority` it is Approved on save; outside it, it is Pending, stamped with the
  * active ConcessionLimit rule whose role decides it. A requester who holds that role approves their
  * own, and the record shows that it went through the rule rather than through their authority — unless
- * the Orders setting `ConcessionSelfApprovalEscalation` is set (bc-aidp-next-golive#320). Then it is Pending
+ * the Orders setting `ConcessionSelfApprovalEscalation` is set. Then it is Pending
  * for the next approver up that the setting names (the order company's CFO approver, or a role's holders),
  * only they decide it, and when no one other than the requester is there it is refused.
  *
@@ -21,7 +21,7 @@
  * holder of the rule's role, with an optional note. A different concession is a new record: withdraw
  * the earlier one and record again.
  *
- * AN APPROVED DURATION CONCESSION EXTENDS ITS TERM (golive #221). It is checked when recorded and applied in
+ * AN APPROVED DURATION CONCESSION EXTENDS ITS TERM. It is checked when recorded and applied in
  * the approval's own transaction by ./TermExtension.ts: the term's end, the recognition schedule, access and an
  * acknowledgment task for accounting. If the extension cannot be applied, the approval does not happen.
  *
@@ -49,7 +49,7 @@
  * or escalate it to the ConcessionLimit tier it meets (`EscalateShift`), whose role then decides it. ./TermShift.ts
  * applies it in the approval's own transaction and raises the acknowledgment task, so it gets no second one.
  *
- * A LINE WHOSE PRODUCT ALWAYS NEEDS APPROVAL (golive #281) is valued like any other Price or Scope concession, at
+ * A LINE WHOSE PRODUCT ALWAYS NEEDS APPROVAL is valued like any other Price or Scope concession, at
  * zero when it gives nothing away against an engine price, and always goes to the approval tier it meets: the
  * requester's own authority never approves it, and the requester cannot decide it. The confirm gate holds the order
  * until one is Approved (./ConcessionGate.ts).
@@ -62,27 +62,27 @@
  * requester's authority, and the requester cannot decide it. The confirm gate accepts the order while an approved
  * one's facts match the order's (./ConcessionGate.ts check 5).
  *
- * ITS APPROVERS ARE TOLD (golive #274). A Pending concession raises its own approval task in the tasks
+ * ITS APPROVERS ARE TOLD. A Pending concession raises its own approval task in the tasks
  * app, assigned to the rule's role holders, in the same transaction as the row. Deciding it on this record,
  * or withdrawing it, closes that task.
  *
- * ITS SIGNED AMENDMENT IS RECORDED AFTERWARDS (golive #268). `SignedAmendmentReference` says where the customer's
+ * ITS SIGNED AMENDMENT IS RECORDED AFTERWARDS. `SignedAmendmentReference` says where the customer's
  * signed contract amendment is kept. It is the one column of a decided concession that may change, and only on an
  * Approved one: the amendment is usually signed after the approval. The shared view "Concessions: Approved, No
  * Signed Amendment" lists the approved concessions still without one.
  *
- * A REFERRAL PROGRAM APPROVES ITS OWN (golive #268). A referral's earned time is added to the next term, on the
+ * A REFERRAL PROGRAM APPROVES ITS OWN. A referral's earned time is added to the next term, on the
  * renewal order, never to the current one: extending the current term re-cuts recognition already scheduled and can
  * change a renewal invoice already sent. A Duration concession that names an active `ReferralProgram` of the order's
  * company, extends a term bought by a renewal line, and adds no more than the program's `DaysPerReferral` is
  * Approved by the program, with no Sales Authority and no approver. One that adds more, or names an inactive
  * program, is routed like any other. Naming a program on a term that is not a renewal is refused.
  *
- * ACCOUNTING IS TOLD OF EVERY APPROVAL (golive #268). Any concession reaching Approved, on the requester's authority
+ * ACCOUNTING IS TOLD OF EVERY APPROVAL. Any concession reaching Approved, on the requester's authority
  * or by a decision, raises accounting's acknowledgment task in the same transaction (./ConcessionAcknowledgment.ts).
  * A term extension raises its own, with the re-cut schedule. Withdrawing the concession closes its task.
  *
- * WITHDRAWING ONE (golive #403). Setting Status to Withdrawn takes a concession back and keeps it on the
+ * WITHDRAWING ONE. Setting Status to Withdrawn takes a concession back and keeps it on the
  * order as a record, stamped with who withdrew it and when; it then counts toward nothing (the share check,
  * the confirm gate, the order's totals). A Pending concession can be withdrawn, and so can an Approved one
  * while its order is not confirmed and it names no booked term: nothing was applied for it yet, and the
@@ -163,6 +163,7 @@ import {
     ProductsRequiringSaleApproval,
 } from './ConcessionGate.js';
 import { ApplyAmountChange, CheckAmountChange, NextCreditMemoNumber, type ApprovedAmountChange } from './AmountChange.js';
+import { SafeReadNoticeField, SendApprovalOutcomeNotice } from './ApprovalOutcomeNotices.js';
 import { ORDER_CONCESSION_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
 import { RaiseConcessionAcknowledgment } from './ConcessionAcknowledgment.js';
 import { ApplyTermsChange, CheckTermsChange } from './PaymentTermsChange.js';
@@ -299,7 +300,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                 );
             });
         }
-        // An approved Duration concession IS the term extension (golive #221): it applies in the same
+        // An approved Duration concession IS the term extension: it applies in the same
         // transaction as the approval, so a concession is never Approved on a term it did not extend.
         const deciding = !recording && this.GetFieldByName('Status')?.Dirty === true;
         const extending = this.DeliveryForm === 'Duration' && this.Status === 'Approved' && (recording || deciding);
@@ -315,7 +316,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         // A decision made through the task leaves the task to the tasks app, which closes it itself.
         const closing =
             deciding && !this.DecidedThroughTask && (this.Status === 'Approved' || this.Status === 'Rejected') ? this.Status : null;
-        // Every other approval is acknowledged by accounting too (golive #268); an extension's, a shift's and an
+        // Every other approval is acknowledged by accounting too; an extension's, a shift's and an
         // amount change's own task carries its schedule.
         const acknowledging =
             this.Status === 'Approved' &&
@@ -330,8 +331,9 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                 return false;
             }
         }
+        let saved: boolean;
         if (extending || changingTerms || shifting || addingSeats || changingAmount || closing || acknowledging) {
-            return this.withApprovalTask(recording ? 'create' : 'update', () => super.Save(options), async (ctx) => {
+            saved = await this.withApprovalTask(recording ? 'create' : 'update', () => super.Save(options), async (ctx) => {
                 // Closed first: closing completes every open task linked to the concession, and the acknowledgment
                 // raised below must stay open.
                 if (closing) await CloseConcessionTasks(this.ID, this.OrderHeaderID, closing, ctx);
@@ -359,8 +361,30 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
                     );
                 }
             });
+        } else {
+            saved = await super.Save(options);
         }
-        return super.Save(options);
+        // Requester-only outcome notification for direct in-app decisions (task-driven decisions notify in ConcessionApprovalListener).
+        if (saved && closing && this.ContextCurrentUser) {
+            const computedValue = SafeReadNoticeField(() => this.ComputedValue);
+            await SendApprovalOutcomeNotice(
+                {
+                    Kind: 'OrderConcession',
+                    RecordID: this.ID,
+                    Decision: closing,
+                    RequestedByUserID: SafeReadNoticeField(() => this.RequestedByUserID),
+                    DecidedByUserID: SafeReadNoticeField(() => this.DecidedByUserID) ?? this.ContextCurrentUser.ID,
+                    DecidedByName: this.ContextCurrentUser.Name ?? this.ContextCurrentUser.Email ?? null,
+                    DecisionNotes: SafeReadNoticeField(() => this.DecisionNotes),
+                    OrderHeaderID: SafeReadNoticeField(() => this.OrderHeaderID),
+                    OrderNumber: SafeReadNoticeField(() => this.OrderHeader),
+                    Amount: computedValue != null ? Number(computedValue) : null,
+                    DeliveryForm: SafeReadNoticeField(() => this.DeliveryForm),
+                },
+                this.ContextCurrentUser,
+            );
+        }
+        return saved;
     }
 
     private asApprovedFacts() {
@@ -463,7 +487,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     private approvingRole: string | null = null;
     /** How this concession changes its term's dates, set when a Duration concession is valued. */
     private termDateChange: TermDateChange | null = null;
-    /** Set when a Price or Scope concession is valued on a line whose product always needs approval (golive #281). */
+    /** Set when a Price or Scope concession is valued on a line whose product always needs approval. */
     private saleApprovalRequired = false;
     /** The line that bought the term a Duration concession extends, set when it is valued. */
     private extendedLine: LineRow | null = null;
@@ -484,12 +508,12 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
 
     /**
      * Set only by `WithdrawOutdatedConcessions`, when an edit to a draft line leaves this Price or Scope
-     * concession no longer matching what the line gives away (golive #511): why, for the record and its task.
+     * concession no longer matching what the line gives away: why, for the record and its task.
      */
     public LineEditWithdrawalReason: string | null = null;
 
     /**
-     * A concession's requester may withdraw it without the right to update concessions (golive #403), so a role
+     * A concession's requester may withdraw it without the right to update concessions, so a role
      * that records concessions but cannot edit them can still replace one. Only a withdrawal is let through:
      * `saveWithdrawal` refuses one that changes anything but the status, before this check runs.
      */
@@ -526,7 +550,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         // Kept beside the approver's own note: without it, an approval someone gave is gone with no explanation.
         if (reason) this.DecisionNotes = [this.DecisionNotes?.trim(), reason].filter(Boolean).join('\n');
         return this.withApprovalTask('update', () => super.Save(options), async (ctx) => {
-            // A Pending concession's approval task, or an approved one's acknowledgment task (golive #268).
+            // A Pending concession's approval task, or an approved one's acknowledgment task.
             // A line edit runs inside the line's or order's own save, so the order header is not saved again here.
             if (reason) await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx, false, reason);
             else await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx);
@@ -580,7 +604,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         // A draft-line removal runs inside the order's own save, so the order header is not saved again here.
         const releaseOrder = !this.WithdrawWithDraftLine;
         return this.withApprovalTask('delete', () => super.Delete(options), async (ctx) => {
-            // A Pending concession's approval task, or an approved one's acknowledgment task (golive #268).
+            // A Pending concession's approval task, or an approved one's acknowledgment task.
             await CloseConcessionTasks(id, orderHeaderID, 'Withdrawn', ctx, releaseOrder);
             await UnlinkConcession(id, ctx);
         });
@@ -649,7 +673,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
         }
 
         // Measured against the order as it stands, with every concession on it still Pending or Approved.
-        // The share is of the order at its catalog prices, before anything was given away (golive #494).
+        // The share is of the order at its catalog prices, before anything was given away.
         const net = await OrderNetTotal(this.OrderHeaderID, [], this.provider(), user);
         const catalog = await OrderCatalogTotal(this.OrderHeaderID, [], this.provider(), user);
         const others = await OrderConcessionTotal(this.OrderHeaderID, this.provider(), user);
@@ -685,7 +709,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
             }
         }
 
-        // The share limit is the one this order earns: mix tiers raise it by the order's product types (golive #281).
+        // The share limit is the one this order earns: mix tiers raise it by the order's product types.
         const authority = await ApplyShareLimitMixTiers(
             await LoadConcessionAuthority(user.ID, this.provider(), user),
             this.OrderHeaderID,
@@ -741,7 +765,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
 
     /**
      * Who decides a concession its requester would otherwise decide as a holder of `roleID`
-     * (bc-aidp-next-golive#320): null when `ConcessionSelfApprovalEscalation` is unset or the requester does not
+     *: null when `ConcessionSelfApprovalEscalation` is unset or the requester does not
      * hold the role, else the escalation's approvers or why there are none.
      */
     private async selfApprovalEscalation(roleID: string, user: UserInfo): Promise<SelfApprovalEscalationResult | null> {
@@ -1074,7 +1098,7 @@ export class OrderConcessionEntityServer extends mjBizAppsOrdersOrderConcessionE
     private async valueLinePrice(user: UserInfo): Promise<ConcessionValuation | string> {
         const line = await this.requireLine(user);
         if (typeof line === 'string') return line;
-        // A manual discount held for approval is part of what the line gives away (golive #328).
+        // A manual discount held for approval is part of what the line gives away.
         const held = await HeldManualDiscounts(line.OrderHeaderID, this.provider(), user);
         const concession = await LinePriceConcessionFor(
             { ...line, HeldDiscount: held.get(line.ID.toLowerCase()) ?? 0 },

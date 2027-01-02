@@ -31,10 +31,10 @@
  *   LS16 …but an org's Holder subscription bought with no contact is found when a re-order names one
  *   LS17 …only when the org is stated: an org inferred from the person's employer is not the holder
  *   LS18 a subscription sold to start in the future counts as held: the deal line's lookup and the
- *        close's unanswered-line check both find it (golive #339)
+ *        close's unanswered-line check both find it
  *   LS19 a paused subscription counts as held; a canceled one does not
  *   LS20 a product that inherits its subscription type from its product type is a subscription to
- *        the close's unanswered-line check, as it is at confirm (golive #339)
+ *        the close's unanswered-line check, as it is at confirm
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  */
@@ -944,7 +944,7 @@ LineSubscriberChecks.push({
 
 LineSubscriberChecks.push({
   Id: "line-subscriber.LS21",
-  Name: "LS21: confirm refuses a line for a held product until it says extend or new (golive #467)",
+  Name: "LS21: confirm refuses a line for a held product until it says extend or new",
   RequiresMutation: true,
   Fn: async (ctx) =>
     InRolledBackTransaction(ctx, async () => {

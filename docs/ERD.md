@@ -1759,7 +1759,7 @@ show either, and code that ignores them will fail at runtime rather than at comp
 | `OrderLine` | `trg_OrderLine_RollupTotals` | The order's `TotalGross`, `Balance` and `FulfillmentStatus`, and its instalment rollups, are recomputed from the lines by the database, so a client cannot supply a total that disagrees with what was booked. |
 | `OrderLineProgressMeasurement` | `trg_OrderLineProgressMeasurement_Immutable` | A posted progress observation cannot be changed or deleted (51030), and nothing may promote a Draft one to Posted (51031): `Orders.RecordProgress` writes a row Posted in the same transaction as its journal entry. A correction is a new observation that supersedes the old one. |
 | `PaymentDetail` | `trg_PaymentDetail_Immutable` | Once written, an instrument's company, payment type, provider customer and instrument references, brand, last four, expiry, bank name, routing and account tails, reference number and stored-value account cannot change (51009). Not covered: `HolderName`, `BankAccountType`, `InstrumentDate`, `PaymentProviderID`, `SourceCustomerPaymentMethodID`, `SourceOrderHeaderID` and `Notes`. The trigger fires on UPDATE only; the foreign keys from a payment, an order or a saved method keep a referenced detail from being deleted. |
-| `PaymentHeader` | `trg_PaymentHeader_ImmutableAfterCapture` | Captured money is frozen. A captured payment cannot be deleted (51004), its amount, fees, type, receiving company and customer cannot change (51005), its date changes only while none of its journal entries is batched or posted (51033, bc-aidp-next-golive#448), a set `JournalEntryID` is never cleared or replaced (51006), and its status cannot go back (51007). |
+| `PaymentHeader` | `trg_PaymentHeader_ImmutableAfterCapture` | Captured money is frozen. A captured payment cannot be deleted (51004), its amount, fees, type, receiving company and customer cannot change (51005), its date changes only while none of its journal entries is batched or posted (51033), a set `JournalEntryID` is never cleared or replaced (51006), and its status cannot go back (51007). |
 | `PaymentHeader` | `trg_PaymentHeader_RollupTotals` | A payment status change (Pending to Captured, say) changes what counts as paid, so the orders its lines touch are recomputed. |
 | `PaymentLine` | `trg_PaymentLine_ImmutableAfterCapture` | Once its payment is captured, an applied payment line cannot be deleted (51010), and its amount, order and order line cannot change (51011); the instalment it names (`OrderHeaderPaymentScheduleID`) is not covered. A set `BookedAt` is never cleared or replaced (51012). |
 | `PaymentLine` | `trg_PaymentLine_RollupTotals` | The order's `AmountPaid` and `Balance`, and its instalments', are recomputed from the lines of its captured payments. |
@@ -1818,5 +1818,37 @@ the diagram alone will be misled.
 | A company on `OrderHeader` alone | `OrderLine.CompanyID` | A single order legitimately sells products from several companies; a header-only company makes that unrepresentable and puts the wrong company on the ledger. |
 | An order reference on accounting's journal entry | `LinkedEntityID`/`LinkedRecordID` | Accounting must not reference its dependents. The polymorphic pair lets a journal entry name its origin without accounting knowing orders exists. |
 | A contract link on `OrderHeader` | Nowhere in orders | Orders knows nothing of bizapps-contracts, which does not depend on orders either. Terms agreed in a contract arrive stated on the order, as rungs 1 and 2 of the terms walk (§6). |
+
+---
+
+## 9. Omnibus Addendum — Free Orders, Shipping Engine & Standing Orders (`V202612311300` & `V202612311400`)
+
+The tables and columns below extend the schema above (re-run `gen-erd.mjs` on the next full DB snapshot to fold them into the auto-generated counts):
+
+- **Free Orders:** `OrderHeader.IsFreeOrder BIT NOT NULL DEFAULT 0`, `OrderHeader.FreeOrderReason NVARCHAR(500) NULL` (100% giveaway discount GL booking; inventory & COGS accounting intentionally deferred until BizApps Inventory exists).
+- **Shipping Engine (`V202612311300`):** 6 tables (`ShippingProvider`, `ShippingProviderAccount`, `OrderShipment`, `OrderShipmentLine`, `ShipmentEventType`, `OrderShipmentEvent`) + `OutboundEvent.OrderShipmentID` (`ShipmentStatusChanged`).
+- **Standing Orders (`V202612311400`):** `Product.EditionNumber INT NULL` + 3 tables (`StandingOrder`, `StandingOrderLine`, `StandingOrderFulfillment` with `UQ_StandingOrderFulfillment_Line_Product`).
+
+```mermaid
+erDiagram
+    ShippingProvider ||--o{ ShippingProviderAccount : "ShippingProviderID"
+    ShippingProviderAccount ||--o{ OrderShipment : "ShippingProviderAccountID"
+    OrderHeader ||--o{ OrderShipment : "OrderHeaderID"
+    OrderShipment ||--o{ OrderShipmentLine : "OrderShipmentID"
+    OrderLine ||--o{ OrderShipmentLine : "OrderLineID"
+    OrderShipment ||--o{ OrderShipmentEvent : "OrderShipmentID"
+    ShipmentEventType ||--o{ OrderShipmentEvent : "ShipmentEventTypeID"
+    OrderShipment ||--o{ OutboundEvent : "OrderShipmentID"
+
+    Product ||--o| Product : "SuccessorProductID (EditionNumber)"
+    StandingOrder ||--o{ StandingOrderLine : "StandingOrderID"
+    StandingOrderLine ||--o{ StandingOrderFulfillment : "StandingOrderLineID"
+    Product ||--o{ StandingOrderLine : "TrackedProductID"
+    Product ||--o{ StandingOrderFulfillment : "FulfilledProductID"
+    OrderHeader ||--o{ StandingOrderFulfillment : "OrderHeaderID"
+    OrderLine ||--o{ StandingOrderFulfillment : "OrderLineID"
+    CustomerPaymentMethod ||--o{ StandingOrder : "CustomerPaymentMethodID"
+    PaymentTermsType ||--o{ StandingOrder : "PaymentTermsTypeID"
+```
 
 <!-- generated by test-harnesses/gen-erd.mjs — do not hand-edit -->

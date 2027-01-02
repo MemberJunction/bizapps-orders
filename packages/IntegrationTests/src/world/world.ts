@@ -31,6 +31,21 @@ export interface WorldState {
     PaymentTypeIDs: Map<string, string>;
     ProductTypeIDs: Record<string, string>;
     Event: { StartsAt: Date; EndsAt: Date };
+    /** Seeded ShippingProviderAccount IDs keyed by code/role (`Manual`, `FedExSandbox`). */
+    ShippingProviderAccounts: Record<string, string>;
+    /** Seeded multi-edition product chain (`PUB-GUIDE-ED1 -> ED2 -> ED3` and `LAB-COMP-ED1 -> ED2`). */
+    EditionChains: {
+        StandardsManual: [string, string, string];
+        LabCompendium: [string, string];
+    };
+    /** Seeded StandingOrder fixtures across all 3 mutually exclusive payment modes (`Free`, `SavedCard`, `InvoiceTerms`). */
+    StandingOrders: {
+        Free: string;
+        SavedCard: string;
+        InvoiceTerms: string;
+        PaymentTermsNet30ID: string;
+        SavedCardMethodID: string;
+    };
 }
 
 let current: WorldState | undefined;

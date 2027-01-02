@@ -16,7 +16,19 @@
  * resolves by key — but that is a different package (`accounting-server`, wired up by the host app's
  * resolver paths) and is unaffected by how this one is imported.
  */
-import { BaseRemotableOperation, IMetadataProvider, LogStatus, Metadata, UserInfo } from '@memberjunction/core';
+import {
+    AppCapabilityRegistry,
+    BaseRemotableOperation,
+    DefineCapabilityContract,
+    IMetadataProvider,
+    LogStatus,
+    Metadata,
+    RemoteOpInvokeOptions,
+    RemoteOpResult,
+    UserInfo,
+    type CapabilityContract,
+    type IAppCapabilityProvider,
+} from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import { AccountingEngineBase, pickActiveLinkIndex } from '@mj-biz-apps/accounting-engine-base';
 import { GLAccountResolver, type LinkedAccountHit, type ResolverEntityIDs } from './GLAccountResolver.js';
@@ -91,7 +103,7 @@ export interface AccountingEngineSurface {
      */
     /**
      * The company whose books `companyId` uses: a Division, Department or Branch walks up to the
-     * first company above it of any other type (golive #313). Throws, naming the company, when the
+     * first company above it of any other type. Throws, naming the company, when the
      * walk finds no parent, a parent with no profile, or a loop.
      */
     LegalEntityFor(companyId: string): string;
@@ -108,7 +120,7 @@ export interface AccountingEngineSurface {
 /** MJ entity ID for a name, with an error that says which name failed rather than `undefined`. */
 export function EntityIDFor(name: string): string {
     // EntityByName, not Entities.find: it is case- and trim-insensitive and O(1), and it side-steps
-    // the global-provider footgun in code paths that were handed a provider (Marcelo, PR #15).
+    // the global-provider footgun in code paths that were handed a provider (PR #15).
     const entity = new Metadata().EntityByName(name);
     if (!entity) {
         throw new Error(`Entity '${name}' not found in metadata. Has CodeGen run for this schema?`);
@@ -210,7 +222,7 @@ export async function BuildGLAccountResolver(
 }
 
 /**
- * The legal-entity lookup `PaymentAllocationFactory` compares companies through (golive #313): two
+ * The legal-entity lookup `PaymentAllocationFactory` compares companies through: two
  * companies on the same books settle each other's receivables directly, with no Due To / Due From.
  */
 export async function BuildLegalEntityLookup(
@@ -313,7 +325,7 @@ export async function SubmitJournalEntryDrafts(
     return payload;
 }
 
-// ─── Finance exception review (golive #279) ─────────────────────────────────────────────────────
+// ─── Finance exception review ─────────────────────────────────────────────────────
 //
 // Accounting owns the review list, its types and their thresholds; orders only raises into it. Both
 // operations are resolved by key through the class factory, like `SubmitJournalEntryDrafts`, so
@@ -357,14 +369,113 @@ export interface RaiseFinanceExceptionsOutcome {
     Errors?: Array<{ Index?: number; Code: string; Message: string }>;
 }
 
+export interface CreateJournalEntriesCapabilityInput {
+    Drafts: ReadonlyArray<object>;
+}
+
+export interface GetFinanceExceptionTypesCapabilityInput {
+    Codes?: string[];
+}
+
+export interface GetFinanceExceptionTypesCapabilityOutput {
+    Success: boolean;
+    Types: FinanceExceptionTypeInfo[];
+    Errors?: Array<{ Code: string; Message: string }>;
+}
+
+export interface RaiseFinanceExceptionsCapabilityInput {
+    Exceptions: FinanceExceptionToRaise[];
+}
+
+export const ACCOUNTING_CREATE_JOURNAL_ENTRIES_CAPABILITY: CapabilityContract<
+    CreateJournalEntriesCapabilityInput,
+    CreateJournalEntriesOutcome
+> = DefineCapabilityContract<CreateJournalEntriesCapabilityInput, CreateJournalEntriesOutcome>(
+    'Accounting.CreateJournalEntries',
+    1,
+    'Create and optionally post accounting journal entries from order and payment drafts',
+);
+
+export const ACCOUNTING_GET_FINANCE_EXCEPTION_TYPES_CAPABILITY: CapabilityContract<
+    GetFinanceExceptionTypesCapabilityInput,
+    GetFinanceExceptionTypesCapabilityOutput
+> = DefineCapabilityContract<GetFinanceExceptionTypesCapabilityInput, GetFinanceExceptionTypesCapabilityOutput>(
+    'Accounting.GetFinanceExceptionTypes',
+    1,
+    'Read active finance exception type definitions and thresholds',
+);
+
+export const ACCOUNTING_RAISE_FINANCE_EXCEPTIONS_CAPABILITY: CapabilityContract<
+    RaiseFinanceExceptionsCapabilityInput,
+    RaiseFinanceExceptionsOutcome
+> = DefineCapabilityContract<RaiseFinanceExceptionsCapabilityInput, RaiseFinanceExceptionsOutcome>(
+    'Accounting.RaiseFinanceExceptions',
+    1,
+    'Raise finance exception rows into accounting review queue',
+);
+
+class CapabilityBackedAccountingOperation<TInput, TOutput> extends BaseRemotableOperation<TInput, TOutput> {
+    public readonly OperationKey: string;
+    private readonly _capabilityProvider: IAppCapabilityProvider<TInput, TOutput>;
+
+    public constructor(operationKey: string, capabilityProvider: IAppCapabilityProvider<TInput, TOutput>) {
+        super();
+        this.OperationKey = operationKey;
+        this._capabilityProvider = capabilityProvider;
+    }
+
+    public override async Execute(
+        input: TInput,
+        options: RemoteOpInvokeOptions = {},
+    ): Promise<RemoteOpResult<TOutput>> {
+        try {
+            let resolvedProvider = options.provider;
+            if (!resolvedProvider) {
+                try {
+                    resolvedProvider = Metadata.Provider;
+                } catch {
+                    resolvedProvider = undefined;
+                }
+            }
+            const output = await this._capabilityProvider.Execute(input, {
+                Provider: resolvedProvider as IMetadataProvider,
+                ContextUser: options.user ?? new UserInfo(),
+            });
+            return {
+                Success: true,
+                Output: output,
+            };
+        } catch (err) {
+            return {
+                Success: false,
+                ErrorMessage: err instanceof Error ? err.message : String(err),
+            };
+        }
+    }
+}
+
 /**
  * The accounting operation registered under `key`, or a throw naming `what` could not be done.
+ *
+ * Checks {@link AppCapabilityRegistry} first so cross-OpenApp capability providers registered via
+ * `@RegisterAppCapability` or `AppCapabilityRegistry.Instance.Register(...)` are resolved
+ * directly, then falls back to `MJGlobal.Instance.ClassFactory.TryCreateInstance`.
  *
  * `TryCreateInstance`, not `CreateInstance`: for an unregistered key `CreateInstance` hands back a
  * hollow `BaseRemotableOperation` rather than null, so a null check alone would never fire and the
  * call would route with no operation key.
  */
 export function ResolveAccountingOperation<I, O>(key: string, what: string): BaseRemotableOperation<I, O> {
+    const registry = AppCapabilityRegistry?.Instance;
+    if (registry && typeof DefineCapabilityContract === 'function') {
+        const contract = DefineCapabilityContract<I, O>(key, 1);
+        if (registry.IsRegistered(contract)) {
+            const capabilityProvider = registry.Resolve<I, O>(contract);
+            if (capabilityProvider) {
+                return new CapabilityBackedAccountingOperation<I, O>(key, capabilityProvider);
+            }
+        }
+    }
     const resolved = MJGlobal.Instance.ClassFactory.TryCreateInstance<BaseRemotableOperation<I, O>>(BaseRemotableOperation, key);
     const op = resolved.Resolved ? resolved.Instance : null;
     if (!op) {
@@ -443,7 +554,7 @@ export async function RaiseFinanceExceptions(
     return payload;
 }
 
-// ─── Payment date correction (bc-aidp-next-golive#448) ──────────────────────────────────────────
+// ─── Payment date correction ──────────────────────────────────────────
 //
 // A captured payment's journal entries take its date. When finance corrects that date, accounting
 // moves the entries with it while none is batched, and refuses once one is. Resolved by key like the

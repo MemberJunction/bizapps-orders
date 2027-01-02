@@ -5,7 +5,7 @@
     @ContentChildren(MjFormFieldComponent), and a content query cannot see across a
     component view boundary. While the mj-form-fields lived in this template the panel
     counted zero fields, treated the section as non-field content, and kept the shell —
-    which is the bare "Subscription Management" header reported in golive#184. Declaring
+    which is the bare "Subscription Management" header reported in tracking issue. Declaring
     them in the panel's template and projecting them here keeps this card's chrome and
     lets MJ's existing hide-when-empty logic see them.
 -->

@@ -1,6 +1,6 @@
 /*
  * The GL account cards: the chrome the product form's Accounting tab and the New product dialog
- * (golive#434) both put around the accounts-in-use and product-link panels. The panels render
+ * both put around the accounts-in-use and product-link panels. The panels render
  * their own header and table inside a `.mjo-acct-card`; these rules reach them through ::ng-deep
  * from whichever component hosts them, so every host shows them the same way.
  */

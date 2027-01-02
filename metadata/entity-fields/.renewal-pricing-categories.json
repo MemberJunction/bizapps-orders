@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "The renewal repricing inputs (bc-aidp-next-golive#304) sit with each entity's other renewal",
+      "The renewal repricing inputs sit with each entity's other renewal",
       "and default settings: on a subscription beside AutoRenew and RenewalLeadDays, on a product with",
       "its subscription type, on a category with its other defaults, and on the company policy with",
       "its pricing policies."

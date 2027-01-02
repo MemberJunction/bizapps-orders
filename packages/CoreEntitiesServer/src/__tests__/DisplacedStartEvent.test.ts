@@ -1,5 +1,5 @@
 /**
- * The record a confirm leaves when an extension displaces a line's stated start — golive #299.
+ * The record a confirm leaves when an extension displaces a line's stated start — tracking issue.
  *
  * Before this the displaced date reached only the server log, so the order screen could not say
  * why a line's dates changed. These pin what is recorded, and that the order screen's reader
@@ -95,7 +95,7 @@ describe('DisplacedStartEventData', () => {
         });
     });
 
-    it('records the stated end, so the notice can name the end the stated length keeps (golive #338)', () => {
+    it('records the stated end, so the notice can name the end the stated length keeps', () => {
         const start = utc('2026-10-01');
         const end = utc('2027-03-31');
         const decision = new SubscriptionBehavior().Decide({

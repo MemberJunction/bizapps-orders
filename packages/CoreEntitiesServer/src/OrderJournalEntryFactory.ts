@@ -57,7 +57,7 @@
  * Plan D31 — DIMENSIONS. Each line's tags ride onto every JE line the line produces, so
  * departmental/segment reporting survives into the ledger and through batch summarization. Two
  * sources feed them: the `OrderLineDimension` child rows, and the single tag stated on the line
- * itself (`OrderLine.DimensionID` / `.DimensionValueID`, golive #236) — see `MergeLineDimensions`
+ * itself (`OrderLine.DimensionID` / `.DimensionValueID`) — see `MergeLineDimensions`
  * for which wins where they name the same axis.
  *
  * NEGATIVE QUANTITIES are the reversal mechanism (plan D16) — they flow through the same
@@ -71,6 +71,7 @@
 import { IMetadataProvider, IRunViewProvider, RunView, UserInfo } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import {
+    IsFreeOrderFlag,
     LineGross,
     LoadOrdersEngine,
     OrdersEngine,
@@ -430,7 +431,7 @@ export class OrderJournalEntryFactory {
          * Recognition entries anchor to the TERM — the release is caused by time passing over that
          * coverage period. The booking entry stays on the line: that is caused by the sale. A line
          * that states an end past its first term has several terms, each with its own schedule
-         * (golive #338).
+         *.
          */
         termsByLine?: Map<string, ReadonlyArray<{ ID: string; StartDate: Date; EndDate: Date; Amount: number }>>,
         /** Months per recognition slice, per line, from the subscription type's cadence (D45). */
@@ -466,6 +467,14 @@ export class OrderJournalEntryFactory {
                     `totals with them, or those lines' balances are wrong.`,
             );
         }
+
+        // Free orders (IsFreeOrder = true) keep engine catalog UnitPrice with DiscountPct = 1
+        // (100% discount) and LineTotalNet = 0. They flow through the standard booking path below:
+        //   · UpFront lines with a SalesDiscounts GL account book Dr Sales Discounts / Cr Sales
+        //     for the gross giveaway value, with $0 AR (AR line is zero and dropped).
+        //   · Lines without a SalesDiscounts GL account, or Deferred lines at $0 net, emit zero
+        //     entries cleanly via the zero-line filter.
+        //   · Inventory & COGS accounting will be added once inventory tracking exists.
 
         const products = await this.loadProducts(lines.map((l) => l.ProductID));
         const giftCardTypeIDs = await this.loadGiftCardTypeIDs();
@@ -584,7 +593,7 @@ export class OrderJournalEntryFactory {
         if (!product) {
             throw new Error(`Order line ${line.ID} references product ${line.ProductID}, which was not found.`);
         }
-        // Named in each entry's description so accounting's batch view shows whose order it is (bc-aidp-next-golive#452).
+        // Named in each entry's description so accounting's batch view shows whose order it is.
         const customer = CustomerPart(OrderCustomerName(order));
 
         const typeDefault = OrdersEngine.Instance.ProductTypeByID(product.ProductTypeID)?.DefaultRevenueRecognitionTypeID;
@@ -742,7 +751,7 @@ export class OrderJournalEntryFactory {
             scheduledOrigin && stagesReleases
                 ? this.stagedEarnedThrough(revRec, line, scheduledOrigin, effectiveDate, recognitionMonths)
                 : 0;
-        // EARNED AHEAD OF BILLED IS REFUSED HERE TOO (Andrew, #237 third pass). The line-save refusal
+        // EARNED AHEAD OF BILLED IS REFUSED HERE TOO (#237 third pass). The line-save refusal
         // reads stored RecognizedToDate, which staged releases do not advance, so on a subscription
         // it always sees zero. Counting the staged-earned figure catches a skipped due instalment
         // before the memo clamps to zero and the whole-order cancel withdraws the instalment that
@@ -810,14 +819,14 @@ export class OrderJournalEntryFactory {
         // A deferred driver needs nothing here: its staged releases below already debit Deferred
         // and credit Sales on their own dates, and they are untouched by the schedule.
         if (isScheduled && !revRec.IsDeferred) {
-            // ── RULE 2 (D92), Andrew's Scenario 3: an up-front line on a scheduled company ──
+            // ── RULE 2 (D92), Scenario 3: an up-front line on a scheduled company ──
             //
             // The product is delivered at booking, so its revenue is EARNED now whatever the
             // billing schedule says — `Cr Sales` for the whole of it. The debit is what changes:
             // rule 2 relieves the line's Deferred balance first (what confirm has just billed for
             // it, from the instalments already due) and opens Unbilled Receivable for the rest.
             // That remainder is earned money we are not yet allowed to invoice, which is the one
-            // case where confirmation legitimately debits a contract asset — Andrew's design and
+            // case where confirmation legitimately debits a contract asset — The design and
             // #225's earlier D89 behaviour agree here, for once.
             //
             // BilledToDate IS ZERO HERE ON A FIRST CONFIRM, and that is correct rather than a
@@ -825,7 +834,7 @@ export class OrderJournalEntryFactory {
             // these same totals, so issuing first would price the invoice's contra split against a
             // total this booking is about to change. The two entries therefore arrive in the order
             // a person would write them: earn the revenue into Unbilled, then convert the part just
-            // invoiced into a receivable. Andrew's Scenario 3 end balances come out the same; only
+            // invoiced into a receivable. Scenario 3 end balances come out the same; only
             // the intermediate legs differ from his single-entry table.
             //
             // On a RE-confirm, or any later booking against a line already partly billed, it is the
@@ -933,7 +942,7 @@ export class OrderJournalEntryFactory {
             // A subscription line's coverage window comes from its TERM (which applied anchoring,
             // deferral and proration); a non-subscription deferred line uses the line's own dates.
             // A line with several terms recognizes each over its own window, at its own amount, so
-            // the months of the whole coverage are recognized evenly (golive #338).
+            // the months of the whole coverage are recognized evenly.
             const windows: Array<{ ID: string; StartDate: Date; EndDate: Date; Amount: number } | undefined> =
                 terms && terms.length ? [...terms] : [undefined];
             // EACH RELEASE CARRIES ITS SHARE OF THE DISCOUNT, sliced from running totals across every
@@ -944,7 +953,7 @@ export class OrderJournalEntryFactory {
             for (const term of windows) {
                 // A zero amount stages nothing: every slice would be a JE line for zero, which
                 // accounting refuses as MALFORMED_DRAFT, and a 100%-off line would then refuse the
-                // whole order (golive #328).
+                // whole order.
                 const releaseAmount = term ? term.Amount : net;
                 if (money(releaseAmount) === 0) continue;
                 const schedule = this.driverFor(revRec).BuildSchedule({
@@ -956,7 +965,7 @@ export class OrderJournalEntryFactory {
                     PeriodMonths: recognitionMonths,
                 });
 
-                // A SCHEDULED ORIGIN KEEPS WHAT IT HAS EARNED (Andrew, #237). The memo gave back only the
+                // A SCHEDULED ORIGIN KEEPS WHAT IT HAS EARNED (#237). The memo gave back only the
                 // unearned part, so only the releases still to come are mirrored; mirroring the whole
                 // term would also un-recognise the months already delivered and strand them in Deferred.
                 let releases = scheduledOrigin
@@ -1105,7 +1114,7 @@ export class OrderJournalEntryFactory {
      * The Unbilled Receivable account for a contract-asset leg (D92), or a refusal when nobody has
      * linked one.
      *
-     * NOT LINKED IS FATAL for this leg (golive #261). Falling back to Deferred Revenue balanced and
+     * NOT LINKED IS FATAL for this leg. Falling back to Deferred Revenue balanced and
      * misstated no revenue, but it booked a contract asset into a liability account and reported it
      * only to a server log. Only `NotLinked` is turned into the explanatory refusal; a cross-company
      * link (D6) or any other failure propagates as it is.
@@ -1156,7 +1165,7 @@ export class OrderJournalEntryFactory {
      * (`Quantity < 0`, a reversal) is the one handled by mirroring the finished entry once (D16).
      * Flattening the first into the second looks harmless and is not: with billing and recognition
      * exactly level, abs-then-mirror would book a backward slide against Unbilled Receivable when it
-     * must come back out of Deferred. Month 7 of Andrew's Scenario 4 is that case — 45% back to 40%
+     * must come back out of Deferred. Month 7 of Scenario 4 is that case — 45% back to 40%
      * against a line billed 75,000 and earning 45,000 — and `SplitContraLegs` gets it right only
      * because it is given the negative amount. Same accounts, same dimensions and
      * same balance check as every other entry here, so the paths cannot drift apart. The caller owns
@@ -1169,6 +1178,9 @@ export class OrderJournalEntryFactory {
         measurementDate: string,
         note: string,
     ): Promise<JEDraft> {
+        if (IsFreeOrderFlag(order.IsFreeOrder)) {
+            throw new Error(`Order ${order.OrderNumber} is a free order ($0 billed) and produces no progress recognition entries.`);
+        }
         if (money(delta) === 0) {
             throw new Error(`Order line ${line.ID}: a zero delta has no entry to build.`);
         }
@@ -1195,7 +1207,7 @@ export class OrderJournalEntryFactory {
             'Recognize',
         );
 
-        // ── THE DISCOUNT'S SHARE OF THIS CATCH-UP (D11, Andrew on #227) ──
+        // ── THE DISCOUNT'S SHARE OF THIS CATCH-UP (D11, #227) ──
         //
         // A discounted line is sold for `gross` and earns `net`; the difference is a contra-revenue
         // debit, and under #225 it is booked ONCE, at recognition, never on the invoice. So every
@@ -1320,7 +1332,7 @@ export class OrderJournalEntryFactory {
     }
 
     private async loadProducts(productIDs: string[]): Promise<Map<string, ProductRow>> {
-        // Reloaded once on a miss (golive #301); a product still missing fails the line build by name.
+        // Reloaded once on a miss; a product still missing fails the line build by name.
         await OrdersEngine.Instance.EnsureProducts(productIDs, this._contextUser, this._provider);
         const out = new Map<string, ProductRow>();
         for (const id of productIDs) {

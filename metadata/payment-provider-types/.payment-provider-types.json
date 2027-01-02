@@ -120,7 +120,7 @@
   },
   {
     "_comments": [
-      "Bill.com — the retained AR rail for invoiced ACH/check collection (golive #146/#147/#148).",
+      "Bill.com — the retained AR rail for invoiced ACH/check collection.",
       "NOT a checkout rail: the driver refuses CreateIntent/Capture/Refund. It exists so a company can",
       "configure one row per Bill.com organisation, so Orders' invoice rail (BaseInvoiceRail, same code)",
       "resolves from it, and so payments the poller captures carry a PaymentProviderID.",

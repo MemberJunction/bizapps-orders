@@ -1,5 +1,5 @@
 /**
- * Who may reverse booked money (bc-aidp-next-golive#454).
+ * Who may reverse booked money.
  *
  * `Orders.CancelSubscription`, `Orders.RefundPayment`, `Orders.ApplyAccountCredit` and a change of
  * amount through `Orders.AmendArrangement` each check `MJ.BizApps.Orders.Order.Reverse` first, before

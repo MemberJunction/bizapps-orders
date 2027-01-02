@@ -30,4 +30,4 @@ jobs:
 
       - name: State plainly what CI does not cover
         run: |
-          echo "::notice title=Integration checks are not run in CI::The database checks need a local environment. Run 'RUN_MUTATION_TESTS=1 node test-harnesses/integration.mjs' before merging. When a migration touches an order guard or address-snapshot trigger, also run 'node test-harnesses/order-guard-triggers.mjs' and 'node test-harnesses/address-snapshot-triggers.mjs'."
+          echo "::notice title=Integration suite & trigger harnesses::The 48-bundle SQL Server integration suite runs in sharded CI via .github/workflows/integration.yml (note: PostgreSQL behavioral parity is tracked as a follow-up; pg-migrations.yml currently validates PG schema apply). When a migration touches an order guard or address-snapshot trigger, also run 'node test-harnesses/order-guard-triggers.mjs' and 'node test-harnesses/address-snapshot-triggers.mjs' locally."

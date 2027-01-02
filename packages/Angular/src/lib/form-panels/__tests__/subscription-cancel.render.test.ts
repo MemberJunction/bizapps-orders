@@ -13,7 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 // The viewer holds the finance reversal authorization; hiding the control without it is covered in
-// subscription-cancel.component.test.ts (bc-aidp-next-golive#454).
+// subscription-cancel.component.test.ts.
 vi.mock('@mj-biz-apps/orders-entities', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@mj-biz-apps/orders-entities')>()),
     UserCanReverse: () => true,

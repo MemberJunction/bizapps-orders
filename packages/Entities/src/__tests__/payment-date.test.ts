@@ -1,5 +1,5 @@
 /**
- * A payment dated the day its money arrived (bc-aidp-next-golive#448): the initial payment's day,
+ * A payment dated the day its money arrived: the initial payment's day,
  * and who may correct a captured payment's date afterwards. The payment is a stand-in carrying what
  * the rules read: IsSaved and the Status / PaymentDate fields' Value, OldValue and Dirty.
  */

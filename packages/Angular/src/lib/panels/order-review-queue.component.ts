@@ -27,7 +27,7 @@ export const ORDER_REVIEW_CARD_TITLE = 'Orders awaiting review';
 
 /**
  * `mjo-order-review-queue` — the Orders home's "orders awaiting review" card
- * (bc-aidp-next-golive#442).
+ *.
  *
  * Embeds the Tasks approval inbox, filtered to Order Review tasks, for the signed-in user's Person.
  * The inbox lists the open reviews assigned to that person or to a role they hold (a pipeline's

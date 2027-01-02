@@ -1,5 +1,5 @@
 /**
- * A product written outside this process is reloaded on a miss, once (golive #301).
+ * A product written outside this process is reloaded on a miss, once.
  *
  * `OrdersEngine` loads the catalog once per process and afterwards only learns of rows saved through
  * this process's entity layer. A product added by a loader, by raw SQL or by another API replica

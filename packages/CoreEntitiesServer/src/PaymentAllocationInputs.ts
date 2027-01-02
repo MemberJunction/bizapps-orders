@@ -148,7 +148,7 @@ async function loadLineDimensions(
 
 /**
  * Every live instalment on an order, for deciding how much of a payment settles a receivable (D91),
- * divided among the product companies whose lines it bills ({@link CompanySlices}, golive #311).
+ * divided among the product companies whose lines it bills ({@link CompanySlices}).
  *
  * The rows carry the order's company, but cash is split per product company (`AllocateByCompany`)
  * and each company books its own receivable and deposits, so each row comes back as one copy per
@@ -211,7 +211,7 @@ export async function LoadInstalmentCashFacts(
         );
     }
     // On an order with lines from several companies, a row that says what it bills (its billing record once
-    // invoiced, its line allocations before) decides its own split between them (golive #505). One company
+    // invoiced, its line allocations before) decides its own split between them. One company
     // takes every row whole, so there is nothing to read.
     const severalCompanies = new Set(lineRows.map((l) => String(l.CompanyID).toLowerCase())).size > 1;
     const fixed = severalCompanies

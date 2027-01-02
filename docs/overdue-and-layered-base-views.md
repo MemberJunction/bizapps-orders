@@ -45,7 +45,7 @@ dashboard's Overdue amount is the sum of the past-due buckets, not the whole bal
 order, so it and its aging bar are the same money. It sorts and labels by `NextDueDate`
 (`NextDueDayOf`), not the header date.
 
-**Customer A/R keeps invoiced and not-yet-invoiced apart** (bc-aidp-next-golive#481). An order billed
+**Customer A/R keeps invoiced and not-yet-invoiced apart**. An order billed
 in instalments carries its whole unpaid value in `Balance`, but only the instalments that have been
 issued are receivable. On that page a `Scheduled` instalment is a separate figure ("Scheduled, not yet
 invoiced") and is never aged, even when its date has passed: it has no invoice behind it, so it cannot

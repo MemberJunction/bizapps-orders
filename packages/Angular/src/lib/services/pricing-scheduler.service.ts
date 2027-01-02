@@ -22,7 +22,7 @@ export interface MJOLinePrice {
      *
      * Reported so the card can say a discount was given rather than only showing a smaller total.
      * A price that is simply lower and a price that was discounted are different facts, and only
-     * the second one is discounting (golive #252).
+     * the second one is discounting.
      */
     DiscountAmount: number;
     UnitPrice: number | null;
@@ -38,7 +38,7 @@ export interface MJOLinePrice {
      * but wrong: a line priced off a member list was labelled as base-priced, which a
      * finance user checking an order against a contract would read as proof the list did
      * not apply. The name was already on the client — `PriceResolver` emits it as the
-     * winning component's `Label` — and was being discarded here (golive #194).
+     * winning component's `Label` — and was being discarded here.
      *
      * Distinct from `PriceListName` on purpose. The badge treats a null source as
      * "pricing finished and found nothing" and says *no price rule* — so feeding it
@@ -218,7 +218,7 @@ export class MJOPricingScheduler {
 
         const issued = ++this.sequence;
         // A booked/locked order displays the prices and totals it was confirmed with, never
-        // re-evaluating today's catalog — retiring a product must not blank past orders (golive #524).
+        // re-evaluating today's catalog — retiring a product must not blank past orders.
         if (order.MoneyLocked) {
             this.applied = issued;
             onState({ Result: this.summarizeBookedOrder(order), Loading: false, Error: null });
@@ -330,7 +330,7 @@ export class MJOPricingScheduler {
             const stated = StatedLineUnitPrice(source);
             if (stated != null) {
                 line.UnitPrice = stated;
-                // The rule the pinned price was picked from travels with it (golive #470).
+                // The rule the pinned price was picked from travels with it.
                 if (source.ProductPriceID) line.ProductPriceID = source.ProductPriceID;
             }
             line.DiscountPct = Number(source.DiscountPct ?? 0);
@@ -367,10 +367,11 @@ export class MJOPricingScheduler {
             Charges: (await StagedCharges(order)).map((c) => ({ Code: c.Code, Amount: c.Amount, Rate: c.Rate })),
             // The editor needs the rules' answer for a pinned line too — see `MJOLinePrice.Default`.
             IncludeDefaultsForStatedLines: true,
-            // A band still to pick on one line leaves that line unpriced, not the order (golive #470).
+            // A band still to pick on one line leaves that line unpriced, not the order.
             LeaveUndecidedBandsUnpriced: true,
-            // A discontinued product on a draft/quote warns on that line without blanking the order (golive #524).
+            // A discontinued product on a draft/quote warns on that line without blanking the order.
             RecordSellabilityAsLineError: true,
+            IsFreeOrder: !!order.IsFreeOrder,
         });
 
         if (issued <= this.applied) return true; // overtaken, but it WAS handled
@@ -383,7 +384,7 @@ export class MJOPricingScheduler {
             // that the local walk and the remote one are the same walk. This copy once wrote the
             // arithmetic out by hand, dropped `DiscountPct`, and never read the charge and tax the
             // walk had stamped, so its gross was the net and the header Total left out tax (#405).
-            ...ReadPricedLineAmounts(line),
+            ...ReadPricedLineAmounts(line, { IsFreeOrder: !!order.IsFreeOrder }),
             Components: result.PriceComponents.get(line)?.Components?.map((c) => ({
                 Kind: String((c as { ComponentType?: string }).ComponentType ?? ''),
                 Label: String((c as { Label?: string }).Label ?? ''),
@@ -414,11 +415,11 @@ export class MJOPricingScheduler {
 
     /**
      * Build a pricing summary directly from a booked order's stored line amounts and totals,
-     * without consulting today's catalog (golive #524).
+     * without consulting today's catalog.
      */
     private summarizeBookedOrder(order: OrderHeaderEntity): MJOPricingResult {
         const priced = order.Lines.Items.map((line) => ({
-            ...ReadPricedLineAmounts(line),
+            ...ReadPricedLineAmounts(line, { IsFreeOrder: !!order.IsFreeOrder }),
             ProductPriceID: line.ProductPriceID ?? null,
             Error: null,
         }));
@@ -455,6 +456,7 @@ export class MJOPricingScheduler {
             Totals: { Net: number; Discount: number; Gross: number };
         },
     ): MJOPricingResult {
+        const isFreeOrder = !!order.IsFreeOrder;
         const lines: MJOLinePrice[] = out.Lines.map((priced, i) => {
             const line = order.Lines.Items[i];
             // The same test that decided whether the engine was told to hold the price.
@@ -469,9 +471,9 @@ export class MJOPricingScheduler {
                 // Positional: an unsaved line has no id, and the engine answers by position.
                 ClientKey: line?.ID ?? String(i),
                 ExtendedAmount: extended,
-                DiscountAmount: Number(priced.DiscountAmount ?? 0),
+                DiscountAmount: isFreeOrder ? extended : Number(priced.DiscountAmount ?? 0),
                 UnitPrice: Number(priced.UnitPrice),
-                NetAmount: Number(priced.LineTotalNet),
+                NetAmount: isFreeOrder ? 0 : Number(priced.LineTotalNet),
                 PriceListName: null,
                 Error: priced.Error ?? null,
                 // Null means "priced and found nothing", which the badge renders as *no price rule*.
@@ -484,15 +486,19 @@ export class MJOPricingScheduler {
             };
         });
 
+        const freeOrderListSubtotal = isFreeOrder
+            ? round(lines.reduce((t, l) => t + Number(l.ExtendedAmount ?? 0), 0))
+            : round(out.Totals.Net + out.Totals.Discount);
+
         return {
             Lines: lines,
             Totals: {
-                ListSubtotal: round(out.Totals.Net + out.Totals.Discount),
-                DiscountTotal: round(out.Totals.Discount),
-                NetTotal: round(out.Totals.Net),
-                GrossTotal: round(out.Totals.Gross),
+                ListSubtotal: freeOrderListSubtotal,
+                DiscountTotal: isFreeOrder ? freeOrderListSubtotal : round(out.Totals.Discount),
+                NetTotal: isFreeOrder ? 0 : round(out.Totals.Net),
+                GrossTotal: isFreeOrder ? 0 : round(out.Totals.Gross),
             },
-            HasUnpricedLines: lines.some((l) => l.UnitPrice === null || l.UnitPrice === 0),
+            HasUnpricedLines: isFreeOrder ? false : lines.some((l) => l.UnitPrice === null || l.UnitPrice === 0),
         };
     }
 

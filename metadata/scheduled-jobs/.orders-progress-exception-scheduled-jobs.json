@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "THE NIGHTLY UNATTESTED-PROGRESS PASS (bc-aidp-next-golive#279, type 2).",
+      "THE NIGHTLY UNATTESTED-PROGRESS PASS.",
       "",
       "IT SHIPS DISABLED, like the other orders jobs, so a lower environment does not start filling the",
       "finance review list the moment this lands. There is no Preview step: the pass writes only review",

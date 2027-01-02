@@ -5,7 +5,7 @@ import { AddOrderToAgingBuckets, AgingBucketOf, EmptyAgingBuckets, GroupInstalme
 import { MJOOrdersDashboardPageComponent } from '../lib/pages/orders/orders-dashboard.page';
 
 /**
- * ONE AGING DEFINITION ACROSS THE APP (bc-aidp-next-golive#361).
+ * ONE AGING DEFINITION ACROSS THE APP.
  *
  * The Orders dashboard and the Customer A/R page each bucketed open balances by age, separately.
  * The dashboard's first tile read "Current (0-30 days)" and swept in everything up to THIRTY DAYS
@@ -192,7 +192,7 @@ describe('the Overdue tile and the past-due buckets are the same money', () => {
 });
 
 /**
- * AN INSTALMENT ORDER AGES EACH INSTALMENT ON ITS OWN DUE DATE (bc-aidp-next-golive#481).
+ * AN INSTALMENT ORDER AGES EACH INSTALMENT ON ITS OWN DUE DATE.
  *
  * Both aging screens put an order's whole balance in the bucket of the header's `DueDate`. An order
  * billed in nine monthly instalments with one of them late read as wholly late, and the header date
@@ -278,7 +278,7 @@ describe('AddOrderToAgingBuckets ages each installment on its own due date', () 
 
 /**
  * The dashboard reads the same rule, and its Overdue tile stays the same money as the past-due
- * buckets (golive#361) once instalments are in play: the tile is what is LATE, not the whole balance
+ * buckets once instalments are in play: the tile is what is LATE, not the whole balance
  * of every order that has something late.
  */
 describe('the dashboard ages installment orders by installment', () => {

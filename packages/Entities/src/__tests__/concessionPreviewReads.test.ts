@@ -1,5 +1,5 @@
 /**
- * The concession preview and the escalation, over the reads they make (golive #511). The preview has to
+ * The concession preview and the escalation, over the reads they make. The preview has to
  * come to the value, the tier and the approver the server does when the concession is saved.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';

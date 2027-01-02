@@ -1,5 +1,5 @@
 /**
- * Who may decide a refund request (bc-aidp-next-golive#355): an assignee of its approval task, never
+ * Who may decide a refund request: an assignee of its approval task, never
  * the requester. The browser and the server read the same rule.
  */
 import { describe, expect, it } from 'vitest';

@@ -66,7 +66,7 @@ export interface DeliverableFacts {
     /**
      * True when this document's unit is invoiced through an external rail (Bill.com): a live external
      * invoice exists for it, or its selling company has an active rail. Sending the native document as
-     * well would put two invoices for the same money in front of the customer (golive #146 AC5).
+     * well would put two invoices for the same money in front of the customer.
      */
     ExternallyInvoiced?: boolean;
     /** When it is due, already formatted. Null when the document carries no due date. */

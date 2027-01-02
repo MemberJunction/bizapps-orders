@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Requesting, deciding and listing concessions on the order form (golive #511), by the clicks that do it: the
+ * Requesting, deciding and listing concessions on the order form, by the clicks that do it: the
  * request dialog and the concessions panel through their real templates, and the order form's reads behind them.
  */
 import '@angular/compiler';

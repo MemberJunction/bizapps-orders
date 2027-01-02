@@ -10,7 +10,7 @@ import {
 } from '@mj-biz-apps/orders-entities';
 
 /**
- * "Change payment date" for finance on a captured payment (bc-aidp-next-golive#448).
+ * "Change payment date" for finance on a captured payment.
  *
  * Sets the payment's `PaymentDate` and saves it. The save moves the payment's journal entries to
  * the same day (`PaymentHeaderEntityServer`, through `Accounting.RedatePendingJournalEntries`), and

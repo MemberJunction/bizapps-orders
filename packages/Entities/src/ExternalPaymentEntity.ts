@@ -1,7 +1,7 @@
 /**
  * @fileoverview `ExternalPaymentEntity` — shared entity subclass for External Payments.
  *
- * Carries the set-aside rule (bc-aidp-next-golive#449) so every tier meets it: the queue page, the
+ * Carries the set-aside rule so every tier meets it: the queue page, the
  * generic API, and the poll's own writes. A saved row moves to `Ignored` only from `Held`, `Unmatched`
  * or `Refused` (no cash recorded), and only with a reason; the reason goes on `DispositionReason`,
  * which the poll already keeps for a row a person set aside (`handlePayment`'s Ignore branch).

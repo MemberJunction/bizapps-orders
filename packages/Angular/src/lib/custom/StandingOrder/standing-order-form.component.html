@@ -1,0 +1,1232 @@
+@if (record) {
+<mj-record-form-container
+    [Record]="record"
+    [FormComponent]="this"
+    (Navigate)="OnFormNavigate($event)"
+    (DeleteRequested)="OnDeleteRequested()"
+    (FavoriteToggled)="OnFavoriteToggled()"
+    (HistoryRequested)="OnHistoryRequested()"
+    (ListManagementRequested)="OnListManagementRequested()">
+
+    <div class="mjo-so-shell" data-testid="standing-order-form">
+        <!-- Full-width ERP Header Card matching OrderHeaderForm -->
+        <section class="mjo-so-hero">
+            <div class="mjo-so-hero__top">
+                <div class="mjo-so-who">
+                    <div class="mjo-so-avatar" aria-hidden="true">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                    </div>
+                    <div class="mjo-so-who__copy">
+                        <div class="mjo-so-title-row">
+                            <h1 class="mjo-so-title">{{ record.StandingOrderNumber || 'New Standing Order' }}</h1>
+                            <span class="mjo-so-chip" [attr.data-status]="record.Status" data-testid="standing-order-status-pill">
+                                {{ record.Status }}
+                            </span>
+                            <span class="mjo-so-chip mjo-so-chip--mode" data-testid="standing-order-mode-pill">
+                                <i
+                                    class="fa-solid"
+                                    [class.fa-gift]="ActivePaymentMode === 'Free'"
+                                    [class.fa-credit-card]="ActivePaymentMode === 'SavedCard'"
+                                    [class.fa-file-invoice]="ActivePaymentMode === 'InvoiceTerms'"
+                                    aria-hidden="true"></i>
+                                {{ HeaderPaymentModeLabel }}
+                            </span>
+                            @if (record.Status === 'Paused' && record.PauseSource) {
+                                <span class="mjo-so-chip mjo-so-chip--warn" data-testid="standing-order-pause-source-pill">
+                                    <i class="fa-solid fa-circle-pause" aria-hidden="true"></i>
+                                    {{ HumanizePauseSource(record.PauseSource) }}
+                                </span>
+                            }
+                        </div>
+                        <div class="mjo-so-sub">{{ HeaderSubtitle }}</div>
+                    </div>
+                </div>
+
+                <div class="mjo-so-hero__aside">
+                    <div class="mjo-so-kpis" aria-label="Standing order summary metrics">
+                        <div class="mjo-so-kpi">
+                            <span class="mjo-so-kicker">Active Series</span>
+                            <span class="mjo-so-kpi__val">
+                                {{ ActiveSeriesCount }}<span class="mjo-so-kpi__of"> / {{ Lines.length }}</span>
+                            </span>
+                        </div>
+                        <div class="mjo-so-kpi">
+                            <span class="mjo-so-kicker">Fulfilled</span>
+                            <span class="mjo-so-kpi__val">{{ FulfilledCount }}</span>
+                        </div>
+                        <div class="mjo-so-kpi" [class.is-alert]="HeldFulfillments.length > 0">
+                            <span class="mjo-so-kicker">Held</span>
+                            <span class="mjo-so-kpi__val">{{ HeldFulfillments.length }}</span>
+                        </div>
+                    </div>
+
+                    @if (record.IsSaved) {
+                        <button
+                            type="button"
+                            class="mjo-so-btn mjo-so-btn--outline mjo-so-btn--hero"
+                            [disabled]="RunningPreview"
+                            (click)="RunDryRunPreview()"
+                            data-testid="standing-order-preview-btn">
+                            <i class="fa-solid" [class.fa-spinner]="RunningPreview" [class.fa-spin]="RunningPreview" [class.fa-flask]="!RunningPreview" aria-hidden="true"></i>
+                            {{ RunningPreview ? 'Running Preview…' : 'Dry-Run Preview' }}
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="mjo-so-hero__tabs">
+                <mj-tab-nav
+                    [Tabs]="StandingOrderTabs"
+                    [ActiveKey]="ActiveTab"
+                    (TabChange)="SelectTab($event)"
+                    data-testid="standing-order-tabs">
+                </mj-tab-nav>
+            </div>
+        </section>
+
+        <!-- Dry-Run Preview Panel (appears cleanly below header from any tab) -->
+        @if (PreviewOutput || PreviewError) {
+            <section class="mjo-so-preview" data-testid="standing-order-dry-run-preview">
+                <div class="mjo-so-preview__head">
+                    <div class="mjo-so-preview__title-group">
+                        <span class="mjo-so-preview__icon" aria-hidden="true">
+                            <i class="fa-solid fa-flask"></i>
+                        </span>
+                        <div>
+                            <h2 class="mjo-so-card__title">Standing Order Dry-Run Preview</h2>
+                            <p class="mjo-so-card__sub">Evaluates qualifying editions, pricing, and order grouping with zero database writes.</p>
+                        </div>
+                    </div>
+                    <div class="mjo-so-preview__actions">
+                        <span class="mjo-so-chip mjo-so-chip--info">Dry-Run Only · 0 Writes</span>
+                        <button
+                            type="button"
+                            class="mjo-so-icon-btn"
+                            (click)="ClearPreview()"
+                            aria-label="Close dry-run preview"
+                            title="Close preview">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+
+                @if (PreviewError) {
+                    <div class="mjo-so-alert mjo-so-alert--error" role="alert">
+                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span>{{ PreviewError }}</span>
+                    </div>
+                }
+
+                @if (PreviewOutput) {
+                    <div class="mjo-so-preview__body">
+                        @if (PreviewOutput.ProposedOrders.length === 0 && PreviewOutput.Held.length === 0) {
+                            <div class="mjo-so-empty-inline">
+                                <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                                <span>No new editions qualify for fulfillment right now.</span>
+                            </div>
+                        }
+
+                        @for (grp of PreviewOutput.ProposedOrders; track grp.GroupKey) {
+                            <div class="mjo-so-preview-card" data-testid="standing-order-preview-group">
+                                <div class="mjo-so-preview-card__head">
+                                    <div class="mjo-so-preview-card__title">
+                                        <strong>Proposed Grouped Order</strong>
+                                        <span class="mjo-so-chip mjo-so-chip--mode">{{ HumanizePaymentMode(grp.PaymentMode) }}</span>
+                                    </div>
+                                    <span class="mjo-so-chip mjo-so-chip--ok">
+                                        {{ grp.Lines.length }} {{ grp.Lines.length === 1 ? 'line' : 'lines' }} · Est. {{ FormatMoney(grp.EstimatedTotal) }}
+                                    </span>
+                                </div>
+                                <div class="mjo-so-table-wrap">
+                                    <table class="mjo-so-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Edition</th>
+                                                <th>Product</th>
+                                                <th class="is-num">Qty</th>
+                                                <th class="is-num">Unit Price</th>
+                                                <th class="is-num">Line Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @for (pl of grp.Lines; track pl.StandingOrderLineID + ':' + pl.ProductID) {
+                                                <tr>
+                                                    <td>
+                                                        <span class="mjo-so-ed-pill">Ed. #{{ pl.EditionNumber ?? '—' }}</span>
+                                                    </td>
+                                                    <td class="mjo-so-prod-cell">{{ ProductNameByID(pl.ProductID) }}</td>
+                                                    <td class="is-num">{{ pl.Quantity }}</td>
+                                                    <td class="is-num">
+                                                        {{ FormatMoney(pl.UnitPrice) }}
+                                                        @if (pl.CapExceeded) {
+                                                            <span class="mjo-so-chip mjo-so-chip--warn">Price Cap Exceeded</span>
+                                                        }
+                                                    </td>
+                                                    <td class="is-num mjo-so-strong">{{ FormatMoney(pl.Quantity * pl.UnitPrice) }}</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                @if (grp.Skipped.length > 0) {
+                                    <div class="mjo-so-preview__skipped" data-testid="standing-order-preview-skipped">
+                                        <strong>Skipped Editions ({{ grp.Skipped.length }})</strong>
+                                        <ul>
+                                            @for (sk of grp.Skipped; track sk.StandingOrderLineID + ':' + sk.ProductID) {
+                                                <li>
+                                                    <span>{{ ProductNameByID(sk.ProductID) }}</span>
+                                                    <span class="mjo-so-chip">{{ HumanizeSkipReason(sk.Reason) }}</span>
+                                                </li>
+                                            }
+                                        </ul>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        @if (PreviewOutput.Held.length > 0) {
+                            <div class="mjo-so-preview-card mjo-so-preview-card--warn" data-testid="standing-order-preview-held">
+                                <div class="mjo-so-preview-card__head">
+                                    <strong>Projected Holds ({{ PreviewOutput.Held.length }})</strong>
+                                    <span class="mjo-so-chip mjo-so-chip--warn">Requires Review</span>
+                                </div>
+                                <ul class="mjo-so-preview__holds-list">
+                                    @for (hl of PreviewOutput.Held; track hl.StandingOrderID + ':' + (hl.StandingOrderLineID || 'grp') + ':' + hl.Reason) {
+                                        <li>
+                                            <span>{{ LineLabelByID(hl.StandingOrderLineID) }}</span>
+                                            <span class="mjo-so-chip mjo-so-chip--warn">{{ HumanizeHoldReason(hl.Reason) }}</span>
+                                            @if (hl.TaskID) {
+                                                <span class="mjo-so-muted">· Creates Standing Order Review Task</span>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        <!-- TAB 1: OVERVIEW -->
+        @if (ActiveTab === 'overview') {
+            @if (HeldFulfillments.length > 0) {
+                <div class="mjo-so-banner mjo-so-banner--warn" role="status">
+                    <div class="mjo-so-banner__copy">
+                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span>
+                            <strong>{{ HeldFulfillments.length }} {{ HeldFulfillments.length === 1 ? 'fulfillment is' : 'fulfillments are' }} currently held</strong>
+                            and require review before shipment.
+                        </span>
+                    </div>
+                    <button type="button" class="mjo-so-btn mjo-so-btn--warn" (click)="SelectTab('holds')">
+                        Review Holds
+                        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                    </button>
+                </div>
+            }
+
+            <div class="mjo-so-overview-grid" data-testid="standing-order-overview">
+                <!-- Left Column: Parties & Delivery -->
+                <article class="mjo-so-card">
+                    <header class="mjo-so-card__head">
+                        <div class="mjo-so-card__title-row">
+                            <span class="mjo-so-card__icon" aria-hidden="true"><i class="fa-solid fa-building"></i></span>
+                            <div>
+                                <h2 class="mjo-so-card__title">Parties &amp; Delivery</h2>
+                                <p class="mjo-so-card__sub">Selling company, billing account, shipping destination, and effective window.</p>
+                            </div>
+                        </div>
+                    </header>
+
+                    @if (!EditMode) {
+                        <dl class="mjo-so-dl">
+                            <div class="mjo-so-dl__item">
+                                <dt>Standing Order Number</dt>
+                                <dd class="mjo-so-mono">{{ record.StandingOrderNumber || 'Auto-generated on save' }}</dd>
+                            </div>
+                            <div class="mjo-so-dl__item">
+                                <dt>Company</dt>
+                                <dd>
+                                    @if (record.CompanyID) {
+                                        <button type="button" class="mjo-so-link" (click)="OpenCompany($event)">
+                                            {{ record.Company || 'View Company' }}
+                                        </button>
+                                    } @else {
+                                        <span class="mjo-so-muted">—</span>
+                                    }
+                                </dd>
+                            </div>
+                            <div class="mjo-so-dl__item">
+                                <dt>Bill To</dt>
+                                <dd class="mjo-so-party-stack">
+                                    @if (record.BillToOrganizationID) {
+                                        <button type="button" class="mjo-so-link mjo-so-strong" (click)="OpenBillToOrganization($event)">
+                                            {{ record.BillToOrganization || 'View Organization' }}
+                                        </button>
+                                    }
+                                    @if (record.BillToPersonID) {
+                                        <button type="button" class="mjo-so-link mjo-so-link--sub" (click)="OpenBillToPerson($event)">
+                                            <i class="fa-solid fa-user" aria-hidden="true"></i>
+                                            {{ record.BillToPerson || 'View Person' }}
+                                        </button>
+                                    }
+                                    @if (!record.BillToOrganizationID && !record.BillToPersonID) {
+                                        <span class="mjo-so-muted">Not assigned</span>
+                                    }
+                                </dd>
+                            </div>
+                            <div class="mjo-so-dl__item">
+                                <dt>Ship To</dt>
+                                <dd>
+                                    @if (record.ShipToAddressID) {
+                                        <button type="button" class="mjo-so-link" (click)="OpenShipToAddress($event)">
+                                            <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                                            {{ record.ShipToAddress || 'View Address' }}
+                                        </button>
+                                    } @else {
+                                        <span class="mjo-so-muted">Not assigned</span>
+                                    }
+                                </dd>
+                            </div>
+                            <div class="mjo-so-dl__item">
+                                <dt>Start Date</dt>
+                                <dd>{{ FormatDisplayDate(record.StartDate) }}</dd>
+                            </div>
+                            <div class="mjo-so-dl__item">
+                                <dt>End Date</dt>
+                                <dd>{{ FormatDisplayDate(record.EndDate, 'No end date') }}</dd>
+                            </div>
+                        </dl>
+                    } @else {
+                        <div class="mjo-so-edit-grid">
+                            <label class="mjo-so-field">
+                                <span class="mjo-so-field__label">Standing Order Number</span>
+                                <input
+                                    type="text"
+                                    class="mjo-so-input"
+                                    [(ngModel)]="record.StandingOrderNumber"
+                                    placeholder="Auto-generated if blank"
+                                    data-testid="so-number-input" />
+                            </label>
+                            <div class="mjo-so-field">
+                                <span class="mjo-so-field__label">Company</span>
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="false"
+                                    FieldName="CompanyID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record"
+                                    (Navigate)="OnFormNavigate($event)">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <span class="mjo-so-field__label">Bill To Organization</span>
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="false"
+                                    FieldName="BillToOrganizationID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record"
+                                    (Navigate)="OnFormNavigate($event)">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <span class="mjo-so-field__label">Bill To Person</span>
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="false"
+                                    FieldName="BillToPersonID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record"
+                                    (Navigate)="OnFormNavigate($event)">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field mjo-so-field--span2">
+                                <span class="mjo-so-field__label">Ship To</span>
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="false"
+                                    FieldName="ShipToAddressID"
+                                    Type="textbox"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext"
+                                    LinkType="Record"
+                                    (Navigate)="OnFormNavigate($event)">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <span class="mjo-so-field__label">Start Date</span>
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="false"
+                                    FieldName="StartDate"
+                                    Type="datepicker"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext">
+                                </mj-form-field>
+                            </div>
+                            <div class="mjo-so-field">
+                                <span class="mjo-so-field__label">End Date</span>
+                                <mj-form-field
+                                    [Record]="record"
+                                    [ShowLabel]="false"
+                                    FieldName="EndDate"
+                                    Type="datepicker"
+                                    [EditMode]="EditMode"
+                                    [FormContext]="formContext">
+                                </mj-form-field>
+                            </div>
+                        </div>
+                    }
+                </article>
+
+                <!-- Right Column: Payment Mode & Schedule/Lifecycle -->
+                <div class="mjo-so-overview-side">
+                    <article class="mjo-so-card">
+                        <header class="mjo-so-card__head">
+                            <div class="mjo-so-card__title-row">
+                                <span class="mjo-so-card__icon" aria-hidden="true"><i class="fa-solid fa-credit-card"></i></span>
+                                <div>
+                                    <h2 class="mjo-so-card__title">Payment Mode</h2>
+                                    <p class="mjo-so-card__sub">Choose one mutually exclusive billing method for auto-generated orders.</p>
+                                </div>
+                            </div>
+                        </header>
+
+                        <!-- Styled Segmented Payment Mode Selector (zero native browser radio circles!) -->
+                        @if (EditMode) {
+                            <div class="mjo-so-mode-grid" role="radiogroup" aria-label="Payment mode" data-testid="standing-order-payment-modes">
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    class="mjo-so-mode-card"
+                                    [class.is-selected]="ActivePaymentMode === 'Free'"
+                                    [attr.aria-checked]="ActivePaymentMode === 'Free'"
+                                    (click)="SetPaymentMode('Free')"
+                                    data-testid="so-mode-free">
+                                    <span class="mjo-so-mode-card__icon"><i class="fa-solid fa-gift" aria-hidden="true"></i></span>
+                                    <span class="mjo-so-mode-card__title">Free Order (100% Giveaway)</span>
+                                    <span class="mjo-so-mode-card__desc">$0 billed · no AR</span>
+                                    @if (ActivePaymentMode === 'Free') {
+                                        <span class="mjo-so-mode-card__check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                    }
+                                </button>
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    class="mjo-so-mode-card"
+                                    [class.is-selected]="ActivePaymentMode === 'SavedCard'"
+                                    [attr.aria-checked]="ActivePaymentMode === 'SavedCard'"
+                                    (click)="SetPaymentMode('SavedCard')"
+                                    data-testid="so-mode-card">
+                                    <span class="mjo-so-mode-card__icon"><i class="fa-solid fa-credit-card" aria-hidden="true"></i></span>
+                                    <span class="mjo-so-mode-card__title">Saved Card / ACH</span>
+                                    <span class="mjo-so-mode-card__desc">Auto-charge on file</span>
+                                    @if (ActivePaymentMode === 'SavedCard') {
+                                        <span class="mjo-so-mode-card__check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                    }
+                                </button>
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    class="mjo-so-mode-card"
+                                    [class.is-selected]="ActivePaymentMode === 'InvoiceTerms'"
+                                    [attr.aria-checked]="ActivePaymentMode === 'InvoiceTerms'"
+                                    (click)="SetPaymentMode('InvoiceTerms')"
+                                    data-testid="so-mode-terms">
+                                    <span class="mjo-so-mode-card__icon"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i></span>
+                                    <span class="mjo-so-mode-card__title">Invoice Terms (Net 30)</span>
+                                    <span class="mjo-so-mode-card__desc">Confirm &amp; invoice</span>
+                                    @if (ActivePaymentMode === 'InvoiceTerms') {
+                                        <span class="mjo-so-mode-card__check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                    }
+                                </button>
+                            </div>
+
+                            <div class="mjo-so-mode-detail">
+                                @switch (ActivePaymentMode) {
+                                    @case ('Free') {
+                                        <label class="mjo-so-field">
+                                            <span class="mjo-so-field__label">Free Order Reason (required)</span>
+                                            <input
+                                                type="text"
+                                                class="mjo-so-input"
+                                                [(ngModel)]="record.FreeOrderReason"
+                                                placeholder="e.g., Complimentary board member edition"
+                                                data-testid="so-free-reason-input" />
+                                        </label>
+                                    }
+                                    @case ('SavedCard') {
+                                        <div class="mjo-so-field">
+                                            <span class="mjo-so-field__label">Saved Payment Method</span>
+                                            <mj-form-field
+                                                [Record]="record"
+                                                [ShowLabel]="false"
+                                                FieldName="CustomerPaymentMethodID"
+                                                Type="textbox"
+                                                [EditMode]="EditMode"
+                                                [FormContext]="formContext"
+                                                LinkType="Record"
+                                                (Navigate)="OnFormNavigate($event)">
+                                            </mj-form-field>
+                                        </div>
+                                    }
+                                    @case ('InvoiceTerms') {
+                                        <label class="mjo-so-field">
+                                            <span class="mjo-so-field__label">Payment Terms</span>
+                                            <select class="mjo-so-select" [(ngModel)]="record.PaymentTermsTypeID" data-testid="so-terms-select">
+                                                <option value="">Select payment terms…</option>
+                                                @for (t of PaymentTermsTypes; track t.ID) {
+                                                    <option [value]="t.ID">{{ t.Name }}</option>
+                                                }
+                                            </select>
+                                        </label>
+                                    }
+                                }
+                            </div>
+                        } @else {
+                            <!-- Read Mode: styled read-only mode cards & formatted configured value (ZERO raw inputs or radios) -->
+                            <div class="mjo-so-mode-grid is-readonly" data-testid="standing-order-payment-modes">
+                                <div class="mjo-so-mode-card" [class.is-selected]="ActivePaymentMode === 'Free'" data-testid="so-mode-free">
+                                    <span class="mjo-so-mode-card__icon"><i class="fa-solid fa-gift" aria-hidden="true"></i></span>
+                                    <span class="mjo-so-mode-card__title">Free Order (100% Giveaway)</span>
+                                    <span class="mjo-so-mode-card__desc">$0 billed · no AR</span>
+                                    @if (ActivePaymentMode === 'Free') {
+                                        <span class="mjo-so-mode-card__check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                    }
+                                </div>
+                                <div class="mjo-so-mode-card" [class.is-selected]="ActivePaymentMode === 'SavedCard'" data-testid="so-mode-card">
+                                    <span class="mjo-so-mode-card__icon"><i class="fa-solid fa-credit-card" aria-hidden="true"></i></span>
+                                    <span class="mjo-so-mode-card__title">Saved Card / ACH</span>
+                                    <span class="mjo-so-mode-card__desc">Auto-charge on file</span>
+                                    @if (ActivePaymentMode === 'SavedCard') {
+                                        <span class="mjo-so-mode-card__check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                    }
+                                </div>
+                                <div class="mjo-so-mode-card" [class.is-selected]="ActivePaymentMode === 'InvoiceTerms'" data-testid="so-mode-terms">
+                                    <span class="mjo-so-mode-card__icon"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i></span>
+                                    <span class="mjo-so-mode-card__title">Invoice Terms (Net 30)</span>
+                                    <span class="mjo-so-mode-card__desc">Confirm &amp; invoice</span>
+                                    @if (ActivePaymentMode === 'InvoiceTerms') {
+                                        <span class="mjo-so-mode-card__check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="mjo-so-readonly-detail">
+                                @switch (ActivePaymentMode) {
+                                    @case ('Free') {
+                                        <span class="mjo-so-kicker">Giveaway Reason</span>
+                                        <div class="mjo-so-readonly-detail__val">{{ record.FreeOrderReason || 'No reason provided' }}</div>
+                                    }
+                                    @case ('SavedCard') {
+                                        <span class="mjo-so-kicker">Saved Payment Method</span>
+                                        <div class="mjo-so-readonly-detail__val">
+                                            @if (record.CustomerPaymentMethodID) {
+                                                <button type="button" class="mjo-so-link" (click)="OpenSavedPaymentMethod($event)">
+                                                    <i class="fa-solid fa-credit-card" aria-hidden="true"></i>
+                                                    {{ SavedCardDisplayName }}
+                                                </button>
+                                            } @else {
+                                                <span class="mjo-so-muted">Not selected</span>
+                                            }
+                                        </div>
+                                    }
+                                    @case ('InvoiceTerms') {
+                                        <span class="mjo-so-kicker">Payment Terms</span>
+                                        <div class="mjo-so-readonly-detail__val">{{ PaymentTermsDisplayName || 'Not selected' }}</div>
+                                    }
+                                }
+                            </div>
+                        }
+                    </article>
+
+                    <article class="mjo-so-card">
+                        <header class="mjo-so-card__head">
+                            <div class="mjo-so-card__title-row">
+                                <span class="mjo-so-card__icon" aria-hidden="true"><i class="fa-solid fa-calendar-check"></i></span>
+                                <div>
+                                    <h2 class="mjo-so-card__title">Schedule &amp; Lifecycle</h2>
+                                    <p class="mjo-so-card__sub">Default edition cap and pause state inherited by tracked series.</p>
+                                </div>
+                            </div>
+                        </header>
+
+                        @if (!EditMode) {
+                            <dl class="mjo-so-dl mjo-so-dl--compact">
+                                <div class="mjo-so-dl__item">
+                                    <dt>Status</dt>
+                                    <dd>
+                                        <span class="mjo-so-chip" [attr.data-status]="record.Status">{{ record.Status }}</span>
+                                    </dd>
+                                </div>
+                                <div class="mjo-so-dl__item">
+                                    <dt>Default Max Editions</dt>
+                                    <dd>{{ record.MaxEditions != null ? record.MaxEditions + ' editions per series' : 'Unlimited' }}</dd>
+                                </div>
+                                @if (record.LastRunAt) {
+                                    <div class="mjo-so-dl__item">
+                                        <dt>Last Evaluated</dt>
+                                        <dd>{{ FormatDisplayDate(record.LastRunAt) }}</dd>
+                                    </div>
+                                }
+                            </dl>
+
+                            @if (record.Status === 'Paused') {
+                                <div class="mjo-so-pause-callout" data-testid="standing-order-pause-callout">
+                                    <div class="mjo-so-pause-callout__head">
+                                        <span class="mjo-so-chip mjo-so-chip--warn">
+                                            <i class="fa-solid fa-circle-pause" aria-hidden="true"></i>
+                                            {{ HumanizePauseSource(record.PauseSource) }}
+                                        </span>
+                                        @if (record.PausedAt) {
+                                            <span class="mjo-so-muted">Paused {{ FormatDisplayDate(record.PausedAt) }}</span>
+                                        }
+                                    </div>
+                                    <p class="mjo-so-pause-callout__reason">{{ record.PauseReason || 'No pause reason recorded.' }}</p>
+                                </div>
+                            }
+                        } @else {
+                            <div class="mjo-so-edit-grid">
+                                <label class="mjo-so-field">
+                                    <span class="mjo-so-field__label">Status</span>
+                                    <select
+                                        class="mjo-so-select"
+                                        [(ngModel)]="record.Status"
+                                        (ngModelChange)="OnStatusChange($event)"
+                                        data-testid="so-status-select">
+                                        <option value="Active">Active</option>
+                                        <option value="Paused">Paused</option>
+                                        <option value="Ended">Ended</option>
+                                    </select>
+                                </label>
+                                <label class="mjo-so-field">
+                                    <span class="mjo-so-field__label">Default Max Editions (per series)</span>
+                                    <input
+                                        type="number"
+                                        class="mjo-so-input"
+                                        min="1"
+                                        [(ngModel)]="record.MaxEditions"
+                                        placeholder="Unlimited" />
+                                </label>
+                                @if (record.Status === 'Paused') {
+                                    <div class="mjo-so-field">
+                                        <span class="mjo-so-field__label">Pause Source</span>
+                                        <div class="mjo-so-static-pill">
+                                            <span class="mjo-so-chip mjo-so-chip--warn">{{ HumanizePauseSource(record.PauseSource) }}</span>
+                                        </div>
+                                    </div>
+                                    <label class="mjo-so-field mjo-so-field--span2">
+                                        <span class="mjo-so-field__label">Pause Reason (required)</span>
+                                        <input
+                                            type="text"
+                                            class="mjo-so-input"
+                                            [(ngModel)]="record.PauseReason"
+                                            placeholder="Explain why automatic fulfillment is paused"
+                                            data-testid="so-pause-reason-input" />
+                                    </label>
+                                }
+                            </div>
+                        }
+                    </article>
+
+                    <article class="mjo-so-card" data-testid="standing-order-gift-note-card">
+                        <header class="mjo-so-card__head">
+                            <div class="mjo-so-card__title-row">
+                                <span class="mjo-so-card__icon" aria-hidden="true"><i class="fa-solid fa-gift"></i></span>
+                                <div>
+                                    <h2 class="mjo-so-card__title">Gift Note Defaults</h2>
+                                    <p class="mjo-so-card__sub">Propagated to generated orders for follow-up shipments unless overridden on a tracked series line.</p>
+                                </div>
+                            </div>
+                        </header>
+
+                        @if (!EditMode) {
+                            <dl class="mjo-so-dl mjo-so-dl--compact">
+                                <div class="mjo-so-dl__item">
+                                    <dt>Gift Message</dt>
+                                    <dd class="mjo-so-multiline">
+                                        @if (record.GiftMessage) {
+                                            {{ record.GiftMessage }}
+                                        } @else {
+                                            <span class="mjo-so-muted">None</span>
+                                        }
+                                    </dd>
+                                </div>
+                                <div class="mjo-so-dl__item">
+                                    <dt>Gift Card Signature</dt>
+                                    <dd>
+                                        @if (record.GiftCardSignature) {
+                                            {{ record.GiftCardSignature }}
+                                        } @else {
+                                            <span class="mjo-so-muted">None</span>
+                                        }
+                                    </dd>
+                                </div>
+                            </dl>
+                        } @else {
+                            <div class="mjo-so-edit-grid">
+                                <label class="mjo-so-field mjo-so-field--span2">
+                                    <span class="mjo-so-field__label">Gift Message</span>
+                                    <textarea
+                                        class="mjo-so-textarea"
+                                        rows="3"
+                                        [attr.maxlength]="GiftMessageMaxLength"
+                                        [ngModel]="record.GiftMessage ?? ''"
+                                        (ngModelChange)="SetHeaderGiftField('GiftMessage', $event)"
+                                        placeholder="Optional default gift message for generated shipments"
+                                        data-testid="so-gift-message-input"></textarea>
+                                </label>
+                                <label class="mjo-so-field mjo-so-field--span2">
+                                    <span class="mjo-so-field__label">Gift Card Signature</span>
+                                    <input
+                                        type="text"
+                                        class="mjo-so-input"
+                                        [attr.maxlength]="GiftCardSignatureMaxLength"
+                                        [ngModel]="record.GiftCardSignature ?? ''"
+                                        (ngModelChange)="SetHeaderGiftField('GiftCardSignature', $event)"
+                                        placeholder="Optional default sender signature (e.g., — Executive Team)"
+                                        data-testid="so-gift-signature-input" />
+                                </label>
+                            </div>
+                        }
+                    </article>
+                </div>
+            </div>
+        }
+
+        <!-- TAB 2: TRACKED SERIES & LINE OVERRIDES -->
+        @if (ActiveTab === 'series') {
+            <article class="mjo-so-card" data-testid="standing-order-lines-section">
+                <header class="mjo-so-card__head">
+                    <div class="mjo-so-card__title-row">
+                        <span class="mjo-so-card__icon" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+                        <div>
+                            <h2 class="mjo-so-card__title">Tracked Series &amp; Line Overrides</h2>
+                            <p class="mjo-so-card__sub">Each line tracks a product edition chain and can override status, price caps, quantity bounds, or active dates.</p>
+                        </div>
+                    </div>
+                    <span class="mjo-so-chip">{{ Lines.length }} {{ Lines.length === 1 ? 'series' : 'series' }}</span>
+                </header>
+
+                @if (LineError) {
+                    <div class="mjo-so-alert mjo-so-alert--error" role="alert">
+                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span>{{ LineError }}</span>
+                    </div>
+                }
+
+                @if (Lines.length === 0) {
+                    <div class="mjo-so-empty">
+                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                        <strong>No tracked product series yet</strong>
+                        <p>Add a product series below in Edit Mode to begin automatic edition fulfillment.</p>
+                    </div>
+                } @else {
+                    <div class="mjo-so-table-wrap">
+                        <table class="mjo-so-table">
+                            <thead>
+                                <tr>
+                                    <th class="mjo-so-col-num">#</th>
+                                    <th>Series Product</th>
+                                    <th class="is-num">Qty (Min / Max)</th>
+                                    <th class="is-num">Max Unit Price</th>
+                                    <th>Status</th>
+                                    <th>Window &amp; Edition Cap</th>
+                                    <th>Include Current</th>
+                                    @if (EditMode) {
+                                        <th class="is-right">Actions</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (line of Lines; track line.ID) {
+                                    <tr [class.is-editing]="EditingLineID === line.ID">
+                                        <td class="mjo-so-col-num mjo-so-muted">{{ line.LineNumber }}</td>
+                                        <td>
+                                            <button type="button" class="mjo-so-link mjo-so-prod-cell" (click)="OpenProduct(line.TrackedProductID, $event)">
+                                                {{ line.TrackedProduct || ProductNameByID(line.TrackedProductID) }}
+                                            </button>
+                                            @if (HasLineGiftOverride(line)) {
+                                                <div class="mjo-so-gift-badge">
+                                                    <span class="mjo-so-chip mjo-so-chip--info">
+                                                        <i class="fa-solid fa-gift" aria-hidden="true"></i>
+                                                        Custom gift note
+                                                    </span>
+                                                </div>
+                                            }
+                                        </td>
+                                        <td class="is-num mjo-so-tabular">
+                                            <strong>{{ line.Quantity }}</strong>
+                                            <span class="mjo-so-muted"> ({{ line.MinQuantity ?? '—' }} / {{ line.MaxQuantity ?? '—' }})</span>
+                                        </td>
+                                        <td class="is-num mjo-so-tabular">
+                                            @if (line.MaxUnitPrice != null) {
+                                                <strong>{{ FormatMoney(line.MaxUnitPrice) }}</strong>
+                                            } @else {
+                                                <span class="mjo-so-muted">No cap</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <div class="mjo-so-status-cell">
+                                                @if (line.Status) {
+                                                    <span class="mjo-so-chip" [attr.data-status]="line.Status">{{ line.Status }}</span>
+                                                } @else {
+                                                    <span class="mjo-so-chip mjo-so-chip--inherit">Inherits {{ record.Status }}</span>
+                                                }
+                                                @if (line.Status === 'Paused' && line.PauseReason) {
+                                                    <span class="mjo-so-status-note">{{ line.PauseReason }}</span>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="mjo-so-window-cell">
+                                                <span>
+                                                    @if (line.StartDate || line.EndDate) {
+                                                        {{ FormatDisplayDate(line.StartDate, 'Inherit') }} – {{ FormatDisplayDate(line.EndDate, 'Inherit') }}
+                                                    } @else {
+                                                        Inherits header window
+                                                    }
+                                                </span>
+                                                <span class="mjo-so-muted">
+                                                    @if (line.MaxEditions != null) {
+                                                        Max {{ line.MaxEditions }} editions
+                                                    } @else {
+                                                        Inherits ({{ record.MaxEditions != null ? record.MaxEditions + ' max' : 'Unlimited' }})
+                                                    }
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="mjo-so-chip" [class.mjo-so-chip--ok]="line.IncludeCurrentEdition">
+                                                {{ line.IncludeCurrentEdition ? 'Yes' : 'No' }}
+                                            </span>
+                                        </td>
+                                        @if (EditMode) {
+                                            <td class="is-right">
+                                                @if (EditingLineID === line.ID) {
+                                                    <span class="mjo-so-chip mjo-so-chip--info">Editing</span>
+                                                } @else {
+                                                    <button
+                                                        type="button"
+                                                        class="mjo-so-btn mjo-so-btn--outline"
+                                                        (click)="StartEditLine(line)"
+                                                        data-testid="standing-order-edit-line-btn">
+                                                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                                                        Edit
+                                                    </button>
+                                                }
+                                            </td>
+                                        }
+                                    </tr>
+
+                                    @if (EditMode && EditingLineID === line.ID) {
+                                        <tr class="mjo-so-drawer-row" data-testid="standing-order-edit-line-row">
+                                            <td [attr.colspan]="EditMode ? 8 : 7">
+                                                <div class="mjo-so-line-drawer">
+                                                    <div class="mjo-so-line-drawer__head">
+                                                        <div>
+                                                            <h3 class="mjo-so-line-drawer__title">
+                                                                Line #{{ line.LineNumber }} Overrides · {{ line.TrackedProduct || ProductNameByID(line.TrackedProductID) }}
+                                                            </h3>
+                                                            <p class="mjo-so-card__sub">Leave any override blank to inherit the Standing Order header default.</p>
+                                                        </div>
+                                                        <div class="mjo-so-line-drawer__actions">
+                                                            <button
+                                                                type="button"
+                                                                class="mjo-so-btn mjo-so-btn--outline"
+                                                                [disabled]="SavingLine"
+                                                                (click)="CancelEditLine()">
+                                                                Cancel
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                class="mjo-so-btn mjo-so-btn--primary"
+                                                                [disabled]="SavingLine"
+                                                                (click)="SaveLine(line)"
+                                                                data-testid="standing-order-save-line-btn">
+                                                                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                                                                {{ SavingLine ? 'Saving…' : 'Save Overrides' }}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="mjo-so-line-drawer__grid">
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Quantity</span>
+                                                            <input type="number" class="mjo-so-input" min="1" [(ngModel)]="line.Quantity" aria-label="Quantity" />
+                                                        </label>
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Min Quantity</span>
+                                                            <input type="number" class="mjo-so-input" min="1" [(ngModel)]="line.MinQuantity" placeholder="No minimum" aria-label="Min Quantity" />
+                                                        </label>
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Max Quantity</span>
+                                                            <input type="number" class="mjo-so-input" min="1" [(ngModel)]="line.MaxQuantity" placeholder="No maximum" aria-label="Max Quantity" />
+                                                        </label>
+
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Max Unit Price ($)</span>
+                                                            <input type="number" class="mjo-so-input" min="0" step="0.01" [(ngModel)]="line.MaxUnitPrice" placeholder="No price cap" aria-label="Max Unit Price" />
+                                                        </label>
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Max Editions Override</span>
+                                                            <input type="number" class="mjo-so-input" min="1" [(ngModel)]="line.MaxEditions" placeholder="Inherit header default" aria-label="Line Max Editions" />
+                                                        </label>
+                                                        <label class="mjo-so-check-card">
+                                                            <input type="checkbox" [(ngModel)]="line.IncludeCurrentEdition" aria-label="Include Current Edition" />
+                                                            <span>
+                                                                <strong>Include Current Edition</strong>
+                                                                <small>Ship the active edition immediately on next run</small>
+                                                            </span>
+                                                        </label>
+
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Status Override</span>
+                                                            <select class="mjo-so-select" [(ngModel)]="line.Status" aria-label="Line Status Override">
+                                                                <option [ngValue]="null">Inherit ({{ record.Status }})</option>
+                                                                <option value="Active">Active</option>
+                                                                <option value="Paused">Paused</option>
+                                                                <option value="Ended">Ended</option>
+                                                            </select>
+                                                        </label>
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Start Date Override</span>
+                                                            <input type="date" class="mjo-so-input" [ngModel]="FormatDateInput(line.StartDate)" (ngModelChange)="SetLineDate(line, 'StartDate', $event)" aria-label="Line Start Date" />
+                                                        </label>
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">End Date Override</span>
+                                                            <input type="date" class="mjo-so-input" [ngModel]="FormatDateInput(line.EndDate)" (ngModelChange)="SetLineDate(line, 'EndDate', $event)" aria-label="Line End Date" />
+                                                        </label>
+
+                                                        <label class="mjo-so-field mjo-so-field--span2">
+                                                            <span class="mjo-so-field__label">Gift Message Override</span>
+                                                            <textarea
+                                                                class="mjo-so-textarea"
+                                                                rows="2"
+                                                                [attr.maxlength]="GiftMessageMaxLength"
+                                                                [ngModel]="line.GiftMessage ?? ''"
+                                                                (ngModelChange)="SetLineGiftField(line, 'GiftMessage', $event)"
+                                                                [placeholder]="LineGiftMessagePlaceholder"
+                                                                aria-label="Line Gift Message Override"
+                                                                data-testid="so-line-gift-message-input"></textarea>
+                                                        </label>
+                                                        <label class="mjo-so-field">
+                                                            <span class="mjo-so-field__label">Gift Card Signature Override</span>
+                                                            <input
+                                                                type="text"
+                                                                class="mjo-so-input"
+                                                                [attr.maxlength]="GiftCardSignatureMaxLength"
+                                                                [ngModel]="line.GiftCardSignature ?? ''"
+                                                                (ngModelChange)="SetLineGiftField(line, 'GiftCardSignature', $event)"
+                                                                [placeholder]="LineGiftSignaturePlaceholder"
+                                                                aria-label="Line Gift Card Signature Override"
+                                                                data-testid="so-line-gift-signature-input" />
+                                                        </label>
+
+                                                        @if (line.Status === 'Paused') {
+                                                            <label class="mjo-so-field mjo-so-field--span3">
+                                                                <span class="mjo-so-field__label">Line Pause Reason (required)</span>
+                                                                <input type="text" class="mjo-so-input" [(ngModel)]="line.PauseReason" placeholder="Explain why this series is paused" aria-label="Line Pause Reason" />
+                                                            </label>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (EditMode && record.IsSaved) {
+                    <div class="mjo-so-add-line" data-testid="standing-order-add-line">
+                        <div class="mjo-so-add-line__head">
+                            <span class="mjo-so-kicker">Add Tracked Product Series</span>
+                        </div>
+                        <div class="mjo-so-add-line__row">
+                            <label class="mjo-so-field mjo-so-add-line__prod">
+                                <span class="mjo-so-field__label">Series Product</span>
+                                <select class="mjo-so-select" [(ngModel)]="NewLineProductID">
+                                    <option value="">Select active product…</option>
+                                    @for (prod of Products; track prod.ID) {
+                                        <option [value]="prod.ID">{{ prod.Name }}{{ prod.EditionNumber ? ' (Ed. ' + prod.EditionNumber + ')' : '' }}</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="mjo-so-field mjo-so-add-line__sm">
+                                <span class="mjo-so-field__label">Qty</span>
+                                <input type="number" class="mjo-so-input" min="1" [(ngModel)]="NewLineQuantity" />
+                            </label>
+                            <label class="mjo-so-field mjo-so-add-line__md">
+                                <span class="mjo-so-field__label">Max Unit Price ($)</span>
+                                <input type="number" class="mjo-so-input" min="0" step="0.01" [(ngModel)]="NewLineMaxUnitPrice" placeholder="Optional" />
+                            </label>
+                            <label class="mjo-so-field mjo-so-add-line__md">
+                                <span class="mjo-so-field__label">Max Editions</span>
+                                <input type="number" class="mjo-so-input" min="1" [(ngModel)]="NewLineMaxEditions" placeholder="Inherit" />
+                            </label>
+                            <button
+                                type="button"
+                                class="mjo-so-btn mjo-so-btn--primary"
+                                [disabled]="!NewLineProductID || AddingLine"
+                                (click)="AddLine()">
+                                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                                {{ AddingLine ? 'Adding…' : 'Add Series' }}
+                            </button>
+                        </div>
+                    </div>
+                }
+            </article>
+        }
+
+        <!-- TAB 3: HOLDS & REVIEW -->
+        @if (ActiveTab === 'holds') {
+            <article class="mjo-so-card" data-testid="standing-order-holds-lane">
+                <header class="mjo-so-card__head">
+                    <div class="mjo-so-card__title-row">
+                        <span class="mjo-so-card__icon mjo-so-card__icon--warn" aria-hidden="true">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                        </span>
+                        <div>
+                            <h2 class="mjo-so-card__title">Holds &amp; Review Queue</h2>
+                            <p class="mjo-so-card__sub">Resolve payment declines, price cap breaches, and gateway exceptions before orders release to fulfillment.</p>
+                        </div>
+                    </div>
+                    @if (HeldFulfillments.length > 0) {
+                        <span class="mjo-so-chip mjo-so-chip--warn">
+                            {{ HeldFulfillments.length }} {{ HeldFulfillments.length === 1 ? 'Hold' : 'Holds' }} Pending
+                        </span>
+                    }
+                </header>
+
+                @if (record.Status === 'Paused' && record.PauseSource) {
+                    <div class="mjo-so-pause-callout">
+                        <div class="mjo-so-pause-callout__head">
+                            <span class="mjo-so-chip mjo-so-chip--warn">
+                                <i class="fa-solid fa-circle-pause" aria-hidden="true"></i>
+                                Standing Order Paused · {{ HumanizePauseSource(record.PauseSource) }}
+                            </span>
+                        </div>
+                        <p class="mjo-so-pause-callout__reason">{{ record.PauseReason || 'Automatic runs are paused until this hold is resolved.' }}</p>
+                    </div>
+                }
+
+                @if (HoldStatusMessage) {
+                    <div class="mjo-so-alert mjo-so-alert--info" role="status">
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        <span>{{ HoldStatusMessage }}</span>
+                    </div>
+                }
+
+                @if (HeldFulfillments.length === 0) {
+                    <div class="mjo-so-empty">
+                        <i class="fa-solid fa-circle-check mjo-so-empty__ok" aria-hidden="true"></i>
+                        <strong>No holds requiring review</strong>
+                        <p>All tracked series are clear and ready for the next scheduled evaluation.</p>
+                    </div>
+                } @else {
+                    <div class="mjo-so-holds-list">
+                        @for (h of HeldFulfillments; track h.ID) {
+                            <div class="mjo-so-hold-card" [class.is-critical]="IsCardHold(h.HoldReason)" data-testid="standing-order-hold-card">
+                                <div class="mjo-so-hold-card__main">
+                                    <div class="mjo-so-hold-card__head">
+                                        <div class="mjo-so-hold-card__title-row">
+                                            <span class="mjo-so-hold-card__sev" [class.is-critical]="IsCardHold(h.HoldReason)" aria-hidden="true">
+                                                <i class="fa-solid" [class.fa-credit-card]="IsCardHold(h.HoldReason)" [class.fa-tag]="!IsCardHold(h.HoldReason)"></i>
+                                            </span>
+                                            <h3 class="mjo-so-hold-card__title">{{ HumanizeHoldReason(h.HoldReason) }}</h3>
+                                            <span class="mjo-so-chip" [class.mjo-so-chip--err]="IsCardHold(h.HoldReason)" [class.mjo-so-chip--warn]="!IsCardHold(h.HoldReason)">
+                                                {{ IsCardHold(h.HoldReason) ? 'Payment Hold' : 'Price Cap Hold' }}
+                                            </span>
+                                        </div>
+                                        <div class="mjo-so-hold-card__actions">
+                                            <button
+                                                type="button"
+                                                class="mjo-so-btn mjo-so-btn--primary"
+                                                [disabled]="ResolvingHold"
+                                                (click)="ResolveHold(h.ID, 'Retry')">
+                                                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                                                Retry
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="mjo-so-btn mjo-so-btn--outline"
+                                                [disabled]="ResolvingHold"
+                                                (click)="ResolveHold(h.ID, 'Skip')">
+                                                Skip Edition
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="mjo-so-btn mjo-so-btn--danger-outline"
+                                                [disabled]="ResolvingHold"
+                                                (click)="ResolveHold(h.ID, 'Cancel')">
+                                                Cancel Hold
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="mjo-so-hold-card__product">
+                                        <span class="mjo-so-ed-pill">Ed. #{{ h.EditionNumber ?? '—' }}</span>
+                                        <strong>{{ h.FulfilledProduct || ProductNameByID(h.FulfilledProductID) }}</strong>
+                                    </div>
+
+                                    <div class="mjo-so-hold-card__meta">
+                                        <span class="mjo-so-meta-pill">
+                                            <i class="fa-solid fa-cubes" aria-hidden="true"></i>
+                                            Qty {{ h.Quantity }}
+                                        </span>
+                                        @if (h.UnitPrice != null) {
+                                            <span class="mjo-so-meta-pill">
+                                                <i class="fa-solid fa-dollar-sign" aria-hidden="true"></i>
+                                                Observed Price {{ FormatMoney(h.UnitPrice) }}
+                                            </span>
+                                        }
+                                        @if (h.OrderHeaderID) {
+                                            <button type="button" class="mjo-so-meta-pill mjo-so-meta-pill--link" (click)="OpenOrderHeader(h.OrderHeaderID, $event)">
+                                                <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>
+                                                Draft Order {{ h.OrderHeader || 'View Order' }} · Blocked from Fulfillment Queue
+                                            </button>
+                                        }
+                                        <span class="mjo-so-meta-pill mjo-so-meta-pill--task" data-testid="standing-order-review-task-badge">
+                                            <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                                            Review Task Linked · Standing Order Review
+                                        </span>
+                                    </div>
+
+                                    @if (IsCardHold(h.HoldReason)) {
+                                        <div class="mjo-so-hold-card__retry-box">
+                                            <label class="mjo-so-field mjo-so-hold-card__retry-field">
+                                                <span class="mjo-so-field__label">Retry Payment Method</span>
+                                                <select class="mjo-so-select" [(ngModel)]="RetryPaymentMethodID" data-testid="standing-order-retry-cpm-select">
+                                                    <option value="">Keep current ({{ SavedCardDisplayName }})</option>
+                                                    @for (pm of CustomerPaymentMethods; track pm.ID) {
+                                                        <option [value]="pm.ID">{{ pm.DisplayLabel || pm.ID }}</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                        </div>
+                                    }
+
+                                    @if (h.HoldReason === 'PaymentOutcomeUnknown') {
+                                        <div class="mjo-so-unknown-box" data-testid="standing-order-unknown-payment-warning">
+                                            <p>
+                                                <strong>Gateway verification required:</strong> Check the payment portal first. If no charge exists, check the confirmation box below before clicking Retry, Skip Edition, or Cancel Hold (Skip/Cancel voids the draft order rather than deleting it). If a charge succeeded, record the settled Payment Intent and click Retry for capture-only recovery.
+                                            </p>
+                                            <div class="mjo-so-unknown-box__controls">
+                                                <label class="mjo-so-inline-confirm">
+                                                    <input
+                                                        type="checkbox"
+                                                        [(ngModel)]="ConfirmNoChargeByHoldID[h.ID]"
+                                                        data-testid="standing-order-confirm-no-charge-checkbox" />
+                                                    <span>Confirmed no gateway charge exists</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    class="mjo-so-input"
+                                                    [(ngModel)]="ConfirmNoChargeNoteByHoldID[h.ID]"
+                                                    placeholder="Gateway verification note"
+                                                    aria-label="Gateway verification note" />
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </article>
+        }
+
+        <!-- TAB 4: FULFILLMENT HISTORY -->
+        @if (ActiveTab === 'history') {
+            <article class="mjo-so-card" data-testid="standing-order-fulfillment-history">
+                <header class="mjo-so-card__head">
+                    <div class="mjo-so-card__title-row">
+                        <span class="mjo-so-card__icon" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                        <div>
+                            <h2 class="mjo-so-card__title">Fulfillment History Audit Trail</h2>
+                            <p class="mjo-so-card__sub">Every evaluated edition is tracked once per series to guarantee duplicate-free automatic fulfillment.</p>
+                        </div>
+                    </div>
+                    <div class="mjo-so-history-badges">
+                        <span class="mjo-so-chip mjo-so-chip--ok">
+                            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                            Duplicate-Edition Protection Active
+                        </span>
+                    </div>
+                </header>
+
+                @if (FulfillmentHistory.length === 0) {
+                    <div class="mjo-so-empty">
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+                        <strong>No fulfillment history yet</strong>
+                        <p>Run a Dry-Run Preview or wait for the next scheduled standing order evaluation to log editions here.</p>
+                    </div>
+                } @else {
+                    <div class="mjo-so-table-wrap">
+                        <table class="mjo-so-table">
+                            <thead>
+                                <tr>
+                                    <th>Edition</th>
+                                    <th>Fulfilled Product</th>
+                                    <th class="is-num">Qty</th>
+                                    <th class="is-num">Unit Price</th>
+                                    <th>Status</th>
+                                    <th>Order / Outcome</th>
+                                    <th>Processed</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (fh of FulfillmentHistory; track fh.ID) {
+                                    <tr data-testid="standing-order-history-row">
+                                        <td>
+                                            <span class="mjo-so-ed-pill">Ed. #{{ fh.EditionNumber ?? '—' }}</span>
+                                        </td>
+                                        <td class="mjo-so-prod-cell">
+                                            <button type="button" class="mjo-so-link mjo-so-prod-cell" (click)="OpenProduct(fh.FulfilledProductID, $event)">
+                                                {{ fh.FulfilledProduct || ProductNameByID(fh.FulfilledProductID) }}
+                                            </button>
+                                        </td>
+                                        <td class="is-num mjo-so-tabular">{{ fh.Quantity }}</td>
+                                        <td class="is-num mjo-so-tabular">{{ fh.UnitPrice != null ? FormatMoney(fh.UnitPrice) : '—' }}</td>
+                                        <td>
+                                            <span class="mjo-so-chip" [attr.data-fstatus]="fh.Status">{{ fh.Status }}</span>
+                                        </td>
+                                        <td>
+                                            @if (fh.OrderHeaderID && fh.OrderHeader) {
+                                                <button type="button" class="mjo-so-link mjo-so-mono" (click)="OpenOrderHeader(fh.OrderHeaderID, $event)">
+                                                    {{ fh.OrderHeader }}
+                                                </button>
+                                            } @else if (fh.OrderHeader) {
+                                                <span class="mjo-so-mono">{{ fh.OrderHeader }}</span>
+                                            } @else if (fh.SkipReason) {
+                                                <span class="mjo-so-chip">{{ HumanizeSkipReason(fh.SkipReason) }}</span>
+                                            } @else if (fh.HoldReason) {
+                                                <span class="mjo-so-chip mjo-so-chip--warn">{{ HumanizeHoldReason(fh.HoldReason) }}</span>
+                                            } @else {
+                                                <span class="mjo-so-muted">—</span>
+                                            }
+                                        </td>
+                                        <td class="mjo-so-tabular mjo-so-muted">{{ FormatDisplayDate(fh.ProcessedAt || fh.RunAsOfDate) }}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </article>
+        }
+    </div>
+</mj-record-form-container>
+}

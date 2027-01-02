@@ -1,5 +1,22 @@
 # @mj-biz-apps/orders-integration-tests
 
+## 7.3.0
+
+### Patch Changes
+
+- Updated dependencies [2b131ae]
+- Updated dependencies [ea7f8ac]
+- Updated dependencies [ed11ef2]
+- Updated dependencies [cc858c0]
+- Updated dependencies [83f7c50]
+- Updated dependencies [594904f]
+- Updated dependencies [03ca5d4]
+- Updated dependencies [f56d2a2]
+- Updated dependencies [f3ac363]
+  - @mj-biz-apps/orders-entities@7.3.0
+  - @mj-biz-apps/orders-core-entities-server@7.3.0
+  - @mj-biz-apps/orders-server@7.3.0
+
 ## 7.2.0
 
 ### Patch Changes
@@ -165,7 +182,7 @@
 
 ### Minor Changes
 
-- f950cc2: A concession is withdrawn by setting its Status to `Withdrawn`, and stays on the order as a record (golive #403). `OrderConcession` gains `WithdrawnByUserID` and `WithdrawnAt`, set exactly when it is Withdrawn; a concession withdrawn after approval keeps its approver and decision date. A Pending concession can be withdrawn, and so can an Approved one while its order is not confirmed and it names no booked term. Its requester may withdraw it without Update permission on Order Concessions, so a role with Create and Read only can replace one; anyone else needs Update. Withdrawing closes the concession's open tasks. A Withdrawn concession counts toward nothing: not the order's concession share, not the confirm gate, not the order's totals. Withdrawn is final. Deleting a concession works as before.
+- f950cc2: A concession is withdrawn by setting its Status to `Withdrawn`, and stays on the order as a record. `OrderConcession` gains `WithdrawnByUserID` and `WithdrawnAt`, set exactly when it is Withdrawn; a concession withdrawn after approval keeps its approver and decision date. A Pending concession can be withdrawn, and so can an Approved one while its order is not confirmed and it names no booked term. Its requester may withdraw it without Update permission on Order Concessions, so a role with Create and Read only can replace one; anyone else needs Update. Withdrawing closes the concession's open tasks. A Withdrawn concession counts toward nothing: not the order's concession share, not the confirm gate, not the order's totals. Withdrawn is final. Deleting a concession works as before.
 
 ### Patch Changes
 
@@ -688,7 +705,7 @@
 
 ### Minor Changes
 
-- 93213ea: A different band of the same subscription offering no longer books a second, overlapping subscription without anyone noticing (golive #276).
+- 93213ea: A different band of the same subscription offering no longer books a second, overlapping subscription without anyone noticing.
 
   Confirm found an existing subscription by product, so a holder with coverage under one band who ordered another band got a new subscription for the same dates, billed and recognized alongside the first.
 
@@ -701,7 +718,7 @@
 
   An organization-held subscription bought with a contact person is now found again at confirm (#317). The subscription stores that person, and the lookup required it to be empty, so a re-order of the same product booked a second subscription without `ConcurrencyMode` running. Under `Organization`, and under `Holder` when no person was resolved, the lookup now matches the organization whatever person is stored. Under `Holder` when a person was resolved, and for seats under `Individual`, it matches the exact organization and person, so a coworker's purchase at the same organization does not extend another person's subscription. Under `Holder`, when the organization was stated on the line or the order rather than inferred from the person's employer, the lookup also matches that organization's subscription stored with no person, so a re-order naming a contact extends a subscription first bought with none. The same rule applies to the family check above. Among several matches, an Active or Trialing subscription is chosen first, then a Paused one, then a Canceled one, and among equals the one stored for the ordered person, then the newest.
 
-  A product created on the server takes its product type's defaults again (golive #277). The server's product class extended the generated class instead of `ProductEntity`, and replaced it, so a product saved there with only a type failed for lack of a revenue recognition type and left the subscription type and taxability empty.
+  A product created on the server takes its product type's defaults again. The server's product class extended the generated class instead of `ProductEntity`, and replaced it, so a product saved there with only a type failed for lack of a revenue recognition type and left the subscription type and taxability empty.
 
 ### Patch Changes
 
@@ -797,7 +814,7 @@
 
 ### Minor Changes
 
-- b5e97d0: An approved Duration concession now extends its term (bc-aidp-next-golive#221, case B).
+- b5e97d0: An approved Duration concession now extends its term.
 
   Approving the concession applies the extension in the same transaction:
 
@@ -956,7 +973,7 @@
   parties anyone actually does business with, because no app has had a way to say. `@mj-biz-apps/common-ng`
   now defines a `Party Signals` query category for exactly that: an app ships one query returning
   `PartyKind`, `PartyID`, `Count` and `LastActivityAt`, and the shared pickers rank customers first
-  without Common ever importing an app (MemberJunction/bc-aidp-next-golive#248).
+  without Common ever importing an app.
 
   This is orders' contribution. One row per bill-to organization and one per bill-to person over
   orders that are not voided, with the count and the latest order date — bill-to is the customer by
@@ -991,8 +1008,7 @@
   cash, not AR. Accounting had accepted them since its contract was written: `JournalEntryLineDraft`
   declares `Dimensions?`, the pipeline validates them and the engine writes
   `JournalEntryLineDimension` rows. The orders side simply had nowhere to put them —
-  `PaymentJELine` had no field — so the values were resolved and then dropped
-  (MemberJunction/bc-aidp-next-golive#238).
+  `PaymentJELine` had no field — so the values were resolved and then dropped.
 
   Two sources now reach the ledger.
 

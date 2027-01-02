@@ -1,5 +1,5 @@
 /**
- * The veto AS THE ENTITY ACTUALLY RUNS IT — golive#206 item 1, review items 1, 2 and 4.
+ * The veto AS THE ENTITY ACTUALLY RUNS IT — tracking issue item 1, review items 1, 2 and 4.
  *
  * The sibling file, `OrderLineEditVeto.test.ts`, exercises the registry and the resolve helper
  * directly. Fourteen tests, all green, and none of them ran a line of `OrderLineEntityServer`. That is

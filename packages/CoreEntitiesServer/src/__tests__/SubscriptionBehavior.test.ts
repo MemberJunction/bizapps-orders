@@ -282,7 +282,7 @@ describe('a stated term start (D-TERMSTART)', () => {
     });
 });
 
-describe('a stated term end (golive #338)', () => {
+describe('a stated term end', () => {
     // An Annual Rolling product at 11,000, ordered 2026-10-13 for coverage from 2026-11-01. Confirm
     // used to build one 12-month term whatever end the line stated, and stamp it back over the line.
     const BOOKED = new Date('2026-10-13T00:00:00Z');
@@ -422,7 +422,7 @@ describe('a stated term end (golive #338)', () => {
             expect(MonthsCovered(d('2026-11-01'), d('2026-11-15'))).toBeCloseTo(0.5, 6);
         });
 
-        it('MultiTermLineMonths: the months a line covers when it bought earlier terms too (golive #338)', () => {
+        it('MultiTermLineMonths: the months a line covers when it bought earlier terms too', () => {
             const d = (s: string) => new Date(`${s}T00:00:00Z`);
             // 24 months as two 12-month terms; the second is the one expiring.
             expect(MultiTermLineMonths(d('2026-11-01'), d('2028-10-31'), d('2027-11-01'))).toBe(24);
@@ -692,7 +692,7 @@ describe('recognition cadence', () => {
 });
 
 describe('cancellation policy', () => {
-    /** A term running the full 2026 calendar year at 1200 — Amith's example case. */
+    /** A term running the full 2026 calendar year at 1200 — canonical proration example. */
     const term = {
         StartDate: new Date('2026-01-01T00:00:00Z'),
         EndDate: new Date('2026-12-31T00:00:00Z'),
@@ -746,7 +746,7 @@ describe('cancellation policy', () => {
         });
 
         it('ProrateUnused refunds the unused remainder — the half-year case', () => {
-            // Amith's example: 1/1–12/31 cancelled on 7/1 should come out near a half.
+            // Canonical example: 1/1–12/31 cancelled on 7/1 should come out near a half.
             const d = cancelWith(
                 { CancellationMode: 'Immediate', CancellationRefundMode: 'ProrateUnused' },
                 '2026-07-01',
@@ -990,7 +990,7 @@ describe('SubscriptionTypeRulesFrom', () => {
     });
 });
 
-describe('coverage overlap with another band of the family (golive #276)', () => {
+describe('coverage overlap with another band of the family', () => {
     const day = (s: string) => new Date(`${s}T00:00:00Z`);
     const existing: CoverageOverlap = {
         SubscriptionID: 'sub-1',
@@ -1213,7 +1213,7 @@ describe('coverage overlap with another band of the family (golive #276)', () =>
     });
 });
 
-describe("the line's own choice when the subscriber already holds the product (golive #299)", () => {
+describe("the line's own choice when the subscriber already holds the product", () => {
     // The reported case: the customer holds the product through 9/30/2027 and orders it again with
     // a 10/1/2026 start. Under ExtendExisting that became term 2, starting 10/1/2027.
     const PURCHASE = new Date('2026-09-29T00:00:00Z');

@@ -75,7 +75,7 @@ describe('Cancel subscription', () => {
         expect(componentFor({}, false).CanCancel).toBe(false);
     });
 
-    it('is not offered to a viewer without the finance reversal authorization (bc-aidp-next-golive#454)', () => {
+    it('is not offered to a viewer without the finance reversal authorization', () => {
         mocks.mayReverse = false;
         expect(componentFor({}).CanCancel).toBe(false);
     });

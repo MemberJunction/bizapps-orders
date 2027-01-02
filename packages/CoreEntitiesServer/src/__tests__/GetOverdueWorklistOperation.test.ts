@@ -60,7 +60,7 @@ function runWorklist(input: OrdersGetOverdueWorklistInput = {}): Promise<OrdersG
 // date-cell.test.ts for why this is required for the discrimination to be reliable. It is not
 // strictly load-bearing for THIS test (the old code read `new Date().toISOString()`, which is
 // always UTC regardless of `process.env.TZ`), but it is kept as defence-in-depth against a future
-// change that reads local machine parts instead, exactly the class of bug bc-aidp-next-golive#168
+// change that reads local machine parts instead, exactly the timezone date-shift bug
 // was filed over — stated explicitly rather than left implicit.
 async function AT<T>(tz: string, fn: () => Promise<T>): Promise<T> {
     const original = process.env.TZ;

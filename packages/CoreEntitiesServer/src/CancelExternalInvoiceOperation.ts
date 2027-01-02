@@ -1,5 +1,5 @@
 /**
- * `Orders.CancelExternalInvoice` — withdraw an unpaid invoice from the rail (golive #147).
+ * `Orders.CancelExternalInvoice` — withdraw an unpaid invoice from the rail.
  *
  * BLOCKED, NOT WARNED, WHEN MONEY HAS BEEN APPLIED. A paid or part-paid invoice is reversed through
  * the refund path (O-US5); cancelling it here would leave cash against a document the customer no
@@ -9,8 +9,7 @@
  * NO ACCOUNTING EVENT. The order and the instalment are untouched.
  *
  * AN INSTALMENT'S RAIL FACTS STAY AS HISTORY. This used to clear the instalment's `SentAt` and
- * `ExternalInvoiceRef` so it read as unsent and could be re-issued. Craig ruled otherwise on golive
- * #242 and Jeremy agreed: an issued instalment is never re-issued — cancelling it raises a credit
+ * `ExternalInvoiceRef` so it read as unsent and could be re-issued. Finance ruled otherwise: an issued instalment is never re-issued — cancelling it raises a credit
  * memo and a REPLACEMENT row under the next number. (An earlier note here said the old behaviour
  * could not have worked anyway because the rail refuses the duplicate; probed 2026-09-29, it does
  * not — Bill.com accepts a number once the invoice holding it is archived, which is why the rule
@@ -77,7 +76,7 @@ export class CancelExternalInvoiceOperation extends OrdersCancelExternalInvoiceO
             const canceledAt = new Date();
             await updateExternalInvoice(provider, user, row.ID, { Status: 'Canceled', CanceledAt: canceledAt, CancelReason: reason.slice(0, 500), ExternalStatus: 'ARCHIVED', LastSyncedAt: canceledAt });
 
-            // AN INSTALMENT IS NEVER RE-ISSUED. Craig ruled this on golive #242 (2026-09-22) and Jeremy
+            // AN INSTALMENT IS NEVER RE-ISSUED. Review ruled this on tracking issue (2026-09-22) and Jeremy
             // agreed: cancelling an issued instalment produces a credit memo and a REPLACEMENT
             // `Scheduled` row, which takes the next instalment number and so a new document number.
             // Instalment numbers are never reused.
@@ -91,7 +90,7 @@ export class CancelExternalInvoiceOperation extends OrdersCancelExternalInvoiceO
             const instalment = !!row.OrderHeaderPaymentScheduleID;
             if (!instalment) {
                 // A whole-order unit has no replacement row to come from, and no ruling yet on what a
-                // re-issue would be numbered (Andrew is getting that from Craig). Clearing the header's
+                // re-issue would be numbered (to be confirmed with Finance). Clearing the header's
                 // display-only copy is still right: this order no longer has a live rail invoice.
                 await clearHeaderDocumentNumber(provider, user, String(row.OrderHeaderID), row.DocumentNumber);
             }

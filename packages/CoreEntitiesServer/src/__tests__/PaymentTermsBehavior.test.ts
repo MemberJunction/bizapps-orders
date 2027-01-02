@@ -96,7 +96,7 @@ describe('the walk', () => {
         expect(result.PaymentTermsTypeID).toBe(NET60);
     });
 
-    it("then the terms of the order a renewal continues, below the customer's own (golive #477)", () => {
+    it("then the terms of the order a renewal continues, below the customer's own", () => {
         const prior = { PaymentTermsTypeID: NET30, NetDays: 30 };
         const result = ResolveDueDate(input({ PriorOrderTerms: prior, CompanyDefault: { PaymentTermsTypeID: NET60, NetDays: 60 } }));
         expect(result.DueDate).toBe('2026-07-31');

@@ -1,0 +1,116 @@
+[
+  {
+    "fields": {
+      "Code": "FedEx",
+      "Name": "FedEx",
+      "Description": "Direct FedEx Ship, Track, Address Validation, and Advanced Integrated Visibility webhook integration.",
+      "CredentialTypeID": "@lookup:MJ: Credential Types.Name=FedEx API",
+      "IsAggregator": false,
+      "SupportsLabels": true,
+      "SupportsVoid": true,
+      "SupportsWebhooks": true,
+      "SupportsAddressValidation": true,
+      "TrackingUrlTemplate": "https://www.fedex.com/fedextrack/?trknbr={TrackingNumber}",
+      "Sequence": 10,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "4CDA0113-FF8D-4B24-81F1-E2E684831C9C"
+    }
+  },
+  {
+    "fields": {
+      "Code": "UPS",
+      "Name": "UPS",
+      "Description": "Direct UPS Shipping, Track, Address Validation, and Track Alert push (re-confirmed via poll before terminal status).",
+      "CredentialTypeID": "@lookup:MJ: Credential Types.Name=UPS API",
+      "IsAggregator": false,
+      "SupportsLabels": true,
+      "SupportsVoid": true,
+      "SupportsWebhooks": true,
+      "SupportsAddressValidation": true,
+      "TrackingUrlTemplate": "https://www.ups.com/track?tracknum={TrackingNumber}",
+      "Sequence": 20,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "AB6B3D9B-103E-4A7E-845F-94A3EDA933C3"
+    }
+  },
+  {
+    "fields": {
+      "Code": "USPS",
+      "Name": "USPS",
+      "Description": "Direct USPS v3 Labels (OAuth2 + Payment Authorization token), Tracking v3, and Addresses v3.",
+      "CredentialTypeID": "@lookup:MJ: Credential Types.Name=USPS API",
+      "IsAggregator": false,
+      "SupportsLabels": true,
+      "SupportsVoid": true,
+      "SupportsWebhooks": false,
+      "SupportsAddressValidation": true,
+      "TrackingUrlTemplate": "https://tools.usps.com/go/TrackConfirmAction?tLabels={TrackingNumber}",
+      "Sequence": 30,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "8D004D64-C9CC-40DA-858C-6466D1FDBCF5"
+    }
+  },
+  {
+    "fields": {
+      "Code": "DHLExpress",
+      "Name": "DHL Express",
+      "Description": "Direct MyDHL Express shipment creation, serviceability validation, and Unified Shipment Tracking polling.",
+      "CredentialTypeID": "@lookup:MJ: Credential Types.Name=DHL Express API",
+      "IsAggregator": false,
+      "SupportsLabels": true,
+      "SupportsVoid": true,
+      "SupportsWebhooks": false,
+      "SupportsAddressValidation": true,
+      "TrackingUrlTemplate": "https://www.dhl.com/en/express/tracking.html?AWB={TrackingNumber}",
+      "Sequence": 40,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "CC989510-0F0E-40B5-8C81-3671298D15F5"
+    }
+  },
+  {
+    "fields": {
+      "Code": "EasyPost",
+      "Name": "EasyPost",
+      "Description": "Multi-carrier shipping aggregator supporting 100+ BYO carrier accounts, idempotent rate buy/refund, HMAC-SHA256 webhooks, and universal tracking.",
+      "CredentialTypeID": "@lookup:MJ: Credential Types.Name=EasyPost API",
+      "IsAggregator": true,
+      "SupportsLabels": true,
+      "SupportsVoid": true,
+      "SupportsWebhooks": true,
+      "SupportsAddressValidation": true,
+      "TrackingUrlTemplate": null,
+      "Sequence": 50,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "8D892350-1930-499E-87E1-F7B5982FE7E2"
+    }
+  },
+  {
+    "fields": {
+      "Code": "Manual",
+      "Name": "Manual",
+      "Description": "Manual shipment recording with hand-entered tracking numbers and manual status updates. No external carrier credentials required.",
+      "CredentialTypeID": null,
+      "IsAggregator": false,
+      "SupportsLabels": true,
+      "SupportsVoid": true,
+      "SupportsWebhooks": false,
+      "SupportsAddressValidation": false,
+      "TrackingUrlTemplate": null,
+      "Sequence": 100,
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "0C4CDC50-046F-4F1E-8C51-D5228B7D9052"
+    }
+  }
+]

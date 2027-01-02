@@ -1,6 +1,6 @@
 /**
  * GatewayRenewalCredit — what the payment gateway refunded of a renewal it charged, and how much of that Orders has
- * already credited back (D20, Ethan 30 Oct). ONE per-term computation, used by both doors that credit it:
+ * already credited back (D20, 30 Oct). ONE per-term computation, used by both doors that credit it:
  *
  *   · a gateway refund landing on a renewal's charge, whenever (before or after a cancel, or with none):
  *     `CreditGatewayRenewalRefund` credits THAT renewal order by what is refunded and not yet credited, and tells a
@@ -13,7 +13,7 @@
  * only `Refunded − Credited` for the term, where Credited is every credit already booked for it (the amount changes'
  * credit memos below, and any reversal against the line that sold it).
  *
- * HOW IT IS CREDITED: THE CREDIT-NOTE MODEL (Ethan, D20, 30 Oct). Billing systems book a refund of a paid invoice as a
+ * HOW IT IS CREDITED: THE CREDIT-NOTE MODEL (D20, 30 Oct). Billing systems book a refund of a paid invoice as a
  * credit note APPLIED to that invoice (Stripe's post-payment credit note, Chargebee's refundable credit note allocated
  * to the invoice): the invoice keeps its total and its amount due falls to paid − refunded. Orders' parts for that:
  *   1. the credit is a money-only reversal order of the renewal line (`emitCredit`; it is a credit memo, takes no

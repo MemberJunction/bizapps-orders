@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { MJOLinePricePickerComponent } from '../../../panels/line-price-picker.component';
 
 /**
- * The `Default` row of the price-override dropdown (golive #194, the disclosure half).
+ * The `Default` row of the price-override dropdown.
  *
  * Every OTHER option in that select names its rule and carries a currency symbol. The
  * one entry that is actually in force read `Default · 195.00` — no name, no symbol — so

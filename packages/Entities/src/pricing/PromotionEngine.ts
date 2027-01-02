@@ -703,7 +703,7 @@ export function ManualDiscountAmount(request: ManualDiscountRequest, baseAmount:
  * Returns the authority that permitted it, or marks it as needing approval. **No authority row at
  * all means no manual discount** — absence is not permission.
  *
- * A discount above the user's authority is HELD rather than refused (golive #328): it is saved with
+ * A discount above the user's authority is HELD rather than refused: it is saved with
  * no authority and no approver, and the confirm gate (`ConcessionGate`) holds the order until an
  * approved concession covers the line. `Held` says why, for a caller that cannot wait for that.
  */
@@ -800,7 +800,7 @@ export async function AuthorizeManualDiscount(
     // ── OUTSIDE AUTHORITY ─────────────────────────────────────────────────────
     // This used to return `NeedsApproval: true` and nothing read it, so an over-cap discount applied
     // SILENTLY — the cap was decorative. A `SalesRule` of type DiscountLimit names a role whose
-    // holders may grant an over-cap discount themselves; anyone else's is HELD (golive #328).
+    // holders may grant an over-cap discount themselves; anyone else's is HELD.
     //
     // Approving one's own over-cap discount is legitimate here: holding the approver role IS the
     // authority. What matters is that it is recorded — `ApprovedByUserID` makes the exception

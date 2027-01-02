@@ -7,7 +7,7 @@ import { ProductLookupNamesTracker, REV_REC_FROM_TYPE_LABEL, type ProductLookupN
 
 /**
  * Read-mode value of a Product's revenue recognition type in the Accounting section
- * (bc-aidp-next-golive#436).
+ *.
  *
  * `mj-form-field` shows an FK by the record's virtual `RevenueRecognitionType` name, which can
  * still read the old type after the id moved (walkthrough Pin 28). The header resolved the name by

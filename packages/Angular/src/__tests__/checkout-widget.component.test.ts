@@ -551,7 +551,7 @@ describe('MJCheckoutWidgetComponent', () => {
         });
     });
 
-    describe('billing location (bc-aidp-next-golive#264)', () => {
+    describe('billing location', () => {
         const fillBuyer = (c: MJCheckoutWidgetComponent) => {
             c.config = { unitPrice: 0, isEvent: false } as CheckoutWidgetConfig;
             c.email.set('jane@example.com');
@@ -719,6 +719,26 @@ describe('MJCheckoutWidgetComponent', () => {
             expect(component.isLockedEmail(0, 'Email')).toBe(true);
             expect(component.isLockedEmail(0, 'firstName')).toBe(false);
             expect(component.isLockedEmail(1, 'email')).toBe(false);
+        });
+    });
+
+    describe('secure session key generation', () => {
+        it('refuses to initialize when no secure random source is available instead of falling back to Math.random', () => {
+            const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+            try {
+                Object.defineProperty(globalThis, 'crypto', {
+                    value: undefined,
+                    configurable: true,
+                    writable: true,
+                });
+                const insecure = new MJCheckoutWidgetComponent();
+                insecure.ngOnInit();
+                expect(insecure.internalErrorMessage()).toContain('secure random source');
+            } finally {
+                if (originalCrypto) {
+                    Object.defineProperty(globalThis, 'crypto', originalCrypto);
+                }
+            }
         });
     });
 

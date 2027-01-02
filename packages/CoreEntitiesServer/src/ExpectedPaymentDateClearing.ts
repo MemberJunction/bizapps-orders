@@ -1,6 +1,6 @@
 /**
  * Clears `ExpectedPaymentDate` metadata on OrderHeader and OrderHeaderPaymentSchedule rows
- * once their balance reaches zero on payment capture (golive #565).
+ * once their balance reaches zero on payment capture.
  *
  * Runs inside the PaymentHeader capture transaction right after the database rollup triggers
  * update `AmountPaid` and `Balance`. Covers both explicitly linked schedule lines and unnamed

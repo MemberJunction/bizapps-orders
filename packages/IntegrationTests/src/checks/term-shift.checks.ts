@@ -197,7 +197,12 @@ async function floorTierHeldByRequester(ctx: IntegrationCheckContext) {
                          WHERE p.LinkedUserID = ur.UserID AND p.Status = 'Active') AS PersonID
        FROM __mj.UserRole ur JOIN __mj.[User] u ON u.ID = ur.UserID AND u.IsActive = 1
       WHERE ur.RoleID = '${held.RoleID}'`);
-  if (!others.some((h) => h.PersonID)) {
+  // TS3 makes the finance holder the requester and escalates to this tier, so ensure the
+  // check's user (an active non-requester holder of held.RoleID) has an active Person record.
+  const selfHolder = others.find((h) => h.UserID.toLowerCase() === ctx.User.ID.toLowerCase());
+  if (selfHolder && !selfHolder.PersonID) {
+    await createViaEntity(ctx, PERSON_ENTITY, { FirstName: "Concession", LastName: "Approver", LinkedUserID: selfHolder.UserID, Status: "Active" });
+  } else if (!others.some((h) => h.PersonID)) {
     await createViaEntity(ctx, PERSON_ENTITY, { FirstName: "Concession", LastName: "Approver", LinkedUserID: others[0].UserID, Status: "Active" });
   }
   await TxQuery(ctx, `UPDATE ${ORDERS_SCHEMA}.SalesRule SET IsActive = 0 WHERE RuleType = 'ConcessionLimit'`);

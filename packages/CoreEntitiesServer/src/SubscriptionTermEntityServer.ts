@@ -1,5 +1,5 @@
 /**
- * SubscriptionTerm server subclass — the one write allowed to change a booked term's dates (golive #221).
+ * SubscriptionTerm server subclass — the one write allowed to change a booked term's dates.
  *
  * The shared entity refuses any change to a saved term's StartDate, EndDate or Amount, on every tier. An
  * approved Duration concession is the sanctioned way to extend a term, and `TermExtension` applies it through

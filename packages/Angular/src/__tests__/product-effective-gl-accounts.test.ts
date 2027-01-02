@@ -1,5 +1,5 @@
 /**
- * @fileoverview golive#439 — the Effective accounts block flags roles booking would refuse.
+ * @fileoverview tracking issue — the Effective accounts block flags roles booking would refuse.
  */
 import { describe, expect, it } from 'vitest';
 import type { ExplainedGLRole } from '@mj-biz-apps/orders-entities';
@@ -42,12 +42,12 @@ describe('Accounts used when an order is confirmed: the Assigned on column', () 
     });
 
     it('names the level the account came from in plain words', () => {
-        expect(RoleSourceText(roleWith([step('Product', 'Product: Gold', true)]), 'Betty Bot')).toBe('This product');
-        expect(RoleSourceText(roleWith([step('Product', 'Product: Gold', false), step('Category', 'Category: Services', true)]), 'Betty Bot')).toBe('Category: Services');
-        expect(RoleSourceText(roleWith([step('ProductType', 'Product type: Membership', true)]), 'Betty Bot')).toBe('Product type: Membership');
-        expect(RoleSourceText(roleWith([step('Company', 'Company: Betty Bot', true)]), 'Betty Bot')).toBe('Company default: Betty Bot');
-        expect(RoleSourceText(roleWith([step('Company', 'Company: Betty Bot', true)]), '')).toBe('Company default');
-        expect(RoleSourceText(roleWith([step('Product', 'Product: Gold', false)], 'NotLinked'), 'Betty Bot')).toBe('—');
+        expect(RoleSourceText(roleWith([step('Product', 'Product: Gold', true)]), 'Aurora Suite')).toBe('This product');
+        expect(RoleSourceText(roleWith([step('Product', 'Product: Gold', false), step('Category', 'Category: Services', true)]), 'Aurora Suite')).toBe('Category: Services');
+        expect(RoleSourceText(roleWith([step('ProductType', 'Product type: Membership', true)]), 'Aurora Suite')).toBe('Product type: Membership');
+        expect(RoleSourceText(roleWith([step('Company', 'Company: Aurora Suite', true)]), 'Aurora Suite')).toBe('Company default: Aurora Suite');
+        expect(RoleSourceText(roleWith([step('Company', 'Company: Aurora Suite', true)]), '')).toBe('Company default');
+        expect(RoleSourceText(roleWith([step('Product', 'Product: Gold', false)], 'NotLinked'), 'Aurora Suite')).toBe('—');
     });
 
     it('says why a role has no account', () => {

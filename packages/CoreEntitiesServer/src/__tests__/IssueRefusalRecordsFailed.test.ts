@@ -1,5 +1,5 @@
 /**
- * Which payload refusals `IssueOneUnit` records as a `Failed` External Invoice row (golive #510).
+ * Which payload refusals `IssueOneUnit` records as a `Failed` External Invoice row.
  *
  * WHY IT MATTERS. A refusal that is a permanent fact about the unit must be written once as `Failed`:
  * that row is what makes the send sweep skip the unit and what puts it in front of a person on the

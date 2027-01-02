@@ -1,5 +1,5 @@
 /**
- * The customer's address as it was when the order was confirmed (golive #263).
+ * The customer's address as it was when the order was confirmed.
  *
  * `OrderHeader.BillToAddressID`, `ShipToAddressID` and `OrderLine.ShipToAddressID` point at live
  * Common `Address` rows, and the address editors save onto the same row. Where the customer was on

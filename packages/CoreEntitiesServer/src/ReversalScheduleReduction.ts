@@ -195,7 +195,7 @@ export async function OrderStillToBill(orderHeaderID: string, ctx: ApprovalTaskC
     const facts = await ReadInstalmentBillingFacts(orderID, ctx.Provider, ctx.User);
     const recorded = facts.Recorded;
     // On an order with allocations, an invoiced row is split between the companies as it was billed, and an allocated one as it is
-    // allocated (golive #505), so each company's instalments still tie to what its lines have left.
+    // allocated, so each company's instalments still tie to what its lines have left.
     const slices = CompanySlices(
         liveRows,
         billedLines,

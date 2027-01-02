@@ -43,7 +43,7 @@
  * @module @mj-biz-apps/orders-ng
  */
 import { Metadata, RunView, type IMetadataProvider, type RunViewParams, type UserInfo } from '@memberjunction/core';
-import { UUIDsEqual } from '@memberjunction/global';
+import { EscapeSQLString, UUIDsEqual } from '@memberjunction/global';
 import { NetLines, type NetGroup, type NettableLine } from '@mj-biz-apps/accounting-engine-base';
 import {
     FindExistingHolding,
@@ -306,9 +306,15 @@ function uuidList(ids: string[]): string | null {
     return safe.length ? safe.map((id) => `'${id}'`).join(',') : null;
 }
 
-/** Escape a user-typed fragment for a LIKE clause. */
+/**
+ * Escape a user-typed fragment for a LIKE clause.
+ *
+ * Two escapes: `EscapeSQLString` doubles quotes and strips null bytes, then SQL Server
+ * LIKE metacharacters (`[`, `%`, `_`) are neutralized with character-class brackets
+ * (`[$&]`) in one pass so a typed wildcard matches only itself.
+ */
 function likeText(value: string): string {
-    return value.replace(/'/g, "''");
+    return EscapeSQLString(value).replace(/[[%_]/g, '[$&]');
 }
 
 /* ── Orders ──────────────────────────────────────────────────────────────────── */
@@ -473,7 +479,7 @@ export async function GetOrderSummary(user?: UserInfo): Promise<MJOOrderSummary>
         Counts: {
             all: rows.length,
             // The next unpaid instalment's day, as the `overdue` preset reads it; the header date
-            // counted an instalment order by a day that never moves (golive#481).
+            // counted an instalment order by a day that never moves.
             overdue: owing.filter((o) => IsBefore(o.NextDueDate ?? o.DueDate, today)).length,
             unpaid: owing.length,
             booked: rows.filter((o) => o.Status === 'Confirmed').length,
@@ -544,7 +550,7 @@ export async function GetDashboardOrders(user?: UserInfo): Promise<MJODashboardO
 export type MJOOpenInstalmentRow = Pick<mjBizAppsOrdersOrderHeaderPaymentScheduleEntity, 'OrderHeaderID' | 'DueDate' | 'Balance'>;
 
 /**
- * Every unpaid instalment, for the Orders dashboard's aging (bc-aidp-next-golive#481). Customer A/R
+ * Every unpaid instalment, for the Orders dashboard's aging. Customer A/R
  * reads the same rows with their invoice facts through {@link GetOpenInstalmentDetails}.
  *
  * The rows are the ones `vwOrderHeaders.NextDueDate` reads, from the same `UnpaidInstalmentClauses`
@@ -721,7 +727,7 @@ export type MJOOpenInstalmentDetailRow = Pick<
 >;
 
 /**
- * Every unpaid instalment with its invoice facts, for the Customer A/R page (bc-aidp-next-golive#481).
+ * Every unpaid instalment with its invoice facts, for the Customer A/R page.
  *
  * The same rows as {@link GetOpenInstalments}, from the same `UnpaidInstalmentClauses`, with the
  * columns that say whether a row has been invoiced (`Status`, `DocumentNumber`, `InvoicedAt`). A
@@ -858,7 +864,7 @@ export async function GetOrderLineIDs(orderHeaderID: string, user?: UserInfo): P
 
 /* ── The order's accounting tab: origins, dates, and the gross rollup ─────────
  *
- * THE BUG THIS SHAPE EXISTS TO PREVENT (golive #183). The rollup used to fetch journals for the
+ * THE BUG THIS SHAPE EXISTS TO PREVENT. The rollup used to fetch journals for the
  * ORDER LINES only, throw away the dates, and hand the lines to `NetLines`. `NetLines` nets debits
  * against credits per (company × account × dimensions) and DROPS any group that comes out at zero —
  * correct for building a GL batch, wrong for a display. On an event order the November recognition
@@ -919,7 +925,7 @@ interface PaymentAllocationRow {
  * How many OTHER orders each payment is allocated to. Pure.
  *
  * A payment's header entry (the processing fee) is one JE, and a payment can settle several orders.
- * Andrew's call on #183 is to show it in FULL on each order and say so, rather than pro-rate a fee
+ * The call on #183 is to show it in FULL on each order and say so, rather than pro-rate a fee
  * across orders and have four screens each showing a number that appears nowhere in the ledger.
  *
  * @param rows Allocation lines for the payments in question — every order, not just this one.
@@ -1899,7 +1905,7 @@ function rollupLabels(
 /**
  * Subscriptions touched by this order, as grid params: both subscriptions started by its lines
  * (`OrderLineID IN (...)`) and subscriptions renewed or extended by its lines (`ID IN (...)`,
- * from `OrderLine.SubscriptionID` and `OrderLine.RenewsSubscriptionID`, golive #522).
+ * from `OrderLine.SubscriptionID` and `OrderLine.RenewsSubscriptionID`).
  * Null when the order has no lines and no referenced subscriptions.
  */
 export function SubscriptionViewParams(
@@ -2430,7 +2436,7 @@ export function BookedTermStart(servicePeriodStart: Date | string | null | undef
 
 /**
  * A live subscription the subscriber already holds for a product, with where its coverage ends —
- * what a new line for that product would extend at confirm (golive #299).
+ * what a new line for that product would extend at confirm.
  */
 export interface MJOExistingHolding extends MJOSubscriptionContinuation {
     SubscriptionID: string;
@@ -2647,7 +2653,7 @@ export interface MJOProductOption {
     /**
      * Set when buying this product starts a subscription: the product's own type, or its product
      * type's default, resolved the way the server decides which lines get a term
-     * (`OrderEntityServer.subscriptionLines`, golive #339).
+     * (`OrderEntityServer.subscriptionLines`).
      *
      * The catalog row carries it because a line editor otherwise cannot tell a membership from a
      * mug: `TypeName` is the product TYPE, and a subscription is a property of the product. Fields
@@ -2665,7 +2671,7 @@ export interface MJOProductOption {
      * The product's `IsSellableNew` is off, or its `Status` is not `'Active'` (e.g. Discontinued).
      * Only set when the caller asked `GetCatalogOptions` to keep such products: the line editor
      * needs them to describe lines already on an order, and leaves them out of the add-product
-     * picker itself (golive #524).
+     * picker itself.
      */
     NotSellableNew?: boolean;
     /** The product's current catalog status (`'Active'`, `'Discontinued'`, `'Draft'`, etc.). */
@@ -2765,8 +2771,8 @@ export interface RankableProduct {
  * "$1M-$2M", "$2M-$5M", "$10M-$15M". Character order puts "$10M" before "$1M-", which reads as a
  * broken ladder.
  *
- * RELEVANCE OUTRANKS COMPANY, deliberately. Cross-company selling is intended — BCC sells SoundPost
- * products — so a company is a disambiguator between similar names, not a filter: burying an exact
+ * RELEVANCE OUTRANKS COMPANY, deliberately. Cross-company selling is intended — e.g. one subsidiary
+ * selling another's products — so a company is a disambiguator between similar names, not a filter: burying an exact
  * name match under every own-company partial match would hide the row the user typed out in full.
  * Company still decides every tie, which is where it actually helps.
  *
@@ -2870,7 +2876,7 @@ function compareDecimalText(a: string, b: string): number {
  * the line. Catalog rows come from OrdersEngine — live, not a session snapshot.
  */
 export async function GetCatalogOptions(user?: UserInfo, includeNotSellableNew = false): Promise<MJOProductOption[]> {
-    // Not offered for a new sale (bc-aidp-next-golive#360): catch-all products imported invoice lines book
+    // Not offered for a new sale: catch-all products imported invoice lines book
     // to, and products kept for converted subscriptions. Only the picker skips them; pricing does not
     // read the flag, so orders and renewals that already hold them keep saving.
     const products = (await GetProducts({ User: user, IncludeInactive: includeNotSellableNew })).filter(

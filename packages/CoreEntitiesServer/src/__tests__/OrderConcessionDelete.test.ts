@@ -1,11 +1,11 @@
 /**
  * A decided concession is the record of that decision and refuses deletion — except when the draft
  * line it priced is removed, where it has to go with the line or FK_OrderConcession_OrderLine
- * refuses the line's delete (golive #222), and except one approved on the requester's own authority
+ * refuses the line's delete, and except one approved on the requester's own authority
  * while its order is not confirmed, which is withdrawn and recorded again when a draft changes (#306).
  *
  * Withdrawing a Pending one also cancels its approval task and removes its link, in the same transaction
- * as the delete (golive #274).
+ * as the delete.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BaseEntity } from '@memberjunction/core';
@@ -81,7 +81,7 @@ describe('OrderConcessionEntityServer.Delete', () => {
         expect(scope.Commit).toHaveBeenCalledTimes(1);
     });
 
-    it('lets a decided concession go with its removed draft line, cancelling its acknowledgment (golive #268)', async () => {
+    it('lets a decided concession go with its removed draft line, cancelling its acknowledgment', async () => {
         const base = vi.spyOn(BaseEntity.prototype, 'Delete').mockResolvedValue(true);
         const { row } = concession('Approved');
         row.WithdrawWithDraftLine = true;

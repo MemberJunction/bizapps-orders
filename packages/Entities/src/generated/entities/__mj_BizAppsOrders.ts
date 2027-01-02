@@ -35,6 +35,9 @@ import type {
   mjBizAppsOrdersOrderLineProgressMeasurementEntityType,
   mjBizAppsOrdersOrderLineEntityType,
   mjBizAppsOrdersOrderSequenceEntityType,
+  mjBizAppsOrdersOrderShipmentEventEntityType,
+  mjBizAppsOrdersOrderShipmentLineEntityType,
+  mjBizAppsOrdersOrderShipmentEntityType,
   mjBizAppsOrdersOutboundDeliveryEntityType,
   mjBizAppsOrdersOutboundEventEntityType,
   mjBizAppsOrdersPaymentDetailEntityType,
@@ -68,6 +71,12 @@ import type {
   mjBizAppsOrdersSalesAuthorityEntityType,
   mjBizAppsOrdersSalesAuthorityMixTierEntityType,
   mjBizAppsOrdersSalesRuleEntityType,
+  mjBizAppsOrdersShipmentEventTypeEntityType,
+  mjBizAppsOrdersShippingProviderAccountEntityType,
+  mjBizAppsOrdersShippingProviderEntityType,
+  mjBizAppsOrdersStandingOrderFulfillmentEntityType,
+  mjBizAppsOrdersStandingOrderLineEntityType,
+  mjBizAppsOrdersStandingOrderEntityType,
   mjBizAppsOrdersStoredValueAccountEntityType,
   mjBizAppsOrdersStoredValueTransactionEntityType,
   mjBizAppsOrdersSubscriptionEventEntityType,
@@ -3746,6 +3755,32 @@ export class mjBizAppsOrdersEventOrderLineEntity extends BaseEntity<mjBizAppsOrd
     }
 
     /**
+    * * Field Name: GiftMessage
+    * * Display Name: Gift Message
+    * * SQL Data Type: nvarchar(1000)
+    * * IS-A Source: Inherited from MJ_BizApps_Orders: Order Lines
+    */
+    get GiftMessage(): string | null {
+        return this.Get('GiftMessage');
+    }
+    set GiftMessage(value: string | null) {
+        this.Set('GiftMessage', value);
+    }
+
+    /**
+    * * Field Name: GiftCardSignature
+    * * Display Name: Gift Card Signature
+    * * SQL Data Type: nvarchar(250)
+    * * IS-A Source: Inherited from MJ_BizApps_Orders: Order Lines
+    */
+    get GiftCardSignature(): string | null {
+        return this.Get('GiftCardSignature');
+    }
+    set GiftCardSignature(value: string | null) {
+        this.Set('GiftCardSignature', value);
+    }
+
+    /**
     * * Field Name: Person
     * * Display Name: Person
     * * SQL Data Type: nvarchar(250)
@@ -4303,6 +4338,19 @@ export class mjBizAppsOrdersEventProductEntity extends BaseEntity<mjBizAppsOrder
     }
     set IsSellableNew(value: boolean) {
         this.Set('IsSellableNew', value);
+    }
+
+    /**
+    * * Field Name: EditionNumber
+    * * Display Name: Edition Number
+    * * SQL Data Type: int
+    * * IS-A Source: Inherited from MJ_BizApps_Orders: Products
+    */
+    get EditionNumber(): number | null {
+        return this.Get('EditionNumber');
+    }
+    set EditionNumber(value: number | null) {
+        this.Set('EditionNumber', value);
     }
 
     /**
@@ -8603,6 +8651,7 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     * * BillToAddressSnapshot: Ensures that if a billing address snapshot is provided, it contains valid JSON-formatted data.
     * * InitialPaymentAmount: Initial payment amount cannot be negative. This ensures that all payment values recorded are valid positive amounts or zero.
     * * ShipToAddressSnapshot: If a shipping address snapshot is provided, it must be formatted as valid JSON data.
+    * * Table-Level: Free orders must include a non-empty reason explaining why the order is free
     * @public
     * @method
     * @override
@@ -8612,6 +8661,7 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
         this.ValidateBillToAddressSnapshotIsValidJson(result);
         this.ValidateInitialPaymentAmountNonNegative(result);
         this.ValidateShipToAddressSnapshotIsValidJson(result);
+        this.ValidateFreeOrderReasonRequiredWhenIsFreeOrder(result);
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
@@ -8673,6 +8723,23 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     				ValidationErrorType.Failure
     			));
     		}
+    	}
+    }
+
+    /**
+    * Free orders must include a non-empty reason explaining why the order is free
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateFreeOrderReasonRequiredWhenIsFreeOrder(result: ValidationResult) {
+    	if (this.IsFreeOrder && (this.FreeOrderReason == null || this.FreeOrderReason.trim().length === 0)) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"FreeOrderReason",
+    			"A reason must be provided when the order is marked as a free order.",
+    			this.FreeOrderReason,
+    			ValidationErrorType.Failure
+    		));
     	}
     }
 
@@ -9288,6 +9355,59 @@ export class mjBizAppsOrdersOrderHeaderEntity extends BaseEntity<mjBizAppsOrders
     }
     set ExpectedPaymentNote(value: string | null) {
         this.Set('ExpectedPaymentNote', value);
+    }
+
+    /**
+    * * Field Name: IsFreeOrder
+    * * Display Name: Free Order
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when this order is a free / complimentary order (for example, a CEO welcome box or standing giveaway). Every line keeps its catalog unit price for giveaway value reporting while the billed total, tax, discount, and AR are 0 with no concession approval.
+    */
+    get IsFreeOrder(): boolean {
+        return this.Get('IsFreeOrder');
+    }
+    set IsFreeOrder(value: boolean) {
+        this.Set('IsFreeOrder', value);
+    }
+
+    /**
+    * * Field Name: FreeOrderReason
+    * * Display Name: Free Order Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Required explanation when IsFreeOrder is true (for example, CEO welcome box or partner giveaway). Recorded for audit and giveaway value reporting.
+    */
+    get FreeOrderReason(): string | null {
+        return this.Get('FreeOrderReason');
+    }
+    set FreeOrderReason(value: string | null) {
+        this.Set('FreeOrderReason', value);
+    }
+
+    /**
+    * * Field Name: GiftMessage
+    * * Display Name: Gift Message
+    * * SQL Data Type: nvarchar(1000)
+    * * Description: Optional order-level default gift message printed on the packing slip or gift card unless overridden on an individual OrderLine.
+    */
+    get GiftMessage(): string | null {
+        return this.Get('GiftMessage');
+    }
+    set GiftMessage(value: string | null) {
+        this.Set('GiftMessage', value);
+    }
+
+    /**
+    * * Field Name: GiftCardSignature
+    * * Display Name: Gift Card Signature
+    * * SQL Data Type: nvarchar(250)
+    * * Description: Optional order-level default gift card signature (for example, sender name or team) printed on the packing slip or gift card unless overridden on an individual OrderLine.
+    */
+    get GiftCardSignature(): string | null {
+        return this.Get('GiftCardSignature');
+    }
+    set GiftCardSignature(value: string | null) {
+        this.Set('GiftCardSignature', value);
     }
 
     /**
@@ -11247,6 +11367,32 @@ export class mjBizAppsOrdersOrderLineEntity extends BaseEntity<mjBizAppsOrdersOr
     }
 
     /**
+    * * Field Name: GiftMessage
+    * * Display Name: Gift Message
+    * * SQL Data Type: nvarchar(1000)
+    * * Description: Optional per-line gift message override. When NULL or blank, inherits OrderHeader.GiftMessage.
+    */
+    get GiftMessage(): string | null {
+        return this.Get('GiftMessage');
+    }
+    set GiftMessage(value: string | null) {
+        this.Set('GiftMessage', value);
+    }
+
+    /**
+    * * Field Name: GiftCardSignature
+    * * Display Name: Gift Card Signature
+    * * SQL Data Type: nvarchar(250)
+    * * Description: Optional per-line gift card signature override. When NULL or blank, inherits OrderHeader.GiftCardSignature.
+    */
+    get GiftCardSignature(): string | null {
+        return this.Get('GiftCardSignature');
+    }
+    set GiftCardSignature(value: string | null) {
+        this.Set('GiftCardSignature', value);
+    }
+
+    /**
     * * Field Name: OrderHeader
     * * Display Name: Order Header
     * * SQL Data Type: nvarchar(40)
@@ -11518,6 +11664,1281 @@ export class mjBizAppsOrdersOrderSequenceEntity extends BaseEntity<mjBizAppsOrde
     */
     get __mj_UpdatedAt(): Date {
         return this.Get('__mj_UpdatedAt');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Order Shipment Events - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: OrderShipmentEvent
+ * * Base View: vwOrderShipmentEvents
+ * * @description Deduplicated carrier tracking events ingested from webhooks, polling, manual entry, or system actions.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Order Shipment Events')
+export class mjBizAppsOrdersOrderShipmentEventEntity extends BaseEntity<mjBizAppsOrdersOrderShipmentEventEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Order Shipment Events record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Order Shipment Events record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersOrderShipmentEventEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Order Shipment Events entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * RawPayloadJSON: Raw payload data, when provided, must be valid JSON
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateRawPayloadJSONFormat(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Raw payload data, when provided, must be valid JSON
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateRawPayloadJSONFormat(result: ValidationResult) {
+    	if (this.RawPayloadJSON != null) {
+    		try {
+    			JSON.parse(this.RawPayloadJSON);
+    		} catch {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"RawPayloadJSON",
+    				"Raw payload must be valid JSON.",
+    				this.RawPayloadJSON,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the shipment event.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: OrderShipmentID
+    * * Display Name: Order Shipment ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+    * * Description: Shipment this tracking event belongs to.
+    */
+    get OrderShipmentID(): string {
+        return this.Get('OrderShipmentID');
+    }
+    set OrderShipmentID(value: string) {
+        this.Set('OrderShipmentID', value);
+    }
+
+    /**
+    * * Field Name: ShipmentEventTypeID
+    * * Display Name: Shipment Event Type ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Shipment Event Types (vwShipmentEventTypes.ID)
+    * * Description: Canonical shipment event type.
+    */
+    get ShipmentEventTypeID(): string {
+        return this.Get('ShipmentEventTypeID');
+    }
+    set ShipmentEventTypeID(value: string) {
+        this.Set('ShipmentEventTypeID', value);
+    }
+
+    /**
+    * * Field Name: EventAt
+    * * Display Name: Event At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Carrier timestamp of the scan/event.
+    */
+    get EventAt(): Date {
+        return this.Get('EventAt');
+    }
+    set EventAt(value: Date) {
+        this.Set('EventAt', value);
+    }
+
+    /**
+    * * Field Name: ReceivedAt
+    * * Display Name: Received At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: sysdatetimeoffset()
+    * * Description: Timestamp when Orders ingested this event.
+    */
+    get ReceivedAt(): Date {
+        return this.Get('ReceivedAt');
+    }
+    set ReceivedAt(value: Date) {
+        this.Set('ReceivedAt', value);
+    }
+
+    /**
+    * * Field Name: Source
+    * * Display Name: Source
+    * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Manual
+    *   * Poll
+    *   * System
+    *   * Webhook
+    * * Description: How the event arrived: Webhook, Poll, Manual, or System.
+    */
+    get Source(): 'Manual' | 'Poll' | 'System' | 'Webhook' {
+        return this.Get('Source');
+    }
+    set Source(value: 'Manual' | 'Poll' | 'System' | 'Webhook') {
+        this.Set('Source', value);
+    }
+
+    /**
+    * * Field Name: CarrierEventKey
+    * * Display Name: Carrier Event Key
+    * * SQL Data Type: nvarchar(200)
+    * * Description: Deterministic deduplication key unique per OrderShipmentID.
+    */
+    get CarrierEventKey(): string {
+        return this.Get('CarrierEventKey');
+    }
+    set CarrierEventKey(value: string) {
+        this.Set('CarrierEventKey', value);
+    }
+
+    /**
+    * * Field Name: CarrierEventCode
+    * * Display Name: Carrier Event Code
+    * * SQL Data Type: nvarchar(60)
+    * * Description: Raw carrier event code (e.g., FedEx PU, OD, DL, DE).
+    */
+    get CarrierEventCode(): string | null {
+        return this.Get('CarrierEventCode');
+    }
+    set CarrierEventCode(value: string | null) {
+        this.Set('CarrierEventCode', value);
+    }
+
+    /**
+    * * Field Name: CarrierDescription
+    * * Display Name: Carrier Description
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Carrier human-readable scan description.
+    */
+    get CarrierDescription(): string | null {
+        return this.Get('CarrierDescription');
+    }
+    set CarrierDescription(value: string | null) {
+        this.Set('CarrierDescription', value);
+    }
+
+    /**
+    * * Field Name: LocationCity
+    * * Display Name: Location City
+    * * SQL Data Type: nvarchar(100)
+    * * Description: Scan location city.
+    */
+    get LocationCity(): string | null {
+        return this.Get('LocationCity');
+    }
+    set LocationCity(value: string | null) {
+        this.Set('LocationCity', value);
+    }
+
+    /**
+    * * Field Name: LocationStateProvince
+    * * Display Name: Location State / Province
+    * * SQL Data Type: nvarchar(100)
+    * * Description: Scan location state or province.
+    */
+    get LocationStateProvince(): string | null {
+        return this.Get('LocationStateProvince');
+    }
+    set LocationStateProvince(value: string | null) {
+        this.Set('LocationStateProvince', value);
+    }
+
+    /**
+    * * Field Name: LocationPostalCode
+    * * Display Name: Location Postal Code
+    * * SQL Data Type: nvarchar(20)
+    * * Description: Scan location postal code.
+    */
+    get LocationPostalCode(): string | null {
+        return this.Get('LocationPostalCode');
+    }
+    set LocationPostalCode(value: string | null) {
+        this.Set('LocationPostalCode', value);
+    }
+
+    /**
+    * * Field Name: LocationCountry
+    * * Display Name: Location Country
+    * * SQL Data Type: nvarchar(2)
+    * * Description: ISO-2 country code of scan location.
+    */
+    get LocationCountry(): string | null {
+        return this.Get('LocationCountry');
+    }
+    set LocationCountry(value: string | null) {
+        this.Set('LocationCountry', value);
+    }
+
+    /**
+    * * Field Name: SignedBy
+    * * Display Name: Signed By
+    * * SQL Data Type: nvarchar(200)
+    * * Description: Recipient signature name on delivery scan.
+    */
+    get SignedBy(): string | null {
+        return this.Get('SignedBy');
+    }
+    set SignedBy(value: string | null) {
+        this.Set('SignedBy', value);
+    }
+
+    /**
+    * * Field Name: RawPayloadJSON
+    * * Display Name: Raw Payload JSON
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Verbatim secret-free carrier event JSON payload.
+    */
+    get RawPayloadJSON(): string | null {
+        return this.Get('RawPayloadJSON');
+    }
+    set RawPayloadJSON(value: string | null) {
+        this.Set('RawPayloadJSON', value);
+    }
+
+    /**
+    * * Field Name: RecordedByUserID
+    * * Display Name: Recorded By User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: User who recorded a Manual event.
+    */
+    get RecordedByUserID(): string | null {
+        return this.Get('RecordedByUserID');
+    }
+    set RecordedByUserID(value: string | null) {
+        this.Set('RecordedByUserID', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: OrderShipment
+    * * Display Name: Order Shipment
+    * * SQL Data Type: nvarchar(60)
+    */
+    get OrderShipment(): string | null {
+        return this.Get('OrderShipment');
+    }
+
+    /**
+    * * Field Name: ShipmentEventType
+    * * Display Name: Shipment Event Type
+    * * SQL Data Type: nvarchar(100)
+    */
+    get ShipmentEventType(): string | null {
+        return this.Get('ShipmentEventType');
+    }
+
+    /**
+    * * Field Name: RecordedByUser
+    * * Display Name: Recorded By User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get RecordedByUser(): string | null {
+        return this.Get('RecordedByUser');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Order Shipment Lines - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: OrderShipmentLine
+ * * Base View: vwOrderShipmentLines
+ * * @description Maps quantities of an OrderLine into a specific physical OrderShipment box, supporting multi-box and partial-line fulfillment.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Order Shipment Lines')
+export class mjBizAppsOrdersOrderShipmentLineEntity extends BaseEntity<mjBizAppsOrdersOrderShipmentLineEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Order Shipment Lines record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Order Shipment Lines record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersOrderShipmentLineEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Order Shipment Lines entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * Quantity: Quantity must be greater than zero
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateQuantityGreaterThanZero(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Quantity must be greater than zero
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateQuantityGreaterThanZero(result: ValidationResult) {
+    	if (this.Quantity <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Quantity",
+    			"Quantity must be greater than zero.",
+    			this.Quantity,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the shipment line.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: OrderShipmentID
+    * * Display Name: Order Shipment ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+    * * Description: Parent physical package.
+    */
+    get OrderShipmentID(): string {
+        return this.Get('OrderShipmentID');
+    }
+    set OrderShipmentID(value: string) {
+        this.Set('OrderShipmentID', value);
+    }
+
+    /**
+    * * Field Name: OrderLineID
+    * * Display Name: Order Line ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Lines (vwOrderLines.ID)
+    * * Description: Fulfillable order line packed in this box.
+    */
+    get OrderLineID(): string {
+        return this.Get('OrderLineID');
+    }
+    set OrderLineID(value: string) {
+        this.Set('OrderLineID', value);
+    }
+
+    /**
+    * * Field Name: Quantity
+    * * Display Name: Quantity
+    * * SQL Data Type: decimal(18, 4)
+    * * Description: Quantity of the order line packed in this shipment box (> 0).
+    */
+    get Quantity(): number {
+        return this.Get('Quantity');
+    }
+    set Quantity(value: number) {
+        this.Set('Quantity', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: OrderShipment
+    * * Display Name: Order Shipment
+    * * SQL Data Type: nvarchar(60)
+    */
+    get OrderShipment(): string | null {
+        return this.Get('OrderShipment');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Order Shipments - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: OrderShipment
+ * * Base View: vwOrderShipments
+ * * @description A single physical package with one tracking number fulfilling one or more lines of a confirmed order. CarrierChargeAmount is informational only (zero accounting JEs).
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Order Shipments')
+export class mjBizAppsOrdersOrderShipmentEntity extends BaseEntity<mjBizAppsOrdersOrderShipmentEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Order Shipments record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Order Shipments record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersOrderShipmentEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Order Shipments entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * DimensionsJSON: DimensionsJSON, when provided, must be valid JSON
+    * * ShipToAddressSnapshot: The shipping address snapshot must be formatted as valid JSON to ensure address data can be properly parsed.
+    * * Table-Level: Attempts and label attempt counts must be zero or greater
+    * * Table-Level: When a shipment's status is Delivered, a delivery timestamp must be recorded.
+    * * Table-Level: A tracking number is required for all shipments unless the status is Pending, LabelRequested, LabelFailed, CancelRequested, or Cancelled.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateDimensionsJSONIsValidJSON(result);
+        this.ValidateShipToAddressSnapshotIsJson(result);
+        this.ValidateAttemptsAndLabelAttemptNonNegative(result);
+        this.ValidateDeliveredAtWhenStatusIsDelivered(result);
+        this.ValidateTrackingNumberRequiredForStatus(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * DimensionsJSON, when provided, must be valid JSON
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateDimensionsJSONIsValidJSON(result: ValidationResult) {
+    	if (this.DimensionsJSON != null) {
+    		try {
+    			JSON.parse(this.DimensionsJSON);
+    		} catch (e) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"DimensionsJSON",
+    				"DimensionsJSON must be valid JSON.",
+    				this.DimensionsJSON,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * The shipping address snapshot must be formatted as valid JSON to ensure address data can be properly parsed.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateShipToAddressSnapshotIsJson(result: ValidationResult) {
+    	if (this.ShipToAddressSnapshot != null) {
+    		try {
+    			JSON.parse(this.ShipToAddressSnapshot);
+    		} catch (e) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"ShipToAddressSnapshot",
+    				"Ship to address snapshot must be valid JSON.",
+    				this.ShipToAddressSnapshot,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * Attempts and label attempt counts must be zero or greater
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateAttemptsAndLabelAttemptNonNegative(result: ValidationResult) {
+    	if (this.Attempts < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Attempts",
+    			"Attempts must be zero or greater.",
+    			this.Attempts,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    	if (this.LabelAttempt < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"LabelAttempt",
+    			"Label attempt must be zero or greater.",
+    			this.LabelAttempt,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * When a shipment's status is Delivered, a delivery timestamp must be recorded.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateDeliveredAtWhenStatusIsDelivered(result: ValidationResult) {
+    	if (this.Status === 'Delivered' && this.DeliveredAt == null) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"DeliveredAt",
+    			"Delivery timestamp is required when status is Delivered.",
+    			this.DeliveredAt,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * A tracking number is required for all shipments unless the status is Pending, LabelRequested, LabelFailed, CancelRequested, or Cancelled.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateTrackingNumberRequiredForStatus(result: ValidationResult) {
+    	const allowedStatusesWithoutTracking = ["CancelRequested", "Cancelled", "LabelFailed", "LabelRequested", "Pending"];
+    	if (!allowedStatusesWithoutTracking.includes(this.Status) && this.TrackingNumber == null) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"TrackingNumber",
+    			"Tracking number is required unless the shipment status is Pending, LabelRequested, LabelFailed, CancelRequested, or Cancelled.",
+    			this.TrackingNumber,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the order shipment.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: OrderHeaderID
+    * * Display Name: Order Header ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Headers (vwOrderHeaders.ID)
+    * * Description: Confirmed order this package ships for.
+    */
+    get OrderHeaderID(): string {
+        return this.Get('OrderHeaderID');
+    }
+    set OrderHeaderID(value: string) {
+        this.Set('OrderHeaderID', value);
+    }
+
+    /**
+    * * Field Name: ShippingProviderAccountID
+    * * Display Name: Shipping Provider Account ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Shipping Provider Accounts (vwShippingProviderAccounts.ID)
+    * * Description: Company shipping provider account creating and tracking this shipment.
+    */
+    get ShippingProviderAccountID(): string {
+        return this.Get('ShippingProviderAccountID');
+    }
+    set ShippingProviderAccountID(value: string) {
+        this.Set('ShippingProviderAccountID', value);
+    }
+
+    /**
+    * * Field Name: CarrierCode
+    * * Display Name: Carrier Code
+    * * SQL Data Type: nvarchar(40)
+    * * Description: Actual physical carrier code that moves the box (important when using an aggregator like EasyPost).
+    */
+    get CarrierCode(): string | null {
+        return this.Get('CarrierCode');
+    }
+    set CarrierCode(value: string | null) {
+        this.Set('CarrierCode', value);
+    }
+
+    /**
+    * * Field Name: PackageSequence
+    * * Display Name: Package Sequence
+    * * SQL Data Type: int
+    * * Description: Stable 1-based box number within the order, printed on packing slips.
+    */
+    get PackageSequence(): number {
+        return this.Get('PackageSequence');
+    }
+    set PackageSequence(value: number) {
+        this.Set('PackageSequence', value);
+    }
+
+    /**
+    * * Field Name: ServiceLevel
+    * * Display Name: Service Level
+    * * SQL Data Type: nvarchar(60)
+    * * Description: Carrier service code requested for this shipment.
+    */
+    get ServiceLevel(): string | null {
+        return this.Get('ServiceLevel');
+    }
+    set ServiceLevel(value: string | null) {
+        this.Set('ServiceLevel', value);
+    }
+
+    /**
+    * * Field Name: Status
+    * * Display Name: Status
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Pending
+    * * Value List Type: List
+    * * Possible Values 
+    *   * CancelRequested
+    *   * Cancelled
+    *   * Delivered
+    *   * Exception
+    *   * InTransit
+    *   * LabelCreated
+    *   * LabelFailed
+    *   * LabelRequested
+    *   * OutForDelivery
+    *   * Pending
+    *   * Returned
+    * * Description: Current shipment lifecycle status.
+    */
+    get Status(): 'CancelRequested' | 'Cancelled' | 'Delivered' | 'Exception' | 'InTransit' | 'LabelCreated' | 'LabelFailed' | 'LabelRequested' | 'OutForDelivery' | 'Pending' | 'Returned' {
+        return this.Get('Status');
+    }
+    set Status(value: 'CancelRequested' | 'Cancelled' | 'Delivered' | 'Exception' | 'InTransit' | 'LabelCreated' | 'LabelFailed' | 'LabelRequested' | 'OutForDelivery' | 'Pending' | 'Returned') {
+        this.Set('Status', value);
+    }
+
+    /**
+    * * Field Name: IdempotencyKey
+    * * Display Name: Idempotency Key
+    * * SQL Data Type: nvarchar(100)
+    * * Description: Unique idempotency key (shp:<ID>:<LabelAttempt>) sent to carriers to prevent duplicate labels.
+    */
+    get IdempotencyKey(): string {
+        return this.Get('IdempotencyKey');
+    }
+    set IdempotencyKey(value: string) {
+        this.Set('IdempotencyKey', value);
+    }
+
+    /**
+    * * Field Name: LabelAttempt
+    * * Display Name: Label Attempt
+    * * SQL Data Type: int
+    * * Default Value: 0
+    * * Description: Increments after a definite carrier refusal so the next attempt uses a new idempotency key.
+    */
+    get LabelAttempt(): number {
+        return this.Get('LabelAttempt');
+    }
+    set LabelAttempt(value: number) {
+        this.Set('LabelAttempt', value);
+    }
+
+    /**
+    * * Field Name: TrackingNumber
+    * * Display Name: Tracking Number
+    * * SQL Data Type: nvarchar(60)
+    * * Description: Carrier tracking number assigned when the label is created.
+    */
+    get TrackingNumber(): string | null {
+        return this.Get('TrackingNumber');
+    }
+    set TrackingNumber(value: string | null) {
+        this.Set('TrackingNumber', value);
+    }
+
+    /**
+    * * Field Name: MasterTrackingNumber
+    * * Display Name: Master Tracking Number
+    * * SQL Data Type: nvarchar(60)
+    * * Description: Master tracking number for carrier multi-piece shipments (MPS).
+    */
+    get MasterTrackingNumber(): string | null {
+        return this.Get('MasterTrackingNumber');
+    }
+    set MasterTrackingNumber(value: string | null) {
+        this.Set('MasterTrackingNumber', value);
+    }
+
+    /**
+    * * Field Name: CarrierShipmentRef
+    * * Display Name: Carrier Shipment Ref
+    * * SQL Data Type: nvarchar(100)
+    * * Description: Carrier-assigned shipment identifier used by CancelLabel / refund APIs.
+    */
+    get CarrierShipmentRef(): string | null {
+        return this.Get('CarrierShipmentRef');
+    }
+    set CarrierShipmentRef(value: string | null) {
+        this.Set('CarrierShipmentRef', value);
+    }
+
+    /**
+    * * Field Name: LabelFormat
+    * * Display Name: Label Format
+    * * SQL Data Type: nvarchar(10)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * PDF
+    *   * PNG
+    *   * ZPL
+    * * Description: Format of the generated label: PDF, PNG, or ZPL.
+    */
+    get LabelFormat(): 'PDF' | 'PNG' | 'ZPL' | null {
+        return this.Get('LabelFormat');
+    }
+    set LabelFormat(value: 'PDF' | 'PNG' | 'ZPL' | null) {
+        this.Set('LabelFormat', value);
+    }
+
+    /**
+    * * Field Name: LabelURL
+    * * Display Name: Label URL
+    * * SQL Data Type: nvarchar(1000)
+    * * Description: Carrier-hosted label download URL when returned by the carrier.
+    */
+    get LabelURL(): string | null {
+        return this.Get('LabelURL');
+    }
+    set LabelURL(value: string | null) {
+        this.Set('LabelURL', value);
+    }
+
+    /**
+    * * Field Name: LabelFileID
+    * * Display Name: Label File ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
+    * * Description: MJ: Files record holding the durable stored copy of the shipping label.
+    */
+    get LabelFileID(): string | null {
+        return this.Get('LabelFileID');
+    }
+    set LabelFileID(value: string | null) {
+        this.Set('LabelFileID', value);
+    }
+
+    /**
+    * * Field Name: PackingSlipFileID
+    * * Display Name: Packing Slip File ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
+    * * Description: MJ: Files record holding the rendered packing slip.
+    */
+    get PackingSlipFileID(): string | null {
+        return this.Get('PackingSlipFileID');
+    }
+    set PackingSlipFileID(value: string | null) {
+        this.Set('PackingSlipFileID', value);
+    }
+
+    /**
+    * * Field Name: WeightValue
+    * * Display Name: Weight Value
+    * * SQL Data Type: decimal(10, 3)
+    * * Description: Package weight value.
+    */
+    get WeightValue(): number | null {
+        return this.Get('WeightValue');
+    }
+    set WeightValue(value: number | null) {
+        this.Set('WeightValue', value);
+    }
+
+    /**
+    * * Field Name: WeightUnit
+    * * Display Name: Weight Unit
+    * * SQL Data Type: nvarchar(4)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * KG
+    *   * LB
+    * * Description: Unit of measure for WeightValue: LB or KG.
+    */
+    get WeightUnit(): 'KG' | 'LB' | null {
+        return this.Get('WeightUnit');
+    }
+    set WeightUnit(value: 'KG' | 'LB' | null) {
+        this.Set('WeightUnit', value);
+    }
+
+    /**
+    * * Field Name: DimensionsJSON
+    * * Display Name: Dimensions JSON
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: JSON package dimensions {"L":..,"W":..,"H":..,"Unit":"IN"|"CM"}.
+    */
+    get DimensionsJSON(): string | null {
+        return this.Get('DimensionsJSON');
+    }
+    set DimensionsJSON(value: string | null) {
+        this.Set('DimensionsJSON', value);
+    }
+
+    /**
+    * * Field Name: CarrierChargeAmount
+    * * Display Name: Carrier Charge Amount
+    * * SQL Data Type: decimal(18, 2)
+    * * Description: Informational carrier-quoted postage charge; never booked to accounting (per D15).
+    */
+    get CarrierChargeAmount(): number | null {
+        return this.Get('CarrierChargeAmount');
+    }
+    set CarrierChargeAmount(value: number | null) {
+        this.Set('CarrierChargeAmount', value);
+    }
+
+    /**
+    * * Field Name: ShipToAddressID
+    * * Display Name: Ship To Address ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+    * * Description: Common Address resolved for this shipment.
+    */
+    get ShipToAddressID(): string | null {
+        return this.Get('ShipToAddressID');
+    }
+    set ShipToAddressID(value: string | null) {
+        this.Set('ShipToAddressID', value);
+    }
+
+    /**
+    * * Field Name: ShipToAddressSnapshot
+    * * Display Name: Ship To Address Snapshot
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Frozen JSON snapshot of the destination address and recipient details; immutable once LabelCreated.
+    */
+    get ShipToAddressSnapshot(): string {
+        return this.Get('ShipToAddressSnapshot');
+    }
+    set ShipToAddressSnapshot(value: string) {
+        this.Set('ShipToAddressSnapshot', value);
+    }
+
+    /**
+    * * Field Name: ShipToPersonID
+    * * Display Name: Ship To Person ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+    * * Description: Destination recipient Person.
+    */
+    get ShipToPersonID(): string | null {
+        return this.Get('ShipToPersonID');
+    }
+    set ShipToPersonID(value: string | null) {
+        this.Set('ShipToPersonID', value);
+    }
+
+    /**
+    * * Field Name: ShipToOrganizationID
+    * * Display Name: Ship To Organization ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+    * * Description: Destination recipient Organization.
+    */
+    get ShipToOrganizationID(): string | null {
+        return this.Get('ShipToOrganizationID');
+    }
+    set ShipToOrganizationID(value: string | null) {
+        this.Set('ShipToOrganizationID', value);
+    }
+
+    /**
+    * * Field Name: LabelCreatedAt
+    * * Display Name: Label Created At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Timestamp when the shipping label was created.
+    */
+    get LabelCreatedAt(): Date | null {
+        return this.Get('LabelCreatedAt');
+    }
+    set LabelCreatedAt(value: Date | null) {
+        this.Set('LabelCreatedAt', value);
+    }
+
+    /**
+    * * Field Name: CarrierAcceptedAt
+    * * Display Name: Carrier Accepted At
+    * * SQL Data Type: datetimeoffset
+    * * Description: First carrier-possession scan timestamp; triggers Orders.FulfillOrderLines.
+    */
+    get CarrierAcceptedAt(): Date | null {
+        return this.Get('CarrierAcceptedAt');
+    }
+    set CarrierAcceptedAt(value: Date | null) {
+        this.Set('CarrierAcceptedAt', value);
+    }
+
+    /**
+    * * Field Name: ShippedAt
+    * * Display Name: Shipped At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Shipment departure timestamp (CarrierAcceptedAt for carriers, hand-entered for Manual).
+    */
+    get ShippedAt(): Date | null {
+        return this.Get('ShippedAt');
+    }
+    set ShippedAt(value: Date | null) {
+        this.Set('ShippedAt', value);
+    }
+
+    /**
+    * * Field Name: EstimatedDeliveryAt
+    * * Display Name: Estimated Delivery At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Carrier-estimated delivery timestamp.
+    */
+    get EstimatedDeliveryAt(): Date | null {
+        return this.Get('EstimatedDeliveryAt');
+    }
+    set EstimatedDeliveryAt(value: Date | null) {
+        this.Set('EstimatedDeliveryAt', value);
+    }
+
+    /**
+    * * Field Name: DeliveredAt
+    * * Display Name: Delivered At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Confirmed delivery timestamp.
+    */
+    get DeliveredAt(): Date | null {
+        return this.Get('DeliveredAt');
+    }
+    set DeliveredAt(value: Date | null) {
+        this.Set('DeliveredAt', value);
+    }
+
+    /**
+    * * Field Name: SignedBy
+    * * Display Name: Signed By
+    * * SQL Data Type: nvarchar(200)
+    * * Description: Name of the person who signed for delivery.
+    */
+    get SignedBy(): string | null {
+        return this.Get('SignedBy');
+    }
+    set SignedBy(value: string | null) {
+        this.Set('SignedBy', value);
+    }
+
+    /**
+    * * Field Name: CancelledAt
+    * * Display Name: Cancelled At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Timestamp when the shipment was cancelled or voided.
+    */
+    get CancelledAt(): Date | null {
+        return this.Get('CancelledAt');
+    }
+    set CancelledAt(value: Date | null) {
+        this.Set('CancelledAt', value);
+    }
+
+    /**
+    * * Field Name: CancelReason
+    * * Display Name: Cancel Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Explanation for cancelling this shipment.
+    */
+    get CancelReason(): string | null {
+        return this.Get('CancelReason');
+    }
+    set CancelReason(value: string | null) {
+        this.Set('CancelReason', value);
+    }
+
+    /**
+    * * Field Name: Attempts
+    * * Display Name: Attempts
+    * * SQL Data Type: int
+    * * Default Value: 0
+    * * Description: Number of carrier label creation attempts.
+    */
+    get Attempts(): number {
+        return this.Get('Attempts');
+    }
+    set Attempts(value: number) {
+        this.Set('Attempts', value);
+    }
+
+    /**
+    * * Field Name: NextAttemptAt
+    * * Display Name: Next Attempt At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Earliest timestamp for the next automatic retry after a transient carrier error.
+    */
+    get NextAttemptAt(): Date | null {
+        return this.Get('NextAttemptAt');
+    }
+    set NextAttemptAt(value: Date | null) {
+        this.Set('NextAttemptAt', value);
+    }
+
+    /**
+    * * Field Name: LeaseUntil
+    * * Display Name: Lease Until
+    * * SQL Data Type: datetimeoffset
+    * * Description: Short lease preventing concurrent label/cancel passes from calling the carrier twice.
+    */
+    get LeaseUntil(): Date | null {
+        return this.Get('LeaseUntil');
+    }
+    set LeaseUntil(value: Date | null) {
+        this.Set('LeaseUntil', value);
+    }
+
+    /**
+    * * Field Name: LastAttemptAt
+    * * Display Name: Last Attempt At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Timestamp of the most recent carrier API attempt.
+    */
+    get LastAttemptAt(): Date | null {
+        return this.Get('LastAttemptAt');
+    }
+    set LastAttemptAt(value: Date | null) {
+        this.Set('LastAttemptAt', value);
+    }
+
+    /**
+    * * Field Name: LastErrorCode
+    * * Display Name: Last Error Code
+    * * SQL Data Type: nvarchar(60)
+    * * Description: Stable filterable error code (e.g., AddressInvalid, CarrierUnavailable, AuthFailed).
+    */
+    get LastErrorCode(): string | null {
+        return this.Get('LastErrorCode');
+    }
+    set LastErrorCode(value: string | null) {
+        this.Set('LastErrorCode', value);
+    }
+
+    /**
+    * * Field Name: LastError
+    * * Display Name: Last Error
+    * * SQL Data Type: nvarchar(2000)
+    * * Description: Secret-free diagnostic message from the last failed attempt.
+    */
+    get LastError(): string | null {
+        return this.Get('LastError');
+    }
+    set LastError(value: string | null) {
+        this.Set('LastError', value);
+    }
+
+    /**
+    * * Field Name: LastTrackedAt
+    * * Display Name: Last Tracked At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Poll watermark recording the last time tracking was polled from the carrier.
+    */
+    get LastTrackedAt(): Date | null {
+        return this.Get('LastTrackedAt');
+    }
+    set LastTrackedAt(value: Date | null) {
+        this.Set('LastTrackedAt', value);
+    }
+
+    /**
+    * * Field Name: Notes
+    * * Display Name: Notes
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Internal shipping notes.
+    */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: OrderHeader
+    * * Display Name: Order Header
+    * * SQL Data Type: nvarchar(40)
+    */
+    get OrderHeader(): string | null {
+        return this.Get('OrderHeader');
+    }
+
+    /**
+    * * Field Name: ShippingProviderAccount
+    * * Display Name: Shipping Provider Account
+    * * SQL Data Type: nvarchar(200)
+    */
+    get ShippingProviderAccount(): string | null {
+        return this.Get('ShippingProviderAccount');
+    }
+
+    /**
+    * * Field Name: LabelFile
+    * * Display Name: Label File
+    * * SQL Data Type: nvarchar(500)
+    */
+    get LabelFile(): string | null {
+        return this.Get('LabelFile');
+    }
+
+    /**
+    * * Field Name: PackingSlipFile
+    * * Display Name: Packing Slip File
+    * * SQL Data Type: nvarchar(500)
+    */
+    get PackingSlipFile(): string | null {
+        return this.Get('PackingSlipFile');
+    }
+
+    /**
+    * * Field Name: ShipToAddress
+    * * Display Name: Ship To Address
+    * * SQL Data Type: nvarchar(400)
+    */
+    get ShipToAddress(): string | null {
+        return this.Get('ShipToAddress');
+    }
+
+    /**
+    * * Field Name: ShipToPerson
+    * * Display Name: Ship To Person
+    * * SQL Data Type: nvarchar(250)
+    */
+    get ShipToPerson(): string | null {
+        return this.Get('ShipToPerson');
+    }
+
+    /**
+    * * Field Name: ShipToOrganization
+    * * Display Name: Ship To Organization
+    * * SQL Data Type: nvarchar(255)
+    */
+    get ShipToOrganization(): string | null {
+        return this.Get('ShipToOrganization');
     }
 }
 
@@ -11830,33 +13251,34 @@ export class mjBizAppsOrdersOutboundEventEntity extends BaseEntity<mjBizAppsOrde
 
     /**
     * Validate() method override for MJ_BizApps_Orders: Outbound Events entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Events must be associated with the required reference ID for their type: OrderConfirmed events must include an OrderHeaderID, and GrantStatusChanged events must include an EntitlementGrantID.
+    * * Table-Level: Events must have a valid event type and the required associated records: OrderConfirmed events require an order header, GrantStatusChanged events require an entitlement grant, and ShipmentStatusChanged events require both an order shipment and an order header.
     * @public
     * @method
     * @override
     */
     public override Validate(): ValidationResult {
         const result = super.Validate();
-        this.ValidateEventTypeAndAssociatedIDs(result);
+        this.ValidateEventTypeAndRequiredReferences(result);
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
     }
 
     /**
-    * Events must be associated with the required reference ID for their type: OrderConfirmed events must include an OrderHeaderID, and GrantStatusChanged events must include an EntitlementGrantID.
+    * Events must have a valid event type and the required associated records: OrderConfirmed events require an order header, GrantStatusChanged events require an entitlement grant, and ShipmentStatusChanged events require both an order shipment and an order header.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
     */
-    public ValidateEventTypeAndAssociatedIDs(result: ValidationResult) {
-    	const isOrderConfirmedValid = this.EventType === "OrderConfirmed" && this.OrderHeaderID != null;
-    	const isGrantStatusChangedValid = this.EventType === "GrantStatusChanged" && this.EntitlementGrantID != null;
+    public ValidateEventTypeAndRequiredReferences(result: ValidationResult) {
+    	const isOrderConfirmedValid = this.EventType === 'OrderConfirmed' && this.OrderHeaderID != null;
+    	const isGrantStatusChangedValid = this.EventType === 'GrantStatusChanged' && this.EntitlementGrantID != null;
+    	const isShipmentStatusChangedValid = this.EventType === 'ShipmentStatusChanged' && this.OrderShipmentID != null && this.OrderHeaderID != null;
     
-    	if (!isOrderConfirmedValid && !isGrantStatusChangedValid) {
+    	if (!isOrderConfirmedValid && !isGrantStatusChangedValid && !isShipmentStatusChangedValid) {
     		result.Errors.push(new ValidationErrorInfo(
     			"EventType",
-    			"Events of type 'OrderConfirmed' require an OrderHeaderID, and events of type 'GrantStatusChanged' require an EntitlementGrantID.",
+    			"Event type must be OrderConfirmed (with OrderHeaderID), GrantStatusChanged (with EntitlementGrantID), or ShipmentStatusChanged (with both OrderShipmentID and OrderHeaderID).",
     			this.EventType,
     			ValidationErrorType.Failure
     		));
@@ -11884,12 +13306,13 @@ export class mjBizAppsOrdersOutboundEventEntity extends BaseEntity<mjBizAppsOrde
     * * Possible Values 
     *   * GrantStatusChanged
     *   * OrderConfirmed
+    *   * ShipmentStatusChanged
     * * Description: OrderConfirmed (first confirmation of an order, renewals included) or GrantStatusChanged (a grant created, or its Status changed).
     */
-    get EventType(): 'GrantStatusChanged' | 'OrderConfirmed' {
+    get EventType(): 'GrantStatusChanged' | 'OrderConfirmed' | 'ShipmentStatusChanged' {
         return this.Get('EventType');
     }
-    set EventType(value: 'GrantStatusChanged' | 'OrderConfirmed') {
+    set EventType(value: 'GrantStatusChanged' | 'OrderConfirmed' | 'ShipmentStatusChanged') {
         this.Set('EventType', value);
     }
 
@@ -11969,12 +13392,35 @@ export class mjBizAppsOrdersOutboundEventEntity extends BaseEntity<mjBizAppsOrde
     }
 
     /**
+    * * Field Name: OrderShipmentID
+    * * Display Name: Order Shipment ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Shipments (vwOrderShipments.ID)
+    * * Description: The shipment a ShipmentStatusChanged event is about. NULL for OrderConfirmed and GrantStatusChanged.
+    */
+    get OrderShipmentID(): string | null {
+        return this.Get('OrderShipmentID');
+    }
+    set OrderShipmentID(value: string | null) {
+        this.Set('OrderShipmentID', value);
+    }
+
+    /**
     * * Field Name: OrderHeader
     * * Display Name: Order Header
     * * SQL Data Type: nvarchar(40)
     */
     get OrderHeader(): string | null {
         return this.Get('OrderHeader');
+    }
+
+    /**
+    * * Field Name: OrderShipment
+    * * Display Name: Order Shipment
+    * * SQL Data Type: nvarchar(60)
+    */
+    get OrderShipment(): string | null {
+        return this.Get('OrderShipment');
     }
 }
 
@@ -16398,6 +17844,7 @@ export class mjBizAppsOrdersProductPriceEntity extends BaseEntity<mjBizAppsOrder
 
     /**
     * Validate() method override for MJ_BizApps_Orders: Product Prices entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * Applicability: Applicability settings must be in a valid JSON format when provided.
     * * Table-Level: The end date (Effective To) must be on or after the start date (Effective From) if an end date is specified.
     * * Table-Level: If both a minimum and maximum quantity are specified, the maximum quantity must be greater than or equal to the minimum quantity to ensure a valid range.
     * * Table-Level: If the pricing model is set to 'Package', a package quantity greater than zero must be specified.
@@ -16409,6 +17856,7 @@ export class mjBizAppsOrdersProductPriceEntity extends BaseEntity<mjBizAppsOrder
     */
     public override Validate(): ValidationResult {
         const result = super.Validate();
+        this.ValidateApplicabilityJsonFormat(result);
         this.ValidateEffectiveToGreaterThanOrEqualToEffectiveFrom(result);
         this.ValidateMaxQuantityGreaterThanOrEqualToMinQuantity(result);
         this.ValidatePackageQuantityForPackagePricingModel(result);
@@ -16417,6 +17865,27 @@ export class mjBizAppsOrdersProductPriceEntity extends BaseEntity<mjBizAppsOrder
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
+    }
+
+    /**
+    * Applicability settings must be in a valid JSON format when provided.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateApplicabilityJsonFormat(result: ValidationResult) {
+    	if (this.Applicability != null && this.Applicability.trim() !== "") {
+    		try {
+    			JSON.parse(this.Applicability);
+    		} catch (e) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"Applicability",
+    				"Applicability must be a valid JSON formatted string.",
+    				this.Applicability,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
     }
 
     /**
@@ -17273,6 +18742,8 @@ export class mjBizAppsOrdersProductEntity extends BaseEntity<mjBizAppsOrdersProd
 
     /**
     * Validate() method override for MJ_BizApps_Orders: Products entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * EditionNumber: Edition number must be greater than 0 when provided
+    * * MaxQuantityPerLine: Maximum quantity per line must be at least 1 if specified.
     * * RenewalIncreasePercent: Renewal increase percentage must be between 0 and 100.
     * * Table-Level: The availability end date must be on or after the availability start date when both dates are provided.
     * * Table-Level: A product cannot be its own successor. If a successor product is specified, it must be a different product to prevent circular references.
@@ -17282,12 +18753,48 @@ export class mjBizAppsOrdersProductEntity extends BaseEntity<mjBizAppsOrdersProd
     */
     public override Validate(): ValidationResult {
         const result = super.Validate();
+        this.ValidateEditionNumberPositive(result);
+        this.ValidateMaxQuantityPerLineMinimum(result);
         this.ValidateRenewalIncreasePercentRange(result);
         this.ValidateAvailableToOnOrAfterAvailableFrom(result);
         this.ValidateSuccessorProductIDNotEqualToID(result);
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
+    }
+
+    /**
+    * Edition number must be greater than 0 when provided
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateEditionNumberPositive(result: ValidationResult) {
+    	if (this.EditionNumber != null && this.EditionNumber <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"EditionNumber",
+    			"Edition number must be greater than 0.",
+    			this.EditionNumber,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * Maximum quantity per line must be at least 1 if specified.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateMaxQuantityPerLineMinimum(result: ValidationResult) {
+    	if (this.MaxQuantityPerLine != null && this.MaxQuantityPerLine < 1) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MaxQuantityPerLine",
+    			"Maximum quantity per line must be at least 1.",
+    			this.MaxQuantityPerLine,
+    			ValidationErrorType.Failure
+    		));
+    	}
     }
 
     /**
@@ -17713,6 +19220,19 @@ export class mjBizAppsOrdersProductEntity extends BaseEntity<mjBizAppsOrdersProd
     }
     set IsSellableNew(value: boolean) {
         this.Set('IsSellableNew', value);
+    }
+
+    /**
+    * * Field Name: EditionNumber
+    * * Display Name: Edition Number
+    * * SQL Data Type: int
+    * * Description: Ordinal edition number within a physical product SuccessorProductID series (strictly increasing along the chain).
+    */
+    get EditionNumber(): number | null {
+        return this.Get('EditionNumber');
+    }
+    set EditionNumber(value: number | null) {
+        this.Set('EditionNumber', value);
     }
 
     /**
@@ -20316,6 +21836,2503 @@ export class mjBizAppsOrdersSalesRuleEntity extends BaseEntity<mjBizAppsOrdersSa
     */
     get ApprovalRequiredRole(): string | null {
         return this.Get('ApprovalRequiredRole');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Shipment Event Types - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: ShipmentEventType
+ * * Base View: vwShipmentEventTypes
+ * * @description Carrier-neutral canonical tracking milestone catalog controlling monotonic status transitions, carrier-possession fulfillment trigger, and outbound event emission.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Shipment Event Types')
+export class mjBizAppsOrdersShipmentEventTypeEntity extends BaseEntity<mjBizAppsOrdersShipmentEventTypeEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Shipment Event Types record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Shipment Event Types record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersShipmentEventTypeEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the shipment event type.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: Code
+    * * Display Name: Code
+    * * SQL Data Type: nvarchar(40)
+    * * Description: Canonical code: LabelCreated, DroppedOff, InTransit, OutForDelivery, Delivered, Exception, Cancelled, Returned.
+    */
+    get Code(): string {
+        return this.Get('Code');
+    }
+    set Code(value: string) {
+        this.Set('Code', value);
+    }
+
+    /**
+    * * Field Name: Name
+    * * Display Name: Name
+    * * SQL Data Type: nvarchar(100)
+    * * Description: Human-readable event type name.
+    */
+    get Name(): string {
+        return this.Get('Name');
+    }
+    set Name(value: string) {
+        this.Set('Name', value);
+    }
+
+    /**
+    * * Field Name: Description
+    * * Display Name: Description
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Description of when this canonical event applies.
+    */
+    get Description(): string | null {
+        return this.Get('Description');
+    }
+    set Description(value: string | null) {
+        this.Set('Description', value);
+    }
+
+    /**
+    * * Field Name: Sequence
+    * * Display Name: Sequence
+    * * SQL Data Type: int
+    * * Description: Monotonic progress sequence; shipment status does not regress to an earlier sequence.
+    */
+    get Sequence(): number {
+        return this.Get('Sequence');
+    }
+    set Sequence(value: number) {
+        this.Set('Sequence', value);
+    }
+
+    /**
+    * * Field Name: ResultingStatus
+    * * Display Name: Resulting Status
+    * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Cancelled
+    *   * Delivered
+    *   * Exception
+    *   * InTransit
+    *   * LabelCreated
+    *   * OutForDelivery
+    *   * Returned
+    * * Description: OrderShipment.Status this event advances the shipment to.
+    */
+    get ResultingStatus(): 'Cancelled' | 'Delivered' | 'Exception' | 'InTransit' | 'LabelCreated' | 'OutForDelivery' | 'Returned' {
+        return this.Get('ResultingStatus');
+    }
+    set ResultingStatus(value: 'Cancelled' | 'Delivered' | 'Exception' | 'InTransit' | 'LabelCreated' | 'OutForDelivery' | 'Returned') {
+        this.Set('ResultingStatus', value);
+    }
+
+    /**
+    * * Field Name: IsCarrierPossession
+    * * Display Name: Is Carrier Possession
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when this event proves the carrier has physical possession (triggers Orders.FulfillOrderLines).
+    */
+    get IsCarrierPossession(): boolean {
+        return this.Get('IsCarrierPossession');
+    }
+    set IsCarrierPossession(value: boolean) {
+        this.Set('IsCarrierPossession', value);
+    }
+
+    /**
+    * * Field Name: IsTerminal
+    * * Display Name: Is Terminal
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True for terminal statuses (Delivered, Cancelled, Returned).
+    */
+    get IsTerminal(): boolean {
+        return this.Get('IsTerminal');
+    }
+    set IsTerminal(value: boolean) {
+        this.Set('IsTerminal', value);
+    }
+
+    /**
+    * * Field Name: IsException
+    * * Display Name: Is Exception
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True for exception or return events.
+    */
+    get IsException(): boolean {
+        return this.Get('IsException');
+    }
+    set IsException(value: boolean) {
+        this.Set('IsException', value);
+    }
+
+    /**
+    * * Field Name: RaisesOutboundEvent
+    * * Display Name: Raises Outbound Event
+    * * SQL Data Type: bit
+    * * Default Value: 1
+    * * Description: True when this event emits a ShipmentStatusChanged OutboundEvent.
+    */
+    get RaisesOutboundEvent(): boolean {
+        return this.Get('RaisesOutboundEvent');
+    }
+    set RaisesOutboundEvent(value: boolean) {
+        this.Set('RaisesOutboundEvent', value);
+    }
+
+    /**
+    * * Field Name: IsActive
+    * * Display Name: Is Active
+    * * SQL Data Type: bit
+    * * Default Value: 1
+    * * Description: True when this event type is active.
+    */
+    get IsActive(): boolean {
+        return this.Get('IsActive');
+    }
+    set IsActive(value: boolean) {
+        this.Set('IsActive', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Shipping Provider Accounts - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: ShippingProviderAccount
+ * * Base View: vwShippingProviderAccounts
+ * * @description A company account with a shipping carrier or aggregator. References MJ: Credentials for secrets and supports effective date windows, priority routing, and weekly label throttles.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Shipping Provider Accounts')
+export class mjBizAppsOrdersShippingProviderAccountEntity extends BaseEntity<mjBizAppsOrdersShippingProviderAccountEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Shipping Provider Accounts record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Shipping Provider Accounts record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersShippingProviderAccountEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Shipping Provider Accounts entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * ConfigJSON: Configuration JSON must be valid JSON format when provided
+    * * WeeklyLabelLimit: Weekly label limit must be zero or greater when specified
+    * * Table-Level: A default shipping configuration must have an Active status.
+    * * Table-Level: End date must be after start date when both dates are specified
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateConfigJSONIsValidJSON(result);
+        this.ValidateWeeklyLabelLimitNonNegative(result);
+        this.ValidateDefaultStatusIsActive(result);
+        this.ValidateEndsAtAfterStartsAt(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Configuration JSON must be valid JSON format when provided
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateConfigJSONIsValidJSON(result: ValidationResult) {
+    	if (this.ConfigJSON != null) {
+    		try {
+    			JSON.parse(this.ConfigJSON);
+    		} catch {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"ConfigJSON",
+    				"ConfigJSON must be valid JSON.",
+    				this.ConfigJSON,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * Weekly label limit must be zero or greater when specified
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateWeeklyLabelLimitNonNegative(result: ValidationResult) {
+    	if (this.WeeklyLabelLimit != null && this.WeeklyLabelLimit < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"WeeklyLabelLimit",
+    			"Weekly label limit must be 0 or greater.",
+    			this.WeeklyLabelLimit,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * A default shipping configuration must have an Active status.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateDefaultStatusIsActive(result: ValidationResult) {
+    	if (this.IsDefault && this.Status !== "Active") {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Status",
+    			"A default shipping configuration must have an Active status.",
+    			this.Status,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * End date must be after start date when both dates are specified
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateEndsAtAfterStartsAt(result: ValidationResult) {
+    	if (this.EndsAt != null && this.StartsAt != null && this.EndsAt <= this.StartsAt) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"EndsAt",
+    			"End date must be after start date.",
+    			this.EndsAt,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the shipping provider account.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: ShippingProviderID
+    * * Display Name: Shipping Provider ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Shipping Providers (vwShippingProviders.ID)
+    * * Description: Carrier catalog entry this account uses.
+    */
+    get ShippingProviderID(): string {
+        return this.Get('ShippingProviderID');
+    }
+    set ShippingProviderID(value: string) {
+        this.Set('ShippingProviderID', value);
+    }
+
+    /**
+    * * Field Name: CompanyID
+    * * Display Name: Company ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Companies (vwCompanies.ID)
+    * * Description: Selling/shipping company that owns this carrier account.
+    */
+    get CompanyID(): string {
+        return this.Get('CompanyID');
+    }
+    set CompanyID(value: string) {
+        this.Set('CompanyID', value);
+    }
+
+    /**
+    * * Field Name: Name
+    * * Display Name: Name
+    * * SQL Data Type: nvarchar(200)
+    * * Description: Descriptive name for this carrier account (e.g., ICF FedEx - Madison warehouse).
+    */
+    get Name(): string {
+        return this.Get('Name');
+    }
+    set Name(value: string) {
+        this.Set('Name', value);
+    }
+
+    /**
+    * * Field Name: CredentialID
+    * * Display Name: Credential ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Credentials (vwCredentials.ID)
+    * * Description: Pointer to an MJ: Credentials row holding encrypted carrier secrets; NULL for Manual.
+    */
+    get CredentialID(): string | null {
+        return this.Get('CredentialID');
+    }
+    set CredentialID(value: string | null) {
+        this.Set('CredentialID', value);
+    }
+
+    /**
+    * * Field Name: CarrierAccountNumber
+    * * Display Name: Carrier Account Number
+    * * SQL Data Type: nvarchar(50)
+    * * Description: Non-secret carrier account number printed on labels and bills of lading.
+    */
+    get CarrierAccountNumber(): string | null {
+        return this.Get('CarrierAccountNumber');
+    }
+    set CarrierAccountNumber(value: string | null) {
+        this.Set('CarrierAccountNumber', value);
+    }
+
+    /**
+    * * Field Name: IsLiveMode
+    * * Display Name: Is Live Mode
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when this account talks to production carrier APIs; false for sandbox/test.
+    */
+    get IsLiveMode(): boolean {
+        return this.Get('IsLiveMode');
+    }
+    set IsLiveMode(value: boolean) {
+        this.Set('IsLiveMode', value);
+    }
+
+    /**
+    * * Field Name: Status
+    * * Display Name: Status
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Pending
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Inactive
+    *   * Pending
+    * * Description: Lifecycle state: Active, Pending, or Inactive.
+    */
+    get Status(): 'Active' | 'Inactive' | 'Pending' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Active' | 'Inactive' | 'Pending') {
+        this.Set('Status', value);
+    }
+
+    /**
+    * * Field Name: Priority
+    * * Display Name: Priority
+    * * SQL Data Type: int
+    * * Default Value: 100
+    * * Description: Selection priority among eligible accounts (lower number wins).
+    */
+    get Priority(): number {
+        return this.Get('Priority');
+    }
+    set Priority(value: number) {
+        this.Set('Priority', value);
+    }
+
+    /**
+    * * Field Name: StartsAt
+    * * Display Name: Starts At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Optional inclusive start timestamp when this account becomes eligible.
+    */
+    get StartsAt(): Date | null {
+        return this.Get('StartsAt');
+    }
+    set StartsAt(value: Date | null) {
+        this.Set('StartsAt', value);
+    }
+
+    /**
+    * * Field Name: EndsAt
+    * * Display Name: Ends At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Optional exclusive end timestamp after which this account stops being eligible.
+    */
+    get EndsAt(): Date | null {
+        return this.Get('EndsAt');
+    }
+    set EndsAt(value: Date | null) {
+        this.Set('EndsAt', value);
+    }
+
+    /**
+    * * Field Name: IsDefault
+    * * Display Name: Is Default
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when this is the default shipping account for the company (at most one active default per company).
+    */
+    get IsDefault(): boolean {
+        return this.Get('IsDefault');
+    }
+    set IsDefault(value: boolean) {
+        this.Set('IsDefault', value);
+    }
+
+    /**
+    * * Field Name: WeeklyLabelLimit
+    * * Display Name: Weekly Label Limit
+    * * SQL Data Type: int
+    * * Description: Optional per-account weekly label batch throttle overriding OrdersSettings.ShippingWeeklyLabelLimit.
+    */
+    get WeeklyLabelLimit(): number | null {
+        return this.Get('WeeklyLabelLimit');
+    }
+    set WeeklyLabelLimit(value: number | null) {
+        this.Set('WeeklyLabelLimit', value);
+    }
+
+    /**
+    * * Field Name: ShipFromAddressID
+    * * Display Name: Ship From Address ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+    * * Description: Default origin warehouse address for labels created on this account.
+    */
+    get ShipFromAddressID(): string | null {
+        return this.Get('ShipFromAddressID');
+    }
+    set ShipFromAddressID(value: string | null) {
+        this.Set('ShipFromAddressID', value);
+    }
+
+    /**
+    * * Field Name: DefaultServiceLevel
+    * * Display Name: Default Service Level
+    * * SQL Data Type: nvarchar(60)
+    * * Description: Default carrier service level code (e.g., FEDEX_GROUND, PRIORITY_MAIL).
+    */
+    get DefaultServiceLevel(): string | null {
+        return this.Get('DefaultServiceLevel');
+    }
+    set DefaultServiceLevel(value: string | null) {
+        this.Set('DefaultServiceLevel', value);
+    }
+
+    /**
+    * * Field Name: LabelFormat
+    * * Display Name: Label Format
+    * * SQL Data Type: nvarchar(10)
+    * * Default Value: PDF
+    * * Value List Type: List
+    * * Possible Values 
+    *   * PDF
+    *   * PNG
+    *   * ZPL
+    * * Description: Default label output format: PDF, PNG, or ZPL.
+    */
+    get LabelFormat(): 'PDF' | 'PNG' | 'ZPL' {
+        return this.Get('LabelFormat');
+    }
+    set LabelFormat(value: 'PDF' | 'PNG' | 'ZPL') {
+        this.Set('LabelFormat', value);
+    }
+
+    /**
+    * * Field Name: ConfigJSON
+    * * Display Name: Config JSON
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Non-secret driver settings only (package defaults, poll cadence, webhook subscription id).
+    */
+    get ConfigJSON(): string | null {
+        return this.Get('ConfigJSON');
+    }
+    set ConfigJSON(value: string | null) {
+        this.Set('ConfigJSON', value);
+    }
+
+    /**
+    * * Field Name: Comments
+    * * Display Name: Comments
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Internal administrative notes for this carrier account.
+    */
+    get Comments(): string | null {
+        return this.Get('Comments');
+    }
+    set Comments(value: string | null) {
+        this.Set('Comments', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: ShippingProvider
+    * * Display Name: Shipping Provider
+    * * SQL Data Type: nvarchar(100)
+    */
+    get ShippingProvider(): string | null {
+        return this.Get('ShippingProvider');
+    }
+
+    /**
+    * * Field Name: Company
+    * * Display Name: Company
+    * * SQL Data Type: nvarchar(50)
+    */
+    get Company(): string | null {
+        return this.Get('Company');
+    }
+
+    /**
+    * * Field Name: Credential
+    * * Display Name: Credential
+    * * SQL Data Type: nvarchar(200)
+    */
+    get Credential(): string | null {
+        return this.Get('Credential');
+    }
+
+    /**
+    * * Field Name: ShipFromAddress
+    * * Display Name: Ship From Address
+    * * SQL Data Type: nvarchar(400)
+    */
+    get ShipFromAddress(): string | null {
+        return this.Get('ShipFromAddress');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Shipping Providers - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: ShippingProvider
+ * * Base View: vwShippingProviders
+ * * @description Catalog of supported shipping carrier drivers (FedEx, UPS, USPS, DHL Express, EasyPost, Manual) and their capabilities.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Shipping Providers')
+export class mjBizAppsOrdersShippingProviderEntity extends BaseEntity<mjBizAppsOrdersShippingProviderEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Shipping Providers record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Shipping Providers record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersShippingProviderEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the shipping provider.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: Code
+    * * Display Name: Code
+    * * SQL Data Type: nvarchar(40)
+    * * Description: Stable driver registration code (@RegisterClass(BaseShippingProvider, Code)): FedEx, UPS, USPS, DHLExpress, EasyPost, Manual.
+    */
+    get Code(): string {
+        return this.Get('Code');
+    }
+    set Code(value: string) {
+        this.Set('Code', value);
+    }
+
+    /**
+    * * Field Name: Name
+    * * Display Name: Name
+    * * SQL Data Type: nvarchar(100)
+    * * Description: Human-readable display name of the shipping carrier or aggregator.
+    */
+    get Name(): string {
+        return this.Get('Name');
+    }
+    set Name(value: string) {
+        this.Set('Name', value);
+    }
+
+    /**
+    * * Field Name: Description
+    * * Display Name: Description
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Description of the shipping carrier integration and its notes.
+    */
+    get Description(): string | null {
+        return this.Get('Description');
+    }
+    set Description(value: string | null) {
+        this.Set('Description', value);
+    }
+
+    /**
+    * * Field Name: CredentialTypeID
+    * * Display Name: Credential Type ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Credential Types (vwCredentialTypes.ID)
+    * * Description: MJ Credential Type that accounts for this carrier must reference; NULL for Manual.
+    */
+    get CredentialTypeID(): string | null {
+        return this.Get('CredentialTypeID');
+    }
+    set CredentialTypeID(value: string | null) {
+        this.Set('CredentialTypeID', value);
+    }
+
+    /**
+    * * Field Name: IsAggregator
+    * * Display Name: Is Aggregator
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when this provider is a multi-carrier aggregator (such as EasyPost).
+    */
+    get IsAggregator(): boolean {
+        return this.Get('IsAggregator');
+    }
+    set IsAggregator(value: boolean) {
+        this.Set('IsAggregator', value);
+    }
+
+    /**
+    * * Field Name: SupportsLabels
+    * * Display Name: Supports Labels
+    * * SQL Data Type: bit
+    * * Default Value: 1
+    * * Description: True when the driver can generate shipping labels via API.
+    */
+    get SupportsLabels(): boolean {
+        return this.Get('SupportsLabels');
+    }
+    set SupportsLabels(value: boolean) {
+        this.Set('SupportsLabels', value);
+    }
+
+    /**
+    * * Field Name: SupportsVoid
+    * * Display Name: Supports Void
+    * * SQL Data Type: bit
+    * * Default Value: 1
+    * * Description: True when the driver supports voiding or refunding untendered labels.
+    */
+    get SupportsVoid(): boolean {
+        return this.Get('SupportsVoid');
+    }
+    set SupportsVoid(value: boolean) {
+        this.Set('SupportsVoid', value);
+    }
+
+    /**
+    * * Field Name: SupportsWebhooks
+    * * Display Name: Supports Webhooks
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when the carrier supports inbound tracking webhook pushes.
+    */
+    get SupportsWebhooks(): boolean {
+        return this.Get('SupportsWebhooks');
+    }
+    set SupportsWebhooks(value: boolean) {
+        this.Set('SupportsWebhooks', value);
+    }
+
+    /**
+    * * Field Name: SupportsAddressValidation
+    * * Display Name: Supports Address Validation
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when the carrier exposes an address validation or serviceability endpoint.
+    */
+    get SupportsAddressValidation(): boolean {
+        return this.Get('SupportsAddressValidation');
+    }
+    set SupportsAddressValidation(value: boolean) {
+        this.Set('SupportsAddressValidation', value);
+    }
+
+    /**
+    * * Field Name: TrackingUrlTemplate
+    * * Display Name: Tracking URL Template
+    * * SQL Data Type: nvarchar(500)
+    * * Description: URL template containing {TrackingNumber} for customer-facing tracking links.
+    */
+    get TrackingUrlTemplate(): string | null {
+        return this.Get('TrackingUrlTemplate');
+    }
+    set TrackingUrlTemplate(value: string | null) {
+        this.Set('TrackingUrlTemplate', value);
+    }
+
+    /**
+    * * Field Name: Sequence
+    * * Display Name: Sequence
+    * * SQL Data Type: int
+    * * Default Value: 0
+    * * Description: Display sort order in carrier pickers.
+    */
+    get Sequence(): number {
+        return this.Get('Sequence');
+    }
+    set Sequence(value: number) {
+        this.Set('Sequence', value);
+    }
+
+    /**
+    * * Field Name: IsActive
+    * * Display Name: Is Active
+    * * SQL Data Type: bit
+    * * Default Value: 1
+    * * Description: True when this carrier catalog entry is active and available for new accounts.
+    */
+    get IsActive(): boolean {
+        return this.Get('IsActive');
+    }
+    set IsActive(value: boolean) {
+        this.Set('IsActive', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: CredentialType
+    * * Display Name: Credential Type
+    * * SQL Data Type: nvarchar(100)
+    */
+    get CredentialType(): string | null {
+        return this.Get('CredentialType');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Standing Order Fulfillments - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: StandingOrderFulfillment
+ * * Base View: vwStandingOrderFulfillments
+ * * @description Records the single permanent decision (Ordered, Held, Skipped, Cancelled) per (StandingOrderLineID, FulfilledProductID) inside the order-creation transaction so no edition is ever shipped twice.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Standing Order Fulfillments')
+export class mjBizAppsOrdersStandingOrderFulfillmentEntity extends BaseEntity<mjBizAppsOrdersStandingOrderFulfillmentEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Standing Order Fulfillments record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Standing Order Fulfillments record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersStandingOrderFulfillmentEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Standing Order Fulfillments entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * Quantity: Quantity must be greater than zero
+    * * Table-Level: A hold reason must be provided whenever the status is set to Held
+    * * Table-Level: When the status is Ordered, both an Order Header and an Order Line must be specified to ensure the order reference is complete
+    * * Table-Level: A skip reason must be provided whenever the status is set to Skipped.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateQuantityGreaterThanZero(result);
+        this.ValidateHoldReasonRequiredWhenHeld(result);
+        this.ValidateOrderFieldsWhenStatusIsOrdered(result);
+        this.ValidateSkipReasonRequiredWhenSkipped(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Quantity must be greater than zero
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateQuantityGreaterThanZero(result: ValidationResult) {
+    	if (this.Quantity <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Quantity",
+    			"Quantity must be greater than zero.",
+    			this.Quantity,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * A hold reason must be provided whenever the status is set to Held
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateHoldReasonRequiredWhenHeld(result: ValidationResult) {
+    	if (this.Status === 'Held' && this.HoldReason == null) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"HoldReason",
+    			"Hold reason is required when status is Held.",
+    			this.HoldReason,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * When the status is Ordered, both an Order Header and an Order Line must be specified to ensure the order reference is complete
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateOrderFieldsWhenStatusIsOrdered(result: ValidationResult) {
+    	if (this.Status === 'Ordered' && (this.OrderHeaderID == null || this.OrderLineID == null)) {
+    		if (this.OrderHeaderID == null) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"OrderHeaderID",
+    				"Order Header is required when Status is Ordered.",
+    				this.OrderHeaderID,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    		if (this.OrderLineID == null) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"OrderLineID",
+    				"Order Line is required when Status is Ordered.",
+    				this.OrderLineID,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * A skip reason must be provided whenever the status is set to Skipped.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateSkipReasonRequiredWhenSkipped(result: ValidationResult) {
+    	if (this.Status === 'Skipped' && this.SkipReason == null) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"SkipReason",
+    			"A skip reason is required when the status is Skipped.",
+    			this.SkipReason,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the standing order fulfillment.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: StandingOrderLineID
+    * * Display Name: Standing Order Line ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Standing Order Lines (vwStandingOrderLines.ID)
+    * * Description: Standing order line being decided.
+    */
+    get StandingOrderLineID(): string {
+        return this.Get('StandingOrderLineID');
+    }
+    set StandingOrderLineID(value: string) {
+        this.Set('StandingOrderLineID', value);
+    }
+
+    /**
+    * * Field Name: FulfilledProductID
+    * * Display Name: Fulfilled Product ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)
+    * * Description: Specific product edition decided.
+    */
+    get FulfilledProductID(): string {
+        return this.Get('FulfilledProductID');
+    }
+    set FulfilledProductID(value: string) {
+        this.Set('FulfilledProductID', value);
+    }
+
+    /**
+    * * Field Name: EditionNumber
+    * * Display Name: Edition Number
+    * * SQL Data Type: int
+    * * Description: Product.EditionNumber stamped at write time.
+    */
+    get EditionNumber(): number | null {
+        return this.Get('EditionNumber');
+    }
+    set EditionNumber(value: number | null) {
+        this.Set('EditionNumber', value);
+    }
+
+    /**
+    * * Field Name: Status
+    * * Display Name: Status
+    * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Cancelled
+    *   * Held
+    *   * Ordered
+    *   * Skipped
+    * * Description: Decision state: Ordered, Held, Skipped, or Cancelled.
+    */
+    get Status(): 'Cancelled' | 'Held' | 'Ordered' | 'Skipped' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Cancelled' | 'Held' | 'Ordered' | 'Skipped') {
+        this.Set('Status', value);
+    }
+
+    /**
+    * * Field Name: HoldReason
+    * * Display Name: Hold Reason
+    * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * PriceCapExceeded
+    *   * PaymentDeclined
+    *   * AuthenticationRequired
+    *   * PaymentOutcomeUnknown
+    *   * NoShipToAddress
+    *   * CardInactive
+    *   * OrderConfirmFailed
+    * * Description: Reason the edition is held for human action.
+    */
+    get HoldReason(): 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | 'OrderConfirmFailed' | null {
+        return this.Get('HoldReason');
+    }
+    set HoldReason(value: 'PriceCapExceeded' | 'PaymentDeclined' | 'AuthenticationRequired' | 'PaymentOutcomeUnknown' | 'NoShipToAddress' | 'CardInactive' | 'OrderConfirmFailed' | null) {
+        this.Set('HoldReason', value);
+    }
+
+    /**
+    * * Field Name: SkipReason
+    * * Display Name: Skip Reason
+    * * SQL Data Type: nvarchar(30)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * SupersededByNewerEdition
+    *   * MaxEditionsReached
+    *   * ManualSkip
+    * * Description: Reason the edition was permanently skipped.
+    */
+    get SkipReason(): 'SupersededByNewerEdition' | 'MaxEditionsReached' | 'ManualSkip' | null {
+        return this.Get('SkipReason');
+    }
+    set SkipReason(value: 'SupersededByNewerEdition' | 'MaxEditionsReached' | 'ManualSkip' | null) {
+        this.Set('SkipReason', value);
+    }
+
+    /**
+    * * Field Name: OrderHeaderID
+    * * Display Name: Order Header ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Headers (vwOrderHeaders.ID)
+    * * Description: Generated (possibly combined) OrderHeader for Ordered or Draft-Held rows.
+    */
+    get OrderHeaderID(): string | null {
+        return this.Get('OrderHeaderID');
+    }
+    set OrderHeaderID(value: string | null) {
+        this.Set('OrderHeaderID', value);
+    }
+
+    /**
+    * * Field Name: OrderLineID
+    * * Display Name: Order Line ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Order Lines (vwOrderLines.ID)
+    * * Description: Generated OrderLine.
+    */
+    get OrderLineID(): string | null {
+        return this.Get('OrderLineID');
+    }
+    set OrderLineID(value: string | null) {
+        this.Set('OrderLineID', value);
+    }
+
+    /**
+    * * Field Name: Quantity
+    * * Display Name: Quantity
+    * * SQL Data Type: decimal(18, 4)
+    * * Description: Quantity ordered or held.
+    */
+    get Quantity(): number {
+        return this.Get('Quantity');
+    }
+    set Quantity(value: number) {
+        this.Set('Quantity', value);
+    }
+
+    /**
+    * * Field Name: UnitPrice
+    * * Display Name: Unit Price
+    * * SQL Data Type: decimal(19, 4)
+    * * Description: Engine unit price observed at run time (evidence for PriceCapExceeded holds).
+    */
+    get UnitPrice(): number | null {
+        return this.Get('UnitPrice');
+    }
+    set UnitPrice(value: number | null) {
+        this.Set('UnitPrice', value);
+    }
+
+    /**
+    * * Field Name: RunAsOfDate
+    * * Display Name: Run As Of Date
+    * * SQL Data Type: date
+    * * Description: Business as-of date of the run that created this row.
+    */
+    get RunAsOfDate(): Date {
+        return this.Get('RunAsOfDate');
+    }
+    set RunAsOfDate(value: Date) {
+        this.Set('RunAsOfDate', value);
+    }
+
+    /**
+    * * Field Name: ProcessedAt
+    * * Display Name: Processed At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: sysdatetimeoffset()
+    * * Description: Timestamp when this decision row was recorded.
+    */
+    get ProcessedAt(): Date {
+        return this.Get('ProcessedAt');
+    }
+    set ProcessedAt(value: Date) {
+        this.Set('ProcessedAt', value);
+    }
+
+    /**
+    * * Field Name: ResolvedAt
+    * * Display Name: Resolved At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Timestamp when a Held row was resolved.
+    */
+    get ResolvedAt(): Date | null {
+        return this.Get('ResolvedAt');
+    }
+    set ResolvedAt(value: Date | null) {
+        this.Set('ResolvedAt', value);
+    }
+
+    /**
+    * * Field Name: ResolvedByUserID
+    * * Display Name: Resolved By User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: User who resolved a Held row.
+    */
+    get ResolvedByUserID(): string | null {
+        return this.Get('ResolvedByUserID');
+    }
+    set ResolvedByUserID(value: string | null) {
+        this.Set('ResolvedByUserID', value);
+    }
+
+    /**
+    * * Field Name: Notes
+    * * Display Name: Notes
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Internal resolution notes.
+    */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: FulfilledProduct
+    * * Display Name: Fulfilled Product
+    * * SQL Data Type: nvarchar(200)
+    */
+    get FulfilledProduct(): string | null {
+        return this.Get('FulfilledProduct');
+    }
+
+    /**
+    * * Field Name: OrderHeader
+    * * Display Name: Order Header
+    * * SQL Data Type: nvarchar(40)
+    */
+    get OrderHeader(): string | null {
+        return this.Get('OrderHeader');
+    }
+
+    /**
+    * * Field Name: ResolvedByUser
+    * * Display Name: Resolved By User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get ResolvedByUser(): string | null {
+        return this.Get('ResolvedByUser');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Standing Order Lines - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: StandingOrderLine
+ * * Base View: vwStandingOrderLines
+ * * @description Tracks one product edition series on a standing order with optional nullable line-level overrides (Status, Pause*, StartDate, EndDate, MaxEditions).
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Standing Order Lines')
+export class mjBizAppsOrdersStandingOrderLineEntity extends BaseEntity<mjBizAppsOrdersStandingOrderLineEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Standing Order Lines record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Standing Order Lines record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersStandingOrderLineEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Standing Order Lines entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * MaxEditions: Maximum editions, when specified, must be greater than zero
+    * * MaxUnitPrice: Maximum unit price must be zero or greater when specified.
+    * * Quantity: Quantity must be greater than zero to ensure valid order quantities
+    * * Table-Level: When both a start date and an end date are provided, the end date must be on or after the start date.
+    * * Table-Level: When a standing order item has a status of Paused, both a pause reason and a paused timestamp must be provided to document why and when it was paused.
+    * * Table-Level: If specified, minimum quantity must be greater than zero and no more than the order quantity, and maximum quantity must be at least the order quantity
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateMaxEditionsGreaterThanZero(result);
+        this.ValidateMaxUnitPriceNonNegative(result);
+        this.ValidateQuantityGreaterThanZero(result);
+        this.ValidateEndDateOnOrAfterStartDate(result);
+        this.ValidatePausedStatusRequiresReasonAndTimestamp(result);
+        this.ValidateQuantityBounds(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Maximum editions, when specified, must be greater than zero
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateMaxEditionsGreaterThanZero(result: ValidationResult) {
+    	if (this.MaxEditions != null && this.MaxEditions <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MaxEditions",
+    			"Max editions must be greater than 0.",
+    			this.MaxEditions,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * Maximum unit price must be zero or greater when specified.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateMaxUnitPriceNonNegative(result: ValidationResult) {
+    	if (this.MaxUnitPrice != null && this.MaxUnitPrice < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MaxUnitPrice",
+    			"Max unit price must be zero or greater.",
+    			this.MaxUnitPrice,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * Quantity must be greater than zero to ensure valid order quantities
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateQuantityGreaterThanZero(result: ValidationResult) {
+    	if (this.Quantity <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Quantity",
+    			"Quantity must be greater than 0.",
+    			this.Quantity,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * When both a start date and an end date are provided, the end date must be on or after the start date.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateEndDateOnOrAfterStartDate(result: ValidationResult) {
+    	if (this.EndDate != null && this.StartDate != null && this.EndDate < this.StartDate) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"EndDate",
+    			"End date must be on or after the start date.",
+    			this.EndDate,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * When a standing order item has a status of Paused, both a pause reason and a paused timestamp must be provided to document why and when it was paused.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidatePausedStatusRequiresReasonAndTimestamp(result: ValidationResult) {
+    	if (this.Status === 'Paused' && (this.PauseReason == null || this.PausedAt == null)) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"Status",
+    			"When Status is Paused, both PauseReason and PausedAt must be provided.",
+    			this.Status,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * If specified, minimum quantity must be greater than zero and no more than the order quantity, and maximum quantity must be at least the order quantity
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateQuantityBounds(result: ValidationResult) {
+    	if (this.MinQuantity != null && (this.MinQuantity <= 0 || this.MinQuantity > this.Quantity)) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MinQuantity",
+    			"Minimum quantity must be greater than 0 and less than or equal to the quantity.",
+    			this.MinQuantity,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    	if (this.MaxQuantity != null && this.MaxQuantity < this.Quantity) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MaxQuantity",
+    			"Maximum quantity must be greater than or equal to the quantity.",
+    			this.MaxQuantity,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the standing order line.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: StandingOrderID
+    * * Display Name: Standing Order ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Standing Orders (vwStandingOrders.ID)
+    * * Description: Parent standing order.
+    */
+    get StandingOrderID(): string {
+        return this.Get('StandingOrderID');
+    }
+    set StandingOrderID(value: string) {
+        this.Set('StandingOrderID', value);
+    }
+
+    /**
+    * * Field Name: LineNumber
+    * * Display Name: Line Number
+    * * SQL Data Type: int
+    * * Description: Line position within the standing order.
+    */
+    get LineNumber(): number {
+        return this.Get('LineNumber');
+    }
+    set LineNumber(value: number) {
+        this.Set('LineNumber', value);
+    }
+
+    /**
+    * * Field Name: TrackedProductID
+    * * Display Name: Tracked Product ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Products (vwProducts.ID)
+    * * Description: Baseline product edition at signup; editions along its SuccessorProductID chain qualify.
+    */
+    get TrackedProductID(): string {
+        return this.Get('TrackedProductID');
+    }
+    set TrackedProductID(value: string) {
+        this.Set('TrackedProductID', value);
+    }
+
+    /**
+    * * Field Name: IncludeCurrentEdition
+    * * Display Name: Include Current Edition
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: True when TrackedProductID itself should also ship on the first eligible run.
+    */
+    get IncludeCurrentEdition(): boolean {
+        return this.Get('IncludeCurrentEdition');
+    }
+    set IncludeCurrentEdition(value: boolean) {
+        this.Set('IncludeCurrentEdition', value);
+    }
+
+    /**
+    * * Field Name: Quantity
+    * * Display Name: Quantity
+    * * SQL Data Type: decimal(18, 4)
+    * * Description: Quantity to ship per qualifying edition.
+    */
+    get Quantity(): number {
+        return this.Get('Quantity');
+    }
+    set Quantity(value: number) {
+        this.Set('Quantity', value);
+    }
+
+    /**
+    * * Field Name: MinQuantity
+    * * Display Name: Min Quantity
+    * * SQL Data Type: decimal(18, 4)
+    * * Description: Optional lower bound for Quantity edits.
+    */
+    get MinQuantity(): number | null {
+        return this.Get('MinQuantity');
+    }
+    set MinQuantity(value: number | null) {
+        this.Set('MinQuantity', value);
+    }
+
+    /**
+    * * Field Name: MaxQuantity
+    * * Display Name: Max Quantity
+    * * SQL Data Type: decimal(18, 4)
+    * * Description: Optional upper bound for Quantity edits.
+    */
+    get MaxQuantity(): number | null {
+        return this.Get('MaxQuantity');
+    }
+    set MaxQuantity(value: number | null) {
+        this.Set('MaxQuantity', value);
+    }
+
+    /**
+    * * Field Name: MaxUnitPrice
+    * * Display Name: Max Unit Price
+    * * SQL Data Type: decimal(19, 4)
+    * * Description: Optional unit price cap; engine price above this holds the line with PriceCapExceeded.
+    */
+    get MaxUnitPrice(): number | null {
+        return this.Get('MaxUnitPrice');
+    }
+    set MaxUnitPrice(value: number | null) {
+        this.Set('MaxUnitPrice', value);
+    }
+
+    /**
+    * * Field Name: Status
+    * * Display Name: Status
+    * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Ended
+    *   * Paused
+    * * Description: Optional line-level status override; NULL inherits from header (header always gates).
+    */
+    get Status(): 'Active' | 'Ended' | 'Paused' | null {
+        return this.Get('Status');
+    }
+    set Status(value: 'Active' | 'Ended' | 'Paused' | null) {
+        this.Set('Status', value);
+    }
+
+    /**
+    * * Field Name: PauseReason
+    * * Display Name: Pause Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Required reason when line Status is Paused.
+    */
+    get PauseReason(): string | null {
+        return this.Get('PauseReason');
+    }
+    set PauseReason(value: string | null) {
+        this.Set('PauseReason', value);
+    }
+
+    /**
+    * * Field Name: PauseSource
+    * * Display Name: Pause Source
+    * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * CRMSignal
+    *   * Customer
+    *   * Manual
+    *   * PaymentFailure
+    * * Description: Origin of a line-level pause.
+    */
+    get PauseSource(): 'CRMSignal' | 'Customer' | 'Manual' | 'PaymentFailure' | null {
+        return this.Get('PauseSource');
+    }
+    set PauseSource(value: 'CRMSignal' | 'Customer' | 'Manual' | 'PaymentFailure' | null) {
+        this.Set('PauseSource', value);
+    }
+
+    /**
+    * * Field Name: PausedAt
+    * * Display Name: Paused At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Timestamp when this line was paused.
+    */
+    get PausedAt(): Date | null {
+        return this.Get('PausedAt');
+    }
+    set PausedAt(value: Date | null) {
+        this.Set('PausedAt', value);
+    }
+
+    /**
+    * * Field Name: PausedByUserID
+    * * Display Name: Paused By User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: User who paused this line.
+    */
+    get PausedByUserID(): string | null {
+        return this.Get('PausedByUserID');
+    }
+    set PausedByUserID(value: string | null) {
+        this.Set('PausedByUserID', value);
+    }
+
+    /**
+    * * Field Name: StartDate
+    * * Display Name: Start Date
+    * * SQL Data Type: date
+    * * Description: Optional line-level start date narrowing the header StartDate.
+    */
+    get StartDate(): Date | null {
+        return this.Get('StartDate');
+    }
+    set StartDate(value: Date | null) {
+        this.Set('StartDate', value);
+    }
+
+    /**
+    * * Field Name: EndDate
+    * * Display Name: End Date
+    * * SQL Data Type: date
+    * * Description: Optional line-level end date narrowing the header EndDate.
+    */
+    get EndDate(): Date | null {
+        return this.Get('EndDate');
+    }
+    set EndDate(value: Date | null) {
+        this.Set('EndDate', value);
+    }
+
+    /**
+    * * Field Name: MaxEditions
+    * * Display Name: Max Editions
+    * * SQL Data Type: int
+    * * Description: Optional line-level edition cap overriding StandingOrder.MaxEditions.
+    */
+    get MaxEditions(): number | null {
+        return this.Get('MaxEditions');
+    }
+    set MaxEditions(value: number | null) {
+        this.Set('MaxEditions', value);
+    }
+
+    /**
+    * * Field Name: Notes
+    * * Display Name: Notes
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Internal line notes.
+    */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: GiftMessage
+    * * Display Name: Gift Message
+    * * SQL Data Type: nvarchar(1000)
+    * * Description: Optional per-line gift message override propagated to generated OrderLine records on follow-up edition shipments. When NULL or blank, inherits StandingOrder.GiftMessage.
+    */
+    get GiftMessage(): string | null {
+        return this.Get('GiftMessage');
+    }
+    set GiftMessage(value: string | null) {
+        this.Set('GiftMessage', value);
+    }
+
+    /**
+    * * Field Name: GiftCardSignature
+    * * Display Name: Gift Card Signature
+    * * SQL Data Type: nvarchar(250)
+    * * Description: Optional per-line gift card signature override propagated to generated OrderLine records on follow-up edition shipments. When NULL or blank, inherits StandingOrder.GiftCardSignature.
+    */
+    get GiftCardSignature(): string | null {
+        return this.Get('GiftCardSignature');
+    }
+    set GiftCardSignature(value: string | null) {
+        this.Set('GiftCardSignature', value);
+    }
+
+    /**
+    * * Field Name: StandingOrder
+    * * Display Name: Standing Order
+    * * SQL Data Type: nvarchar(40)
+    */
+    get StandingOrder(): string | null {
+        return this.Get('StandingOrder');
+    }
+
+    /**
+    * * Field Name: TrackedProduct
+    * * Display Name: Tracked Product
+    * * SQL Data Type: nvarchar(200)
+    */
+    get TrackedProduct(): string | null {
+        return this.Get('TrackedProduct');
+    }
+
+    /**
+    * * Field Name: PausedByUser
+    * * Display Name: Paused By User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get PausedByUser(): string | null {
+        return this.Get('PausedByUser');
+    }
+}
+
+
+/**
+ * MJ_BizApps_Orders: Standing Orders - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsOrders
+ * * Base Table: StandingOrder
+ * * Base View: vwStandingOrders
+ * * @description Standing commitment to ship future editions of tracked physical product series automatically under one of three mutually exclusive payment modes (Free, Saved Card/ACH, or Invoice Terms).
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Orders: Standing Orders')
+export class mjBizAppsOrdersStandingOrderEntity extends BaseEntity<mjBizAppsOrdersStandingOrderEntityType> {
+    /**
+    * Loads the MJ_BizApps_Orders: Standing Orders record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Orders: Standing Orders record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsOrdersStandingOrderEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Orders: Standing Orders entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * MaxEditions: Maximum editions must be greater than zero when specified
+    * * Table-Level: A standing order must have either a Bill-To Person or a Bill-To Organization specified.
+    * * Table-Level: End date must be on or after the start date when an end date is provided
+    * * Table-Level: When a standing order's status is Paused, both the pause reason and the paused date/time must be provided
+    * * Table-Level: Free orders must include a free order reason and cannot have a customer payment method or payment terms specified; paid orders must specify either a customer payment method or payment terms type, but not both
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateMaxEditionsGreaterThanZero(result);
+        this.ValidateBillToPersonOrOrganization(result);
+        this.ValidateEndDateOnOrAfterStartDate(result);
+        this.ValidatePauseReasonAndPausedAtWhenPaused(result);
+        this.ValidatePaymentAndFreeOrderDetails(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Maximum editions must be greater than zero when specified
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateMaxEditionsGreaterThanZero(result: ValidationResult) {
+    	if (this.MaxEditions != null && this.MaxEditions <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MaxEditions",
+    			"Maximum editions must be greater than zero.",
+    			this.MaxEditions,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * A standing order must have either a Bill-To Person or a Bill-To Organization specified.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateBillToPersonOrOrganization(result: ValidationResult) {
+    	if (this.BillToPersonID == null && this.BillToOrganizationID == null) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"BillToPersonID",
+    			"Either Bill-To Person or Bill-To Organization must be specified.",
+    			this.BillToPersonID,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * End date must be on or after the start date when an end date is provided
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateEndDateOnOrAfterStartDate(result: ValidationResult) {
+    	if (this.EndDate != null && this.StartDate != null && this.EndDate < this.StartDate) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"EndDate",
+    			"End date must be on or after the start date.",
+    			this.EndDate,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * When a standing order's status is Paused, both the pause reason and the paused date/time must be provided
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidatePauseReasonAndPausedAtWhenPaused(result: ValidationResult) {
+    	if (this.Status === 'Paused') {
+    		if (this.PauseReason == null) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"PauseReason",
+    				"Pause reason is required when the status is Paused.",
+    				this.PauseReason,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    		if (this.PausedAt == null) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"PausedAt",
+    				"Paused date and time is required when the status is Paused.",
+    				this.PausedAt,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * Free orders must include a free order reason and cannot have a customer payment method or payment terms specified; paid orders must specify either a customer payment method or payment terms type, but not both
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidatePaymentAndFreeOrderDetails(result: ValidationResult) {
+    	if (this.IsFreeOrder) {
+    		if (this.FreeOrderReason == null) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"FreeOrderReason",
+    				"A free order reason must be provided when the order is marked as free.",
+    				this.FreeOrderReason,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    		if (this.CustomerPaymentMethodID != null) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"CustomerPaymentMethodID",
+    				"Customer payment method cannot be set when the order is marked as free.",
+    				this.CustomerPaymentMethodID,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    		if (this.PaymentTermsTypeID != null) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"PaymentTermsTypeID",
+    				"Payment terms type cannot be set when the order is marked as free.",
+    				this.PaymentTermsTypeID,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	} else {
+    		const hasPaymentMethod = this.CustomerPaymentMethodID != null;
+    		const hasPaymentTerms = this.PaymentTermsTypeID != null;
+    		if (hasPaymentMethod === hasPaymentTerms) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"CustomerPaymentMethodID",
+    				"Paid orders must specify either a customer payment method or payment terms type, but not both.",
+    				this.CustomerPaymentMethodID,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Unique identifier for the standing order.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: StandingOrderNumber
+    * * Display Name: Standing Order Number
+    * * SQL Data Type: nvarchar(40)
+    * * Description: Human-readable standing order number (e.g., SO-000123).
+    */
+    get StandingOrderNumber(): string {
+        return this.Get('StandingOrderNumber');
+    }
+    set StandingOrderNumber(value: string) {
+        this.Set('StandingOrderNumber', value);
+    }
+
+    /**
+    * * Field Name: CompanyID
+    * * Display Name: Company ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Companies (vwCompanies.ID)
+    * * Description: Selling company for generated orders.
+    */
+    get CompanyID(): string {
+        return this.Get('CompanyID');
+    }
+    set CompanyID(value: string) {
+        this.Set('CompanyID', value);
+    }
+
+    /**
+    * * Field Name: BillToPersonID
+    * * Display Name: Bill To Person ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+    * * Description: Individual billed for generated orders.
+    */
+    get BillToPersonID(): string | null {
+        return this.Get('BillToPersonID');
+    }
+    set BillToPersonID(value: string | null) {
+        this.Set('BillToPersonID', value);
+    }
+
+    /**
+    * * Field Name: BillToOrganizationID
+    * * Display Name: Bill To Organization ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+    * * Description: Organization billed for generated orders.
+    */
+    get BillToOrganizationID(): string | null {
+        return this.Get('BillToOrganizationID');
+    }
+    set BillToOrganizationID(value: string | null) {
+        this.Set('BillToOrganizationID', value);
+    }
+
+    /**
+    * * Field Name: ShipToPersonID
+    * * Display Name: Ship To Person ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+    * * Description: Recipient Person when different from Bill-To.
+    */
+    get ShipToPersonID(): string | null {
+        return this.Get('ShipToPersonID');
+    }
+    set ShipToPersonID(value: string | null) {
+        this.Set('ShipToPersonID', value);
+    }
+
+    /**
+    * * Field Name: ShipToOrganizationID
+    * * Display Name: Ship To Organization ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
+    * * Description: Recipient Organization when different from Bill-To.
+    */
+    get ShipToOrganizationID(): string | null {
+        return this.Get('ShipToOrganizationID');
+    }
+    set ShipToOrganizationID(value: string | null) {
+        this.Set('ShipToOrganizationID', value);
+    }
+
+    /**
+    * * Field Name: ShipToAddressID
+    * * Display Name: Ship To Address ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+    * * Description: Optional pinned shipping address; NULL resolves the recipient current default address at run time.
+    */
+    get ShipToAddressID(): string | null {
+        return this.Get('ShipToAddressID');
+    }
+    set ShipToAddressID(value: string | null) {
+        this.Set('ShipToAddressID', value);
+    }
+
+    /**
+    * * Field Name: BillToAddressID
+    * * Display Name: Bill To Address ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: Addresses (vwAddresses.ID)
+    * * Description: Optional pinned billing address; NULL resolves the bill-to current default address at run time.
+    */
+    get BillToAddressID(): string | null {
+        return this.Get('BillToAddressID');
+    }
+    set BillToAddressID(value: string | null) {
+        this.Set('BillToAddressID', value);
+    }
+
+    /**
+    * * Field Name: IsFreeOrder
+    * * Display Name: Is Free Order
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: Payment Mode 1: generates complimentary free orders (100% giveaway discount, $0 AR).
+    */
+    get IsFreeOrder(): boolean {
+        return this.Get('IsFreeOrder');
+    }
+    set IsFreeOrder(value: boolean) {
+        this.Set('IsFreeOrder', value);
+    }
+
+    /**
+    * * Field Name: FreeOrderReason
+    * * Display Name: Free Order Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Required reason copied to generated free orders when IsFreeOrder = 1.
+    */
+    get FreeOrderReason(): string | null {
+        return this.Get('FreeOrderReason');
+    }
+    set FreeOrderReason(value: string | null) {
+        this.Set('FreeOrderReason', value);
+    }
+
+    /**
+    * * Field Name: CustomerPaymentMethodID
+    * * Display Name: Customer Payment Method ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Customer Payment Methods (vwCustomerPaymentMethods.ID)
+    * * Description: Payment Mode 2: saved tokenized card or ACH method charged off-session before confirm.
+    */
+    get CustomerPaymentMethodID(): string | null {
+        return this.Get('CustomerPaymentMethodID');
+    }
+    set CustomerPaymentMethodID(value: string | null) {
+        this.Set('CustomerPaymentMethodID', value);
+    }
+
+    /**
+    * * Field Name: PaymentTermsTypeID
+    * * Display Name: Payment Terms Type ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Orders: Payment Terms Types (vwPaymentTermsTypes.ID)
+    * * Description: Payment Mode 3: invoice terms (e.g., Net 30) booking AR and issuing an invoice at confirm.
+    */
+    get PaymentTermsTypeID(): string | null {
+        return this.Get('PaymentTermsTypeID');
+    }
+    set PaymentTermsTypeID(value: string | null) {
+        this.Set('PaymentTermsTypeID', value);
+    }
+
+    /**
+    * * Field Name: MaxEditions
+    * * Display Name: Max Editions
+    * * SQL Data Type: int
+    * * Description: Optional default cap on ordered editions per line; overridden by StandingOrderLine.MaxEditions.
+    */
+    get MaxEditions(): number | null {
+        return this.Get('MaxEditions');
+    }
+    set MaxEditions(value: number | null) {
+        this.Set('MaxEditions', value);
+    }
+
+    /**
+    * * Field Name: StartDate
+    * * Display Name: Start Date
+    * * SQL Data Type: date
+    * * Description: Inclusive date when this standing order becomes eligible to run.
+    */
+    get StartDate(): Date {
+        return this.Get('StartDate');
+    }
+    set StartDate(value: Date) {
+        this.Set('StartDate', value);
+    }
+
+    /**
+    * * Field Name: EndDate
+    * * Display Name: End Date
+    * * SQL Data Type: date
+    * * Description: Optional inclusive end date after which the standing order auto-ends.
+    */
+    get EndDate(): Date | null {
+        return this.Get('EndDate');
+    }
+    set EndDate(value: Date | null) {
+        this.Set('EndDate', value);
+    }
+
+    /**
+    * * Field Name: Status
+    * * Display Name: Status
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Active
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Active
+    *   * Ended
+    *   * Paused
+    * * Description: Header lifecycle state gating all lines: Active, Paused, or Ended.
+    */
+    get Status(): 'Active' | 'Ended' | 'Paused' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Active' | 'Ended' | 'Paused') {
+        this.Set('Status', value);
+    }
+
+    /**
+    * * Field Name: PauseReason
+    * * Display Name: Pause Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Required explanation when Status is Paused.
+    */
+    get PauseReason(): string | null {
+        return this.Get('PauseReason');
+    }
+    set PauseReason(value: string | null) {
+        this.Set('PauseReason', value);
+    }
+
+    /**
+    * * Field Name: PauseSource
+    * * Display Name: Pause Source
+    * * SQL Data Type: nvarchar(20)
+    * * Value List Type: List
+    * * Possible Values 
+    *   * CRMSignal
+    *   * Customer
+    *   * Manual
+    *   * PaymentFailure
+    * * Description: Origin of pause: Manual, CRMSignal, PaymentFailure, or Customer.
+    */
+    get PauseSource(): 'CRMSignal' | 'Customer' | 'Manual' | 'PaymentFailure' | null {
+        return this.Get('PauseSource');
+    }
+    set PauseSource(value: 'CRMSignal' | 'Customer' | 'Manual' | 'PaymentFailure' | null) {
+        this.Set('PauseSource', value);
+    }
+
+    /**
+    * * Field Name: PausedAt
+    * * Display Name: Paused At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Timestamp when the standing order was paused.
+    */
+    get PausedAt(): Date | null {
+        return this.Get('PausedAt');
+    }
+    set PausedAt(value: Date | null) {
+        this.Set('PausedAt', value);
+    }
+
+    /**
+    * * Field Name: PausedByUserID
+    * * Display Name: Paused By User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: User who paused the standing order.
+    */
+    get PausedByUserID(): string | null {
+        return this.Get('PausedByUserID');
+    }
+    set PausedByUserID(value: string | null) {
+        this.Set('PausedByUserID', value);
+    }
+
+    /**
+    * * Field Name: EndedAt
+    * * Display Name: Ended At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Timestamp when the standing order ended.
+    */
+    get EndedAt(): Date | null {
+        return this.Get('EndedAt');
+    }
+    set EndedAt(value: Date | null) {
+        this.Set('EndedAt', value);
+    }
+
+    /**
+    * * Field Name: EndReason
+    * * Display Name: End Reason
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Reason the standing order ended.
+    */
+    get EndReason(): string | null {
+        return this.Get('EndReason');
+    }
+    set EndReason(value: string | null) {
+        this.Set('EndReason', value);
+    }
+
+    /**
+    * * Field Name: OwnerUserID
+    * * Display Name: Owner User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: Account director or owner assigned review Tasks; falls back to StandingOrderReviewRole.
+    */
+    get OwnerUserID(): string | null {
+        return this.Get('OwnerUserID');
+    }
+    set OwnerUserID(value: string | null) {
+        this.Set('OwnerUserID', value);
+    }
+
+    /**
+    * * Field Name: SalesRepUserID
+    * * Display Name: Sales Rep User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: Sales rep copied to generated OrderHeader.SalesRepUserID.
+    */
+    get SalesRepUserID(): string | null {
+        return this.Get('SalesRepUserID');
+    }
+    set SalesRepUserID(value: string | null) {
+        this.Set('SalesRepUserID', value);
+    }
+
+    /**
+    * * Field Name: LastRunAt
+    * * Display Name: Last Run At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Watermark timestamp of the last non-preview run.
+    */
+    get LastRunAt(): Date | null {
+        return this.Get('LastRunAt');
+    }
+    set LastRunAt(value: Date | null) {
+        this.Set('LastRunAt', value);
+    }
+
+    /**
+    * * Field Name: Notes
+    * * Display Name: Notes
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Internal notes.
+    */
+    get Notes(): string | null {
+        return this.Get('Notes');
+    }
+    set Notes(value: string | null) {
+        this.Set('Notes', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: GiftMessage
+    * * Display Name: Gift Message
+    * * SQL Data Type: nvarchar(1000)
+    * * Description: Optional standing-order-level default gift message propagated to generated OrderHeader records on follow-up edition shipments unless overridden on a StandingOrderLine.
+    */
+    get GiftMessage(): string | null {
+        return this.Get('GiftMessage');
+    }
+    set GiftMessage(value: string | null) {
+        this.Set('GiftMessage', value);
+    }
+
+    /**
+    * * Field Name: GiftCardSignature
+    * * Display Name: Gift Card Signature
+    * * SQL Data Type: nvarchar(250)
+    * * Description: Optional standing-order-level default gift card signature propagated to generated OrderHeader records on follow-up edition shipments unless overridden on a StandingOrderLine.
+    */
+    get GiftCardSignature(): string | null {
+        return this.Get('GiftCardSignature');
+    }
+    set GiftCardSignature(value: string | null) {
+        this.Set('GiftCardSignature', value);
+    }
+
+    /**
+    * * Field Name: Company
+    * * Display Name: Company
+    * * SQL Data Type: nvarchar(50)
+    */
+    get Company(): string | null {
+        return this.Get('Company');
+    }
+
+    /**
+    * * Field Name: BillToPerson
+    * * Display Name: Bill To Person
+    * * SQL Data Type: nvarchar(250)
+    */
+    get BillToPerson(): string | null {
+        return this.Get('BillToPerson');
+    }
+
+    /**
+    * * Field Name: BillToOrganization
+    * * Display Name: Bill To Organization
+    * * SQL Data Type: nvarchar(255)
+    */
+    get BillToOrganization(): string | null {
+        return this.Get('BillToOrganization');
+    }
+
+    /**
+    * * Field Name: ShipToPerson
+    * * Display Name: Ship To Person
+    * * SQL Data Type: nvarchar(250)
+    */
+    get ShipToPerson(): string | null {
+        return this.Get('ShipToPerson');
+    }
+
+    /**
+    * * Field Name: ShipToOrganization
+    * * Display Name: Ship To Organization
+    * * SQL Data Type: nvarchar(255)
+    */
+    get ShipToOrganization(): string | null {
+        return this.Get('ShipToOrganization');
+    }
+
+    /**
+    * * Field Name: ShipToAddress
+    * * Display Name: Ship To Address
+    * * SQL Data Type: nvarchar(400)
+    */
+    get ShipToAddress(): string | null {
+        return this.Get('ShipToAddress');
+    }
+
+    /**
+    * * Field Name: BillToAddress
+    * * Display Name: Bill To Address
+    * * SQL Data Type: nvarchar(400)
+    */
+    get BillToAddress(): string | null {
+        return this.Get('BillToAddress');
+    }
+
+    /**
+    * * Field Name: CustomerPaymentMethod
+    * * Display Name: Customer Payment Method
+    * * SQL Data Type: nvarchar(100)
+    */
+    get CustomerPaymentMethod(): string | null {
+        return this.Get('CustomerPaymentMethod');
+    }
+
+    /**
+    * * Field Name: PaymentTermsType
+    * * Display Name: Payment Terms Type
+    * * SQL Data Type: nvarchar(200)
+    */
+    get PaymentTermsType(): string | null {
+        return this.Get('PaymentTermsType');
+    }
+
+    /**
+    * * Field Name: PausedByUser
+    * * Display Name: Paused By User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get PausedByUser(): string | null {
+        return this.Get('PausedByUser');
+    }
+
+    /**
+    * * Field Name: OwnerUser
+    * * Display Name: Owner User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get OwnerUser(): string | null {
+        return this.Get('OwnerUser');
+    }
+
+    /**
+    * * Field Name: SalesRepUser
+    * * Display Name: Sales Rep User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get SalesRepUser(): string | null {
+        return this.Get('SalesRepUser');
     }
 }
 

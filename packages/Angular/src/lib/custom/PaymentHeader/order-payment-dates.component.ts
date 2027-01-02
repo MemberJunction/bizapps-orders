@@ -7,7 +7,7 @@ import { MJOChangePaymentDateComponent } from './change-payment-date.component';
 
 /**
  * The order's captured payments with "Change payment date" on each, for finance, under the order's
- * Payments tab (bc-aidp-next-golive#448). The grid above it is the generic one and has no row
+ * Payments tab. The grid above it is the generic one and has no row
  * actions; this lists the same payments (those allocated to the order) and nothing else.
  */
 @Component({

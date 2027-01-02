@@ -87,6 +87,7 @@ import {
     requireSubclass,
 } from './ConcessionApprovalTask.js';
 import { ORDER_HEADER_ENTITY, ORDER_LINE_ENTITY } from './entity-names.js';
+import { SafeReadNoticeField, SendApprovalOutcomeNotice } from './ApprovalOutcomeNotices.js';
 import { OrdersSettings } from './OrdersSettings.js';
 import { ACCESS_OVERRIDE_ENTITY, BusinessDay, ReconcilePaymentGatedGrants } from './PaymentGatedAccess.js';
 import { ResolvePersonIDsForUsers } from './person-user-link.js';
@@ -391,6 +392,26 @@ export async function ApplyAccessOverrideDecision(
                 }
             }
             return { Success: false, Status: override.Status, Message: override.DecisionNotes ?? refusal };
+        }
+        if (status === 'Approved' || status === 'Rejected') {
+            const effectiveThrough = SafeReadNoticeField(() => override.EffectiveThrough);
+            await SendApprovalOutcomeNotice(
+                {
+                    Kind: 'EntitlementAccessOverride',
+                    RecordID: override.ID,
+                    Decision: status,
+                    RequestedByUserID: SafeReadNoticeField(() => override.RequestedByUserID),
+                    DecidedByUserID: user.ID,
+                    DecidedByName: user.Name ?? user.Email ?? null,
+                    DecisionNotes: SafeReadNoticeField(() => override.DecisionNotes),
+                    OrderHeaderID: SafeReadNoticeField(() => override.OrderHeaderID),
+                    OrderNumber: SafeReadNoticeField(() => override.OrderHeader),
+                    OverrideType: SafeReadNoticeField(() => override.OverrideType),
+                    EffectiveThrough: effectiveThrough ? (ToISODate(effectiveThrough) ?? null) : null,
+                    TaskID: taskID,
+                },
+                user,
+            );
         }
         return {
             Success: true,

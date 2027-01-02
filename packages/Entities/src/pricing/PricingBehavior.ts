@@ -359,7 +359,7 @@ export function NetAfterDiscount(gross: number, discountPct: number, discountAmo
     // refund. A discount reduces what changes hands, and that is true in whichever direction it
     // changes hands.
     //
-    // Marcelo raised this on PR #17 as the reachable-or-not question. It is reachable twice over: an
+    // Raised in PR #17 review as the reachable-or-not question. It is reachable twice over: an
     // AmountOff promotion allocating onto a reversal line, and the origin's own allocated discount
     // being inherited by a return (which is the more expensive one, because it is the ordinary path).
     const magnitude = Math.abs(discountAmount || 0);
@@ -388,15 +388,29 @@ export interface PricedLineAmounts {
  * read `ChargeAmount` or `LineTax`, so its gross was the net and the order header's Total left out
  * tax and charges that Balance included (#405). One function, so both paths report the same figures.
  */
-export function ReadPricedLineAmounts(line: {
-    Quantity?: number | null;
-    UnitPrice?: number | null;
-    ExtendedAmount?: number | null;
-    DiscountPct?: number | null;
-    DiscountAmount?: number | null;
-    ChargeAmount?: number | null;
-    LineTax?: number | null;
-}): PricedLineAmounts {
+export function ReadPricedLineAmounts(
+    line: {
+        Quantity?: number | null;
+        UnitPrice?: number | null;
+        ExtendedAmount?: number | null;
+        DiscountPct?: number | null;
+        DiscountAmount?: number | null;
+        ChargeAmount?: number | null;
+        LineTax?: number | null;
+    },
+    options?: { IsFreeOrder?: boolean },
+): PricedLineAmounts {
+    if (options?.IsFreeOrder) {
+        const gross = LineGross(Number(line.Quantity ?? 0), Number(line.UnitPrice ?? 0), line.ExtendedAmount);
+        return {
+            UnitPrice: Number(line.UnitPrice ?? 0),
+            DiscountAmount: Money(Math.abs(gross)),
+            ChargeAmount: 0,
+            LineTax: 0,
+            LineTotalNet: 0,
+            LineTotalGross: 0,
+        };
+    }
     const gross = LineGross(Number(line.Quantity ?? 0), Number(line.UnitPrice ?? 0), line.ExtendedAmount);
     const pct = Math.round(Number(line.DiscountPct ?? 0) * 1e4) / 1e4;
     const net = NetAfterDiscount(gross, pct, Number(line.DiscountAmount ?? 0));

@@ -2,8 +2,7 @@
 
 **Status:** built in the PR on `feat/e3e4-provider-subscription-sync` (stacked on #972). Move to `archive/` with a status
 line when it ships; `docs/HOW_THE_SYSTEM_WORKS.md` §8 ("Hearing the gateway…") already describes it as built.
-Full design with the census, the alternatives and the cutover: Learning Hub repo,
-`docs/aidp-stripe-checkout/go-live/design/E3E4.md`. Rulings: that repo's `go-live/DECISIONS.md` D13.
+Full design with the census, the alternatives and the cutover lives in the downstream host design docs (E3/E4 and go-live decisions D13).
 
 ## The problem
 

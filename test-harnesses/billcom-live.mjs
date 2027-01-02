@@ -187,7 +187,7 @@ async function main() {
             });
             break;
         }
-        case 'numbering': { // Re-issue suffix (golive #242, Craig) + the invoiceNumber length ceiling.
+        case 'numbering': { // Re-issue suffix + the invoiceNumber length ceiling.
             const cust = need('BILLCOM_CUSTOMER_ID');
             const mk = async (invoiceNumber, note) => {
                 const r = await connector.CreateRecord({ ...base, ObjectName: 'invoices', Attributes: {
@@ -222,7 +222,7 @@ async function main() {
                 const n = (`L${len}-${stamp}-`).padEnd(len, 'X').slice(0, len);
                 ladder.push(await mk(n, `len ${len}`));
             }
-            log('6. invoiceNumber length ladder — the ceiling Andrew asked for', ladder.map(({ len, ok, error }) => ({ len, ok, error })));
+            log('6. invoiceNumber length ladder — the length ceiling check', ladder.map(({ len, ok, error }) => ({ len, ok, error })));
             break;
         }
         case 'duplicate': { // Does an ARCHIVED invoice still own its number? S4 only ever tested a LIVE one.

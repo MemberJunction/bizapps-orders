@@ -1,5 +1,5 @@
 /**
- * ConcessionApprovalTask — puts a Pending concession in front of the people who can decide it (golive #274).
+ * ConcessionApprovalTask — puts a Pending concession in front of the people who can decide it.
  *
  * A Pending concession holds the order's confirm and its document send, and before this nothing told an
  * approver one was waiting. Now recording one raises an approval task in the tasks app.
@@ -17,7 +17,7 @@
  * logged; when no holder is left, recording is refused, for the reason a missing rule is — nobody would be
  * told the concession is waiting.
  *
- * A HOLDER'S OWN CONCESSION GOES UP (bc-aidp-next-golive#320). When the Orders setting
+ * A HOLDER'S OWN CONCESSION GOES UP. When the Orders setting
  * `ConcessionSelfApprovalEscalation` is set and the requester holds the rule's role, the task is assigned to
  * the escalation instead (`SelfApprovalEscalation`): the order company's `ApprovalCFOUserID` for `CompanyCFO`,
  * or a named role's active holders, the first target in the list that names someone other than the requester.
@@ -219,11 +219,11 @@ export function ApproverAssignees(
     return { PersonIDs: personIDs, WithoutPerson: others.filter((h) => !h.PersonID).map((h) => h.UserID) };
 }
 
-// The rule itself lives in the shared package, so the order form names the same approvers (golive #511).
+// The rule itself lives in the shared package, so the order form names the same approvers.
 export { COMPANY_CFO_ESCALATION, ChooseEscalationApprovers, type EscalationCandidate, type SelfApprovalEscalationResult } from '@mj-biz-apps/orders-entities';
 
 /**
- * Who decides a concession its requester would otherwise approve themselves (bc-aidp-next-golive#320): null when
+ * Who decides a concession its requester would otherwise approve themselves: null when
  * the escalation does not apply (the setting is unset, or the requester does not hold `roleID`), else the users
  * of the first target that names someone other than the requester, or a refusal when none does.
  */

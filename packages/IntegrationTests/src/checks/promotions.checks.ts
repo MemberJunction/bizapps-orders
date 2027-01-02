@@ -672,7 +672,7 @@ export const PromotionChecks: NamedCheck[] = [
       }),
   },
 
-  // ── LINE-LEVEL MANUAL DISCOUNTS (golive #252) ─────────────────────────────
+  // ── LINE-LEVEL MANUAL DISCOUNTS ─────────────────────────────
   //
   // Every check above discounts the ORDER. The line-level path had never been exercised, and it
   // did not work: the walk keys lines positionally, a caller naming a real `OrderLine.ID` matched

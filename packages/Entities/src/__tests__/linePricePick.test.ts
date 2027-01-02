@@ -22,7 +22,7 @@ import {
 } from '../pricing/linePricePick.js';
 
 /**
- * The rules behind every order-line price picker (golive #194, #253, #270), without a screen.
+ * The rules behind every order-line price picker, without a screen.
  *
  * Real field semantics are modelled (Value / OldValue / Dirty / RestoreOldValue) because what a pick
  * writes, and whether a no-op leaves the field clean, is the point of most of these.
@@ -87,7 +87,7 @@ function price(ID: string, Name: string, UnitPrice: number): ApplicablePrice {
 }
 
 describe('the picker sentinels', () => {
-    // golive #253 item 1: an empty-string value is what a select falls back to.
+    // tracking issue item 1: an empty-string value is what a select falls back to.
     it('are real values, distinct from each other', () => {
         expect(PRICE_PICK_DEFAULT).not.toBe('');
         expect(PRICE_PICK_DEFAULT).not.toBe(PRICE_PICK_CUSTOM);
@@ -125,7 +125,7 @@ describe('IsLinePriceOverridden', () => {
 });
 
 describe('StatedLineUnitPrice', () => {
-    // golive #275: a saved price reopened with nothing dirty must still hold, as the save walk holds it.
+    // tracking issue: a saved price reopened with nothing dirty must still hold, as the save walk holds it.
     it('holds a saved override that has not been edited since', () => {
         const { line, fields } = lineOf(CONCESSION, true);
         expect(fields.UnitPrice.Dirty).toBe(false);
@@ -160,7 +160,7 @@ describe('StatedLineUnitPrice', () => {
 describe('NamedPricesBesideDefault', () => {
     const applicable = [price(BASE, 'Base list price', 1200), price(MEMBER, 'Member', 950)];
 
-    // golive #253 item 3: Default IS the base rule; listing it again is the ambiguity.
+    // tracking issue item 3: Default IS the base rule; listing it again is the ambiguity.
     it('omits the rule the engine already chose', () => {
         expect(NamedPricesBesideDefault(applicable, engine).map((p) => p.ID)).toEqual([MEMBER]);
     });
@@ -186,7 +186,7 @@ describe('restoring the default', () => {
         expect(fields.PriceOverridden.Value).toBe(false);
     });
 
-    // golive #253, the review's hole: undoing a saved override keeps the concession and drops its flag.
+    // tracking issue, the review's hole: undoing a saved override keeps the concession and drops its flag.
     it('stamps the engine default on a saved overridden line and clears the flag and reason', () => {
         const { line, fields } = lineOf(CONCESSION, true);
         expect(RestoreLineDefault(line, engine)).toBe(true);
@@ -216,7 +216,7 @@ describe('PinLineToNamedPrice', () => {
         expect(LineNeedsOverrideReason(line, engine)).toBe(true);
     });
 
-    // golive #253 item 2: a named rule that IS the default restates the rules.
+    // tracking issue item 2: a named rule that IS the default restates the rules.
     it('restores rather than pins when the rule is the default', () => {
         const { line, fields } = lineOf(CONCESSION, true);
         expect(PinLineToNamedPrice(line, price(BASE, 'Base list price', 1200), engine)).toBe('restored');
@@ -302,8 +302,8 @@ describe('revenue band picked because the revenue is unknown', () => {
         expect(fields.PriceOverridden.Value).toBe(true);
     });
 
-    // golive #509: typing a negotiated price on an undecided band keeps the band on ProductPriceID.
-    it('keeps ProductPriceID on the band when PinLineToAmount writes a negotiated price (golive #509)', () => {
+    // tracking issue: typing a negotiated price on an undecided band keeps the band on ProductPriceID.
+    it('keeps ProductPriceID on the band when PinLineToAmount writes a negotiated price', () => {
         const { line, fields } = lineOf(UNPRICED, false);
         PinLineToNamedPrice(line, undecided, null);
         expect(PinLineToAmount(line, 20000, null, null, [undecided])).toBe('pinned');
@@ -315,7 +315,7 @@ describe('revenue band picked because the revenue is unknown', () => {
         expect(LineNeedsOverrideReason(line, null, [undecided])).toBe(true);
     });
 
-    it('clears the override and keeps the band when the band’s own price is typed back (golive #509)', () => {
+    it('clears the override and keeps the band when the band’s own price is typed back', () => {
         const stored: Stored = { UnitPrice: 20000, ProductPriceID: BAND, PriceOverridden: true, PriceOverrideReason: 'Negotiated' };
         const { line, fields } = lineOf(stored, true);
         expect(PinLineToAmount(line, 27000, null, null, [undecided])).toBe('restored');
@@ -346,7 +346,7 @@ describe('revenue band picked because the revenue is unknown', () => {
         expect(fields.PriceOverrideReason.Value).toBeNull();
     });
 
-    describe('which lines need a band before confirm (golive #509)', () => {
+    describe('which lines need a band before confirm', () => {
         const STATED: Stored = { UnitPrice: 20000, ProductPriceID: null, PriceOverridden: false, PriceOverrideReason: null };
         const TYPED: Stored = { ...STATED, PriceOverridden: true, PriceOverrideReason: 'Contract rate' };
         const on = (stored: Stored, facts: Record<string, unknown> = {}) => Object.assign(lineOf(stored, true).line, facts);
@@ -380,7 +380,7 @@ describe('revenue band picked because the revenue is unknown', () => {
         });
     });
 
-    describe('picking a band on a line that already has a price (golive #509)', () => {
+    describe('picking a band on a line that already has a price', () => {
         const OTHER = 'a1b2c3d4-0000-4000-8000-0000000000ff';
         const other: ApplicablePrice = { ...undecided, ID: OTHER, Name: 'Other band', UnitPrice: 31000 };
         const offered = [undecided, other];
@@ -414,7 +414,7 @@ describe('revenue band picked because the revenue is unknown', () => {
         });
     });
 
-    describe('back to default on a price typed against a band (golive #509)', () => {
+    describe('back to default on a price typed against a band', () => {
         const TYPED: Stored = { UnitPrice: 20000, ProductPriceID: BAND, PriceOverridden: true, PriceOverrideReason: 'Contract rate' };
 
         it.each([true, false])('restores the band’s price and keeps the band (saved: %s)', (isSaved) => {

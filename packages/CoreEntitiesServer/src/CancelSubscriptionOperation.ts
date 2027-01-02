@@ -4,7 +4,7 @@
  * WHY THIS IS AN OPERATION AND NOT A FORM
  * The mechanics already worked: a reversal order line with a negative quantity produces mirrored
  * journal entries through the ordinary booking path (D16). What did not work was asking a human to
- * do it. Amith's case — a subscription running 1/1–12/31, cancelled on 7/1 — needs a line of
+ * do it. The canonical case — a subscription running 1/1–12/31, cancelled on 7/1 — needs a line of
  * quantity `-0.5`. That is correct double-entry and terrible data entry, and it silently ignores
  * the `SubscriptionType`'s own rules about WHEN coverage may end and WHETHER money comes back.
  *
@@ -287,7 +287,7 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         provider: IMetadataProvider,
         user: UserInfo,
     ): Promise<CancelSubscriptionOutput> {
-        // FIRST, BEFORE ANY READ OR WRITE: reversing booked money is finance's (bc-aidp-next-golive#454).
+        // FIRST, BEFORE ANY READ OR WRITE: reversing booked money is finance's.
         const refusal = ReversalGate('Cancelling a subscription', provider, user);
         if (refusal) return { Success: false, Message: refusal };
 
@@ -452,7 +452,7 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
 
         const behavior = this.behaviorFor(typeRules);
         const rules = behavior.RulesForTiming(typeRules, input.Timing);
-        // END OF TERM, ON A SUBSCRIPTION THE GATEWAY STILL BILLS, IS THE END OF THE LATEST BOOKED TERM (Ethan,
+        // END OF TERM, ON A SUBSCRIPTION THE GATEWAY STILL BILLS, IS THE END OF THE LATEST BOOKED TERM (review,
         // 30 Oct, D19). Orders books a gateway term only once the gateway was paid for it (E4), so a later booked term
         // is coverage the customer has paid for, and the gateway's own "cancel at period end" ends with it. The
         // term covering the request day would instead end coverage a year early and cancel a paid term. Not for
@@ -527,7 +527,7 @@ export class CancelSubscriptionOperation extends OrdersCancelSubscriptionOperati
         //   · every renewal term, when the gateway has ENDED it (a person finishing it, or the sync recording it): a
         //     charge the gateway kept reverses nothing;
         //   · while the gateway still bills, a renewal whose charge the gateway HAS refunded (any of it): the one D19
-        //     skipped, and equally one an Immediate or a backdated cancel ends (#989 review, Robert's question). A
+        //     skipped, and equally one an Immediate or a backdated cancel ends (#989 review, the question). A
         //     renewal the gateway has refunded nothing of follows the type's rule, as before.
         // A term Orders billed (not a gateway renewal: `GatewayRenewalCreditFor` is null) always follows the type's rule.
         //

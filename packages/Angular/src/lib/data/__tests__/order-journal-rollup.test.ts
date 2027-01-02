@@ -163,7 +163,7 @@ describe('GrossLines', () => {
         expect(groups.map((g) => g.companyId)).toEqual(['co-a', 'co-b']);
     });
 
-    it('reads the event order the way Andrew asked for: AR Dr, Deferred Dr and Cr, Sales Cr', () => {
+    it('reads the event order the way review asked for: AR Dr, Deferred Dr and Cr, Sales Cr', () => {
         // ORD-000021: booking on 8/25 (Dr AR / Cr Deferred), release on 11/12 (Dr Deferred / Cr Sales).
         const rows = PresentOrderJournalRollup(
             GrossLines([

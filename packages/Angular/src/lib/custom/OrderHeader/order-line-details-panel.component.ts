@@ -2,14 +2,21 @@ import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, Output
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UUIDsEqual } from '@memberjunction/global';
-import type { mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entities';
+import {
+    GIFT_CARD_SIGNATURE_MAX_LENGTH,
+    GIFT_MESSAGE_MAX_LENGTH,
+    NormalizeGiftText,
+    ResolveEffectiveGiftNote,
+    type EffectiveGiftNote,
+    type mjBizAppsOrdersOrderLineEntity,
+} from '@mj-biz-apps/orders-entities';
 import type { MJODimensionOption } from '../../data/orders-queries';
 import { DefaultReplacedBy, StampedOn, type MJOStampedTag } from './line-stamped-tags';
 
 /**
  * The details a line has but the line card should not carry.
  *
- * THE GL DIMENSION IS WHY THIS EXISTS (golive #236). `OrderJournalEntryFactory` has ridden dimension
+ * THE GL DIMENSION IS WHY THIS EXISTS. `OrderJournalEntryFactory` has ridden dimension
  * tags onto every journal entry line an order line produces since the baseline, but an order line
  * was never tagged, so order-originated entries reached the ledger carrying none. This is where the
  * tag is stated.
@@ -53,6 +60,13 @@ export class MJOOrderLineDetailsPanelComponent {
     @Input() public Dimensions: MJODimensionOption[] = [];
 
     @Input() public EditMode = true;
+
+    /** Order-level gift defaults so the line panel can show inherited values vs. per-line overrides. */
+    @Input() public OrderGiftMessage: string | null = null;
+    @Input() public OrderGiftCardSignature: string | null = null;
+
+    public readonly GiftMessageMaxLength = GIFT_MESSAGE_MAX_LENGTH;
+    public readonly GiftCardSignatureMaxLength = GIFT_CARD_SIGNATURE_MAX_LENGTH;
 
     /**
      * The tags the line books as last saved. Null for a line not yet saved: its defaults are
@@ -254,6 +268,58 @@ export class MJOOrderLineDetailsPanelComponent {
         this.Line.DimensionID = null;
         this.Line.DimensionValueID = null;
         this.PendingReplace = null;
+        this.cdr.detectChanges();
+    }
+
+    /** Resolved gift note combining this line's override with the parent OrderHeader default. */
+    public get EffectiveGiftNote(): EffectiveGiftNote {
+        return ResolveEffectiveGiftNote(this.Line, {
+            GiftMessage: this.OrderGiftMessage,
+            GiftCardSignature: this.OrderGiftCardSignature,
+        });
+    }
+
+    public get HasLineGiftOverride(): boolean {
+        return (
+            NormalizeGiftText(this.Line?.GiftMessage) !== null ||
+            NormalizeGiftText(this.Line?.GiftCardSignature) !== null
+        );
+    }
+
+    public get LineGiftMessage(): string {
+        return this.Line?.GiftMessage ?? '';
+    }
+
+    public get LineGiftCardSignature(): string {
+        return this.Line?.GiftCardSignature ?? '';
+    }
+
+    public get OrderGiftMessagePlaceholder(): string {
+        const inherited = NormalizeGiftText(this.OrderGiftMessage);
+        return inherited ? `Inherits order default: "${inherited}"` : 'Optional per-line gift message override';
+    }
+
+    public get OrderGiftCardSignaturePlaceholder(): string {
+        const inherited = NormalizeGiftText(this.OrderGiftCardSignature);
+        return inherited ? `Inherits order default: ${inherited}` : 'Optional per-line card signature override';
+    }
+
+    public SetGiftMessage(value: string): void {
+        if (!this.EditMode || !this.Line) return;
+        this.Line.GiftMessage = NormalizeGiftText(value);
+        this.cdr.detectChanges();
+    }
+
+    public SetGiftCardSignature(value: string): void {
+        if (!this.EditMode || !this.Line) return;
+        this.Line.GiftCardSignature = NormalizeGiftText(value);
+        this.cdr.detectChanges();
+    }
+
+    public ClearGiftNoteOverride(): void {
+        if (!this.EditMode || !this.Line) return;
+        this.Line.GiftMessage = null;
+        this.Line.GiftCardSignature = null;
         this.cdr.detectChanges();
     }
 }

@@ -7,7 +7,7 @@
  * a booked order takes corrections through reversal orders, not through edits — and enforces those
  * itself. What it cannot know is that some other app has a reason of its own to freeze a line.
  *
- * The case that prompted this (bc-aidp-next-golive#206 item 1): Sales closes a deal, the deal locks,
+ * The case that prompted this: Sales closes a deal, the deal locks,
  * and the deal's terms are frozen because a contract was derived from them. The order's lines are
  * exactly what that contract was derived from — so editing one after the close falsifies the same
  * provenance the deal lock protects. A tester added a line to a Won deal through the "What's being
@@ -37,7 +37,7 @@
  * written until this is published.
  *
  * A registry nothing registers into is still worse than no registry if it is left that way. The
- * thing that stops that here is bc-aidp-next-golive#206 item 1, which is not closed until the Sales
+ * thing that stops that here is the downstream Sales registration, which is not closed until the Sales
  * side registers one.
  *
  * @module @mj-biz-apps/orders-entities
@@ -77,7 +77,7 @@ export interface OrderLineEditContext {
      * delete, a deal's delete that takes its order with it. That transaction belongs to the request's
      * provider. A vetoer reading through any other provider (a bare `new RunView()` resolves the
      * process-wide one) reads on a different pooled connection, and with READ_COMMITTED_SNAPSHOT off,
-     * as AIDP's production database runs, that read waits for the caller's own uncommitted writes
+     * as production databases run, that read waits for the caller's own uncommitted writes
      * while the caller waits for the read. SQL Server cannot see that as a deadlock. Deleting a deal
      * with a draft order hung until the 30-second request timeout, the browser got a 504, and the
      * delete rolled back.
@@ -111,7 +111,7 @@ export interface OrderLineEditVeto {
  * registration in one copy and the lookup in the other, and the veto would silently never run. The
  * only defence a module-scoped registry has is forcing every cross-repo consumer to pin this package
  * exactly, and an exact pin is itself what makes npm nest a second copy the moment two consumers
- * disagree (bc-aidp-next-golive#258). Keyed on the process-wide store, every copy reads and writes
+ * disagree. Keyed on the process-wide store, every copy reads and writes
  * the same slot, so consumers can take a range.
  *
  * Same shape as MJ's own field-transform registry, which is kept there for the same reason.

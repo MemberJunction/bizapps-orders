@@ -1,5 +1,5 @@
 /**
- * A booked header refuses its frozen columns at Validate() — golive #262.
+ * A booked header refuses its frozen columns at Validate() — tracking issue.
  *
  * Trigger 51013 is the backstop, but a trigger rollback under the CRUD procedure's INSERT-EXEC
  * surfaces as "Cannot use the ROLLBACK statement within an INSERT-EXEC statement", naming neither

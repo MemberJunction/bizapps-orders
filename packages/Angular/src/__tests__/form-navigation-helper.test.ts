@@ -127,7 +127,7 @@ describe('DispatchFormNavigation', () => {
         });
         DispatchFormNavigation({
             Kind: 'external-link',
-            Url: 'file:///Users/test/.ssh/id_rsa',
+            Url: 'file:///etc/passwd',
         });
 
         expect(windowOpenSpy).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 /**
- * Who approves a refund, and when one may be issued (bc-aidp-next-golive#355): no one approves their
+ * Who approves a refund, and when one may be issued: no one approves their
  * own refund. Pure rules; no database.
  */
 import type { UserInfo } from '@memberjunction/core';

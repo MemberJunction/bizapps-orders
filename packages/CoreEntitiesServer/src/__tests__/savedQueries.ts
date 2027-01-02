@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EntityInfo } from '@memberjunction/core';
 import { QueryParameterProcessor, type QueryParameterDefinition } from '@memberjunction/query-processor';
+import { PostgreSQLDialect, SQLServerDialect, type SQLDialect } from '@memberjunction/sql-dialect';
 
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 const QUERIES = join(REPO, 'metadata', 'queries');
@@ -30,38 +31,49 @@ const BRANCH_VALUES: Record<string, readonly string[]> = {
 export interface SavedQuery {
     Name: string;
     SQL: string;
+    Dialect: SQLDialect;
     UsesTemplate: boolean;
     /** Role names of the query's `MJ: Query Permissions` rows; empty when it has none. */
     PermittedRoles: string[];
 }
 
 interface QueryRecord {
-    fields: Record<string, unknown>;
-    relatedEntities?: Record<string, Array<{ fields: Record<string, unknown> }>>;
+    fields: { Name: string; SQL: string; UsesTemplate: boolean };
+    relatedEntities?: {
+        'MJ: Query Permissions'?: Array<{ fields: { QueryID: string; RoleID: string } }>;
+        'MJ: Query SQLs'?: Array<{ fields: { SQLDialectID: string; SQL: string } }>;
+    };
 }
 
-/** The queries metadata/queries/ pushes, with the SQL Server text each `@file:` points at. */
+/** Read both dialects from the metadata references that MJ actually loads. */
 export function ReadSavedQueries(): SavedQuery[] {
     const files = readdirSync(QUERIES).filter((f) => f.startsWith('.') && f.endsWith('.json') && f !== '.mj-sync.json');
     return files.flatMap((file) => {
         const records = JSON.parse(readFileSync(join(QUERIES, file), 'utf8')) as QueryRecord[];
-        return records.map(({ fields, relatedEntities }) => {
-            const sqlRef = String(fields.SQL);
-            if (!sqlRef.startsWith('@file:')) {
-                throw new Error(`${file}: expected SQL to be an @file: reference, got '${sqlRef.slice(0, 40)}'`);
-            }
-            return {
-                Name: String(fields.Name),
-                SQL: readFileSync(join(QUERIES, sqlRef.slice('@file:'.length)), 'utf8'),
-                UsesTemplate: fields.UsesTemplate === true,
-                PermittedRoles: (relatedEntities?.['MJ: Query Permissions'] ?? []).map(({ fields: p }) => roleName(file, p.RoleID)),
-            };
+        return records.flatMap(({ fields, relatedEntities }) => {
+            const pg = relatedEntities?.['MJ: Query SQLs']?.find(
+                (row) => row.fields.SQLDialectID === '@lookup:MJ: SQL Dialects.PlatformKey=postgresql',
+            );
+            if (!pg) throw new Error(`${file}: missing PostgreSQL query`);
+            const roles = (relatedEntities?.['MJ: Query Permissions'] ?? []).map(({ fields: permission }) => {
+                if (permission.QueryID !== '@parent:ID') throw new Error(`${file}: permission must reference the parent query`);
+                return roleName(file, permission.RoleID);
+            });
+            const query = { Name: fields.Name, UsesTemplate: fields.UsesTemplate, PermittedRoles: roles };
+            return [
+                { ...query, Dialect: new SQLServerDialect(), SQL: readSQL(fields.SQL) },
+                { ...query, Dialect: new PostgreSQLDialect(), SQL: readSQL(pg.fields.SQL) },
+            ];
         });
     });
 }
 
-function roleName(file: string, roleRef: unknown): string {
-    const ref = String(roleRef);
+function readSQL(ref: string): string {
+    if (!ref.startsWith('@file:')) throw new Error(`Expected SQL file reference, got '${ref.slice(0, 40)}'`);
+    return readFileSync(join(QUERIES, ref.slice('@file:'.length)), 'utf8');
+}
+
+function roleName(file: string, ref: string): string {
     if (!ref.startsWith(ROLE_LOOKUP)) {
         throw new Error(`${file}: a Query Permission must name its role as '${ROLE_LOOKUP}<Name>', got '${ref}'`);
     }
@@ -147,7 +159,7 @@ export function Renderings(query: SavedQuery): Array<{ Label: string; SQL: strin
     }));
     const branch = names.find((n) => n in BRANCH_VALUES);
     const given = Object.fromEntries(names.filter((n) => n in SAMPLE_VALUES).map((n) => [n, SAMPLE_VALUES[n]]));
-    const sets: Array<{ Label: string; Params: Record<string, unknown> }> = branch
+    const sets: Array<{ Label: string; Params: Record<string, string> }> = branch
         ? BRANCH_VALUES[branch].map((v) => ({ Label: `${query.Name} (${branch}=${v})`, Params: { ...given, [branch]: v } }))
         : [{ Label: `${query.Name} (all parameters)`, Params: given }];
     sets.push({ Label: `${query.Name} (no parameters)`, Params: {} });
@@ -159,7 +171,7 @@ export function Renderings(query: SavedQuery): Array<{ Label: string; SQL: strin
             undefined,
             false,
             undefined,
-            { DialectKey: 'sqlserver' },
+            { DialectKey: query.Dialect.PlatformKey },
         );
         if (!result.success || !result.processedSQL) {
             throw new Error(`${Label}: MJ could not render the template: ${result.error ?? 'no SQL produced'}`);

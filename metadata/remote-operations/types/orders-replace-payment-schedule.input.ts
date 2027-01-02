@@ -1,5 +1,5 @@
 /**
- * One order line an instalment bills, and how much of it (golive #505).
+ * One order line an instalment bills, and how much of it.
  *
  * NO import statements — definitions are emitted verbatim.
  */
@@ -11,7 +11,7 @@ export interface ReplacePaymentScheduleAllocation {
     /** The percent of the line the user entered, above 0 and up to 100. Kept for display; `Amount` is what is billed. */
     Percent?: number | null;
     /**
-     * Optional invoice text for this allocated line on this instalment, up to 500 characters (golive #510).
+     * Optional invoice text for this allocated line on this instalment, up to 500 characters.
      * Null or empty falls back to the order line's invoice text, then the product name.
      */
     InvoiceText?: string | null;

@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "USPS API Credentials",
+  "type": "object",
+  "required": [
+    "consumerKey",
+    "consumerSecret",
+    "crid",
+    "mid",
+    "manifestMid",
+    "accountType",
+    "accountNumber",
+    "environment"
+  ],
+  "properties": {
+    "consumerKey": {
+      "type": "string",
+      "title": "Consumer Key",
+      "description": "USPS v3 OAuth2 consumer key."
+    },
+    "consumerSecret": {
+      "type": "string",
+      "title": "Consumer Secret",
+      "x-secret": true,
+      "description": "USPS v3 OAuth2 consumer secret."
+    },
+    "crid": {
+      "type": "string",
+      "title": "CRID",
+      "description": "USPS Customer Registration ID for Payment Authorization tokens."
+    },
+    "mid": {
+      "type": "string",
+      "title": "MID",
+      "description": "USPS Mailer ID."
+    },
+    "manifestMid": {
+      "type": "string",
+      "title": "Manifest MID",
+      "description": "USPS Master/Manifest Mailer ID."
+    },
+    "accountType": {
+      "type": "string",
+      "enum": [
+        "EPS",
+        "PERMIT"
+      ],
+      "title": "Account Type",
+      "description": "USPS payment account type (EPS or PERMIT)."
+    },
+    "accountNumber": {
+      "type": "string",
+      "title": "Account Number",
+      "description": "USPS EPS or Permit account number."
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "sandbox",
+        "production"
+      ],
+      "title": "Environment",
+      "description": "Target USPS v3 environment; must match ShippingProviderAccount.IsLiveMode."
+    }
+  },
+  "additionalProperties": false
+}

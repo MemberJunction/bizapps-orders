@@ -3,7 +3,7 @@
  *
  * Withdraw an UNPAID invoice from the external rail (Bill.com archives it). Blocked when any payment
  * has been applied to the unit here, or when the rail shows money applied that has not been polled
- * yet — a paid invoice follows the refund path, not this one (golive #147).
+ * yet — a paid invoice follows the refund path, not this one.
  *
  * NO import statements — definitions are emitted verbatim.
  */

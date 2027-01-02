@@ -1,5 +1,5 @@
 /**
- * A manual discount above the rep's Sales Authority is held for approval, not refused (golive #328).
+ * A manual discount above the rep's Sales Authority is held for approval, not refused.
  *
  * Refusing it sent the rep to find an approver to re-type the discount. Held, it is saved with neither
  * an authority nor an approver, and the confirm gate holds the order until an approved concession

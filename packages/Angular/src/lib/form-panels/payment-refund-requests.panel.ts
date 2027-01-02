@@ -35,7 +35,7 @@ const listNames = (names: string[]): string =>
 const sameUser = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /**
- * Refund requests on a captured payment (bc-aidp-next-golive#355): no one approves their own refund.
+ * Refund requests on a captured payment: no one approves their own refund.
  *
  * Finance (`MJ.BizApps.Orders.Order.Reverse`) requests a refund with an amount and a reason. The
  * request's approval task goes to approvers other than the requester; an assignee approves or rejects

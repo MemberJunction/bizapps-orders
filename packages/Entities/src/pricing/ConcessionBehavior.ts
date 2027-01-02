@@ -37,10 +37,10 @@
  * SHARE OF THE ORDER. A currency limit treats a small order and a large one alike, so the same
  * concession can be trivial on one and most of the other. `MaxConcessionPctOfContract` limits every
  * concession on the order that is not Rejected, together, as a share of the order's catalog total: the
- * order at its catalog prices, before any discount (golive #494). It is cumulative so that splitting one concession into several cannot keep each under the limit.
+ * order at its catalog prices, before any discount. It is cumulative so that splitting one concession into several cannot keep each under the limit.
  * An order with nothing to measure against (a catalog total of zero) breaches a limit that is set.
  *
- * MIX TIERS (golive #281). A rep may grant a larger share on an order that spans several product
+ * MIX TIERS. A rep may grant a larger share on an order that spans several product
  * types, a product type being a product family: for example 10% with two and 15% with three. Each
  * `SalesAuthorityMixTier` row raises the authority's share limit on an order whose lines span at
  * least its number of distinct product types (`EffectiveShareLimit`). The count leaves out bundle
@@ -232,7 +232,7 @@ export interface SaleApprovalFacts {
 }
 
 /**
- * Whether a line for this product always needs an approver's sign-off (golive #281): the most specific
+ * Whether a line for this product always needs an approver's sign-off: the most specific
  * value stated, Product -> its category -> each ancestor category -> Product Type, else false. False is a
  * stated value, so a product or category can opt out of what it would inherit.
  */
@@ -342,7 +342,7 @@ export function ShareBreach(share: number | null | undefined, limit: number | nu
 }
 
 /**
- * One mix tier of a rep's authority (golive #281): on an order whose lines span at least
+ * One mix tier of a rep's authority: on an order whose lines span at least
  * `MinProductTypes` distinct product types, the rep's limit on concessions as a share of the order's
  * catalog total is `MaxConcessionPctOfContract`. Mirrors `SalesAuthorityMixTier`.
  */

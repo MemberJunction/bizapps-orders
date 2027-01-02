@@ -7,6 +7,9 @@
     "revenue-recognition-types",
     "subscription-types",
     "payment-provider-types",
+    "shipment-event-types",
+    "credential-types",
+    "shipping-providers",
     "payment-types",
     "payment-terms-types",
     "charge-types",
@@ -48,7 +51,10 @@
     "ml-models",
     "ml-model-scoring-bindings",
     "chief-of-staff-skills",
-    "page-widget-types"
+    "page-widget-types",
+    "tours",
+    "learning-paths",
+    "tour-publications"
   ],
   "sqlLogging": {
     "enabled": true,

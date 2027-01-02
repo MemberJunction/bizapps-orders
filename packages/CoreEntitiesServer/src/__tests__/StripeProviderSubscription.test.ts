@@ -389,7 +389,7 @@ describe('BasePaymentProvider', () => {
 // ─── E2b: cancelling a Stripe-billed subscription ──────────────────────────────────────────────────
 //
 // The running example: Jane's term 1 ends 30 Oct 2027. Stripe's period ends 00:00 Central on 30 Oct
-// 2027 (05:00 UTC, CDT), the charge E2 anchored on the term's last day. Sess cancels at end of term on
+// 2027 (05:00 UTC, CDT), the charge E2 anchored on the term's last day. Staff cancels at end of term on
 // 3 Mar 2027 (09:00 CST = 15:00 UTC), so Orders asks for nothing after 00:00 Central on 31 Oct 2027
 // (05:00 UTC, still CDT: DST ends 7 Nov 2027).
 

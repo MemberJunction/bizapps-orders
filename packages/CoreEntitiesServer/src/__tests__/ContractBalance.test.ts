@@ -5,7 +5,7 @@ import { SplitContraLegs, type ContraDirection } from '../ContractBalance.js';
 const money = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 
 describe('SplitContraLegs — the two ordering rules (D92)', () => {
-    it('rule 1 with no unbilled balance is simply Cr Deferred — the Blue Cypress norm', () => {
+    it('rule 1 with no unbilled balance is simply Cr Deferred — the advance-billed norm', () => {
         // Billed in advance: recognition never runs ahead, so Unbilled never appears.
         expect(SplitContraLegs(25_000, 0, 25_000, 'Invoice')).toEqual({ Deferred: 25_000, Unbilled: 0 });
     });
@@ -64,7 +64,7 @@ describe('SplitContraLegs — the two ordering rules (D92)', () => {
 });
 
 /**
- * Andrew's Scenario 4 walked end to end (#227, issuecomment-5778003562): a $100,000 project on four
+ * Scenario 4 walked end to end (#227, issuecomment-5778003562): a $100,000 project on four
  * quarterly instalments of $25,000 in advance, attested monthly, including a backward slide.
  *
  * Nine steps, every one of the four situations he names: progress ahead of billing at months 1 and
@@ -72,7 +72,7 @@ describe('SplitContraLegs — the two ordering rules (D92)', () => {
  * month 12 where both totals meet and both balances are zero. Written as the table is written, so a
  * reviewer can read the two side by side.
  */
-describe("Andrew's Scenario 4, step by step", () => {
+describe("Scenario 4, step by step", () => {
     interface Step {
         Label: string;
         Amount: number;

@@ -1,5 +1,5 @@
 /**
- * Unit tests for payment-gated access (bc-aidp-next-golive#223). No database.
+ * Unit tests for payment-gated access. No database.
  *
  * The rules under test are the two halves of OnFirstPayment — a new purchase waits for its first
  * payment, a renewal is cut off past the configured days — and the guard that decides which grants

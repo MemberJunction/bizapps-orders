@@ -1,6 +1,6 @@
 /**
  * Orders.RefundPayment issues a refund only against an approved request while refund approval is on
- * (bc-aidp-next-golive#355), checked before Preview and before any write, and marks the request Issued
+ *, checked before Preview and before any write, and marks the request Issued
  * inside the refund's transaction. No database.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
     markIssued: vi.fn(async () => undefined),
 }));
 
-// The finance gate (bc-aidp-next-golive#454) has its own tests; these drive what comes after it.
+// The finance gate has its own tests; these drive what comes after it.
 vi.mock('../ReversalAuthority.js', () => ({ ReversalGate: () => null, WithGatewayRecord: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('../OrdersSettings.js', () => ({
     OrdersSettings: {

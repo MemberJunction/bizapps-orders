@@ -1,5 +1,5 @@
 /**
- * OrderReview — order review by trigger, on the server (bc-aidp-next-golive#320 §5).
+ * OrderReview — order review by trigger, on the server.
  *
  * The rules are in `@mj-biz-apps/orders-entities` (`order-review.ts`); this file reads what they need,
  * raises the review task, and answers the order's save. Two hooks, both called from
@@ -19,7 +19,7 @@
  * created the order. Each is assigned through the active Person linked to their user, as the tasks app
  * notifies and lists people that way; the order's creator is never assigned. A review nobody could
  * receive is refused rather than raised, so a review is never left assigned to nobody
- * (bc-aidp-next-golive#326).
+ *.
  *
  * WHY BEFORE THE WRITE. A review raised for a save that then fails is a spare task; a change saved
  * whose review then failed to raise is a confirm on a stale approval. The first is the safe one.
@@ -252,7 +252,7 @@ export async function CheckOrderReviewAtConfirm(order: ReviewOrderInput, ctx: Ap
 let warnedNoDealLink = false;
 
 /**
- * Called by the save that confirms an order (golive #390). An order no deal created may be confirmed
+ * Called by the save that confirms an order. An order no deal created may be confirmed
  * only by a holder of a role the `NoDealConfirmRoles` setting names; the orders review exempts stay
  * exempt. Off while the setting is empty, and off (with one warning) on a host where nothing registered
  * the order-to-deal link, since every order would then read as having no deal. Null lets it through.

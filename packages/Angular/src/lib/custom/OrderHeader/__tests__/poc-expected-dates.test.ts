@@ -10,7 +10,7 @@ import { MJOOrderLinesEditorComponent } from '../order-lines-editor.component';
 
 /**
  * Percentage of Completion lines show their dates as "Expected start" / "Expected end"
- * (bc-aidp-next-golive#455). They are optional, since recognition follows attested progress, and
+ *. They are optional, since recognition follows attested progress, and
  * stay editable until the order is booked.
  */
 
@@ -47,7 +47,7 @@ function editor(editMode: boolean, moneyLocked = false): MJOOrderLinesEditorComp
 const line = (ProductID: string, start: Date | null = null) =>
     ({ ID: 'l1', ProductID, ServicePeriodStart: start, ServicePeriodEnd: null }) as unknown as mjBizAppsOrdersOrderLineEntity;
 
-describe('POC line dates are an expected window (golive#455)', () => {
+describe('POC line dates are an expected window', () => {
     it('an editable POC line shows the expected dates, not the required service period', () => {
         const c = editor(true);
         expect(c.ShowsExpectedServicePeriod(line('p-poc'))).toBe(true);

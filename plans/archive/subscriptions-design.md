@@ -3,7 +3,7 @@
 > **Status:** Built 2026-07-25 to 2026-07-26: `SubscriptionType`, `SubscriptionTerm`,
 > `Orders.CancelSubscription` and `Orders.SpawnRenewals`. §6b records what shipped and §7 how each
 > open question was settled. Archived 2026-08-16.
-> Proposed for review 2026-07-25. Raised by Amith: recurring behaviour is far more
+> Proposed for review 2026-07-25. Design premise: recurring behaviour is far more
 > variable than the current model expresses, and the rules that govern a subscription's term should
 > also govern its revenue recognition.
 > **Parent plan:** [`bizapps-orders-master.md`](./bizapps-orders-master.md) §4.5, D20, D43.
@@ -29,7 +29,7 @@ Two things follow from that shape:
 
 ## 2. What is missing
 
-Mapping Amith's requirements against the schema:
+Mapping the requirements against the schema:
 
 | Requirement | Today | Gap |
 |---|---|---|
@@ -137,7 +137,7 @@ query rather than a field that can silently go stale.
 
 ## 4. The journal-entry anchoring question
 
-Amith's position: *"the journal entries should actually be tied to the SubscriptionTerm record, not
+Design position: *"the journal entries should actually be tied to the SubscriptionTerm record, not
 the OrderHeader, OrderLine, or Subscription."*
 
 I think that is right for **recognition** entries and wrong for the **booking** entry, and the D25
@@ -165,7 +165,7 @@ concept the business already calls a *term*. **Recommend deciding this before bu
 The mechanic works today — a reversal Order with a negative-quantity line produces mirrored JEs
 (D16). What is missing is the **policy** and the **UX affordance**.
 
-Amith's example: sub runs 1/1–12/31, cancel on 7/1. The reversal is a line of quantity `-0.5`.
+Example: sub runs 1/1–12/31, cancel on 7/1. The reversal is a line of quantity `-0.5`.
 That is correct double-entry and terrible data entry.
 
 Proposal: a `Orders.CancelSubscription` remote operation that takes the subscription, an effective

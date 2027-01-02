@@ -160,7 +160,7 @@ describe('DecideDelivery — what may be sent', () => {
         expect(d.Verdict).toBe('Send');
     });
 
-    // golive #222: a concession the customer has been told about cannot be withdrawn.
+    // tracking issue: a concession the customer has been told about cannot be withdrawn.
     it('holds back a quote carrying a concession that is not yet approved', () => {
         const d = DecideDelivery({
             Document: facts({ SourceStatus: 'Quoted', Kind: 'Quote' }),

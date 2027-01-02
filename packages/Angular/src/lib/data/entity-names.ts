@@ -56,6 +56,17 @@ export const MJO_ENTITIES = {
     CheckoutWidgetDistribution: 'MJ_BizApps_Orders: Checkout Widget Distributions',
     ExternalInvoice: 'MJ_BizApps_Orders: External Invoices',
     ExternalPayment: 'MJ_BizApps_Orders: External Payments',
+    ShippingProvider: 'MJ_BizApps_Orders: Shipping Providers',
+    ShippingProviderAccount: 'MJ_BizApps_Orders: Shipping Provider Accounts',
+    OrderShipment: 'MJ_BizApps_Orders: Order Shipments',
+    OrderShipmentLine: 'MJ_BizApps_Orders: Order Shipment Lines',
+    ShipmentEventType: 'MJ_BizApps_Orders: Shipment Event Types',
+    OrderShipmentEvent: 'MJ_BizApps_Orders: Order Shipment Events',
+    OutboundEvent: 'MJ_BizApps_Orders: Outbound Events',
+    StandingOrder: 'MJ_BizApps_Orders: Standing Orders',
+    StandingOrderLine: 'MJ_BizApps_Orders: Standing Order Lines',
+    StandingOrderFulfillment: 'MJ_BizApps_Orders: Standing Order Fulfillments',
+    CustomerPaymentMethod: 'MJ_BizApps_Orders: Customer Payment Methods',
 } as const;
 
 /**

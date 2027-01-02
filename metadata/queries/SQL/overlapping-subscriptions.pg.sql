@@ -1,9 +1,5 @@
 -- Overlapping subscriptions for one holder (PostgreSQL twin of overlapping-subscriptions.sql).
--- Finance exception review, golive #279 type 5.
---
--- Grain: subscription pair ordered by creation so the later subscription is the one that created
--- the overlap. Subscriptions created at the same instant are ordered by SubscriptionNumber, which
--- is assigned in creation order. Coverage is SubscriptionTerm (excluding Canceled and Lapsed terms) over
+-- Finance exception review) over
 -- subscriptions that are not Migrated. MatchBasis is SameProduct, SameFamily, or SameCategory.
 -- LaterOverlappingTermsAmount is an upper bound: the full amount of each overlapping later term.
 -- Optional parameters: CompanyID, PeriodStart, PeriodEnd.
@@ -26,7 +22,7 @@ WITH live AS (
         s."Status",
         s."__mj_CreatedAt"
     FROM __mj_bizappsorders."vwSubscriptions" s
-    INNER JOIN __mj_bizappsorders."Product" p
+    INNER JOIN __mj_bizappsorders."vwProducts" p
             ON p."ID" = s."ProductID"
     WHERE s."Status" <> 'Migrated'
       {% if CompanyID %}
@@ -66,10 +62,10 @@ overlapping_pairs AS (
         MIN(CASE WHEN ta."StartDate" > tb."StartDate" THEN ta."StartDate" ELSE tb."StartDate" END) AS "OverlapStart",
         MAX(CASE WHEN ta."EndDate"   < tb."EndDate"   THEN ta."EndDate"   ELSE tb."EndDate"   END) AS "OverlapEnd"
     FROM pairs pr
-    INNER JOIN __mj_bizappsorders."SubscriptionTerm" ta
+    INNER JOIN __mj_bizappsorders."vwSubscriptionTerms" ta
             ON ta."SubscriptionID" = pr."EarlierID"
            AND ta."Status" NOT IN ('Canceled', 'Lapsed')
-    INNER JOIN __mj_bizappsorders."SubscriptionTerm" tb
+    INNER JOIN __mj_bizappsorders."vwSubscriptionTerms" tb
             ON tb."SubscriptionID" = pr."LaterID"
            AND tb."Status" NOT IN ('Canceled', 'Lapsed')
            AND tb."StartDate" <= ta."EndDate"
@@ -108,21 +104,21 @@ INNER JOIN live l ON l."ID" = ov."LaterID"
 -- terms is counted once.
 LEFT JOIN LATERAL (
     SELECT SUM(tb."Amount") AS "LaterOverlappingTermsAmount"
-    FROM __mj_bizappsorders."SubscriptionTerm" tb
+    FROM __mj_bizappsorders."vwSubscriptionTerms" tb
     WHERE tb."SubscriptionID" = ov."LaterID"
       AND tb."Status" NOT IN ('Canceled', 'Lapsed')
       AND EXISTS (
           SELECT 1
-          FROM __mj_bizappsorders."SubscriptionTerm" ta
+          FROM __mj_bizappsorders."vwSubscriptionTerms" ta
           WHERE ta."SubscriptionID" = ov."EarlierID"
             AND ta."Status" NOT IN ('Canceled', 'Lapsed')
             AND tb."StartDate" <= ta."EndDate"
             AND ta."StartDate" <= tb."EndDate")
 ) amt ON true
-LEFT JOIN __mj_bizappsorders."OrderLine" eol ON eol."ID" = e."OrderLineID"
-LEFT JOIN __mj_bizappsorders."OrderHeader" eo ON eo."ID" = eol."OrderHeaderID"
-LEFT JOIN __mj_bizappsorders."OrderLine" lol ON lol."ID" = l."OrderLineID"
-LEFT JOIN __mj_bizappsorders."OrderHeader" lo ON lo."ID" = lol."OrderHeaderID"
+LEFT JOIN __mj_bizappsorders."vwOrderLines" eol ON eol."ID" = e."OrderLineID"
+LEFT JOIN __mj_bizappsorders."vwOrderHeaders" eo ON eo."ID" = eol."OrderHeaderID"
+LEFT JOIN __mj_bizappsorders."vwOrderLines" lol ON lol."ID" = l."OrderLineID"
+LEFT JOIN __mj_bizappsorders."vwOrderHeaders" lo ON lo."ID" = lol."OrderHeaderID"
 WHERE 1 = 1
   {% if PeriodStart %}
   AND ov."OverlapEnd" >= CAST({{ PeriodStart | sqlString }} AS DATE)

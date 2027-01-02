@@ -1,5 +1,5 @@
 /**
- * @fileoverview Save-time rules that keep a subscription family inside one company (golive #276).
+ * @fileoverview Save-time rules that keep a subscription family inside one company.
  *
  * A family groups the bands of one offering so confirm can refuse a second band that overlaps
  * coverage the holder already has. The family carries its own `CompanyID`, and the overlap check
@@ -10,7 +10,7 @@
  *   - `ProductEntityServer`: a product's family must belong to the product's company, and a product
  *     cannot be newly put into a retired (inactive) family. It extends `ProductEntity`, not the
  *     generated class: registered on the server it replaces `ProductEntity`, and a product created
- *     there must still take its type's defaults (golive #277).
+ *     there must still take its type's defaults.
  *   - `SubscriptionFamilyEntityServer`: a saved family's company cannot change, since its products
  *     were validated against the old one.
  *

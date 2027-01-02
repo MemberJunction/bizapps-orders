@@ -116,12 +116,12 @@ export * from './pricing/linePriceContext';
 export * from './accessOverride';
 // Running a band alongside existing coverage (bizapps-orders#511) — the authorization and the reason.
 export * from './coverage-overlap';
-// Reversing booked money (bc-aidp-next-golive#454) — cancel, refund, credit transfer and amount change are finance's.
+// Reversing booked money — cancel, refund, credit transfer and amount change are finance's.
 export * from './order-reversal';
-// Refund requests (bc-aidp-next-golive#355) — no one approves their own refund.
+// Refund requests — no one approves their own refund.
 export * from './refundRequest';
 export * from './permission-messages';
-// A payment's date and correcting it (bc-aidp-next-golive#448) — the authorization and the initial payment's day.
+// A payment's date and correcting it — the authorization and the initial payment's day.
 export * from './payment-date';
 export * from './pricing/linePricePick';
 
@@ -135,11 +135,11 @@ export * from './pricing/linePricePick';
  */
 export * from './date-cell';
 export * from './displaced-term-start';
-// Term ends and stated lengths, shared by confirm and the order screen (golive #338).
+// Term ends and stated lengths, shared by confirm and the order screen.
 export * from './subscription-term-length';
 // Whether a subscription line's subscriber already holds its product — the extend-or-new question.
 export * from './existing-holding';
-// Instalments a moved term leaves behind, refused at confirm and warned on the line (golive #467).
+// Instalments a moved term leaves behind, refused at confirm and warned on the line.
 export * from './moved-term-schedule';
 export * from './subscription-type';
 
@@ -168,16 +168,16 @@ export * from './base-entity-augmentation';
 export * from './billing-location';
 // Pure decisions for money arriving on an external rail (Bill.com) — read by Orders.PollExternalPayments.
 export * from './ExternalPaymentBehavior.js';
-// Setting an external-payment exception aside, and the shared entity that enforces it (golive#449).
+// Setting an external-payment exception aside, and the shared entity that enforces it.
 export * from './external-payment-set-aside';
 export * from './external-reference-links';
 export * from './ExternalPaymentEntity';
 // Whether the scheduled poll job lets the payment poll record cash — read by the operation, the webhook and the queue page (#583).
 export * from './external-payment-poll-job.js';
-// What a subscription renews at: the lapsed discount, the annual increase and the successor move (golive #304).
+// What a subscription renews at: the lapsed discount, the annual increase and the successor move.
 export * from './renewal-price.js';
 export * from './renewal-worklist.js';
-// The payment schedule as a person edits it, with the lines each instalment bills (golive #505, #507).
+// The payment schedule as a person edits it, with the lines each instalment bills.
 export * from './payment-schedule-draft.js';
 
 // Exact Decimal.js financial math: money allocation, subscription proration, deal valuation, and deferred-revenue bridge.
@@ -185,3 +185,9 @@ export * from './financial/decimal-money.js';
 export * from './financial/subscription-proration.js';
 export * from './financial/deal-valuation-schedule.js';
 export * from './financial/deferred-revenue-bridge.js';
+
+// Free / complimentary order rules, authorization helpers, and giveaway value reporting.
+export * from './free-order';
+
+// Gift message & gift card signature resolution and standing-order propagation helpers.
+export * from './gift-note';

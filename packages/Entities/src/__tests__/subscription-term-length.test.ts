@@ -1,5 +1,5 @@
 /**
- * Term ends and stated lengths, shared by confirm and the order screen (bc-aidp-next-golive#338).
+ * Term ends and stated lengths, shared by confirm and the order screen.
  *
  * The order screen says before confirm what confirm will do with a subscription line's stated end:
  * the end the type would compute, the end an extension keeps, and whether the length goes to finance

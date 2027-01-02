@@ -13,7 +13,7 @@
  *
  * That happened in #1229: CodeGen ran on a database where the refresh had removed five
  * payment-schedule name fields first registered in V202611301710, and re-registered them under new
- * IDs (found in review by rkihm-BC).
+ * IDs (found in code review).
  *
  * WHAT IT READS. Every CodeGen field insert in the migrations, in Flyway apply order, with comments
  * stripped (`view-definer.ts`). It cannot see a field registered by hand-written SQL in another shape.

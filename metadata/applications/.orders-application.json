@@ -283,6 +283,42 @@
           "primaryKey": {
             "ID": "7763B666-658E-4366-94CB-E100342893CC"
           }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OrdersShippingQueue",
+            "Namespace": "Orders/Widgets",
+            "Version": "1.0.0",
+            "Title": "Shipping Queue",
+            "Description": "Batch label printing with weekly throttle quota, box-splitting drawer, and carrier LabelFailed exception lane.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "OrdersShippingQueueWidget",
+            "Icon": "fa-solid fa-truck-fast",
+            "Category": "Commerce",
+            "SupportedSurfaces": "home,dashboard,tray",
+            "Specification": {
+              "name": "OrdersShippingQueue",
+              "namespace": "Orders/Widgets",
+              "version": "1.0.0",
+              "title": "Shipping Queue",
+              "description": "Batch label printing with weekly throttle quota, box-splitting drawer, and carrier LabelFailed exception lane.",
+              "type": "widget",
+              "driverClass": "OrdersShippingQueueWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "E1D7A418-6F8A-4D53-9A2E-8C44B109F612"
+          }
         }
       ]
     },

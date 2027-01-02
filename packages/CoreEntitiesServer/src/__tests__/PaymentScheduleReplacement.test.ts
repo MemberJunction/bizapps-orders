@@ -301,7 +301,7 @@ describe('PlanScheduleReplacement', () => {
             expect(p.Final[0].InvoiceText).toBe('First half');
         });
 
-        it('normalises per-allocation invoice text, refuses over 500 chars, and detects changes (golive #510)', () => {
+        it('normalises per-allocation invoice text, refuses over 500 chars, and detects changes', () => {
             const LINE = '11111111-1111-4111-8111-111111111111';
             const normalised = NormaliseReplacementRows([
                 { DueDate: '2026-10-15', Amount: 100, Allocations: [{ OrderLineID: LINE, Amount: 100, InvoiceText: '  License\n  50%  ' }] },

@@ -1,5 +1,5 @@
 /**
- * Payment-gated access — keep each grant's status in step with the order's cash (bc-aidp-next-golive#223).
+ * Payment-gated access — keep each grant's status in step with the order's cash.
  *
  * `EntitlementBehavior.DecideGrantStatus` says what status a grant should hold. This module finds
  * the grants whose answer can change, reads the order facts it needs, and writes the new status.
@@ -74,6 +74,7 @@ import { RunViewsBatch } from './run-views-batch.js';
 import { RequireDate, RequireUUID } from './sql-guards.js';
 
 const ENTITLEMENT_GRANT_ENTITY = 'MJ_BizApps_Orders: Entitlement Grants';
+const PAYMENT_HEADER_ENTITY = 'MJ_BizApps_Orders: Payment Headers';
 const PAYMENT_LINE_ENTITY = 'MJ_BizApps_Orders: Payment Lines';
 export const ACCESS_OVERRIDE_ENTITY = 'MJ_BizApps_Orders: Entitlement Access Overrides';
 
@@ -155,13 +156,11 @@ export async function LoadOrderPaymentFacts(
         },
         user,
     );
-    const refundLines = await rv.RunView<{ OrderHeaderID: string; Amount: number }>(
+    const paymentLines = await rv.RunView<{ OrderHeaderID: string; PaymentHeaderID: string; Amount: number }>(
         {
             EntityName: PAYMENT_LINE_ENTITY,
-            ExtraFilter:
-                `OrderHeaderID IN (${ids}) AND PaymentHeaderID IN (` +
-                `SELECT ID FROM __mj_BizAppsOrders.PaymentHeader WHERE Status = 'Refunded' AND ReversalSource = 'Refund')`,
-            Fields: ['OrderHeaderID', 'Amount'],
+            ExtraFilter: `OrderHeaderID IN (${ids})`,
+            Fields: ['OrderHeaderID', 'PaymentHeaderID', 'Amount'],
             ResultType: 'simple',
             BypassCache: true,
         },
@@ -169,11 +168,29 @@ export async function LoadOrderPaymentFacts(
     );
     if (!orders.Success) throw new Error(`Could not read orders for access decisions: ${orders.ErrorMessage}`);
     if (!schedule.Success) throw new Error(`Could not read payment schedules for access decisions: ${schedule.ErrorMessage}`);
-    if (!refundLines.Success) throw new Error(`Could not read refunds for access decisions: ${refundLines.ErrorMessage}`);
+    if (!paymentLines.Success) throw new Error(`Could not read refunds for access decisions: ${paymentLines.ErrorMessage}`);
+
+    const touchedPaymentIds = [...new Set((paymentLines.Results ?? []).map((r) => r.PaymentHeaderID).filter(Boolean))];
+    const refundHeaderIds = new Set<string>();
+    if (touchedPaymentIds.length > 0) {
+        const refundHeaders = await rv.RunView<{ ID: string }>(
+            {
+                EntityName: PAYMENT_HEADER_ENTITY,
+                ExtraFilter: `ID IN (${quote(touchedPaymentIds, 'PaymentHeaderID')}) AND Status = 'Refunded' AND ReversalSource = 'Refund'`,
+                Fields: ['ID'],
+                ResultType: 'simple',
+                BypassCache: true,
+            },
+            user,
+        );
+        if (!refundHeaders.Success) throw new Error(`Could not read refunds for access decisions: ${refundHeaders.ErrorMessage}`);
+        for (const h of refundHeaders.Results ?? []) refundHeaderIds.add(key(h.ID));
+    }
 
     // Un-apply lines are negative; the refunded amount is their magnitude.
     const refundedByOrder = new Map<string, number>();
-    for (const row of refundLines.Results ?? []) {
+    for (const row of paymentLines.Results ?? []) {
+        if (!refundHeaderIds.has(key(row.PaymentHeaderID))) continue;
         refundedByOrder.set(key(row.OrderHeaderID), (refundedByOrder.get(key(row.OrderHeaderID)) ?? 0) - Number(row.Amount ?? 0));
     }
 
@@ -414,13 +431,28 @@ export async function LoadReadTimePaymentAccess(
     await BusinessTimeZoneEngine.Instance.Config(false, user, provider);
     const asOfDay = CalendarDayIn(asOf, BusinessTimeZoneEngine.Instance.Zone);
 
-    const lapsedWaiver =
-        `OrderHeaderID IN (SELECT OrderHeaderID FROM __mj_BizAppsOrders.EntitlementAccessOverride ` +
-        `WHERE Status = 'Approved' AND OverrideType = 'WaivePaymentHold' ` +
-        `AND EffectiveThrough < '${RequireDate(asOfDay, 'AsOfDay')}')`;
-    const reachable = cutoff == null ? lapsedWaiver : `(RenewsSubscriptionID IS NOT NULL OR ${lapsedWaiver})`;
-
     const rv = new RunView(provider as unknown as IRunViewProvider);
+    const lapsedWaiverRes = await rv.RunView<{ OrderHeaderID: string }>(
+        {
+            EntityName: ACCESS_OVERRIDE_ENTITY,
+            ExtraFilter: `Status = 'Approved' AND OverrideType = 'WaivePaymentHold' AND EffectiveThrough < '${RequireDate(asOfDay, 'AsOfDay')}'`,
+            Fields: ['OrderHeaderID'],
+            ResultType: 'simple',
+            BypassCache: true,
+        },
+        user,
+    );
+    if (!lapsedWaiverRes.Success) throw new Error(`Could not read lapsed access overrides: ${lapsedWaiverRes.ErrorMessage}`);
+    const lapsedOrderIDs = [...new Set((lapsedWaiverRes.Results ?? []).map((r) => r.OrderHeaderID).filter(Boolean))];
+    const lapsedClause = lapsedOrderIDs.length > 0 ? `OrderHeaderID IN (${quote(lapsedOrderIDs, 'OrderHeaderID')})` : null;
+    if (cutoff == null && !lapsedClause) return result;
+    const reachable =
+        cutoff == null
+            ? lapsedClause!
+            : lapsedClause
+              ? `(RenewsSubscriptionID IS NOT NULL OR ${lapsedClause})`
+              : `RenewsSubscriptionID IS NOT NULL`;
+
     const lines = await rv.RunView<{ ID: string; OrderHeaderID: string; RenewsSubscriptionID: string | null }>(
         {
             EntityName: ORDER_LINE_ENTITY,

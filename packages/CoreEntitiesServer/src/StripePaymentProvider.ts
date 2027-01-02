@@ -123,7 +123,7 @@ const HANDLED = [
 ] as const;
 
 /**
- * The subscription and invoice events AIDP hears (E3). Each only names the `sub_…`; the handler then reads
+ * The subscription and invoice events Orders handles (E3). Each only names the `sub_…`; the handler then reads
  * the subscription and its invoices from Stripe. Not `invoice.payment_succeeded`, which repeats
  * `invoice.paid`. The endpoint must be subscribed to these before (or with) a deploy that lists them,
  * or the endpoint check reports drift.

@@ -1,7 +1,7 @@
 # Cancelling and reissuing orders: the finance runbook
 
 For finance. How to handle an early termination, a negotiated settlement, a refund and a move of
-credit between orders with what Orders has today (bc-aidp-next-golive#454).
+credit between orders with what Orders has today.
 
 ## Who does it
 

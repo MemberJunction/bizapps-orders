@@ -25,6 +25,7 @@
  *   ISSUE:    bizapps-orders#216
  */
 import { RunQuery, type IRunQueryProvider } from '@memberjunction/core';
+import { QueryEngine } from '@memberjunction/core-entities';
 import {
     Assert,
     AssertEqual,
@@ -39,8 +40,11 @@ const SIGNAL_CATEGORY = 'Party Signals';
 const SIGNAL_MARKER = /\[signal:\s*order\s*\|\s*orders\]/i;
 
 /** The query as metadata knows it, or a failure naming what is missing. */
-function rosterQuery(ctx: IntegrationCheckContext) {
-    const query = ctx.Provider.Queries.find((q) => q.Name === QUERY_NAME);
+async function rosterQuery(ctx: IntegrationCheckContext) {
+    await QueryEngine.Instance.Config(false, ctx.User, ctx.Provider);
+    const query =
+        QueryEngine.Instance.Queries.find((q) => q.Name === QUERY_NAME) ??
+        ctx.Provider.Queries.find((q) => q.Name === QUERY_NAME);
     Assert(
         query != null,
         `'${QUERY_NAME}' is not registered — the shared party picker has no orders signal at all, and ` +
@@ -55,7 +59,7 @@ export const PartyRosterChecks: NamedCheck[] = [
         Name: 'CR1 — Party Customer Roster is registered in the Party Signals category with the signal marker',
         RequiresMutation: true,
         Fn: async (ctx: IntegrationCheckContext) => {
-            const query = rosterQuery(ctx);
+            const query = await rosterQuery(ctx);
 
             // The category IS the registry. A query filed anywhere else is invisible to the picker
             // however correct its SQL is.
@@ -79,7 +83,7 @@ export const PartyRosterChecks: NamedCheck[] = [
         Name: 'CR2 — the roster runs and every row honours the PartyKind / PartyID / Count contract',
         RequiresMutation: true,
         Fn: async (ctx: IntegrationCheckContext) => {
-            const query = rosterQuery(ctx);
+            const query = await rosterQuery(ctx);
 
             // The run-scoped provider implements both seams; the context types it as the metadata
             // one, which is the only reason this needs a cast.

@@ -8,7 +8,7 @@
     "updateExistingRecords": true,
     "ignoreNullFields": true,
     "ignoreVirtualFields": true,
-    "filter": "Name = 'Payment Needs Review'",
+    "filter": "Name IN ('Payment Needs Review', 'Orders: Approval Outcome')",
     "lookupFields": {
       "EmailTemplateID": {
         "entity": "MJ: Templates",

@@ -1,5 +1,5 @@
 /**
- * Orders.AmendArrangement — change a booked arrangement and keep it alive (golive #221).
+ * Orders.AmendArrangement — change a booked arrangement and keep it alive.
  *
  * Case B, a term extended at no charge, is what this supports today: the caller names a term and its new end
  * date, with the reason. `Preview` returns what the extension would do — its value, the staged entries it
@@ -230,7 +230,7 @@ export class AmendArrangementOperation extends OrdersAmendArrangementOperationBa
         user: UserInfo,
     ): Promise<AmendArrangementOutput> {
         // FIRST, BEFORE ANY READ OR WRITE: lowering an agreed amount credits the customer, which is
-        // finance's (bc-aidp-next-golive#454). Extensions, shifts and payment terms are not reversals and
+        // finance's. Extensions, shifts and payment terms are not reversals and
         // keep their own approval routing.
         const refusal = ReversalGate('Changing an agreed amount', provider, user);
         if (refusal) return { Success: false, Message: refusal };

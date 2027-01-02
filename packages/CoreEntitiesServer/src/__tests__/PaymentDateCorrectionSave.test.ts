@@ -1,5 +1,5 @@
 /**
- * Saving a captured payment with a new date (bc-aidp-next-golive#448, g448.1 A) goes through
+ * Saving a captured payment with a new date goes through
  * `PaymentHeaderEntityServer.saveDateCorrection`: one transaction that moves the journal entries
  * booked against the payment and against each of its allocations, then saves the payment. A refusal
  * from accounting, or a failed row save, rolls the whole of it back. A person without the Finance

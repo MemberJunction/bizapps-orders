@@ -2,16 +2,16 @@
     CARD SHELL — the product's own fields are PROJECTED by the caller.
     Same reason as the fulfillment and subscription widgets: mj-collapsible-panel reads its
     fields through @ContentChildren, which cannot see a field declared inside a child
-    component's view. That query drives hide-when-empty (golive#184) and the rail badge
-    (golive#255), so the fields are declared in the panel template and projected in here.
+    component's view. That query drives hide-when-empty and the rail badge, so the fields are
+    declared in the panel template and projected in here.
 
     StandaloneSellingPrice is deliberately deprecated off generated forms by
     metadata/entities/.product-standalone-selling-price-deprecation.json and is NOT rendered.
 
     ORDER OF THE THREE CARDS. Setup first (the product's own accounting columns), then the accounts
     an order would actually post to (the question a reader has), then the product-level links that
-    override the inherited ones (the editing surface). The second card asks the server's walk
-    (golive#439); the third lists only links on the product itself (bizapps-orders#113).
+    override the inherited ones (the editing surface). The second card asks the server's walk;
+    the third lists only links on the product itself (bizapps-orders#113).
 -->
 <div class="mjo-acct-widget-wrap">
     <section class="mjo-acct-card">

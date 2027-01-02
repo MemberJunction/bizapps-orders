@@ -19,7 +19,7 @@
  *     refunds proportionally rather than dumping the whole reversal on the first one
  *   - while the RefundApprovalThreshold setting is set, the payment's refund request must be
  *     Approved, requested by the caller, for exactly this amount; the request is marked Issued in the
- *     same transaction (bc-aidp-next-golive#355; ./RefundAuthority.ts, ./RefundRequest.ts)
+ *     same transaction (./RefundAuthority.ts, ./RefundRequest.ts)
  *
  * FAILURE MODEL: logical refusals come back INSIDE the output as `Success: false` with a reason —
  * the same contract accounting's operations and `Orders.CancelSubscription` use. Only genuine faults
@@ -100,7 +100,7 @@ export class RefundPaymentOperation extends OrdersRefundPaymentOperationBase {
         provider: IMetadataProvider,
         user: UserInfo,
     ): Promise<RefundPaymentOutput> {
-        // FIRST, BEFORE ANY READ OR WRITE: reversing booked money is finance's (bc-aidp-next-golive#454).
+        // FIRST, BEFORE ANY READ OR WRITE: reversing booked money is finance's.
         // The amount rule in ./RefundAuthority.ts still applies on top of it.
         const refusal = ReversalGate('Refunding a payment', provider, user);
         if (refusal) return { Success: false, Message: refusal };
@@ -148,7 +148,7 @@ export class RefundPaymentOperation extends OrdersRefundPaymentOperationBase {
             };
         }
 
-        // No one approves their own refund (golive #355). Checked before the Preview return, so a Preview
+        // No one approves their own refund. Checked before the Preview return, so a Preview
         // call is refused exactly as the real refund would be. Off unless RefundApprovalThreshold is set.
         const approval = await this.approvedRequest(
             payment,

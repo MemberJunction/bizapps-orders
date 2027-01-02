@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * One-off move: put products, and their open subscriptions, on the subscription type that carries
- * their renewal lead time (bc-aidp-next-golive#349).
+ * their renewal lead time.
  *
  * WHY
  *   The renewal job takes a subscription's lead time from the subscription, then from its

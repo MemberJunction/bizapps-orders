@@ -1,5 +1,5 @@
 /**
- * How the order's save hands itself to order review (bc-aidp-next-golive#320 §5): which saves ask, and
+ * How the order's save hands itself to order review: which saves ask, and
  * what the review is told changed. The review's own decisions are `OrderReview.test.ts`'s subject.
  *
  * `Object.create` matches the sibling order tests: it holds the server entity without standing up
@@ -217,7 +217,7 @@ describe('Save (PR #912 review: the hooks are driven through Save, not only call
         expect(failuresOf(o)).toEqual(['Order ORD-1 cannot be confirmed until its review is approved.']);
     });
 
-    it('refuses a booking save on the no-deal gate\'s refusal, before the review is asked (golive #390)', async () => {
+    it('refuses a booking save on the no-deal gate\'s refusal, before the review is asked', async () => {
         vi.mocked(CheckNoDealConfirm).mockResolvedValueOnce('Order ORD-1 was not confirmed. Only Finance can confirm an order that has no deal.');
         const o = order({ savedStatus: 'Draft' });
         savable(o, true);
@@ -226,7 +226,7 @@ describe('Save (PR #912 review: the hooks are driven through Save, not only call
         expect(failuresOf(o)).toEqual(['Order ORD-1 was not confirmed. Only Finance can confirm an order that has no deal.']);
     });
 
-    it('loads the lines of a header-only confirm before the gates, so a renewal-only order passes (golive #390 review)', async () => {
+    it('loads the lines of a header-only confirm before the gates, so a renewal-only order passes', async () => {
         const o = order({ savedStatus: 'Draft' });
         const lines = { Items: [] as FakeLine[], Removed: [], IsLoaded: false, Load: vi.fn(async () => { lines.Items.push(line({ RenewsSubscriptionID: 'sub-1' })); lines.IsLoaded = true; }) };
         Object.defineProperty(o, 'Lines', { value: lines });

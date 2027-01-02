@@ -1,5 +1,5 @@
 /**
- * Clearing a party person on an order — bc-aidp-next-golive#254.
+ * Clearing a party person on an order.
  *
  * Picking a bill-to person copies them into an empty ship-to and stamps their employer as the
  * organization on each side. Clearing the person left those copies behind, and the server save's

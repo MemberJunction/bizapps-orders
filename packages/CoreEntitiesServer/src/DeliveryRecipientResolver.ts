@@ -109,23 +109,44 @@ export async function LoadOrderDeliveryContacts(
     return contacts;
 }
 
+/** Header facts the document-delivery decision needs (status + free-order flags). */
+export interface OrderDeliveryHeader {
+    Status: string | null;
+    IsFreeOrder: boolean;
+    FreeOrderReason: string | null;
+}
+
+/** The order's status and free-order facts, for the deliverability and concession-gate decisions. */
+export async function LoadOrderDeliveryHeader(
+    orderID: string,
+    provider: IMetadataProvider,
+    user: UserInfo,
+): Promise<OrderDeliveryHeader> {
+    const rv = new RunView(provider as unknown as IRunViewProvider);
+    const result = await rv.RunView<{ Status: string; IsFreeOrder?: boolean | number | null; FreeOrderReason?: string | null }>(
+        {
+            EntityName: ORDER_HEADER_ENTITY,
+            ExtraFilter: `ID='${orderID}'`,
+            Fields: ['Status', 'IsFreeOrder', 'FreeOrderReason'],
+            ResultType: 'simple',
+        },
+        user,
+    );
+    const row = result?.Results?.[0];
+    return {
+        Status: row?.Status ?? null,
+        IsFreeOrder: row?.IsFreeOrder === true || row?.IsFreeOrder === 1,
+        FreeOrderReason: row?.FreeOrderReason ?? null,
+    };
+}
+
 /** The order's status, for the deliverability decision. Null when the order does not exist. */
 export async function LoadOrderStatus(
     orderID: string,
     provider: IMetadataProvider,
     user: UserInfo,
 ): Promise<string | null> {
-    const rv = new RunView(provider as unknown as IRunViewProvider);
-    const result = await rv.RunView<{ Status: string }>(
-        {
-            EntityName: ORDER_HEADER_ENTITY,
-            ExtraFilter: `ID='${orderID}'`,
-            Fields: ['Status'],
-            ResultType: 'simple',
-        },
-        user,
-    );
-    return result?.Results?.[0]?.Status ?? null;
+    return (await LoadOrderDeliveryHeader(orderID, provider, user)).Status;
 }
 
 /**

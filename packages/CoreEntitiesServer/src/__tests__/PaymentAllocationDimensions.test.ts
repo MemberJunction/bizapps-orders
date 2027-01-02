@@ -18,7 +18,6 @@
  *
  * CONNECTS TO:
  *   TESTS: ../PaymentAllocationFactory.ts
- *   ISSUE: MemberJunction/bc-aidp-next-golive#238
  */
 import { describe, it, expect } from 'vitest';
 import {

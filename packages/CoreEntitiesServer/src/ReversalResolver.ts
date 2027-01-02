@@ -18,7 +18,7 @@
  *   CALLER: OrderEntityServer.savePendingLines (before pricing — see there for why)
  */
 import { IMetadataProvider, IRunViewProvider, RunView, UserInfo } from '@memberjunction/core';
-import { ToISODate } from '@mj-biz-apps/orders-entities';
+import { IsFreeOrderFlag, ToISODate } from '@mj-biz-apps/orders-entities';
 import type { ReversalScheduleRow } from './ContractBalance.js';
 import type { OriginTaxCharge, ReversalOrigin } from './ReversalBehavior.js';
 
@@ -88,7 +88,7 @@ export async function LoadReversalContext(
     // A FORMAT CHECK ON AN INTERPOLATED ID. Everything reaching here comes from our own columns, so
     // this is not the last line of defence against injection — but it is free, it turns a malformed
     // pointer into a clear refusal instead of a SQL syntax error from inside a booking transaction,
-    // and it means the filter below cannot be built from arbitrary text. Raised by Marcelo on PR #17.
+    // and it means the filter below cannot be built from arbitrary text. Raised in PR #17 review.
     if (!UUID_PATTERN.test(reversesOrderLineID)) {
         throw new Error(
             `'${reversesOrderLineID}' is not a valid order line identifier, so the line it claims to ` +
@@ -144,10 +144,18 @@ export async function LoadReversalContext(
     const numberByOrder = new Map<string, string | null>();
     const dateByOrder = new Map<string, string | null>();
     const companyByOrder = new Map<string, string>();
+    const freeByOrder = new Map<string, boolean>();
     {
         const wanted = [...new Set([origin.OrderHeaderID, ...priors.map((p) => p.OrderHeaderID)])];
         const ids = wanted.map((id) => `'${id}'`).join(',');
-        const headers = await rv.RunView<{ ID: string; Status: string; OrderNumber: string | null; OrderDate: Date | string | null; CompanyID: string | null }>(
+        const headers = await rv.RunView<{
+            ID: string;
+            Status: string;
+            OrderNumber: string | null;
+            OrderDate: Date | string | null;
+            CompanyID: string | null;
+            IsFreeOrder?: boolean | number | null;
+        }>(
             {
                 EntityName: ORDER_HEADER_ENTITY,
                 ExtraFilter: `ID IN (${ids})`,
@@ -160,6 +168,7 @@ export async function LoadReversalContext(
             numberByOrder.set(String(h.ID).toLowerCase(), h.OrderNumber ?? null);
             dateByOrder.set(String(h.ID).toLowerCase(), ToISODate(h.OrderDate));
             companyByOrder.set(String(h.ID).toLowerCase(), String(h.CompanyID ?? '').toLowerCase());
+            freeByOrder.set(String(h.ID).toLowerCase(), IsFreeOrderFlag(h.IsFreeOrder));
         }
     }
 
@@ -231,13 +240,14 @@ export async function LoadReversalContext(
             BilledToDate: Number(origin.BilledToDate ?? 0),
             RecognizedToDate: Number(origin.RecognizedToDate ?? 0),
             LineTotalNet: Number(origin.LineTotalNet ?? 0),
+            IsFreeOrder: freeByOrder.get(String(origin.OrderHeaderID).toLowerCase()) ?? false,
         },
         AlreadyReversed: Math.round(alreadyReversed * 1e4) / 1e4,
         ScheduleRows: scheduleRows,
         PriorReversals: priorReversals,
         // Billed by instalment when the origin line's company has rows of its own (a per-company
-        // schedule from before golive #311) or the origin ORDER's company has rows, which since
-        // golive #311 bill every product company's lines.
+        // schedule from before tracking issue) or the origin ORDER's company has rows, which since
+        // tracking issue bill every product company's lines.
         OriginScheduled: scheduleRows.some((r) =>
             [String(origin.CompanyID ?? '').toLowerCase(), companyByOrder.get(String(origin.OrderHeaderID).toLowerCase())].includes(
                 r.CompanyID.toLowerCase(),
@@ -339,7 +349,7 @@ async function loadScheduleRows(
 
 /**
  * Every sale line on an order has been taken back in full, counting reversals already confirmed —
- * which is when a reversal may withdraw the order's unissued instalments (Andrew, #237).
+ * which is when a reversal may withdraw the order's unissued instalments (#237).
  *
  * A reversal of one line of three, or 4 units of 10, leaves lines that the schedule still bills
  * for, so withdrawing the instalments would stop billing for goods the customer kept. Reads each

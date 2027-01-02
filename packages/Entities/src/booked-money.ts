@@ -26,12 +26,12 @@ export const ORDER_LINE_MONEY_FIELDS = [
  * Header columns that change what was booked.
  *
  * The sale's identity — who sold it, when, what kind of order it is and what it reverses — is
- * counted per company, per date for tax (golive #262), so it is frozen with the money. Trigger
+ * counted per company, per date for tax, so it is frozen with the money. Trigger
  * 51013 refuses the same columns at the database; refusing here first gives the user a message that
  * names the field instead of a trigger rollback surfacing through the CRUD procedure's INSERT-EXEC.
  *
  * `ConfirmedByUserID` records who booked the order, which the finance exception review relies on
- * to keep a person from clearing an exception on their own booking (golive #279). Only the booking
+ * to keep a person from clearing an exception on their own booking. Only the booking
  * save writes it; trigger 51017 is its backstop.
  */
 export const ORDER_HEADER_MONEY_FIELDS = [
@@ -41,6 +41,8 @@ export const ORDER_HEADER_MONEY_FIELDS = [
     'CompanyID',
     'OrderDate',
     'OrderType',
+    'IsFreeOrder',
+    'FreeOrderReason',
     'ReversesOrderHeaderID',
     'ConfirmedByUserID',
 ] as const;

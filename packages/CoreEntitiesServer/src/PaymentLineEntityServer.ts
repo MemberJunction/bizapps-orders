@@ -198,7 +198,7 @@ export class PaymentLineEntityServer extends mjBizAppsOrdersPaymentLineEntity {
         const working = afterFacts
             ? ReversalDepositWorking(scheduleFacts, afterFacts, [this.OrderHeaderPaymentScheduleID])
             : { Facts: scheduleFacts, Released: new Map<string, number>() };
-        // Cash on an instalment settles the lines that instalment bills, not every line by gross (golive #505).
+        // Cash on an instalment settles the lines that instalment bills, not every line by gross.
         const weightedLines = await WeightOrderLinesForCash({
             OrderHeaderID: this.OrderHeaderID,
             OrderLines: orderLines,

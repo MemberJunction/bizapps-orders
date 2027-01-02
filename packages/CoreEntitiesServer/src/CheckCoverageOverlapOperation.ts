@@ -1,6 +1,6 @@
 /**
  * @fileoverview `Orders.CheckCoverageOverlap` — would confirming this draft create coverage that
- * overlaps another band the holder already has (golive #276)?
+ * overlaps another band the holder already has?
  *
  * WHY THIS IS AN OPERATION AND NOT A CLIENT QUERY. Who a line's subscriber is (ship-to falling back
  * to the header, an organization inferred from the person's affiliation), which axes define a

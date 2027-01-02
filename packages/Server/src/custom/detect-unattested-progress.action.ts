@@ -1,6 +1,6 @@
 /**
  * @fileoverview `Orders: Detect Unattested Progress` — the scheduling surface for
- * `Orders.DetectUnattestedProgress` (golive #279, type 2).
+ * `Orders.DetectUnattestedProgress`.
  *
  * A percentage-of-completion line that nobody attests recognises nothing and reports nothing; only
  * the days pass. MJ's scheduler dispatches Actions, not operation keys, so this Action is how the

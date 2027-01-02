@@ -1,5 +1,5 @@
 /**
- * A deferred line books its discount as it earns (golive #328 follow-up).
+ * A deferred line books its discount as it earns.
  *
  * Booking credits Deferred Revenue with the net, and each release debits Deferred for its slice,
  * debits Sales Discounts for its share of the discount and credits Sales for both — so Deferred

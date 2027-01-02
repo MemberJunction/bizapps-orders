@@ -1,7 +1,7 @@
 /**
- * Setting a payment exception aside (bc-aidp-next-golive#449): which rows may move to `Ignored`, the
+ * Setting a payment exception aside: which rows may move to `Ignored`, the
  * save rule the entity runs on every tier, and the bulk guard that keeps a payment waiting for a
- * missing invoice (bc-aidp-next-golive#446) out of a pre-go-live sweep.
+ * missing invoice out of a pre-go-live sweep.
  */
 import { describe, expect, it } from 'vitest';
 import { ExternalPaymentEntity } from '../ExternalPaymentEntity';
@@ -77,7 +77,7 @@ describe('the reason stored on the row', () => {
     });
 });
 
-describe('the bulk guard (golive#446 payments are not swept up)', () => {
+describe('the bulk guard', () => {
     const CUT = '2026-10-01';
 
     it('takes old Unmatched rows dated before the cut day', () => {

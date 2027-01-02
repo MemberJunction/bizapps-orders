@@ -1,5 +1,5 @@
 /**
- * ProgressSupersede — replacing a posted progress observation without editing it (golive #260).
+ * ProgressSupersede — replacing a posted progress observation without editing it.
  *
  * The properties that matter: a supersede nets the replaced observation to exactly zero, the new
  * observation's delta is its own and nothing else, a superseded row stops counting as "last", and

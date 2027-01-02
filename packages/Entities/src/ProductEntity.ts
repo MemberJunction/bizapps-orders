@@ -1,6 +1,6 @@
 /**
  * Shared Product subclass: a product takes its type's defaults when the type is chosen
- * (bc-aidp-next-golive#277).
+ *.
  *
  * `ProductType` carries `DefaultRevenueRecognitionTypeID`, `DefaultSubscriptionTypeID` and
  * `DefaultIsTaxable`. Nothing copied them onto a new product, so `RevenueRecognitionTypeID` (NOT
@@ -9,7 +9,16 @@
  * Lives here rather than in the form so every caller gets it: the form, a Remote Operation, an
  * integration, a script.
  */
-import { BaseEntity, type EntitySaveOptions, type FieldValueCollection, type IMetadataProvider, LogError } from '@memberjunction/core';
+import {
+    BaseEntity,
+    type EntitySaveOptions,
+    type FieldValueCollection,
+    type IMetadataProvider,
+    LogError,
+    ValidationErrorInfo,
+    ValidationErrorType,
+    ValidationResult,
+} from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import { mjBizAppsOrdersProductEntity, mjBizAppsOrdersProductTypeEntity } from './generated/entity_subclasses';
 import { LoadOrdersEngine, OrdersEngine } from './pricing/OrdersEngine';
@@ -98,8 +107,107 @@ export function PlanProductDefaultWrites(
     return writes;
 }
 
+/** Maximum hops allowed when walking a Product.SuccessorProductID edition chain. */
+export const MAX_EDITION_CHAIN_HOPS = 200;
+
+export interface ProductEditionNode {
+    ID: string;
+    Name?: string | null;
+    EditionNumber?: number | null;
+    SuccessorProductID?: string | null;
+    SubscriptionTypeID?: string | null;
+}
+
+/**
+ * Pure validation of a Product's `EditionNumber` and its `SuccessorProductID` chain (v1 B-1):
+ *   1. `EditionNumber`, when set, must be a positive integer (> 0).
+ *   2. A subscription product (`SubscriptionTypeID != null`) cannot carry an `EditionNumber`
+ *      (prevents clashing with `RenewalPricing`'s successor walk).
+ *   3. Walking `SuccessorProductID` from this product must never cycle and must not exceed 200 hops.
+ *   4. Whenever both a product and its successor carry an `EditionNumber`, the successor's must be
+ *      strictly greater.
+ */
+export function ValidateProductEditionChain(
+    product: ProductEditionNode,
+    lookupByID: (id: string) => ProductEditionNode | undefined,
+    maxHops = MAX_EDITION_CHAIN_HOPS,
+): string[] {
+    const errors: string[] = [];
+    if (product.EditionNumber != null) {
+        if (!Number.isInteger(product.EditionNumber) || product.EditionNumber <= 0) {
+            errors.push(`EditionNumber must be a positive integer (received ${product.EditionNumber}).`);
+        }
+        if (product.SubscriptionTypeID) {
+            errors.push('A subscription product cannot set EditionNumber; edition chains are for physical fulfillable products.');
+        }
+    }
+
+    if (!product.SuccessorProductID) return errors;
+
+    const visited = new Set<string>([product.ID.toLowerCase()]);
+    let current: ProductEditionNode = product;
+    let hops = 0;
+
+    while (current.SuccessorProductID) {
+        hops++;
+        if (hops > maxHops) {
+            errors.push(`Product SuccessorProductID chain exceeds the maximum depth of ${maxHops} hops.`);
+            break;
+        }
+        const nextId = current.SuccessorProductID.toLowerCase();
+        if (visited.has(nextId)) {
+            errors.push(`Cycle detected in Product SuccessorProductID chain involving '${current.SuccessorProductID}'.`);
+            break;
+        }
+        visited.add(nextId);
+
+        const next = lookupByID(current.SuccessorProductID);
+        if (!next) break;
+
+        if (current.EditionNumber != null && next.EditionNumber != null && next.EditionNumber <= current.EditionNumber) {
+            errors.push(
+                `Successor product '${next.Name ?? next.ID}' EditionNumber (${next.EditionNumber}) must be strictly greater than '${current.Name ?? current.ID}' (${current.EditionNumber}).`,
+            );
+            break;
+        }
+        current = next;
+    }
+
+    return errors;
+}
+
 @RegisterClass(BaseEntity, ENTITY)
 export class ProductEntity extends mjBizAppsOrdersProductEntity {
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        const engine = OrdersEngine.Instance;
+        const editionErrors = ValidateProductEditionChain(
+            {
+                ID: this.ID ?? '__unsaved__',
+                Name: this.Name,
+                EditionNumber: this.EditionNumber ?? null,
+                SuccessorProductID: this.SuccessorProductID ?? null,
+                SubscriptionTypeID: this.SubscriptionTypeID ?? null,
+            },
+            (id) => {
+                if (!engine.Loaded) return undefined;
+                const found = engine.ProductByID(id);
+                if (!found) return undefined;
+                return {
+                    ID: found.ID,
+                    Name: found.Name,
+                    EditionNumber: found.EditionNumber ?? null,
+                    SuccessorProductID: found.SuccessorProductID ?? null,
+                    SubscriptionTypeID: found.SubscriptionTypeID ?? null,
+                };
+            },
+        );
+        for (const msg of editionErrors) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('EditionNumber', msg, this.EditionNumber, ValidationErrorType.Failure));
+        }
+        return result;
+    }
     /** What this instance wrote from a type default, per field — the values it may replace later. */
     private stampedDefaults: Partial<ProductDefaults> = {};
 

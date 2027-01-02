@@ -100,7 +100,7 @@ interface PaymentExceptionRow {
     LastSeenAt: string | null;
     /**
      * Not a column: where `ExternalPaymentRef` opens in the provider's site, worked out once when the
-     * rows load. Null when the provider type has no `<Code>PaymentUrlPattern` setting (bc-aidp-next-golive#514).
+     * rows load. Null when the provider type has no `<Code>PaymentUrlPattern` setting.
      */
     ReferenceUrl?: string | null;
     /** Not a column: where `ExternalCustomerRef` opens in the provider's site. Null shows the reference as text. */
@@ -1021,7 +1021,7 @@ export class MJOExternalInvoicingQueuePageComponent implements OnInit {
     /* ── Setting payments aside ─────────────────────────────────────────── */
 
     /**
-     * Open the set-aside dialog for these payments (bc-aidp-next-golive#449). Setting aside is
+     * Open the set-aside dialog for these payments. Setting aside is
      * permanent: a payment set aside is never captured, even once its invoice is loaded. So the dialog
      * shows the plan before anything is written: what will be set aside, and what the bulk guard leaves
      * out and why (`PlanSetAside`: recent Unmatched rows that may be waiting for an invoice, rows with

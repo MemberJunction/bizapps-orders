@@ -1,5 +1,5 @@
 /**
- * `Orders.PollExternalPayments` — money that arrived on the rail, captured here once (golive #148).
+ * `Orders.PollExternalPayments` — money that arrived on the rail, captured here once.
  *
  * POLL-AUTHORITATIVE, BY NECESSITY. Bill.com's v3 webhooks cover invoices (created/updated/archived/
  * restored) and carry no payment id; there is no payment-received event. So the poll is the source of
@@ -13,7 +13,7 @@
  *   3. decide (`DecideExternalPayment`): Capture / Hold / Ignore / ReversalNeeded;
  *   4. for Capture, match `invoicePayments[]` to `ExternalInvoice` rows by the rail's invoice id — ALL
  *      of them, or the payment is Unmatched and nothing is captured; a payment that would take an
- *      order or instalment past what is still open is Held for a person (golive #148);
+ *      order or instalment past what is still open is Held for a person;
  *   5. call `Orders.CapturePayment` with `IdempotencyKey = 'billcom:<0rp id>'`, so the unique index on
  *      `PaymentHeader.IdempotencyKey` is the guarantee even if this table is wrong;
  *   6. advance the watermark only when the pass completed without a fault.
@@ -381,7 +381,7 @@ export class PollExternalPaymentsOperation extends OrdersPollExternalPaymentsOpe
             }
         }
 
-        // OPEN UNMATCHED PAYMENTS WHOSE INVOICES HAVE SINCE BEEN LOADED (bc-aidp-next-golive#446). The same
+        // OPEN UNMATCHED PAYMENTS WHOSE INVOICES HAVE SINCE BEEN LOADED. The same
         // gap as above: an Unmatched payment was re-decided only while the rail returned it, so an
         // invoice loaded here more than a day after the payment last changed on the rail never let it
         // capture. Each open row is rebuilt from its stored payload; one whose every invoice now has an
@@ -569,7 +569,7 @@ export class PollExternalPaymentsOperation extends OrdersPollExternalPaymentsOpe
             return { ...base, Disposition: 'Refused', Reason: reason };
         }
 
-        // ALREADY PAID HERE (golive #148). Bill.com does not hear about a payment recorded in Orders, so
+        // ALREADY PAID HERE. Bill.com does not hear about a payment recorded in Orders, so
         // a receipt keyed here and then marked paid on the invoice in Bill.com came back through this
         // poll as a second payment, and the cash was booked twice. The idempotency key cannot see it:
         // the two payments have different origins. A payment that would take an order or instalment
@@ -738,7 +738,7 @@ async function loadOpenUnmatched(paymentProviderID: string, provider: IMetadataP
 
 /**
  * The open `Unmatched` rows that could capture once their invoices exist, each with the rail record
- * rebuilt from its stored payload (bc-aidp-next-golive#446). Left out: a row the rail returned this
+ * rebuilt from its stored payload. Left out: a row the rail returned this
  * pass (the fetch already re-decided it), one with a payment header, a payload the rail cannot
  * rebuild, a payment the rail itself cannot match (HubSpot) or sets aside, and one applied to no
  * invoice — loading an invoice can never match that.
@@ -871,7 +871,7 @@ async function loadScheduleBalances(scheduleIDs: readonly string[], provider: IM
 const REASON_MAX = 500;
 
 /**
- * Why a payment must wait because it would pay more than is open, or null when it fits (golive #148).
+ * Why a payment must wait because it would pay more than is open, or null when it fits.
  *
  * Summed per order and per instalment, since one payment can carry several applications to the same
  * one. An order or instalment whose balance was not read is not judged: an unknown balance is no

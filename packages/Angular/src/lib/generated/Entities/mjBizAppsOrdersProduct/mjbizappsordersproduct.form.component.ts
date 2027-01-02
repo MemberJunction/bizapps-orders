@@ -32,7 +32,9 @@ export class mjBizAppsOrdersProductFormComponent extends BaseFormComponent {
             { sectionKey: 'mJBizAppsOrdersSubscriptions', sectionName: 'Subscriptions', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersProductPrices', sectionName: 'Product Prices', isExpanded: false },
             { sectionKey: 'mJBizAppsOrdersPromotionTargets', sectionName: 'Promotion Targets', isExpanded: false },
-            { sectionKey: 'mJBizAppsOrdersPaymentProviderPrices', sectionName: 'Payment Provider Prices', isExpanded: false }
+            { sectionKey: 'mJBizAppsOrdersPaymentProviderPrices', sectionName: 'Payment Provider Prices', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersStandingOrderLines', sectionName: 'Standing Order Lines', isExpanded: false },
+            { sectionKey: 'mJBizAppsOrdersStandingOrderFulfillments', sectionName: 'Standing Order Fulfillments', isExpanded: false }
         ]);
     }
 }

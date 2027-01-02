@@ -1,5 +1,5 @@
 /**
- * A product whose only price starts after the order date (bc-aidp-next-golive#437).
+ * A product whose only price starts after the order date.
  *
  * A stated price on such a line has no list price to be measured against, as for a product with no
  * price: `ResolveLinePriceStanding` answers "no engine price" instead of throwing. A line with no

@@ -129,7 +129,7 @@ export interface ProductGLLinkRow {
  *   > Products and Product Categories. Accounting must not depend on orders, so those stay unnamed
  *   > here BY DESIGN.
  *
- * So on accounting's screen a product-linked row shows a bare UUID and says so honestly. Andrew's
+ * So on accounting's screen a product-linked row shows a bare UUID and says so honestly. The review's
  * report (#113) is that same boundary seen from the other side: he could not find a product's accounts,
  * and creating a link by hand meant copying the Product's ID into a text box.
  *
@@ -151,7 +151,7 @@ export interface ProductGLLinkRow {
  * and showing a resolved account here without saying it came from a category would read as "this
  * product is linked" when it is not, which is the same confusion #112 caused one screen over. The chain
  * is shown separately, under this panel, by `BizAppsProductEffectiveGLAccountsComponent`
- * (golive#439), which asks the server's walk and labels each level.
+ *, which asks the server's walk and labels each level.
  */
 @Component({
     standalone: false,

@@ -69,7 +69,7 @@ Steps 1–5 are independent and can be done in any order. Step 7 depends on 3–
 
 ## References
 
-- [`UI-STANDARDS-REVIEW.md`](../UI-STANDARDS-REVIEW.md): the August findings and Marcelo's rulings
+- [`UI-STANDARDS-REVIEW.md`](../UI-STANDARDS-REVIEW.md): the August findings and review rulings
 - [`docs/ui-architecture.md`](../docs/ui-architecture.md): binding UI rules for this repo
 - MJ `guides/UI_LAYERING_GUIDE.md` and `packages/Angular/Generic/ui-components/README.md`
 - BizApps Collaboration's `ng-widgets` / `ng` split: the reference layering

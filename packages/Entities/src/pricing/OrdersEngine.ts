@@ -26,7 +26,7 @@
  * event here. `ChargeEngine` deliberately does NOT read charge types from here when `Basis` may
  * change in the same transaction. For products, server lookups that cannot proceed without the row
  * go through {@link OrdersEngine.EnsureProducts} / {@link OrdersEngine.RequireProduct}, which
- * reload the catalog once on a miss (golive #301).
+ * reload the catalog once on a miss.
  *
  * Misses that would be fatal (`PaymentProviderResolver`) still fall through to a query.
  *
@@ -62,6 +62,9 @@ import type {
     mjBizAppsOrdersProductTypeEntity,
     mjBizAppsOrdersPromotionTypeEntity,
     mjBizAppsOrdersRevenueRecognitionTypeEntity,
+    mjBizAppsOrdersShipmentEventTypeEntity,
+    mjBizAppsOrdersShippingProviderAccountEntity,
+    mjBizAppsOrdersShippingProviderEntity,
     mjBizAppsOrdersSubscriptionFamilyEntity,
     mjBizAppsOrdersSubscriptionTypeEntity,
 } from '../generated/entity_subclasses';
@@ -937,6 +940,9 @@ export class OrdersEngine extends BaseEngine<OrdersEngine> {
                 { Type: 'entity', PropertyName: '_productBundleItems', EntityName: 'MJ_BizApps_Orders: Product Bundle Items', CacheLocal: true },
                 { Type: 'entity', PropertyName: '_dimensionDefaults', EntityName: 'MJ_BizApps_Orders: Dimension Defaults', CacheLocal: true },
                 { Type: 'entity', PropertyName: '_eventProducts', EntityName: EVENT_PRODUCT_ENTITY, CacheLocal: true },
+                { Type: 'entity', PropertyName: '_shippingProviders', EntityName: 'MJ_BizApps_Orders: Shipping Providers', CacheLocal: true },
+                { Type: 'entity', PropertyName: '_shippingProviderAccounts', EntityName: 'MJ_BizApps_Orders: Shipping Provider Accounts', CacheLocal: true },
+                { Type: 'entity', PropertyName: '_shipmentEventTypes', EntityName: 'MJ_BizApps_Orders: Shipment Event Types', CacheLocal: true },
             ],
             md,
             shouldForceRefresh,
@@ -1031,6 +1037,57 @@ export class OrdersEngine extends BaseEngine<OrdersEngine> {
     /** The event record each event product carries (IS-A child of Product, sharing its ID). */
     public get EventProducts(): mjBizAppsOrdersEventProductEntity[] {
         return this.GetConfigData<mjBizAppsOrdersEventProductEntity>('_eventProducts');
+    }
+
+    /** Supported shipping carrier drivers catalog (bounded reference data). */
+    public get ShippingProviders(): mjBizAppsOrdersShippingProviderEntity[] {
+        return this.GetConfigData<mjBizAppsOrdersShippingProviderEntity>('_shippingProviders');
+    }
+
+    /** Configured company shipping provider accounts (pointers to MJ: Credentials, never secrets). */
+    public get ShippingProviderAccounts(): mjBizAppsOrdersShippingProviderAccountEntity[] {
+        return this.GetConfigData<mjBizAppsOrdersShippingProviderAccountEntity>('_shippingProviderAccounts');
+    }
+
+    /** Carrier-neutral canonical shipment tracking event types. */
+    public get ShipmentEventTypes(): mjBizAppsOrdersShipmentEventTypeEntity[] {
+        return this.GetConfigData<mjBizAppsOrdersShipmentEventTypeEntity>('_shipmentEventTypes');
+    }
+
+    public ShippingProviderByID(id: string | null | undefined): mjBizAppsOrdersShippingProviderEntity | undefined {
+        const key = uuidKey(id);
+        if (!key) return undefined;
+        return this.ShippingProviders.find((p) => uuidKey(p.ID) === key);
+    }
+
+    public ShippingProviderByCode(code: string | null | undefined): mjBizAppsOrdersShippingProviderEntity | undefined {
+        const key = (code ?? '').trim().toLowerCase();
+        if (!key) return undefined;
+        return this.ShippingProviders.find((p) => (p.Code ?? '').trim().toLowerCase() === key);
+    }
+
+    public ShippingProviderAccountByID(id: string | null | undefined): mjBizAppsOrdersShippingProviderAccountEntity | undefined {
+        const key = uuidKey(id);
+        if (!key) return undefined;
+        return this.ShippingProviderAccounts.find((a) => uuidKey(a.ID) === key);
+    }
+
+    public ShippingProviderAccountsByCompanyID(companyId: string | null | undefined): mjBizAppsOrdersShippingProviderAccountEntity[] {
+        const key = uuidKey(companyId);
+        if (!key) return [];
+        return this.ShippingProviderAccounts.filter((a) => uuidKey(a.CompanyID) === key);
+    }
+
+    public ShipmentEventTypeByID(id: string | null | undefined): mjBizAppsOrdersShipmentEventTypeEntity | undefined {
+        const key = uuidKey(id);
+        if (!key) return undefined;
+        return this.ShipmentEventTypes.find((t) => uuidKey(t.ID) === key);
+    }
+
+    public ShipmentEventTypeByCode(code: string | null | undefined): mjBizAppsOrdersShipmentEventTypeEntity | undefined {
+        const key = (code ?? '').trim().toLowerCase();
+        if (!key) return undefined;
+        return this.ShipmentEventTypes.find((t) => (t.Code ?? '').trim().toLowerCase() === key);
     }
 
     public get Products$(): Observable<mjBizAppsOrdersProductEntity[]> {
@@ -1177,7 +1234,7 @@ export class OrdersEngine extends BaseEngine<OrdersEngine> {
     }
     /**
      * Product.SubscriptionTypeID when set, otherwise the product type's DefaultSubscriptionTypeID:
-     * the type confirm builds a term from (golive #339). Null means the line is not a subscription.
+     * the type confirm builds a term from. Null means the line is not a subscription.
      */
     public ResolveSubscriptionTypeID(productID: string | null | undefined): string | null {
         const product = this.ProductByID(productID);
@@ -1202,7 +1259,7 @@ export class OrdersEngine extends BaseEngine<OrdersEngine> {
      * process's entity layer (or a Redis remote-invalidate). A product written anywhere else — a
      * catalog loader, raw SQL, another replica — is invisible until a restart, and every
      * synchronous lookup treats it as absent: the order line saves with no company, the service
-     * period source reads `NotRequired`, the recognition type reads null (golive #301).
+     * period source reads `NotRequired`, the recognition type reads null.
      *
      * One reload per call, not a retry loop: a product still missing afterwards does not exist (or
      * cannot be read), and the caller decides whether that is fatal. Concurrent misses share the
@@ -1319,7 +1376,7 @@ export class OrdersEngine extends BaseEngine<OrdersEngine> {
     /**
      * True when the product's recognition type is percentage of completion (`ScheduleBasis =
      * 'OnMeasurement'`): revenue follows attested progress, so a line's service dates are an expected
-     * window, not something recognition reads (bc-aidp-next-golive#455).
+     * window, not something recognition reads.
      */
     public IsProgressMeasured(productID: string | null | undefined): boolean {
         const revRec = this.RevenueRecognitionTypeByID(this.ResolveRevenueRecognitionTypeID(productID));

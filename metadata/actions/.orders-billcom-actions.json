@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "BILL.COM SCHEDULER ADAPTERS (golive #146/#148). Own dot-json, like .orders-renewal-actions.json.",
+      "BILL.COM SCHEDULER ADAPTERS. Own dot-json, like .orders-renewal-actions.json.",
       "MJ's scheduler dispatches Actions; no driver takes an operation key. These two rows are the adapters",
       "for Orders.SendExternalInvoices and Orders.PollExternalPayments. The classes behind them hold no",
       "logic — see packages/Server/src/custom/send-external-invoices.action.ts and poll-external-payments.action.ts.",

@@ -51,7 +51,7 @@ export class SubscriptionEntityServer extends SubscriptionEntity {
     /**
      * Defaults `RetainPaymentScheduleOnRenewal` on new subscriptions from
      * `OrderCompanyPolicy.DefaultRetainPaymentScheduleOnRenewal` only when the caller left the field
-     * unset (never overwriting an explicit `false` opt-out; golive #554).
+     * unset (never overwriting an explicit `false` opt-out; tracking issue).
      * No-ops before the columns exist in metadata.
      */
     private async applyDefaultRetainPaymentScheduleOnCreate(): Promise<void> {
@@ -69,7 +69,7 @@ export class SubscriptionEntityServer extends SubscriptionEntity {
             const res = await rv.RunView<{ DefaultRetainPaymentScheduleOnRenewal?: boolean | number | null }>(
                 {
                     EntityName: ORDER_COMPANY_POLICY_ENTITY,
-                    ExtraFilter: `CompanyID = '${RequireUUID(this.CompanyID, 'CompanyID')}'`,
+                    ExtraFilter: `ID = '${RequireUUID(this.CompanyID, 'CompanyID')}'`,
                     Fields: ['DefaultRetainPaymentScheduleOnRenewal'],
                     MaxRows: 1,
                     ResultType: 'simple',

@@ -1,5 +1,5 @@
 /**
- * The record of a stated term start that the subscription rules did not use (golive #299).
+ * The record of a stated term start that the subscription rules did not use.
  *
  * A line for a product the subscriber already holds extends that subscription, and the new term
  * starts the day after current coverage ends (`SubscriptionBehavior.Decide`). The confirm then
@@ -34,7 +34,7 @@ export function DisplacedStartEventData(
         TermStartDate: day(decision.Term.StartDate),
         // The end of the coverage the line bought, which is the last term's when it bought several.
         TermEndDate: day(CoverageEndOf(decision) ?? decision.Term.EndDate),
-        // The end the line stated, so the notice can say the stated length was kept (golive #338).
+        // The end the line stated, so the notice can say the stated length was kept.
         ...(requestedEnd ? { RequestedEndDate: day(requestedEnd) } : {}),
     };
 }

@@ -2,7 +2,7 @@
 /**
  * Exercise the confirmed-order guard checks in trg_OrderHeader_ImmutableAfterConfirm
  * (51013, 51014, 51017) and trg_OrderLine_ImmutableAfterConfirm (51002, 51003, 51008) against a
- * real database, and the order they run in (golive #288). The address checks, 51015 and 51016,
+ * real database, and the order they run in. The address checks, 51015 and 51016,
  * have their own harness: address-snapshot-triggers.mjs.
  *
  *   node test-harnesses/order-guard-triggers.mjs

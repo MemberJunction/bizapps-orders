@@ -5,7 +5,7 @@
  * collections with `OnRemove: 'delete'`, so MJ's `BuildDeletePlan` puts every LOADED child ahead of the
  * header. In the browser that plan runs as one ordinary mutation per child, not atomically: the Orders
  * form loads its lines, so deleting an order there deleted its lines one by one, and the first one
- * failed on FK_OrderLineDimension_OrderLine (AIDP production, ORD-004906). Had the lines gone and the
+ * failed on FK_OrderLineDimension_OrderLine (production regression). Had the lines gone and the
  * header then failed — a deal still points at it — the order would have been left with no lines.
  *
  * `OrderEntityServer.Delete` already deletes those children, and everything that points at them, inside

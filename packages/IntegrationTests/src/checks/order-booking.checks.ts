@@ -26,20 +26,20 @@
  *   OB19 confirming a non-scheduled line sets BilledToDate to its NET, not net + charges (D92)
  *   OB20 recognition on such a line relieves Deferred, never opening a contract asset (D92)
  *   OB21 a booked header refuses its frozen columns through the entity, naming the field, and still
- *        saves an unfrozen one (golive #262)
+ *        saves an unfrozen one
  *   OB22 the database refuses a booked header's OrderDate change, however it is reached (51013)
  *   OB23 the database refuses a booked order leaving Confirmed (51014)
  *   OB24 the database refuses a booked line's CompanyID change (51003)
  *   OB25 the database refuses clearing a booked line's JournalEntryID (51008, #262)
  *   OB26 the database refuses re-pointing a booked line at another journal entry (51008, #262)
  *   OB27 a draft line for a product this process never cached (written by raw SQL, so no entity
- *        event) saves with the product's company instead of failing on a null CompanyID (golive #301)
- *   OB28 …and an order of such a product confirms and books under the product's company (golive #301)
+ *        event) saves with the product's company instead of failing on a null CompanyID
+ *   OB28 …and an order of such a product confirms and books under the product's company
  *   OB29 a taxed order saved as a draft and then confirmed books balanced entries whose receivable is
  *        the order's gross, with one set of tax rows per line (#484)
  *   OB30 …and keeps one price breakdown per line, not one per save
  *   OB31 a paid line beside a line at its $0 catalog price is refused at the confirm checklist and by
- *        the save, before journal booking, naming the line once (golive #328)
+ *        the save, before journal booking, naming the line once
  *   OB32 a checkout order is not held by that rule; the same lines entered by hand are
  *   OB33 a draft order deleted as one record takes its lines, their dimension tags, choices and price
  *        components, and a bundle's component lines (#843, #1247)
@@ -151,7 +151,7 @@ async function lineEntries(ctx: IntegrationCheckContext, orderID: string) {
 
 /**
  * A product written the way a catalog loader or another process writes one: a raw INSERT, which
- * fires no entity event, so this process's `OrdersEngine` never hears of it (golive #301). Copies
+ * fires no entity event, so this process's `OrdersEngine` never hears of it. Copies
  * the classification of `like` so booking resolves the same GL accounts, and its status and availability
  * window so the sellability check treats it as `like` (the column default is Draft), and adds NO price row.
  */
@@ -859,7 +859,7 @@ export const OrderBookingChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // golive #187, both halves in one check. The order save takes line persistence over
+                // tracking issue, both halves in one check. The order save takes line persistence over
                 // from MJ's standard collection pass, and that pass is what issues the queued
                 // deletes. Without them the removed row stays on disk holding LineNumber 1 — which
                 // makes the replacement's insert violate UQ_OrderLine_OrderHeader_LineNumber, and
@@ -1048,7 +1048,7 @@ export const OrderBookingChecks: NamedCheck[] = [
             InRolledBackTransaction(ctx, async () => {
                 // The entity refuses FIRST so the user reads which field and why. The trigger behind
                 // it (OB22) is the backstop, but a trigger rollback under the CRUD procedure's
-                // INSERT-EXEC names neither the column nor the rule (golive #262).
+                // INSERT-EXEC names neither the column nor the rule.
                 const f = Fx();
                 const sale = await ConfirmOrder(ctx.User, {
                     CompanyID: f.CoA.ID,
@@ -1149,7 +1149,7 @@ export const OrderBookingChecks: NamedCheck[] = [
     },
     {
         Id: 'order-booking.OB27',
-        Name: "OB27: a draft line for a product the engine never cached saves with the product's company (golive #301)",
+        Name: "OB27: a draft line for a product the engine never cached saves with the product's company",
         RequiresMutation: true,
         Fn: async (ctx) =>
             withUncachedProduct(ctx, async () => {
@@ -1175,7 +1175,7 @@ export const OrderBookingChecks: NamedCheck[] = [
     },
     {
         Id: 'order-booking.OB28',
-        Name: "OB28: an order of a product the engine never cached confirms and books under the product's company (golive #301)",
+        Name: "OB28: an order of a product the engine never cached confirms and books under the product's company",
         RequiresMutation: true,
         Fn: async (ctx) =>
             withUncachedProduct(ctx, async () => {
@@ -1324,7 +1324,7 @@ export const OrderBookingChecks: NamedCheck[] = [
             InRolledBackTransaction(ctx, async () => {
                 // A negotiated-price product sits in the catalog at 0, and the person entering the
                 // order must type the price. Left at 0, the deferred line used to reach accounting,
-                // which refused a $0 release for every month of its term (bc-aidp-next-golive#328).
+                // which refused a $0 release for every month of its term.
                 const f = Fx();
                 await CreateProductPrice(ctx, f.Products.WidgetA, 100);
                 await CreateProductPrice(ctx, f.Products.DeferredA, 0);
@@ -1420,7 +1420,7 @@ export const OrderBookingChecks: NamedCheck[] = [
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
-                // AIDP production, ORD-004906: deleting an order from the Orders form deleted each line
+                // Production regression: deleting an order from the Orders form deleted each line
                 // on its own, and the first failed on FK_OrderLineDimension_OrderLine, because only the
                 // order's own delete cleared a line's rows.
                 const draft = await savedDraftForDelete(ctx);

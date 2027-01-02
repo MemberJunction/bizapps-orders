@@ -1,5 +1,5 @@
 /**
- * @fileoverview `Orders: Apply Refund Request Decision` — the Tasks hook for bc-aidp-next-golive#355.
+ * @fileoverview `Orders: Apply Refund Request Decision` — the Tasks hook for this workflow.
  *
  * The `ORDERS_REFUND_APPROVAL` task type names this Action as its OnComplete, OnCancel and OnReject
  * hook, so an approval decided in the Tasks inbox reaches the refund request without anyone opening the

@@ -76,8 +76,8 @@ describe('CatalogOptionFrom', () => {
         const option = CatalogOptionFrom(
             {
                 ID: 'prod-4',
-                Name: 'Sidecar Membership',
-                SKU: 'MEM-SIDECAR',
+                Name: 'Meridian Membership',
+                SKU: 'MEM-MERIDIAN',
                 ProductType: 'Membership',
                 ProductTypeID: 'type-membership',
                 Company: 'Meridian',

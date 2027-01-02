@@ -1,5 +1,5 @@
 /**
- * golive #470: revenue-band lines when the buyer has no revenue on record.
+ * tracking issue: revenue-band lines when the buyer has no revenue on record.
  *
  * A. The order screen prices every line in one pass. A second band-priced line with no band picked
  *    yet made that pass refuse the whole order, so the first line, band already picked, showed no
@@ -132,7 +132,7 @@ function ctx() {
     };
 }
 
-describe('B. Confirm accepts a band picked on the line (golive #470)', () => {
+describe('B. Confirm accepts a band picked on the line', () => {
     const picked = { ProductID: PRODUCT, OrderHeaderID: ORDER, Quantity: 1, UnitPrice: 52500, ProductPriceID: B200 };
 
     it('reads the picked band as the engine price instead of refusing', async () => {
@@ -145,14 +145,14 @@ describe('B. Confirm accepts a band picked on the line (golive #470)', () => {
         await expect(ResolveLinePriceStanding(typed, providerOf(BANDS), user)).rejects.toBeInstanceOf(RevenueBandRequiredError);
     });
 
-    // golive #509: a negotiated price against a picked band keeps the band as the list-price baseline.
-    it('measures a typed price below the picked band against that band’s list price (golive #509)', async () => {
+    // tracking issue: a negotiated price against a picked band keeps the band as the list-price baseline.
+    it('measures a typed price below the picked band against that band’s list price', async () => {
         const discounted = { ...picked, UnitPrice: 40000 };
         const standing = await ResolveLinePriceStanding(discounted, providerOf(BANDS), user);
         expect(standing).toEqual({ EngineUnitPrice: 52500, IsEnginePrice: false, IsNamedListPick: false });
     });
 
-    it('measures a typed price above the picked band against that band’s list price (golive #509)', async () => {
+    it('measures a typed price above the picked band against that band’s list price', async () => {
         const premium = { ...picked, UnitPrice: 60000 };
         const standing = await ResolveLinePriceStanding(premium, providerOf(BANDS), user);
         expect(standing).toEqual({ EngineUnitPrice: 52500, IsEnginePrice: false, IsNamedListPick: false });
@@ -168,7 +168,7 @@ describe('B. Confirm accepts a band picked on the line (golive #470)', () => {
         expect(PickedUndecidedBand({ UnitPrice: 1, ProductPriceID: B200 }, applicable)).toBeNull();
     });
 
-    it('ReferencedUndecidedBand matches an undecided band regardless of UnitPrice (golive #509)', () => {
+    it('ReferencedUndecidedBand matches an undecided band regardless of UnitPrice', () => {
         const applicable = [
             { ID: B200, UnitPrice: 52500, BandUndecided: true },
             { ID: 'named', UnitPrice: 9000 },
@@ -179,7 +179,7 @@ describe('B. Confirm accepts a band picked on the line (golive #470)', () => {
     });
 });
 
-describe('the band dropdown is sorted by lower edge (golive #470)', () => {
+describe('the band dropdown is sorted by lower edge', () => {
     it('lists bands from the lowest lower edge up', async () => {
         const listed = await ListApplicablePrices(ctx(), providerOf(BANDS), user);
         expect(listed.map((p) => p.Name)).toEqual(['$2M-$5M', '$5M-$10M', '$60M-$100M', '$200M+']);
@@ -197,7 +197,7 @@ describe('the band dropdown is sorted by lower edge (golive #470)', () => {
     });
 });
 
-describe('A. One unpicked band line does not unprice the order (golive #470)', () => {
+describe('A. One unpicked band line does not unprice the order', () => {
     type Pass = {
         ctx: Record<string, unknown>;
         out: { LineErrors: Map<unknown, string>; EngineDefaults: Map<unknown, unknown>; PriceComponents: Map<unknown, unknown> };

@@ -95,7 +95,7 @@ const REQUIRED: Record<string, RegExp[]> = {
         // The outer view must read the CodeGen base view, never the table directly. Reaching past it
         // is how a column added by a later regeneration silently stops being exposed.
         references('vwOrderHeadersGenerated'),
-        // The business day, not the UTC day (bc-aidp-next-golive#168). This function is the whole
+        // The business day, not the UTC day. This function is the whole
         // fix: it is the only thing in the body that knows a day boundary is a business question.
         references('fnBusinessToday'),
         // NextDueDate is an aggregate over the payment schedule. Read something else and the column

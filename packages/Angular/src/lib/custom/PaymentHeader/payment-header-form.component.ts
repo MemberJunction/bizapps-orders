@@ -115,7 +115,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
     public LineAllocations: Record<string, number> = {};
     public ExpandedOrderIDs = new Set<string>();
 
-    // ── Applied Lines for Captured Payments (golive #342) ────────────────────
+    // ── Applied Lines for Captured Payments ────────────────────
     public AppliedLines: PaymentAppliedLine[] = [];
     public LoadingAppliedLines = false;
     public AppliedLinesError: string | null = null;
@@ -681,7 +681,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
 
     /**
      * Fill Receiving Company from the allocated orders when they all belong to one company
-     * (golive #283). A value the user picked is left alone; a value this method filled follows the
+     *. A value the user picked is left alone; a value this method filled follows the
      * allocations and is cleared when they span several companies, because which company's bank
      * received the money is then a choice, not something the orders can answer.
      */
@@ -996,7 +996,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
     /**
      * The order's balance after this payment. Negative when over-applied: a negative balance IS
      * the customer's credit (see `panels/allocation-math.ts`), so clamping it to zero hid the
-     * credit the capture would create (golive #283).
+     * credit the capture would create.
      */
     public CalculateLeavesBalance(order: mjBizAppsOrdersOrderHeaderEntity): number {
         const baseBal = order.Balance ?? order.TotalGross ?? 0;
@@ -1020,7 +1020,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
     }
 
     /**
-     * Whole business days past the due date (golive #341). Both sides are calendar days: the due
+     * Whole business days past the due date. Both sides are calendar days: the due
      * date is a DATE column and `Today()` is the business day, so an evening in Chicago, when the
      * UTC clock has rolled to tomorrow, does not count a day early.
      */
@@ -1206,7 +1206,7 @@ export class BizAppsPaymentHeaderFormComponent extends mjBizAppsOrdersPaymentHea
     // ── Applied Lines (Captured Payments) ───────────────────────────────────
 
     /**
-     * What a captured payment was applied to, read from its saved Payment Lines (golive #342).
+     * What a captured payment was applied to, read from its saved Payment Lines.
      *
      * The allocation workbench reads open orders, and a captured payment's orders are usually paid
      * now, so it showed no orders and a "remaining to allocate" message about money already booked.

@@ -50,8 +50,8 @@ declare const process: { env: Record<string, string | undefined> };
 /**
  * How a `CredentialsRef` becomes actual secrets.
  *
- * The default treats the ref as an environment-variable PREFIX, so `STRIPE_BLUECYPRESS` reads
- * `STRIPE_BLUECYPRESS_API_KEY` and `STRIPE_BLUECYPRESS_WEBHOOK_SECRET`. Prefixed rather than a single
+ * The default treats the ref as an environment-variable PREFIX, so `STRIPE_NORTHSTAR` reads
+ * `STRIPE_NORTHSTAR_API_KEY` and `STRIPE_NORTHSTAR_WEBHOOK_SECRET`. Prefixed rather than a single
  * variable because one deployment routinely holds several configured accounts — a live one and a test
  * one at minimum — and they need separate keys.
  */
@@ -69,8 +69,8 @@ export class BaseSecretResolver {
 /**
  * The default: `CredentialsRef` is an environment-variable PREFIX.
  *
- * `STRIPE_BLUECYPRESS` reads `STRIPE_BLUECYPRESS_API_KEY` and `STRIPE_BLUECYPRESS_WEBHOOK_SECRET`,
- * plus `STRIPE_BLUECYPRESS_PUBLISHABLE_KEY` — the browser's key, not secret, but it belongs to the same
+ * `STRIPE_NORTHSTAR` reads `STRIPE_NORTHSTAR_API_KEY` and `STRIPE_NORTHSTAR_WEBHOOK_SECRET`,
+ * plus `STRIPE_NORTHSTAR_PUBLISHABLE_KEY` — the browser's key, not secret, but it belongs to the same
  * account, so it is found the same way. Prefixed rather than a single variable because one deployment routinely holds several configured
  * accounts — a live one and a test one at minimum — and they need separate keys.
  *
@@ -251,7 +251,7 @@ interface ProviderTypeFlags {
  * The type's `Code` and capability flags.
  *
  * The provider view carries the type's NAME as a related field, and name is not key — a deployment may
- * rename 'Stripe' to 'Stripe (Blue Cypress)' and the ClassFactory key must not move with it. So the
+ * rename 'Stripe' to 'Stripe (Northstar)' and the ClassFactory key must not move with it. So the
  * type row is read for its `Code`.
  */
 async function resolveTypeCode(

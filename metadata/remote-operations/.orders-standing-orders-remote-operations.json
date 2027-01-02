@@ -1,0 +1,71 @@
+[
+  {
+    "fields": {
+      "Name": "Run Standing Orders",
+      "OperationKey": "Orders.RunStandingOrders",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Evaluates active standing orders, qualifies newest unreleased editions, groups by customer/address/payment mode, prices with engine, and places or holds orders.",
+      "InputTypeName": "OrdersRunStandingOrdersInput",
+      "InputTypeDefinition": "@file:types/orders-run-standing-orders.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersRunStandingOrdersOutput",
+      "OutputTypeDefinition": "@file:types/orders-run-standing-orders.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "LongRunning",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "BBC17870-DB68-4EC9-8560-729512760105"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Resolve Standing Order Hold",
+      "OperationKey": "Orders.ResolveStandingOrderHold",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Resolves Held StandingOrderFulfillment rows by retrying charge/pricing, skipping, or cancelling.",
+      "InputTypeName": "OrdersResolveStandingOrderHoldInput",
+      "InputTypeDefinition": "@file:types/orders-resolve-standing-order-hold.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersResolveStandingOrderHoldOutput",
+      "OutputTypeDefinition": "@file:types/orders-resolve-standing-order-hold.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "F6229509-E956-4182-87F3-6E3D2E3B973B"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Pause Standing Orders For Signal",
+      "OperationKey": "Orders.PauseStandingOrdersForSignal",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Order Lifecycle",
+      "Description": "Idempotent CRM signal hook that pauses active standing orders for a party and creates linked ORDERS_STANDING_ORDER_REVIEW Tasks.",
+      "InputTypeName": "OrdersPauseStandingOrdersForSignalInput",
+      "InputTypeDefinition": "@file:types/orders-pause-standing-orders-for-signal.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "OrdersPauseStandingOrdersForSignalOutput",
+      "OutputTypeDefinition": "@file:types/orders-pause-standing-orders-for-signal.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiredScope": "orders:write",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "011BB908-A4D7-41FD-8530-CB40FD59DE82"
+    }
+  }
+]

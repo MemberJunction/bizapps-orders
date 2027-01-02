@@ -1,6 +1,6 @@
 /**
  * `Orders.ReplacePaymentSchedule` — set an order's payment schedule to a supplied list of rows
- * (golive #290).
+ *.
  *
  * Sales calls it when a deal closes Won, to put the deal's schedule on the deal's order, and again
  * whenever a won deal's schedule is edited. Orders owns the schedule table, so the rows are written
@@ -116,14 +116,14 @@ export class ReplacePaymentScheduleOperation extends OrdersReplacePaymentSchedul
 
         // The rows must add up to the lines before anything bills from them: at confirm, and from then on.
         // On a draft or quoted order the lines are still moving, so a schedule that does not add up yet is
-        // saved with a warning; confirm runs the same check and refuses (golive #507).
+        // saved with a warning; confirm runs the same check and refuses.
         const shortfalls = ScheduleShortfalls(plan.Final, lines, order.CompanyID);
         const draft = order.Status === 'Draft' || order.Status === 'Quoted';
         if (shortfalls.length && !draft) {
             return empty({ ...echo, Code: 'TIE_FAILED', Message: ExplainShortfalls(order.OrderNumber, shortfalls) });
         }
 
-        // Line allocations (golive #505): each allocated instalment adds up, and no line is over-allocated.
+        // Line allocations: each allocated instalment adds up, and no line is over-allocated.
         const finalRows: AllocationRow[] = plan.Final.map((r, i) => ({
             ID: r.ID ?? `new-${i}`,
             CompanyID: r.CompanyID,

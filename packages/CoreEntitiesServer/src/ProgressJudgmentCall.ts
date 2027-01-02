@@ -1,6 +1,6 @@
 /**
  * `PROGRESS_JUDGMENT_CALL` — the finance exception an attestation raises when it is the kind of
- * number a second person should look at (golive #279, type 1).
+ * number a second person should look at.
  *
  * NOTHING HERE BLOCKS POSTING. The observation posts, its catch-up entry posts, and the observation
  * also lands on accounting's review list. Three things make an observation a judgment call, and

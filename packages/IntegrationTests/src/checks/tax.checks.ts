@@ -364,7 +364,7 @@ export const TaxChecks: NamedCheck[] = [
         await addPrice(ctx, f.Products.WidgetA, 100);
         await addPrice(ctx, f.Products.WidgetB, 100);
         await setTaxability(ctx, { productID: f.Products.WidgetA, productTaxCategory: "Reduced" });
-        // The case Amith raised: a non-profit exempt on ONE product category but not another.
+        // Tax-exemption case: a non-profit exempt on ONE product category but not another.
         // Category named 'Reduced' only because accounting's CHECK constraint enumerates five values;
         // the mechanism is category scoping, whatever the categories end up being called.
         await addExemption(ctx, {

@@ -64,7 +64,7 @@ function money(v: number): number {
 /**
  * Month arithmetic in UTC. Service periods are calendar days that arrive as UTC midnight (SQL `DATE`
  * columns, `YYYY-MM-DD` strings); local-time arithmetic put them on the previous evening west of
- * Greenwich, so a 2026-07-01 to 2026-12-31 window counted 7 months and a one-month term 2 (golive #338).
+ * Greenwich, so a 2026-07-01 to 2026-12-31 window counted 7 months and a one-month term 2.
  */
 function addMonths(d: Date, n: number): Date {
     const r = new Date(d.getTime());
@@ -178,7 +178,7 @@ export class AllBackEndDriver extends RevenueRecognitionDriver {
  * One observation, as the driver sees it: the three measurement columns of the row it came from.
  *
  * TAKEN FROM THE GENERATED ENTITY rather than restated. A hand-written interface mirroring entity
- * columns is an MJ anti-pattern (Amith): it compiles happily after the schema moves underneath it,
+ * columns is an MJ anti-pattern: it compiles happily after the schema moves underneath it,
  * so the first sign of drift is a wrong number rather than a build error. `Pick` keeps the
  * compiler's opinion authoritative — rename or retype one of these columns and every driver that
  * reads it stops building.

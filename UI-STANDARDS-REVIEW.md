@@ -1,7 +1,7 @@
 # Orders UI — MJ standards review
 
 Findings from converting the Orders UI to MJ components/tokens (2026-08-03), and the
-items that need a decision rather than a fix. Amith's UX design is the spec throughout —
+items that need a decision rather than a fix. The approved UX design is the spec throughout —
 nothing here changes a flow, a control or product copy.
 
 ## Two root causes, both "the CSS was never there"
@@ -10,7 +10,7 @@ nothing here changes a flow, a control or product copy.
 
 `orders-kit.css` (32 KB, the whole component kit) was **never loaded by a real MJ
 Explorer**. It was `@import`ed by `mockups/assets/app.css` and by this repo's own
-`apps/MJExplorer/src/styles.scss` harness — so mockups and Amith's local harness looked
+`apps/MJExplorer/src/styles.scss` harness — so mockups and the local dev harness looked
 right while the actual app rendered as unstyled text: no cards, no chrome, overlapping
 footers. `ngc` only ships stylesheets a component references, and nothing referenced it.
 
@@ -32,9 +32,9 @@ ships. The markup referenced those classes **267 times** and every one resolved 
 nothing: every caption rendered at full body size in full-strength ink, and every `.row`
 collapsed from a flex row to a block stack.
 
-This is why Amith's mockups look right and the shipped app looked flat — the mockups
+This is why the mockups look right and the shipped app looked flat — the mockups
 carried a typography layer the app simply did not have. **Ported verbatim** into the kit
-(the px sizes are his values, kept as-is; the design is the spec).
+(the px sizes are the spec values, kept as-is; the design is the spec).
 
 Three smaller instances of the same thing, also fixed: 51 `mjo-*__note` captions across
 14 hooks had **no rule anywhere**, so each sat flush against the element above it; the
@@ -122,7 +122,7 @@ the decision table.
 | Aging legend wrap | single `gap` shorthand left wrapped rows tighter than the note below, reading as two unrelated pairs |
 | 3 more rationale captions | Payments ×2 and Customer A/R — the Payments/Receivables/Catalog sections were unreachable during the first pass |
 
-## Decisions — RULED by Marcelo 2026-08-03
+## Decisions — RULED 2026-08-03
 
 | # | Ruling | Status |
 |---|---|---|
@@ -168,7 +168,7 @@ it is the layering worked example.
 | 6 | ~~§16 duplicated in the mockups~~ | **DONE** — removed the 43-line duplicate from `mockups/assets/app.css`, which already `@import`s the kit, leaving one definition in the file both consumers share. |
 | 10 | **Global `@media print` hides MJ chrome** | The kit's print block does `.mj-page-header { display:none !important }`. Now that the kit is global, printing **any** Explorer page — not just an Orders invoice — would hide MJ's header. Needs scoping to the orders document, but the right scope depends on the intended print surface, so I left it. |
 | 11 | **Retire the global sheet** | The real fix behind items 2–4: move the ~40 duplicate rule families onto MJ components and the domain ones into the components that render them, so no global sheet (and no `ViewEncapsulation.None`, and no prefix collisions) is needed. This is the "bring it in line with MJ" work — sizeable, and worth planning rather than improvising. |
-| 7 | **Font sizes are px, not tokens** | `.small` is `11.5px` and `.tiny` `10.5px` — Amith's values, ported verbatim. MJ's nearest are `--mj-text-xs` (12px) / no 10.5 equivalent. The CI gate only covers colour, so this is not a violation, but snapping to tokens would shift every caption in the app. Your call. |
+| 7 | **Font sizes are px, not tokens** | `.small` is `11.5px` and `.tiny` `10.5px` — spec values, ported verbatim. MJ's nearest are `--mj-text-xs` (12px) / no 10.5 equivalent. The CI gate only covers colour, so this is not a violation, but snapping to tokens would shift every caption in the app. Your call. |
 | 8 | **4 explanatory banners kept** | "Why this cannot double-bill", "The catalog is the behaviour root", "Orders held only by fulfillment", holder-vs-beneficiary. Unlike the rationale copy I removed, these explain **system behaviour** a finance user needs, not design decisions — so I left them. They are wordy; trimming them is a product-copy call, which is yours. |
 | 9 | **Day-bars chart has no value labels** | With the demo data one day holds all $1,000, so it renders as a large unlabelled block. The component itself is sound (axis, zero-ticks, hover titles, aria). The app's own aging bar states *"every segment carries its amount"* — applying that here would be consistent, but it is a design change, not a defect fix. |
 

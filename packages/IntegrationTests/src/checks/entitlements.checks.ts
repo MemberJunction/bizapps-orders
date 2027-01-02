@@ -152,7 +152,7 @@ async function buyWidget(ctx: IntegrationCheckContext, quantity = 1, over: Recor
   return order;
 }
 
-// ─── Payment-gated access (bc-aidp-next-golive#223) ─────────────────────────────────────────────
+// ─── Payment-gated access ─────────────────────────────────────────────
 
 interface GateRow {
   ID: string;

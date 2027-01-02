@@ -1,0 +1,24 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "ORD-49 - Shipping Engine",
+    "Description": "Shipping Engine against a real database (SH1-SH8): 3-box partial ship-and-deliver advances OrderLine to Fulfilled with ZERO journal entries (D15), duplicate webhook delivery is idempotent, pre-pickup cancel voids label, AlreadyTendered raises linked ORDERS_SHIPMENT_EXCEPTION Task via Task Links, expired credentials and live/sandbox environment mismatches are refused, weekly throttle caps labels, and manual tracking records events.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "SH1-SH8 validate shipping lifecycle, zero JEs, webhook dedup, cancel/AlreadyTendered Task Links, credential expiry and environment guards, weekly throttling, and manual tracking."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "checks": [
+        {
+          "type": "shipping"
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "F0490001-1B2C-4D3E-8F4A-5B6C7D8E9F02"
+  }
+}

@@ -2,7 +2,7 @@
   {
     "_comments": [
       "PriceOverrideReason is required when PriceOverridden is set: the order line's own validation",
-      "refuses a flagged line with no reason (bc-aidp-next-golive#253). The column itself stays",
+      "refuses a flagged line with no reason. The column itself stays",
       "nullable — lines converted from the previous system carry overridden prices with no reason",
       "and must stay loadable. AutoUpdateDescription is off so CodeGen does not restore the column's",
       "extended-property text, which still calls the note optional."

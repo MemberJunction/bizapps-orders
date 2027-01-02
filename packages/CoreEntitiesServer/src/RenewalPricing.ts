@@ -8,7 +8,7 @@
  * would be the one that drifted, and the drift would show up as a renewal priced differently from
  * its preview.
  *
- * The rule itself is `PriceRenewal` in orders-entities (golive #304): the prior term's undiscounted
+ * The rule itself is `PriceRenewal` in orders-entities: the prior term's undiscounted
  * price, or a successor's list price, plus the annual increase when the new term crosses an
  * anniversary. This module gathers that rule's inputs: the line that bought the expiring term, the
  * successor chain, the increase ladder (subscription → product → category → company), the list
@@ -77,7 +77,7 @@ export interface RenewalSubjectRow {
     TermQuantity: number;
     OrderLineID: string;
     /**
-     * The start of the earliest term on this subscription that `OrderLineID` bought (golive #478):
+     * The start of the earliest term on this subscription that `OrderLineID` bought:
      * where the price being renewed began. Differs from `TermStartDate` only when the line bought
      * several terms. Null reads as `TermStartDate`. Required, so a selection that forgets it does
      * not compile into the old reading; select it with {@link LineFirstTermStartSql}.
@@ -102,7 +102,7 @@ export interface RenewalSourceLineRow {
     DiscountPct: number | null;
     PriceOverridden: boolean;
     ProductPriceID: string | null;
-    /** The coverage the line bought, start of its first term to end of its last (golive #338). */
+    /** The coverage the line bought, start of its first term to end of its last. */
     ServicePeriodStart: string | null;
     ServicePeriodEnd: string | null;
 }
@@ -136,10 +136,10 @@ export interface PricedRenewal {
     Price: RenewalPrice;
     /**
      * The months the prior line's price covered, when that line was longer than the renewal term and
-     * its price was cut to the term's share (golive #338, golive #468); null otherwise.
+     * its price was cut to the term's share; null otherwise.
      */
     PriorLineMonths: number | null;
-    /** How the prior line's length compares with the renewal term (golive #468). */
+    /** How the prior line's length compares with the renewal term. */
     PriorLineScale: PriorLineScale;
     /** The prior line's unit price as it stood, before any cut to the renewal term's share. */
     PriorUnitPrice: number;
@@ -247,7 +247,7 @@ export class RenewalPricer {
     ) {}
 
     /**
-     * What the renewal line is written with: product, quantity and price (golive #304).
+     * What the renewal line is written with: product, quantity and price.
      *
      * Read-only, so a preview and a worklist run it too. Throws with a reason a person can act on
      * when the renewal cannot be priced; the caller reports that reason on the row.
@@ -289,7 +289,7 @@ export class RenewalPricer {
             Company: await this.loadCompanyIncrease(due.CompanyID),
         });
 
-        // From where the price began, not where the last term on the line began (golive #478).
+        // From where the price began, not where the last term on the line began.
         const applyIncrease = RenewalCrossesAnniversary(
             due.SubscriptionStartDate,
             RenewalPriceStart(due.TermStartDate, due.LineFirstTermStartDate),
@@ -402,7 +402,7 @@ export class RenewalPricer {
 
     /**
      * The months the source line's price covers: its service period, which the confirm sets to the
-     * whole coverage when the line bought several terms (golive #338). A line stating no period reads
+     * whole coverage when the line bought several terms. A line stating no period reads
      * as the expiring term it bought. Null when neither is a usable span.
      */
     private priorLineMonths(due: RenewalSubjectRow, source: RenewalSourceLineRow): number | null {
@@ -415,7 +415,7 @@ export class RenewalPricer {
 
     /**
      * The months the renewal buys: the term the confirm will decide when that is known here, else the
-     * subscription type's term length (golive #468).
+     * subscription type's term length.
      */
     private renewalTermMonths(due: RenewalSubjectRow, term: { Start: string; End: string } | null): number {
         if (term) {
@@ -594,7 +594,7 @@ export class RenewalPricer {
      * that order's date, or as of `asOf` when given. Null when no rule prices the product.
      *
      * A price typed against a revenue band the rep picked, for a buyer with no revenue on record, has
-     * that band's price as its list price, as at confirm (golive #509). A band retired since the sale
+     * that band's price as its list price, as at confirm. A band retired since the sale
      * gives no list price, so null: the subscription renews at the price the customer agreed to. A line
      * naming no band still throws, as does a successor product, which nobody has picked a band on.
      */

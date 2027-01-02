@@ -263,7 +263,7 @@ export function DescribeRevenueLadderIssue(issue: RevenueLadderIssue): string {
 
 /**
  * Edges the band editor proposes for a new ladder, in USD. Ten bands from "Under $2M" to "$250M+":
- * the ladder AIDP Next's price book uses across its offerings. A default for the editor's setup
+ * a standard ten-tier ladder across offerings. A default for the editor's setup
  * form, not a rule: the person edits the edges before any row is written.
  */
 export const DEFAULT_REVENUE_BAND_EDGES: readonly number[] = [

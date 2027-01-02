@@ -1,8 +1,8 @@
 /**
  * @fileoverview What choosing a price on an order line WRITES, and what it means — with no screen.
  *
- * The decisions behind the order line's price picker (golive #194, #253) used to live inside the
- * order lines editor. The deal line editor in bizapps-sales needs the same picker (golive #270), and
+ * The decisions behind the order line's price picker used to live inside the
+ * order lines editor. The deal line editor in bizapps-sales needs the same picker, and
  * a second copy of these rules would be a second answer to "is this line overridden?" that could
  * drift from the first. They sit here, on the entity layer, because every one of them is decidable
  * from the line and the engine's default alone — a script could make the same pick with the same
@@ -20,7 +20,7 @@ import { isEnginePrice, moneyEqual } from './priceOverride.js';
 /**
  * The picker's option values that are not ProductPrice ids.
  *
- * `Default` used to be the empty string, and that is what golive #253 item 1 was: a `<select>`
+ * `Default` used to be the empty string, and that is what tracking issue item 1 was: a `<select>`
  * whose bound value names an option that is not in the DOM yet falls back to its first option, and
  * an option whose value is `""` is indistinguishable from "nothing selected". The DOM then showed
  * Default while the component believed the line was on a custom amount, so choosing Default fired
@@ -46,7 +46,7 @@ const uuidKey = (id: string | null | undefined): string => (id ?? '').trim().toL
  *
  * The flag settles it when set. Otherwise a dirty price counts only when it differs from the
  * engine default — a saved line put back on its default carries a changed value that is not an
- * override, and saying "overridden" of it is the false statement golive #253 item 2 reported.
+ * override, and saying "overridden" of it is the false statement tracking issue item 2 reported.
  */
 export function IsLinePriceOverridden(
     line: mjBizAppsOrdersOrderLineEntity,
@@ -67,7 +67,7 @@ function isFlaggedOverridden(line: mjBizAppsOrdersOrderLineEntity): boolean {
 /**
  * The undecided revenue band `line.ProductPriceID` names, or null when the engine chose a price or
  * the line does not name an undecided band. Unlike {@link IsLineOnUndecidedBand}, this still returns
- * the band when `UnitPrice` has been overridden to a different amount (golive #509).
+ * the band when `UnitPrice` has been overridden to a different amount.
  */
 export function UndecidedBandOnLine(
     line: Pick<mjBizAppsOrdersOrderLineEntity, 'ProductPriceID'>,
@@ -129,7 +129,7 @@ export function IsProductReplacedWithoutPriceEdit(line: mjBizAppsOrdersOrderLine
  * edited, or any positive stored price, is held. A saved line carrying a price therefore shows what
  * it books, whether the price was typed as an override, written through the API, carried in by a
  * conversion, apportioned from a bundle, or resolved from a rule that has since changed. Re-resolving
- * such a line on screen is what golive #275 was: the screen showed today's rules price as the line
+ * such a line on screen is what tracking issue was: the screen showed today's rules price as the line
  * total while the stored line and its journal entry carried the stored one.
  *
  * The rules' answer for a held line is still reported as the engine default, which is what the
@@ -145,7 +145,7 @@ export function StatedLineUnitPrice(line: mjBizAppsOrdersOrderLineEntity): numbe
 }
 
 /**
- * The named rules a picker offers BESIDES the default (golive #253 item 3).
+ * The named rules a picker offers BESIDES the default.
  *
  * The rule the engine already chose is not listed: the Default row is that rule, named and priced,
  * and a second option that means the same thing is what made the picker ambiguous. A product with
@@ -166,7 +166,7 @@ export function NamedPricesBesideDefault(
  * An unsaved line always can: its baseline is "unpriced" and the engine fills it at save. A saved
  * line's baseline is whatever was stored — possibly the override itself — so it can only be put
  * back on the default once the pricing pass has said what that default IS. A line off the price of the
- * revenue band it names has that price to go back to (golive #509), which is known whenever
+ * revenue band it names has that price to go back to, which is known whenever
  * `applicable` still offers the band.
  */
 export function CanRestoreLineDefault(
@@ -179,7 +179,7 @@ export function CanRestoreLineDefault(
 
 /**
  * The undecided revenue band whose price "back to default" means for this line, since the rules could
- * not choose one (golive #509); null when the line names no such band or is already at its price. The
+ * not choose one; null when the line names no such band or is already at its price. The
  * line is off that price because someone typed another, or because the band was repriced after the line
  * was saved.
  */
@@ -199,7 +199,7 @@ export function BandToRestore(
  * is cleared because the price is no longer a deviation, not merely hidden.
  *
  * A line off the price of the revenue band it names goes back to that price and keeps the band
- * (golive #509): the band was the rep's own choice, and the rules have no other answer for the line.
+ *: the band was the rep's own choice, and the rules have no other answer for the line.
  *
  * Returns false, and leaves the line exactly as it is, for a saved line whose default is not known:
  * clearing the flag on a price that did not change would keep the concession and erase its audit
@@ -238,7 +238,7 @@ export function RestoreLineDefault(
 
 /**
  * Put the line on a named rule. A rule that IS the engine default restates the rules rather than
- * overriding them (golive #253 item 2), so it restores instead of pinning.
+ * overriding them, so it restores instead of pinning.
  *
  * Null when the line was left alone — a restore the line could not be given yet.
  */
@@ -260,7 +260,7 @@ export function PinLineToNamedPrice(
 }
 
 /**
- * Picking a revenue band for this line must keep the price it carries (golive #509). The band says what
+ * Picking a revenue band for this line must keep the price it carries. The band says what
  * list price the line is measured against; it does not change what the customer agreed to pay. So the
  * price stays when it was typed as an override, whether the line names no band, another band, or one
  * retired since, and when it was stated without the flag, as the renewal pass, an import or an API
@@ -282,7 +282,7 @@ export function KeepsPriceOnBandPick(
 
 /**
  * Confirm will refuse this line until a revenue band is picked: the buyer's revenue is unknown, and
- * the line states a price with no band to measure it against (golive #509).
+ * the line states a price with no band to measure it against.
  *
  * False for the lines the confirm gate does not price: a bundle component, whose price is its share of
  * the bundle; a reversal, whose price is the origin line's; and a renewal still at the price the
@@ -325,11 +325,11 @@ export function AttachBandToOverriddenLine(
 
 /**
  * Put the line on a typed unit price. Typing the default back in is a return to the rules, not an
- * override of them (golive #253 item 2) — through {@link RestoreLineDefault}, because on a saved
+ * override of them — through {@link RestoreLineDefault}, because on a saved
  * line the baseline is the stored override, and undoing the edit would keep the old price while
  * dropping its flag and reason.
  *
- * When the line already carries an undecided revenue band (`applicable` supplied, golive #509),
+ * When the line already carries an undecided revenue band (`applicable` supplied),
  * the band stays on `ProductPriceID` so it continues to supply the list price at confirm time;
  * typing that band's own price back clears the override flag and reason while keeping the band.
  *
@@ -371,7 +371,7 @@ export function LinePriceOverrideReason(line: mjBizAppsOrdersOrderLineEntity): s
 }
 
 /**
- * True while the line is overridden and nobody has said why (golive #253 item 4). The server
+ * True while the line is overridden and nobody has said why. The server
  * refuses the save on the same rule, so a screen that lets the user close the picker anyway only
  * postpones the refusal.
  */

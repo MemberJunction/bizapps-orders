@@ -111,8 +111,19 @@ import {
     LoadAccessOverrideOperations,
     LoadEntitlementAccessOverrideEntityServer,
     ConfigureRenewalPaymentLinks,
+    LoadFedExShippingProvider,
+    LoadUPSShippingProvider,
+    LoadUSPSShippingProvider,
+    LoadDHLExpressShippingProvider,
+    LoadEasyPostShippingProvider,
+    LoadManualShippingProvider,
+    LoadShippingEntityServers,
+    LoadShippingOperations,
+    LoadStandingOrderEntityServers,
+    LoadStandingOrderOperations,
 } from '@mj-biz-apps/orders-core-entities-server';
 import { RENEWAL_LINK_SECRET_ENV_VAR } from './services/renewal-payment-link.js';
+import { LoadShippingAndStandingOrderActions } from './custom/shipping-and-standing-orders.actions.js';
 
 // The unauthenticated webhook route. Registered as a server EXTENSION rather than mounted here,
 // because it must be installed before MJServer's auth middleware — see the file for why.
@@ -120,6 +131,7 @@ import { LoadPaymentWebhookExtension } from './PaymentWebhookExtension.js';
 // The anonymous checkout edge — same pre-auth extension mechanism as the webhook.
 import { LoadCheckoutServerExtension } from './CheckoutServerExtension.js';
 import { LoadBillComWebhookExtension } from './BillComWebhookExtension.js';
+import { LoadShippingWebhookExtension } from './ShippingWebhookExtension.js';
 
 // Import generated GraphQL resolvers
 import './generated/generated.js';
@@ -133,6 +145,14 @@ export { PaymentWebhookExtension, LoadPaymentWebhookExtension } from './PaymentW
 export { CheckoutServerExtension, LoadCheckoutServerExtension } from './CheckoutServerExtension.js';
 export { renderCheckoutPageIslandScript, type CheckoutPageIslandScriptOptions } from './checkout-page-island.js';
 export { BillComWebhookExtension, LoadBillComWebhookExtension, HandleBillComWebhook } from './BillComWebhookExtension.js';
+export { ShippingWebhookExtension, LoadShippingWebhookExtension } from './ShippingWebhookExtension.js';
+export {
+    OrdersRetryShipmentLabelsAction,
+    OrdersPollShipmentTrackingAction,
+    OrdersRunStandingOrdersAction,
+    OrdersPauseStandingOrdersForSignalAction,
+    LoadShippingAndStandingOrderActions,
+} from './custom/shipping-and-standing-orders.actions.js';
 export { MJ_SERVER_EXTENSIONS } from './server-extensions-manifest.js';
 
 import { fileURLToPath } from 'node:url';
@@ -167,23 +187,23 @@ export function LoadBizAppsOrdersServer(): void {
     LoadPaymentHeaderEntityServer();  // books the cash leg on capture/refund (D18)
     LoadPaymentLineEntityServer();    // the over-application guard
     LoadRefundPaymentOperation();     // the 'Orders.RefundPayment' remote operation (D17)
-    LoadRefundRequestOperations();    // 'Orders.RequestRefund' / 'Orders.RecordRefundRequestDecision' / 'Orders.WithdrawRefundRequest' (golive #355)
+    LoadRefundRequestOperations();    // 'Orders.RequestRefund' / 'Orders.RecordRefundRequestDecision' / 'Orders.WithdrawRefundRequest'
     LoadRefundRequestEntityServer();  // a refund request is decided only through its approval task
     LoadApplyAccountCreditOperation(); // the 'Orders.ApplyAccountCredit' remote operation (D68)
     LoadPreviewPriceOperation();       // the 'Orders.PreviewPrice' dry run (D69)
     LoadPriceOrderOperation();         // 'Orders.PriceOrder' — what a whole order comes to, persisting nothing
     LoadGetOverdueWorklistOperation(); // 'Orders.GetOverdueWorklist' — overdue is computed, not stored
-    LoadGetBillingWorklistOperation(); // 'Orders.GetBillingWorklist' — instalments due with no invoice behind them (AIDP-24)
+    LoadGetBillingWorklistOperation(); // 'Orders.GetBillingWorklist' — instalments due with no invoice behind them
     LoadIssueInstalmentInvoiceOperation(); // 'Orders.IssueInstalmentInvoice' — freeze the number, stamp InvoicedAt, advance the row
-    LoadReplacePaymentScheduleOperation(); // 'Orders.ReplacePaymentSchedule' — set the schedule from a list; invoiced rows kept, tie enforced (golive #290)
-    LoadRecordProgressOperation(); // 'Orders.RecordProgress' — one attested POC observation and its catch-up entry (AIDP-26)
+    LoadReplacePaymentScheduleOperation(); // 'Orders.ReplacePaymentSchedule' — set the schedule from a list; invoiced rows kept, tie enforced
+    LoadRecordProgressOperation(); // 'Orders.RecordProgress' — one attested POC observation and its catch-up entry
     LoadGetProgressWorklistOperation(); // 'Orders.GetProgressWorklist' — open POC lines with their last observation
     LoadReplayCheckoutStepOperation(); // 'Orders.ReplayCheckoutStep' — an operator re-drives one failed post-payment checkout step (#326)
-    LoadDetectUnattestedProgressOperation(); // 'Orders.DetectUnattestedProgress' — POC lines left unattested, onto finance's review list (golive #279)
+    LoadDetectUnattestedProgressOperation(); // 'Orders.DetectUnattestedProgress' — POC lines left unattested, onto finance's review list
     LoadOrderHeaderPaymentScheduleEntityServer(); // stamps CompanyID; keeps the rollups the database's
     LoadOrderLineProgressMeasurementEntityServer(); // refuses a Posted observation the operation did not write
     LoadOrderConcessionEntityServer();     // values a concession; only a rule-role holder decides one
-    LoadOrderAdjustmentEntityServer();     // a recorded discount is neither re-authorized nor deleted by hand (golive #328)
+    LoadOrderAdjustmentEntityServer();     // a recorded discount is neither re-authorized nor deleted by hand
     LoadSubscriptionTermEntityServer();    // a booked term's dates change only through an approved extension
     LoadSubscriptionEntityServer();        // a gateway-billed subscription changes only where the gateway is told
     LoadProductPriceEntityServer();        // refuses a price rule that ties an existing one at write time (D69)
@@ -192,7 +212,7 @@ export function LoadBizAppsOrdersServer(): void {
     LoadGetPriorReturnsOperation();   // 'Orders.GetPriorReturns' — the return cap, from the rule the server refuses with
     LoadCheckCoverageOverlapOperation(); // 'Orders.CheckCoverageOverlap' — the band-overlap notice, from the rule confirm refuses with
     LoadConfirmReadinessOperation();     // 'Orders.ConfirmReadiness' — the order form's concession blockers, from the gate confirm refuses with
-    LoadExplainProductGLAccountsOperation(); // 'Orders.ExplainProductGLAccounts' — a product's GL accounts per role, from the walk confirm books through (golive#439)
+    LoadExplainProductGLAccountsOperation(); // 'Orders.ExplainProductGLAccounts' — a product's GL accounts per role, from the walk confirm books through
     LoadSubscriptionFamilyRules();       // a product's subscription family must be in the product's company
     LoadFulfillOrderLinesOperation(); // 'Orders.FulfillOrderLines' — flip lines AND close the order, one act
     LoadCapturePaymentOperation(); // 'Orders.CapturePayment' — header + allocations in ONE transaction
@@ -208,13 +228,13 @@ export function LoadBizAppsOrdersServer(): void {
     LoadGetRenewalWorklistOperation(); // 'Orders.GetRenewalWorklist' — the Renewals page: what ends in the window, what renewed, what would renew at what
     LoadSetRenewalSettingsOperation(); // 'Orders.SetRenewalSettings' — the Renewals page's bulk auto-renew / increase update: writes subscriptions only, never orders
     LoadChangeSubscriptionProductOperation(); // 'Orders.ChangeSubscriptionProduct' — the Renewals page's "Change product": corrects the subscription, never the booked order or deal
-    LoadIssueExternalInvoiceOperation();        // 'Orders.IssueExternalInvoice' — one billing unit → one Bill.com invoice, once (golive #146)
-    LoadCancelExternalInvoiceOperation();       // 'Orders.CancelExternalInvoice' — archive an unpaid rail invoice, no ledger event (golive #147)
+    LoadIssueExternalInvoiceOperation();        // 'Orders.IssueExternalInvoice' — one billing unit → one Bill.com invoice, once
+    LoadCancelExternalInvoiceOperation();       // 'Orders.CancelExternalInvoice' — archive an unpaid rail invoice, no ledger event
     LoadAdoptExternalInvoiceOperation();        // 'Orders.AdoptExternalInvoice' — resolve a claimed unit by recording the invoice the rail already holds
     LoadGetExternalInvoicingWorklistOperation(); // 'Orders.GetExternalInvoicingWorklist' — invoiceable and unsent, computed per request
     LoadSendExternalInvoicesOperation();        // 'Orders.SendExternalInvoices' — the sweep the scheduler calls
-    LoadPollExternalPaymentsOperation();        // 'Orders.PollExternalPayments' — cleared Bill.com payments, captured once (golive #148)
-    LoadDetectOverlappingSubscriptionsOperation(); // 'Orders.DetectOverlappingSubscriptions' — finance exception type 5 (golive #279)
+    LoadPollExternalPaymentsOperation();        // 'Orders.PollExternalPayments' — cleared Bill.com payments, captured once
+    LoadDetectOverlappingSubscriptionsOperation(); // 'Orders.DetectOverlappingSubscriptions' — finance exception type 5
     LoadReconcilePaymentProviderChargesOperation(); // 'Orders.ReconcilePaymentProviderCharges' — gateway charges vs payments (#477)
     LoadCreateOrderFromProviderPaymentOperation(); // 'Orders.CreateOrderFromProviderPayment' — order from an unmatched provider payment (#481)
     LoadResolveChargeExceptionOperation(); // 'Orders.ResolveChargeException' — book a charge-without-payment exception as an order and clear it (#567)
@@ -231,7 +251,7 @@ export function LoadBizAppsOrdersServer(): void {
     LoadStripeACHPaymentProvider();    // US bank debits — settles LATE, so the webhook books the cash
     LoadManualPaymentProvider();       // cheque, wire, cash — no gateway to call
     LoadStoredValuePaymentProvider();  // gift cards and account credit, one driver (D38/D68)
-    LoadBillComPaymentProvider();      // Bill.com — the AR rail; refuses every checkout verb (golive #146/#148)
+    LoadBillComPaymentProvider();      // Bill.com — the AR rail; refuses every checkout verb
     LoadHubSpotPaymentsProvider();     // HubSpot Payments — read, never charged; refuses every checkout verb (#482)
     LoadEnvironmentSecretResolver();   // the default CredentialsRef -> env lookup; replaceable
 
@@ -247,9 +267,9 @@ export function LoadBizAppsOrdersServer(): void {
     LoadSendExternalInvoicesAction();  // 'Orders.SendExternalInvoices' — the scheduler's way in to the Bill.com sweep
     LoadPollExternalPaymentsAction();  // 'Orders.PollExternalPayments' — the scheduler's way in to the Bill.com payment poll
     LoadApplyAccessOverrideDecisionAction(); // 'Orders.ApplyAccessOverrideDecision' — the Tasks inbox hook for overrides (#268)
-    LoadApplyRefundRequestDecisionAction(); // 'Orders.ApplyRefundRequestDecision' — the Tasks inbox hook for refund requests (golive #355)
-    LoadDetectOverlappingSubscriptionsAction(); // 'Orders.DetectOverlappingSubscriptions' — nightly overlap check for finance review (golive #279)
-    LoadDetectUnattestedProgressAction(); // 'Orders.DetectUnattestedProgress' — nightly unattested-progress exceptions (golive #279)
+    LoadApplyRefundRequestDecisionAction(); // 'Orders.ApplyRefundRequestDecision' — the Tasks inbox hook for refund requests
+    LoadDetectOverlappingSubscriptionsAction(); // 'Orders.DetectOverlappingSubscriptions' — nightly overlap check for finance review
+    LoadDetectUnattestedProgressAction(); // 'Orders.DetectUnattestedProgress' — nightly unattested-progress exceptions
     LoadReconcilePaymentProviderChargesAction(); // 'Orders.ReconcilePaymentProviderCharges' — nightly charge reconciliation (#477)
     LoadCheckPaymentWebhookEndpointsAction(); // 'Orders.CheckPaymentWebhookEndpoints' — webhook endpoint drift check (#477)
     LoadCreateProviderSubscriptionsAction(); // 'Orders.CreateProviderSubscriptions' — retry/backfill of gateway-billed subscriptions (option E)
@@ -260,7 +280,7 @@ export function LoadBizAppsOrdersServer(): void {
     // deliberately unhelpful failure without the anchor: `DeliveryResolver` refuses the base-class
     // fallback rather than letting "nobody registered a channel" read as "the channel refused to send".
     LoadEmailDeliveryChannel();        // 'Email' — over MJ's communication framework
-    LoadBillComInvoiceRail();          // 'BillCom' — the outbound invoice rail over the published connector (golive #146)
+    LoadBillComInvoiceRail();          // 'BillCom' — the outbound invoice rail over the published connector
     LoadHubSpotPaymentsRail();         // 'HubSpotPayments' — payments a HubSpot portal collected, read by the poll (#482)
 
     // Identity-claim drivers (guest checkout → account linking). Without these anchors the
@@ -275,4 +295,20 @@ export function LoadBizAppsOrdersServer(): void {
     LoadPaymentWebhookExtension();     // POST /webhooks/payments/:providerId, mounted before auth
     LoadCheckoutServerExtension();     // GET /checkout/:slug + POST /checkout/{initialize,draft,payment-intent,complete}, mounted before auth
     LoadBillComWebhookExtension();     // POST /webhooks/billcom/:providerId — a verified Bill.com invoice event nudges the payment poll
+    LoadShippingWebhookExtension();    // POST /webhooks/shipping/:shippingProviderAccountId — carrier tracking push webhooks
+
+    // Shipping Engine drivers, entity servers, remote operations & actions
+    LoadFedExShippingProvider();
+    LoadUPSShippingProvider();
+    LoadUSPSShippingProvider();
+    LoadDHLExpressShippingProvider();
+    LoadEasyPostShippingProvider();
+    LoadManualShippingProvider();
+    LoadShippingEntityServers();
+    LoadShippingOperations();
+
+    // Standing Orders entity servers, remote operations & actions
+    LoadStandingOrderEntityServers();
+    LoadStandingOrderOperations();
+    LoadShippingAndStandingOrderActions();
 }

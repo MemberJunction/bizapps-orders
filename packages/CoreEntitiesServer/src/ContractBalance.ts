@@ -22,7 +22,7 @@
  * future amounts not yet earned. Here Unbilled only ever arises from RULE 2: service delivered that
  * the contract does not yet allow us to bill. That is what the standard means by a contract asset,
  * and it is why this pair of rules belongs to every driver rather than to percentage-of-completion
- * alone (Andrew, #227).
+ * alone (#227).
  *
  * TWO SIGNS, TWO DIFFERENT MECHANISMS — do not conflate them.
  *
@@ -169,7 +169,7 @@ export interface ReversalPosition {
  * balance.
  *
  * This is `Dr Deferred / Cr AR` for what the customer was invoiced and has not yet consumed. Revenue
- * already recognised STAYS recognised (Andrew): unwinding the contract does not undeliver the service,
+ * already recognised STAYS recognised : unwinding the contract does not undeliver the service,
  * so the memo reaches only as far as the Deferred balance and no further.
  *
  * PRORATED BY QUANTITY against what is still left, not against what was sold. The caller reduces the
@@ -204,7 +204,7 @@ export interface DatedRelease {
 
 /**
  * What the origin has earned through `asOf` from its staged releases, net of what earlier
- * reversals already un-earned (Andrew, #237).
+ * reversals already un-earned (#237).
  *
  * An earlier partial reversal mirrored its share of every origin release dated after ITS date. When
  * this reversal is later, some of those mirrors fall on or before this date too — months the origin
@@ -300,7 +300,7 @@ export function RefuseEarnedNotBilled(
 
 /**
  * Refuse a reversal dated before an already-confirmed reversal of the same line, or `null` to
- * proceed (Andrew, #237 third pass).
+ * proceed (#237 third pass).
  *
  * The earlier-confirmed reversal kept as earned every month up to ITS date. A new reversal dated
  * before it would count those months as unearned and credit them back a second time: 4 of 10
@@ -345,7 +345,7 @@ export interface CreditMemoLine {
  * Two amounts on purpose. The customer's receivable falls by the memo, and the obligation to deliver
  * falls with it, so both legs are the same number and the entry balances by construction. Revenue
  * already recognised is not touched: the service was delivered and reversing the contract does not
- * undeliver it (Andrew).
+ * undeliver it .
  *
  * @param amount the reversing line's share of the origin's Deferred balance, from {@link ProratedCreditMemo}
  * @returns the two lines, or an empty array when there is nothing billed-and-unearned to give back

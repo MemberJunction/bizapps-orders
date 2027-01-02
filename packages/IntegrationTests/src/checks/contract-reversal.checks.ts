@@ -12,7 +12,7 @@
  *   refuse    what was earned and not yet billed, rather than stranding it in Unbilled Receivable
  *
  * WHAT IT PROVES
- *   RV1  Andrew's Scenario 1 (with a discount, so net and gross differ): reversed at month five, the
+ *   RV1  Scenario 1 (with a discount, so net and gross differ): reversed at month five, the
  *        memo is the 900 billed-and-unearned, only the seven releases still to come are mirrored,
  *        the two unissued instalments are withdrawn and the origin's BilledToDate falls by the memo
  *   RV2  a reversal on an order with NO schedule books what it always did — the regression fence
@@ -35,8 +35,8 @@
  *   RV12 two lines on one schedule, half of one returned: the later instalments bill each line what
  *        it has left, not a re-split of the instalments already invoiced (#681)
  *   RV13 a partial return is refused while an uninvoiced instalment is allocated to lines, and goes
- *        through once the allocations are cleared (golive #505)
- *   RV14 cancelling the whole of an allocated order is not refused: its instalments are withdrawn (golive #505)
+ *        through once the allocations are cleared
+ *   RV14 cancelling the whole of an allocated order is not refused: its instalments are withdrawn
  *
  * Deterministic. Every check runs inside a rolled-back transaction.
  */
@@ -236,7 +236,7 @@ const cents = (n: number) => Math.round(Number(n) * 100) / 100;
 const sum = (rows: { Amount: number }[]) => cents(rows.reduce((s, r) => s + Number(r.Amount), 0));
 
 /**
- * Andrew's Scenario 1 at a tenth off: 12,000 list, 10,800 net, a year from the order date, billed
+ * Scenario 1 at a tenth off: 12,000 list, 10,800 net, a year from the order date, billed
  * 2,700 a quarter in advance. Net ≠ gross on purpose: a memo worked on gross would be 1,000, not 900.
  */
 const SCENARIO_1 = (quantity = 1): SaleSpec => ({
@@ -272,7 +272,7 @@ async function scenarioOneAtMonthFive(ctx: IntegrationCheckContext, quantity = 1
 export const ContractReversalChecks: NamedCheck[] = [
     {
         Id: 'contract-reversal.RV1',
-        Name: "RV1: Andrew's Scenario 1 at month five credits the unearned 900, mirrors only the releases to come, and withdraws the rest",
+        Name: "RV1: Scenario 1 at month five credits the unearned 900, mirrors only the releases to come, and withdraws the rest",
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -354,7 +354,7 @@ export const ContractReversalChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                // An UP-FRONT line on a scheduled company earns in full at confirm (Andrew's
+                // An UP-FRONT line on a scheduled company earns in full at confirm (deferred-booking model
                 // Scenario 3) while only the instalment due that day is billed — so it starts life
                 // with 200 earned and not yet billable, which is a contract asset in Unbilled
                 // Receivable. Reversing around it would leave that balance with no contract behind
@@ -393,7 +393,7 @@ export const ContractReversalChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                // Andrew's item 1. The service starts after the order date and so does every
+                // Deferred-booking item 1. The service starts after the order date and so does every
                 // instalment, so confirm bills nothing. A mirrored value entry here would credit
                 // 10,800 to a customer who was never invoiced.
                 const window = { Start: '2026-10-01', End: '2027-09-30' };
@@ -458,7 +458,7 @@ export const ContractReversalChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                // Andrew's item 3. Same contract as RV1 as ten units of 1,200 list. The two memos must
+                // Deferred-booking item 3. Same contract as RV1 as ten units of 1,200 list. The two memos must
                 // sum to RV1's 900; before the fix each credited the whole line's balance.
                 const { orderID, originLineID } = await scenarioOneAtMonthFive(ctx, 10);
                 const opts = { orderDate: MONTH_FIVE, servicePeriod: SCENARIO_1().servicePeriod };
@@ -496,7 +496,7 @@ export const ContractReversalChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                // Andrew's second pass. RV6 runs both reversals on one date, where the first one's
+                // Second review pass. RV6 runs both reversals on one date, where the first one's
                 // mirrors all fall after the second and nothing is double-counted. Here the first one's
                 // December, January and February mirrors (3 x 360) sit before the second, so counting
                 // the origin's releases alone as earned would credit nothing rather than 540.
@@ -544,7 +544,7 @@ export const ContractReversalChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                // Andrew's third pass, item 1. Instalments 1 to 3 issued for 8,100. The February
+                // Third review pass, item 1. Instalments 1 to 3 issued for 8,100. The February
                 // reversal keeps December to February of its four units as earned; a November one
                 // for the other six would credit those three months back again (3,240, not 2,160).
                 const window = SCENARIO_1().servicePeriod;
@@ -598,7 +598,7 @@ export const ContractReversalChecks: NamedCheck[] = [
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
                 const f = Fx();
-                // Andrew's third pass, item 2. Stored RecognizedToDate is zero on a staged line, so
+                // Third review pass, item 2. Stored RecognizedToDate is zero on a staged line, so
                 // only the staged-earned figure shows 7,200 earned against 5,400 billed. Without the
                 // refusal the memo clamps to zero and the whole-order cancel withdraws instalment 3,
                 // leaving 1,800 of delivered service never billed.
@@ -808,7 +808,7 @@ export const ContractReversalChecks: NamedCheck[] = [
     },
     {
         Id: 'contract-reversal.RV13',
-        Name: 'RV13: a partial return is refused while an uninvoiced installment is allocated, and goes through once the allocations are cleared (golive #505)',
+        Name: 'RV13: a partial return is refused while an uninvoiced installment is allocated, and goes through once the allocations are cleared',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {
@@ -869,7 +869,7 @@ export const ContractReversalChecks: NamedCheck[] = [
     },
     {
         Id: 'contract-reversal.RV14',
-        Name: 'RV14: cancelling the whole of an order with an allocated installment withdraws its installments as before (golive #505)',
+        Name: 'RV14: cancelling the whole of an order with an allocated installment withdraws its installments as before',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {

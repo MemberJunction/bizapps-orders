@@ -1,7 +1,7 @@
 /**
- * OrderHeaderPaymentSchedule server subclass — two rules the database cannot state (AIDP-24).
+ * OrderHeaderPaymentSchedule server subclass — two rules the database cannot state.
  *
- * 1. `CompanyID` IS THE ORDER'S, NEVER AUTHORED (D86, golive #311). An order is invoiced once per
+ * 1. `CompanyID` IS THE ORDER'S, NEVER AUTHORED (D86). An order is invoiced once per
  *    instalment by the company that sold it, whatever company owns each product (D61), so a new row
  *    is stamped with the order header's `CompanyID` whatever the caller sent. The ledger divides the
  *    row among the product companies (`CompanySlices`). A row that already exists keeps its company:
@@ -10,7 +10,7 @@
  *
  * 2. THE ROLLUPS ARE THE DATABASE'S. `AmountPaid` and `Balance` are maintained by
  *    `spRecalcOrderHeaderPaymentSchedule`, and `spUpdateOrderHeaderPaymentSchedule` would obey a
- *    stale client copy of them — the same erase-the-total hazard OrderHeader had (golive #186). So
+ *    stale client copy of them — the same erase-the-total hazard OrderHeader had. So
  *    they are re-read from the row before every update, exactly as `OrderEntityServer` does.
  *
  * 3. ONLY THE OPERATION ISSUES (D91). Invoicing is what creates the receivable and posts the
@@ -28,7 +28,7 @@
  */
 import { BaseEntity, BaseEntityResult, EntitySaveOptions, IRunViewProvider, RunView } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
-import { mjBizAppsOrdersOrderHeaderPaymentScheduleEntity } from '@mj-biz-apps/orders-entities';
+import { IsFreeOrderFlag, mjBizAppsOrdersOrderHeaderPaymentScheduleEntity } from '@mj-biz-apps/orders-entities';
 import { ORDER_HEADER_ENTITY, ORDER_HEADER_PAYMENT_SCHEDULE_ENTITY } from './entity-names.js';
 import { IsInstalmentIssueInProgress } from './instalmentIssueGuard.js';
 import { RequireUUID } from './sql-guards.js';
@@ -102,13 +102,17 @@ export class OrderHeaderPaymentScheduleEntityServer extends mjBizAppsOrdersOrder
         if (this.IsSaved) return null;
         const rv = new RunView(this.ProviderToUse as unknown as IRunViewProvider);
         const orderID = RequireUUID(this.OrderHeaderID, 'OrderHeaderID');
-        const header = await rv.RunView<{ CompanyID: string }>(
-            { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${orderID}'`, Fields: ['CompanyID'], ResultType: 'simple' },
+        const header = await rv.RunView<{ CompanyID: string; IsFreeOrder?: boolean | number | null }>(
+            { EntityName: ORDER_HEADER_ENTITY, ExtraFilter: `ID='${orderID}'`, Fields: ['CompanyID', 'IsFreeOrder'], ResultType: 'simple' },
             this.ContextCurrentUser,
         );
         if (!header.Success) return `Could not read the order to place the installment: ${header.ErrorMessage ?? 'unknown error'}`;
-        const companyID = header.Results?.[0]?.CompanyID;
+        const row = header.Results?.[0];
+        const companyID = row?.CompanyID;
         if (!companyID) return `Order ${orderID} was not found, so the installment has no company to bill from.`;
+        if (IsFreeOrderFlag(row?.IsFreeOrder)) {
+            return 'A free order is billed at $0 and cannot carry a payment schedule.';
+        }
         this.CompanyID = companyID;
         return null;
     }

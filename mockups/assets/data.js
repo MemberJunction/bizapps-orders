@@ -55,11 +55,11 @@ DB.today = '2026-07-29';
 
 /* ── Companies (__mj.Company) ───────────────────────────────────────────── */
 DB.companies = {
-  C1: { id: 'C1', name: 'Sidecar Learning, Inc.', short: 'Sidecar Learning', abbr: 'SLI',
+  C1: { id: 'C1', name: 'Meridian Learning, Inc.', short: 'Meridian Learning', abbr: 'MLI',
         address: ['1420 Chestnut Street, Suite 300', 'Philadelphia, PA 19102'] },
-  C2: { id: 'C2', name: 'Sidecar Events, LLC', short: 'Sidecar Events', abbr: 'SEV',
+  C2: { id: 'C2', name: 'Meridian Events, LLC', short: 'Meridian Events', abbr: 'MEV',
         address: ['1420 Chestnut Street, Suite 310', 'Philadelphia, PA 19102'] },
-  C3: { id: 'C3', name: 'Blue Cypress Media, LLC', short: 'BC Media', abbr: 'BCM',
+  C3: { id: 'C3', name: 'Northstar Media, LLC', short: 'NS Media', abbr: 'NSM',
         address: ['88 Market Street', 'Wilmington, DE 19801'] },
 };
 
@@ -67,7 +67,7 @@ DB.companies = {
 DB.people = {
   P1: { id: 'P1', name: 'Jane Chen', email: 'jane.chen@meridian.org', title: 'Director of Education',
         orgID: 'O1', orgInferred: true, orgSince: '2019-03-01', orgVia: 'Employee' },
-  P2: { id: 'P2', name: 'Marcus Webb', email: 'm.webb@gmail.com', title: null, orgID: null },
+  P2: { id: 'P2', name: 'Marcus Webb', email: 'm.webb@example.com', title: null, orgID: null },
   P3: { id: 'P3', name: 'Priya Raman', email: 'praman@northwindsociety.org', title: 'Membership Chair',
         orgID: 'O2', orgInferred: false },
   P4: { id: 'P4', name: 'Daniel Okafor', email: 'dokafor@cascadetrade.com', title: 'VP Marketing',
@@ -116,7 +116,7 @@ DB.products = {
   PR1: { id: 'PR1', sku: 'MEM-ANN',  name: 'Annual Membership',        typeID: 'T_SUB',   companyID: 'C1', categoryID: 'CAT1', price: 1200.00, status: 'Active',
          subscriptionType: 'Individual Annual', taxCategory: 'Education (non-taxable)', taxableFrom: 'product type' },
   PR2: { id: 'PR2', sku: 'CONF-26',  name: 'Annual Conference Ticket', typeID: 'T_EVENT', companyID: 'C2', categoryID: 'CAT3', price: 1033.00, status: 'Active',
-         event: { name: 'Sidecar Summit 2026', startsAt: '2026-10-14', endsAt: '2026-10-16', venue: 'Austin Convention Center' },
+         event: { name: 'Meridian Summit 2026', startsAt: '2026-10-14', endsAt: '2026-10-16', venue: 'Austin Convention Center' },
          taxCategory: 'Education (non-taxable)', taxableFrom: 'product type' },
   PR3: { id: 'PR3', sku: 'TRK-LEAD', name: 'Leadership Track Bundle',  typeID: 'T_BUND',  companyID: 'C1', categoryID: 'CAT5', price: 2400.00, status: 'Active',
          bundle: ['Digital Course Library', 'Certification Exam', 'Printed Handbook'], taxCategory: 'Mixed', taxableFrom: 'component' },
@@ -252,7 +252,7 @@ DB.orders = [
       { n: 2, productID: 'PR2', companyID: 'C2', qty: 3, unitPrice: 1033.00, priceSource: { list: 'Standard', rule: 'Flat', id: 'PP5' },
         discPct: 0, discAmt: 0, net: 3099.00, tax: 0.00, chargeAmt: 0.00, gross: 3099.00,
         taxLayers: [], taxZeroReason: 'Untaxable — tax category "Education" resolved from product type',
-        servicePeriod: ['2026-10-14', '2026-10-16'], servicePeriodFrom: 'event dates (Sidecar Summit 2026)' },
+        servicePeriod: ['2026-10-14', '2026-10-16'], servicePeriodFrom: 'event dates (Meridian Summit 2026)' },
     ],
     orderCharges: [],
     promotions: [],
@@ -307,7 +307,7 @@ DB.orders = [
       { n: 1, productID: 'PR2', companyID: 'C2', qty: 1, unitPrice: 1033.00, priceSource: { list: 'Standard', rule: 'Flat', id: 'PP5' },
         discPct: 0, discAmt: 0, net: 1033.00, tax: 0.00, chargeAmt: 0.00, gross: 1033.00,
         taxLayers: [], taxZeroReason: 'Untaxable — tax category "Education" resolved from product type',
-        servicePeriod: ['2026-10-14', '2026-10-16'], servicePeriodFrom: 'event dates (Sidecar Summit 2026)' },
+        servicePeriod: ['2026-10-14', '2026-10-16'], servicePeriodFrom: 'event dates (Meridian Summit 2026)' },
     ],
     orderCharges: [],
     promotions: [],
@@ -497,9 +497,9 @@ DB.orders = [
   {
     number: 'ORD-1012', type: 'Sale', status: 'Posted', paymentStatus: 'Paid',
     orderDate: '2026-07-28', dueDate: '2026-07-28', companyID: 'C1', origin: 'LXP',
-    originRef: 'LH4I-88213', originDetail: 'LH4I individual checkout · Stripe',
+    originRef: 'LXP-88213', originDetail: 'LXP individual checkout · Stripe',
     billToPersonID: null, billToOrgID: null, billToPersonName: 'Erin Vasquez', billToAddressID: null,
-    description: 'LH4I Tier 2 + Leadership track',
+    description: 'LXP Tier 2 + Leadership track',
     net: 1080.00, charges: 0.00, tax: 0.00, gross: 1080.00, paid: 1080.00, balance: 0.00,
     lines: [], orderCharges: [],
     promotions: [{ code: 'SUMMIT26', name: 'Summit Early Bird', scope: 'Line', kind: 'Percent', value: 0.15, applied: 120.00, order: 1, on: 1200.00, status: 'applied' }],
@@ -508,9 +508,9 @@ DB.orders = [
   {
     number: 'ORD-1013', type: 'Sale', status: 'Posted', paymentStatus: 'Paid',
     orderDate: '2026-07-29', dueDate: '2026-07-29', companyID: 'C1', origin: 'LXP',
-    originRef: 'LH4I-88240', originDetail: 'LH4I individual checkout · Stripe',
+    originRef: 'LXP-88240', originDetail: 'LXP individual checkout · Stripe',
     billToPersonID: null, billToOrgID: null, billToPersonName: 'Tomas Lindqvist', billToAddressID: null,
-    description: 'LH4I Tier 1',
+    description: 'LXP Tier 1',
     net: 600.00, charges: 0.00, tax: 0.00, gross: 600.00, paid: 600.00, balance: 0.00,
     lines: [], orderCharges: [], promotions: [], je: [], payments: [],
   },
@@ -626,9 +626,9 @@ DB.paymentTypes = [
 ];
 
 DB.providers = [
-  { id: 'PV1', name: 'Stripe — Sidecar Learning', type: 'Stripe', companyID: 'C1', mode: 'Live',
+  { id: 'PV1', name: 'Stripe — Meridian Learning', type: 'Stripe', companyID: 'C1', mode: 'Live',
     tokenize: true, refund: true, webhooks: true, status: 'Active' },
-  { id: 'PV2', name: 'Stripe — Sidecar Events',   type: 'Stripe', companyID: 'C2', mode: 'Test',
+  { id: 'PV2', name: 'Stripe — Meridian Events',   type: 'Stripe', companyID: 'C2', mode: 'Test',
     tokenize: true, refund: true, webhooks: true, status: 'Active' },
   { id: 'PV3', name: 'Manual entry',              type: 'Manual', companyID: null, mode: '—',
     tokenize: false, refund: true, webhooks: false, status: 'Active' },

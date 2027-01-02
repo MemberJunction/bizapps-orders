@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The billing worklist lists only instalments of confirmed orders (golive #469). A Draft order's
+ * The billing worklist lists only instalments of confirmed orders. A Draft order's
  * schedule rows were listed and offered "Issue invoice", which `Orders.IssueInstalmentInvoice` then
  * refuses. `RunView` is mocked to capture the schedule query and return no rows.
  */

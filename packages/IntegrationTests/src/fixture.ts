@@ -104,7 +104,7 @@ export interface OrdersFixture {
     /**
      * REAL US tax geography (D73). Seeded HERE, in the integration fixture, and deliberately NOT in
      * `metadata/` — these are test facts, not application seed data, and shipping a US rate table
-     * with the app would be a maintenance promise nobody made (Amith 2026-07-28).
+     * with the app would be a maintenance promise nobody made (2026-07-28).
      *
      * The set is chosen to exercise the four shapes that actually occur:
      *   - COUNTY VARIATION inside one state: Santa Clara 9.125% vs San Mateo 9.375%
@@ -142,6 +142,21 @@ export interface OrdersFixture {
      * a perpetual download, a term-scoped seat count, an event window, and a fixed duration.
      */
     Entitlements: Record<string, string>;
+    /** Seeded IT World ShippingProviderAccount IDs (`Manual`, `FedExSandbox`). */
+    ShippingProviderAccounts: Record<string, string>;
+    /** Seeded IT World multi-edition product chains. */
+    EditionChains: {
+        StandardsManual: [string, string, string];
+        LabCompendium: [string, string];
+    };
+    /** Seeded IT World StandingOrders across all 3 payment modes. */
+    StandingOrders: {
+        Free: string;
+        SavedCard: string;
+        InvoiceTerms: string;
+        PaymentTermsNet30ID: string;
+        SavedCardMethodID: string;
+    };
 }
 
 // ─── Fixture handoff ───────────────────────────────────────────────────────────────────────────
@@ -161,6 +176,31 @@ export function Fx(): OrdersFixture {
 }
 
 // ─── SQL helpers ───────────────────────────────────────────────────────────────────────────────
+
+/** True when the active integration provider is PostgreSQL (case-sensitive quoted identifiers). */
+export function IsPostgresContext(ctx: IntegrationCheckContext): boolean {
+    const p = ctx.Provider as unknown as { PlatformKey?: string; DatabaseType?: string };
+    return (
+        p?.PlatformKey === 'postgresql' ||
+        p?.DatabaseType === 'postgresql' ||
+        process.env.DB_PLATFORM === 'postgresql'
+    );
+}
+
+/** Dialect-safe identifier quoting (`"Name"` on PostgreSQL, `[Name]` on SQL Server). */
+export function SqlId(ctx: IntegrationCheckContext, ident: string): string {
+    return IsPostgresContext(ctx) ? `"${ident}"` : `[${ident}]`;
+}
+
+/** Dialect-safe qualified table reference (`"schema"."table"` on PG, `[schema].[table]` on SQL Server). */
+export function SqlTable(ctx: IntegrationCheckContext, schema: string, table: string): string {
+    return IsPostgresContext(ctx) ? `"${schema.toLowerCase()}"."${table}"` : `[${schema}].[${table}]`;
+}
+
+/** Dialect-safe string cast for GUID comparisons (`CAST("ID" AS VARCHAR(50))` on PG, `CAST([ID] AS NVARCHAR(50))` on SQL Server). */
+export function SqlGuidAsText(ctx: IntegrationCheckContext, col: string): string {
+    return IsPostgresContext(ctx) ? `CAST(${SqlId(ctx, col)} AS VARCHAR(50))` : `CAST(${SqlId(ctx, col)} AS NVARCHAR(50))`;
+}
 
 /**
  * Query on the PROVIDER's connection — the one a check's transaction lives on. Use this for every
@@ -318,18 +358,56 @@ export async function AssertTermGrantWindow(
  * a check proves what isolated work writes but not that it writes on its own transaction; that stays
  * with `isolatedProvider.test.ts`. A check that needs the real isolation runs `OutsideTransaction`.
  */
+/**
+ * Entities cached in-process by `OrdersEngine`. In MJ `next`, `BaseEntity.Save()` defers
+ * `BaseEngine` entity-change notifications to post-commit tasks — so inside a rolled-back check
+ * transaction (`InRolledBackTransaction`), mutating one of these through `createViaEntity` or
+ * `upsertViaEntity` never fires the cache refresh before rollback. Reloading `OrdersEngine` on
+ * the check's connection keeps pricing, taxability, and catalog lookups in sync with uncommitted
+ * fixture edits.
+ */
+const ORDERS_ENGINE_CACHED_ENTITIES = new Set<string>([
+    'MJ_BizApps_Orders: Payment Types',
+    'MJ_BizApps_Orders: Payment Provider Types',
+    'MJ_BizApps_Orders: Payment Providers',
+    'MJ_BizApps_Orders: Payment Terms Types',
+    'MJ_BizApps_Orders: Charge Types',
+    'MJ_BizApps_Orders: Product Types',
+    'MJ_BizApps_Orders: Subscription Types',
+    'MJ_BizApps_Orders: Subscription Families',
+    'MJ_BizApps_Orders: Revenue Recognition Types',
+    'MJ_BizApps_Orders: Promotion Types',
+    'MJ_BizApps_Orders: Order Company Policies',
+    'MJ_BizApps_Orders: Price Lists',
+    'MJ_BizApps_Orders: Price Tiers',
+    'MJ_BizApps_Orders: Products',
+    'MJ_BizApps_Orders: Product Prices',
+    'MJ_BizApps_Orders: Product Categories',
+    'MJ_BizApps_Orders: Product Bundle Items',
+    'MJ_BizApps_Orders: Dimension Defaults',
+    'MJ_BizApps_Orders: Event Products',
+    'MJ_BizApps_Orders: Shipping Providers',
+    'MJ_BizApps_Orders: Shipping Provider Accounts',
+    'MJ_BizApps_Orders: Shipment Event Types',
+]);
+
+let inCheckTransaction = false;
+
 export async function InRolledBackTransaction(
     ctx: IntegrationCheckContext,
     body: () => Promise<void>,
 ): Promise<void> {
     const p = provider(ctx);
     await p.BeginTransaction();
+    const prevInTx = inCheckTransaction;
+    inCheckTransaction = true;
     try {
         // Work the code under test runs on an isolated provider (`WithIsolatedProvider`: the checkout
         // capture, the webhook's delivery row) joins this transaction instead. On its own connection it
         // would wait on this transaction's locks while the check waited for it (#947).
         await JoinCallerTransactionForTests(p, body);
     } finally {
+        inCheckTransaction = prevInTx;
         try {
             // A trigger that refused a write has already rolled the transaction back on the server.
             // mssql marks it `_aborted` but leaves its last request recorded as active, and from 6.1.4
@@ -497,6 +575,12 @@ export async function CreateOrdersFixture(ctx: IntegrationCheckContext): Promise
             JurisdictionIDs: new Map(Object.entries(world.Jurisdictions)),
             AddressIDs: new Map(Object.entries(world.Addresses)),
         },
+        ShippingProviderAccounts: { ...world.ShippingProviderAccounts },
+        EditionChains: {
+            StandardsManual: [...world.EditionChains.StandardsManual] as [string, string, string],
+            LabCompendium: [...world.EditionChains.LabCompendium] as [string, string],
+        },
+        StandingOrders: { ...world.StandingOrders },
     };
 
     currentFixture = fixture;
@@ -639,7 +723,7 @@ export async function CreatePromotion(
  * raw-SQL price in this suite walked straight past it. That is why ambiguity kept surfacing at CONFIRM
  * time, far from the rule that caused it, instead of loudly at creation.
  *
- * THE BOUNDARY MOVED (Amith 2026-07-30). This used to say that rows we do not own — accounting's
+ * THE BOUNDARY MOVED (2026-07-30). This used to say that rows we do not own — accounting's
  * `GLAccount`/`GLAccountLink`, common's `Person` — stay on SQL, because creating them through their
  * own entity APIs tests THEIR software rather than ours. That reasoning is sound for rows we merely
  * reference, and wrong for the ones our own logic depends on.
@@ -682,6 +766,9 @@ export async function createViaEntity(
                 .map((e) => (typeof e === 'string' ? e : JSON.stringify(e)))
                 .join('; ') || result?.CompleteMessage || 'no reason given';
         throw new Error(`Fixture could not create a '${entityName}' through the object model: ${detail}`);
+    }
+    if (inCheckTransaction && ORDERS_ENGINE_CACHED_ENTITIES.has(entityName)) {
+        await ReloadOrdersEngine(ctx);
     }
     return entity.Get('ID') as string;  // generic: the PK column name is not known statically
 }
@@ -727,6 +814,9 @@ export async function upsertViaEntity(
             `Fixture could not ${existed ? 'update' : 'create'} '${entityName}' (${primaryKey}) ` +
             `through the object model: ${detail}`,
         );
+    }
+    if (inCheckTransaction && ORDERS_ENGINE_CACHED_ENTITIES.has(entityName)) {
+        await ReloadOrdersEngine(ctx);
     }
     return entity.Get('ID') as string;  // generic: the PK column name is not known statically
 }
@@ -1186,6 +1276,9 @@ UPDATE ${O}.OrderLine SET SubscriptionID = NULL, ParentOrderLineID = NULL, Rever
 DELETE FROM ${O}.SubscriptionTerm WHERE ID IN (${ids('@terms')});
 UPDATE ${O}.Subscription SET MigratesFromSubscriptionID = NULL, MigratesToSubscriptionID = NULL WHERE ID IN (${ids('@subs')});
 DELETE FROM ${O}.Subscription WHERE ID IN (${ids('@subs')});
+DELETE FROM ${O}.OrderShipmentEvent WHERE OrderShipmentID IN (SELECT ID FROM ${O}.OrderShipment WHERE OrderHeaderID IN (${ids('@orders')}));
+DELETE FROM ${O}.OrderShipmentLine WHERE OrderLineID IN (${ids('@lines')}) OR OrderShipmentID IN (SELECT ID FROM ${O}.OrderShipment WHERE OrderHeaderID IN (${ids('@orders')}));
+DELETE FROM ${O}.OrderShipment WHERE OrderHeaderID IN (${ids('@orders')});
 DELETE FROM ${O}.EventOrderLine WHERE ID IN (${ids('@lines')});
 DELETE FROM ${O}.OrderLine WHERE ID IN (${ids('@lines')});
 UPDATE ${O}.OrderHeader SET ReversesOrderHeaderID = NULL WHERE ID IN (${ids('@orders')});
@@ -1363,7 +1456,7 @@ function teardownStatements(companyIDs: string[], run: string): string[] {
         // ProductEntitlement — four FKs into rows this sweep is about to remove. Missing it does not
         // fail loudly: the deletes are individually caught, so the FIRST conflict silently aborts
         // the REST of the cascade and the whole fixture run survives. That is how two runs' worth of
-        // review data ended up in the database looking like one, with the seeder reporting success.
+        // Review data ended up in the database looking like one, with the seeder reporting success.
         //
         // Scoped by ORDER LINE rather than by company, because that is the link a grant always has —
         // the subscription and term references are optional.
@@ -1496,7 +1589,7 @@ function teardownStatements(companyIDs: string[], run: string): string[] {
 }
 
 /**
- * Configure who acknowledges an amendment, for the check that is running (bc-aidp-next-golive#221).
+ * Configure who acknowledges an amendment, for the check that is running.
  *
  * An approved Duration concession extends its term and assigns accounting a task to confirm the re-cut, and
  * is refused when no one but the requester holds the acknowledgment role. So this names a role the context

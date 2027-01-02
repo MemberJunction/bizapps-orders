@@ -76,6 +76,12 @@ export interface ReversalOrigin {
     /** Whose books the origin line sold on — which company's schedule decides how it reverses. */
     CompanyID?: string | null;
     /**
+     * True when the origin order was booked as a free / complimentary order (`OrderHeader.IsFreeOrder`).
+     * The origin line preserves its catalog `UnitPrice` for giveaway value reporting while billing $0,
+     * so reversing it must credit $0 (no revenue debit, no AR credit, no credit memo).
+     */
+    IsFreeOrder?: boolean;
+    /**
      * The origin line's contract position, which is the fifth fact a reversal cannot get anywhere
      * else. `BilledToDate − RecognizedToDate` is what the credit memo gives back; the other way
      * round is a contract asset the reversal must refuse to strand. Both default to zero, so a line
@@ -185,7 +191,7 @@ export function ValidateReversal(
  * 400, and the 50 is given away. The journal entry balances perfectly while doing it.
  *
  * RT7 tested exactly this concern and passed, because it used `DiscountPct`. The two fields express
- * the same idea and only one of them was carried through. Surfaced by Marcelo on PR #17.
+ * the same idea and only one of them was carried through. Surfaced in PR #17 review.
  *
  * THE COVERAGE WINDOW DOES NOT SCALE, and it is the one thing here that does not. Money is
  * proportional — returning half the units gives back half the cash — but a period is not divisible
@@ -221,6 +227,21 @@ export function InheritedTerms(
     ServicePeriodStart?: Date | string | null;
     ServicePeriodEnd?: Date | string | null;
 } {
+    if (origin.IsFreeOrder) {
+        // The origin order was a free order (engine price with 100% discount: $0 billed, $0 AR).
+        // Returning goods or cancelling a complimentary order keeps the catalog price with a 100%
+        // discount so AR/customer credit is strictly $0 while the GL unwinds Dr Sales / Cr Sales Discounts.
+        const exact = OriginExactAmount(origin);
+        return {
+            UnitPrice: origin.UnitPrice,
+            DiscountPct: 1,
+            DiscountAmount: 0,
+            ExtendedAmount:
+                exact === null ? null : -CumulativeSlice(Math.abs(exact), origin.Quantity, reversedBefore, reversalQuantity),
+            ServicePeriodStart: origin.ServicePeriodStart,
+            ServicePeriodEnd: origin.ServicePeriodEnd,
+        };
+    }
     const exact = OriginExactAmount(origin);
     return {
         UnitPrice: origin.UnitPrice,

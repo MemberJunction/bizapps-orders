@@ -1,5 +1,5 @@
 /**
- * @fileoverview `Orders: Enforce Payment-Gated Access` — the nightly pass for bc-aidp-next-golive#223.
+ * @fileoverview `Orders: Enforce Payment-Gated Access` — the nightly pass for this workflow.
  *
  * A renewal goes past its cutoff with nothing being written; only a day passes. The payment path
  * moves grants when cash moves, and this is the caller for the other half: MJ's scheduler dispatches

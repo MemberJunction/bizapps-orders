@@ -1,5 +1,5 @@
 /**
- * bc-aidp-next-golive#454 — cancelling a subscription, refunding a payment, moving an account credit
+ * cancelling a subscription, refunding a payment, moving an account credit
  * and lowering an agreed amount are finance's. Each operation refuses a caller without
  * MJ.BizApps.Orders.Order.Reverse before it reads or writes anything, and lets a record of something
  * the payment gateway already did through. No database: the provider below holds only the

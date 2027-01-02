@@ -208,7 +208,7 @@ export class GenerateInvoiceAction extends BaseAction {
         const invoices: RenderedInvoice[] = rendered.Documents;
 
         setOutput(params, 'Invoices', invoices);
-        // An order renders one document, from the order's company (golive #311). The scalar HTML stays
+        // An order renders one document, from the order's company. The scalar HTML stays
         // null if a render ever returned more than one, rather than handing back the first as though
         // it were the whole bill.
         setOutput(params, 'HTML', invoices.length === 1 ? invoices[0].HTML : null);

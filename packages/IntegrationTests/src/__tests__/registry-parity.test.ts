@@ -96,6 +96,9 @@ import '../checks/amount-change.checks.js';
 import '../checks/term-shift.checks.js';
 import '../checks/billcom-rail.checks.js';
 import '../checks/service-period-lock.checks.js';
+import '../checks/free-orders.checks.js';
+import '../checks/shipping.checks.js';
+import '../checks/standing-orders.checks.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../../..');
@@ -157,6 +160,9 @@ const EXPECTED_BUNDLES: Record<string, number> = {
     'term-shift': 7,
     'billcom-rail': 21,
     'service-period-lock': 6,
+    'free-orders': 5,
+    shipping: 10,
+    'standing-orders': 11,
 };
 
 /**
@@ -210,7 +216,14 @@ describe('the bundle name agrees everywhere it is written down', () => {
         // Without this, `node test-harnesses/integration.mjs` silently skips a new bundle and the
         // inner loop stops matching what CI runs.
         const dispatcher = read('test-harnesses/integration.mjs');
-        const listed = dispatcher.slice(dispatcher.indexOf('ALL_BUNDLES'), dispatcher.indexOf('const args'));
+        const start = dispatcher.indexOf('export const WORLD_BUNDLES');
+        const end = dispatcher.indexOf('export const ALL_BUNDLES');
+        expect(start, 'WORLD_BUNDLES declaration present').toBeGreaterThanOrEqual(0);
+        expect(end, 'ALL_BUNDLES declaration present').toBeGreaterThan(start);
+        const listed = dispatcher.slice(start, end);
+        expect(dispatcher, 'ALL_BUNDLES composes WORLD_BUNDLES and DOMAIN_BUNDLES').toContain(
+            'export const ALL_BUNDLES = [...WORLD_BUNDLES, ...DOMAIN_BUNDLES];',
+        );
         for (const bundle of ourBundles()) {
             expect(listed, `ALL_BUNDLES includes '${bundle}'`).toContain(`'${bundle}'`);
         }

@@ -1,5 +1,5 @@
 /**
- * Where the price being renewed began reaches the pricer (golive #478).
+ * Where the price being renewed began reaches the pricer.
  *
  * The annual increase is measured from the earliest term the expiring term's order line bought.
  * `RenewalSubjectRow.LineFirstTermStartDate` carries that day, and a selection that left it out would

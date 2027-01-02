@@ -1,6 +1,5 @@
 /**
- * NoDealConfirmRoles is read from the __mj_BizAppsOrders application row only (golive #390, the rule
- * PR #971 settles for app-scoped settings). With no such row the read throws rather than reading the
+ * NoDealConfirmRoles is read from the __mj_BizAppsOrders application row only. With no such row the read throws rather than reading the
  * check as off. No database.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';

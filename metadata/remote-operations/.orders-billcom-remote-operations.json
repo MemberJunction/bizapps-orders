@@ -22,7 +22,7 @@
       "ID": "A7F3C2D1-9B4E-4C61-8D2A-5E1F7B3C9A01"
     },
     "_comments": [
-      "BILL.COM OPERATIONS (golive #146/#147/#148, design docs/superpowers/specs/2026-09-20-billcom-integration-design.md).",
+      "BILL.COM OPERATIONS.",
       "Own dot-json rather than an append to .orders-remote-operations.json: filePattern is **/.*.json, so",
       "MetadataSync reads every dot-json here, and two sessions each adding a file conflict on nothing.",
       "IDs are fixed here so the release Metadata_Sync migration can guard on ID or OperationKey."

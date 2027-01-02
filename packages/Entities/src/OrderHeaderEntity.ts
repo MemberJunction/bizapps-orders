@@ -68,6 +68,7 @@ import {
     ORDER_HEADER_SET_ONCE_FIELDS,
     ORDER_LINE_MONEY_FIELDS,
 } from './booked-money';
+import { FreeOrderReasonRefusal, IsFreeOrderFlag, IsValidFreeOrder, type FreeOrderFacts } from './free-order';
 
 /** The order editor's sections, in the order the screen shows them. */
 /**
@@ -142,8 +143,8 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      * The generated class declares Lines, Adjustments, Charges and Checkout Answers as related-record
      * collections with `OnRemove: 'delete'`, so MJ's plan puts every LOADED child ahead of the header.
      * In the browser that plan runs as one ordinary mutation per child, not atomically. The Orders form
-     * loads its lines, so deleting an order there deleted its lines one at a time: in AIDP production
-     * the first one failed on FK_OrderLineDimension_OrderLine (ORD-004906). Had the lines gone and the
+     * loads its lines, so deleting an order there deleted its lines one at a time: in production
+     * the first one failed on FK_OrderLineDimension_OrderLine. Had the lines gone and the
      * header then failed — a deal pointing at it is enough — the order would have been left with none.
      *
      * `OrderEntityServer.Delete` already deletes those children, everything that points at them and the
@@ -318,6 +319,9 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
             if (!this.Status) {
                 this.Status = 'Draft';
             }
+            if (this.GetFieldByName('IsFreeOrder') && this.IsFreeOrder == null) {
+                this.IsFreeOrder = false;
+            }
         }
         return created;
     }
@@ -342,6 +346,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
         this.refuseBookedAddressEdits(result);
         this.refuseBookedPaymentTermsEdit(result);
         this.refuseCallerConfirmationStamp(result);
+        this.refuseInvalidFreeOrder(result);
 
         const verdict = this.statusTransitionVerdict();
         if (!verdict.Allowed) {
@@ -440,6 +445,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
                     error.Source ?? '',
                     this.IsSaved,
                     (index) => this.Lines.Items[index]?.IsSaved === true,
+                    this.EntityInfo,
                 ),
         );
         if (kept.length === result.Errors.length) return;
@@ -553,6 +559,74 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
     }
 
     /**
+     * Read `IsFreeOrder` and `FreeOrderReason` safely on both live entities and stand-in test
+     * stubs (or databases whose metadata predates the Free Orders migration).
+     */
+    protected safeFreeOrderFacts(): FreeOrderFacts {
+        const read = (name: 'IsFreeOrder' | 'FreeOrderReason'): unknown => {
+            if (Object.prototype.hasOwnProperty.call(this, name)) {
+                return (this as unknown as Record<string, unknown>)[name];
+            }
+            if (Array.isArray((this as { Fields?: unknown }).Fields)) {
+                const found = this.Fields.find((f) => f.Name === name);
+                if (found) return found.Value;
+                return undefined;
+            }
+            try {
+                return this.GetFieldByName(name)?.Value;
+            } catch {
+                return undefined;
+            }
+        };
+        return {
+            IsFreeOrder: read('IsFreeOrder') as boolean | number | string | null | undefined,
+            FreeOrderReason: read('FreeOrderReason') as string | null | undefined,
+        };
+    }
+
+    /**
+     * A free order must explain why it is free and cannot carry a positive initial payment.
+     * Enforced here so the browser refuses it before a round trip and the server refuses it again.
+     */
+    private refuseInvalidFreeOrder(result: ValidationResult): void {
+        const facts = this.safeFreeOrderFacts();
+        const reasonRefusal = FreeOrderReasonRefusal(facts);
+        if (reasonRefusal) {
+            result.Success = false;
+            result.Errors.push(
+                new ValidationErrorInfo(
+                    'FreeOrderReason',
+                    reasonRefusal,
+                    facts.FreeOrderReason ?? null,
+                    ValidationErrorType.Failure,
+                ),
+            );
+        }
+        if (IsFreeOrderFlag(facts.IsFreeOrder) && Number(this.InitialPaymentAmount ?? 0) > 0) {
+            result.Success = false;
+            result.Errors.push(
+                new ValidationErrorInfo(
+                    'InitialPaymentAmount',
+                    'A free order is billed at $0 and cannot carry an initial payment amount.',
+                    this.InitialPaymentAmount,
+                    ValidationErrorType.Failure,
+                ),
+            );
+        }
+        if (IsFreeOrderFlag(facts.IsFreeOrder) && Number(this.AmountPaid ?? 0) > 0) {
+            result.Success = false;
+            result.Errors.push(
+                new ValidationErrorInfo(
+                    'IsFreeOrder',
+                    'A free order is billed at $0 and cannot be set on an order that already has payments applied.',
+                    this.AmountPaid,
+                    ValidationErrorType.Failure,
+                ),
+            );
+        }
+    }
+
+    /**
      * `ConfirmedAt` and `ConfirmedByUserID` are written only by the server's booking save.
      * Refusing caller changes here prevents a Draft or Confirm save from pre-populating
      * `ConfirmedAt` or forging the confirmer identity.
@@ -582,7 +656,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
     protected addressSnapshotsStamped = false;
 
     /**
-     * Refuse a change to where a confirmed order was sold (golive #263).
+     * Refuse a change to where a confirmed order was sold.
      *
      * A confirmed order keeps the addresses it was sold to for the life of the order: the state a
      * sale counts in is decided by where the customer was on the date of sale. An address that is
@@ -743,6 +817,17 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
                 Reason: `${which} requires a service period (start and end date) before this can be confirmed.`,
             };
         }
+        const freeOrderFacts = this.safeFreeOrderFacts();
+        const freeOrderReason = FreeOrderReasonRefusal(freeOrderFacts);
+        if (freeOrderReason) {
+            return { Allowed: false, Reason: freeOrderReason };
+        }
+        if (IsFreeOrderFlag(freeOrderFacts.IsFreeOrder) && Number(this.InitialPaymentAmount ?? 0) > 0) {
+            return { Allowed: false, Reason: 'A free order is billed at $0 and cannot carry an initial payment amount.' };
+        }
+        if (IsFreeOrderFlag(freeOrderFacts.IsFreeOrder) && Number(this.AmountPaid ?? 0) > 0) {
+            return { Allowed: false, Reason: 'A free order is billed at $0 and cannot be set on an order that already has payments applied.' };
+        }
         const unpriced = this.UnpricedLinesRefusal();
         if (unpriced) return { Allowed: false, Reason: unpriced };
         return { Allowed: true };
@@ -757,6 +842,10 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      * A line given away carries its price and a 100% discount, which goes through concession approval
      * like any other discount; only a line whose price itself is zero is caught here.
      *
+     * Free orders (`IsFreeOrder = true` with a non-empty `FreeOrderReason`) are deliberately exempt:
+     * they confirm at $0 billed total with no discount and no concession approval while preserving
+     * each line's catalog unit price for giveaway value reporting.
+     *
      * Checkout orders are left out: their prices come from the catalog with no one to type one, and a
      * free checkout product is decided by the catalog and the promotion code. Bundle components are
      * left out because the bundle price is allocated down to them, and return lines because they
@@ -765,6 +854,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
      */
     public UnpricedLines(): OrderHeaderEntity['Lines']['Items'] {
         if (!IsHandEnteredOrigin(this.Origin)) return [];
+        if (IsValidFreeOrder(this.safeFreeOrderFacts())) return [];
         return this.Lines.Items.filter(
             (line) =>
                 line.UnitPrice != null &&
@@ -796,7 +886,7 @@ export class OrderHeaderEntity extends mjBizAppsOrdersOrderHeaderEntity {
 
     /**
      * Subscription lines whose stated end gives them a length other than their subscription type's
-     * term, each as one sentence for the confirm checklist (golive #338). Confirm honors the stated
+     * term, each as one sentence for the confirm checklist. Confirm honors the stated
      * dates, so this does not block confirm; it says beforehand what will happen. The
      * `SUBSCRIPTION_TERM_LENGTH` finance exception confirm raises for such a line is recorded only
      * where accounting has seeded that type, so the note does not promise a review.

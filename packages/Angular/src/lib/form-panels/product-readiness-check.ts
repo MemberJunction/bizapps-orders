@@ -1,6 +1,6 @@
 /**
- * Runs the two server checks a Draft product needs before it is activated (golive#433), for the
- * product header and the New product dialog (golive#434) alike.
+ * Runs the two server checks a Draft product needs before it is activated, for the
+ * product header and the New product dialog alike.
  *
  * The evaluation is in `product-readiness.ts`, which stays free of runtime imports so its tests need
  * no operation classes. This file only calls the operations and hands their results over.

@@ -7,7 +7,7 @@ import type { ResolvedOrderRollups } from '../OrderRollupBehavior.js';
 const here = import.meta.dirname;
 
 /**
- * The plumbing half of issue bc-aidp-next-golive#186. `MergeOrderRollups` decides WHICH values win;
+ * The plumbing half of issue downstream tracking. `MergeOrderRollups` decides WHICH values win;
  * `refreshRolledUpTotals` is what puts them back on the entity, and how it does that is
  * load-bearing twice over:
  *
@@ -101,7 +101,7 @@ describe('OrderEntityServer.Save', () => {
         // header-only shortcut refreshes for the opposite reason: it is the update that used to
         // carry a client's stale NULL to spUpdateOrderHeader and erase the stored total.
         //
-        // The third is the delete pass (golive #187). Deleting a removed line fires the rollup
+        // The third is the delete pass. Deleting a removed line fires the rollup
         // trigger, so the header write that follows must carry the row's new totals rather than
         // the caller's pre-delete ones — the same failure as the shortcut, reached a different way.
         expect(source.match(/await this\.refreshRolledUpTotals\(\)/g)).toHaveLength(3);

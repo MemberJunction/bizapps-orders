@@ -376,7 +376,7 @@ await q(`INSERT INTO ${ORDERS}.ProductCategory (ID, CompanyID, Name, IsActive)
  * lines that read as a bug in every hands-on session. The manual path is still
  * demonstrable and always was: a typed price WINS over a resolved one (the hydrator
  * leaves a stated `UnitPrice` alone), so type over the resolved figure on any line.
- * (Ruled by Marcelo, 2026-08-07: "add a price rule for each of these".)
+ * (Design ruling, 2026-08-07: "add a price rule for each of these".)
  */
 async function product(name, revRecCode, subTypeCode = null, typeID = servicesTypeID, listPrice = null) {
     const id = randomUUID();

@@ -353,7 +353,7 @@
     width: 100%;
 }
 
-/* golive#433 — the Draft banner and the readiness warning under it. */
+/* tracking issue — the Draft banner and the readiness warning under it. */
 .mjo-doc-hero__draft {
     display: flex;
     flex-direction: column;

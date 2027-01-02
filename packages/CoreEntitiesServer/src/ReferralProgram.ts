@@ -1,5 +1,5 @@
 /**
- * Whether a referral program approves a Duration concession (golive #268).
+ * Whether a referral program approves a Duration concession.
  *
  * A referral's earned time goes on the renewed term, on the renewal order, never on the current one. A Duration
  * concession that names an active program of the order's company, extends a term bought by a renewal line that has

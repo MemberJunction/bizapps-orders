@@ -1,4 +1,4 @@
-<div class="mjo-ol">
+<div class="mjo-ol" data-mj-tour-anchor="orders.lines.editor">
     @if (CoverageCheckError) {
         <div class="mjo-ol-overlap-err" role="status">{{ CoverageCheckError }}</div>
     }
@@ -119,7 +119,7 @@
 
                     <!--
                         DISCOUNT — deliberately its own block, below the price picker and labelled
-                        apart from it (golive #252). An override restates the price; a discount says
+                        apart from it. An override restates the price; a discount says
                         the list price held and value was given away, and only the second reaches the
                         Sales Discounts leg of the booking entry. Presenting them as one control is
                         what left the whole discount concept unreachable from the product.
@@ -342,7 +342,7 @@
             }
 
             <!--
-                TERM END — subscription lines only (golive #338, #508).
+                TERM END — subscription lines only.
                 Standard term end is shown read-only by default. On a draft/quoted order, the
                 "Custom term end" toggle unlocks the date input and shows the recognition impact.
             -->
@@ -390,10 +390,10 @@
                     }
                 </div>
 
-                <!-- The customer already holds this product (golive #299): ask whether this line
+                <!-- The customer already holds this product: ask whether this line
                      extends that subscription or starts another, instead of letting the type's
                      rule decide silently at confirm. Worded as a question, with the dates each
-                     answer gives on its button (golive #480). -->
+                     answer gives on its button. -->
                 @if (ExistingHoldingFor(line); as holding) {
                     <div class="mjo-ol-holding" role="group" [attr.aria-label]="'Existing subscription ' + holding.SubscriptionNumber">
                         <span class="mjo-ol-holding__text">
@@ -429,7 +429,7 @@
                                 Choose one to confirm the order.
                             }
                         </span>
-                        <!-- Instalments the next term would leave behind (golive #467): confirm refuses them. -->
+                        <!-- Instalments the next term would leave behind: confirm refuses them. -->
                         @if (HoldingScheduleWarning(line, holding); as warning) {
                             <span class="mjo-ol-term__hint is-error" role="alert">{{ warning }}</span>
                         }
@@ -482,7 +482,7 @@
             }
 
             <!--
-                EXPECTED DATES — percentage-of-completion lines (golive #455). Recognition follows
+                EXPECTED DATES — percentage-of-completion lines. Recognition follows
                 attested progress, so the dates are optional and only record the expected window.
             -->
             @if (ShowsExpectedServicePeriod(line)) {
@@ -521,7 +521,7 @@
             }
 
             <!--
-                COVERAGE OVERLAP — another band of the same subscription family (golive #276).
+                COVERAGE OVERLAP — another band of the same subscription family.
                 The text is the server's own confirm check (Orders.CheckCoverageOverlap), so what
                 this says is what confirm will do. Checked after each save.
             -->
@@ -696,6 +696,8 @@
         [Dimensions]="DimensionCatalog"
         [StampedTags]="StampedTagsFor(DetailsLine)"
         [CompanyValueIDs]="CompanyDimensionValueIDs"
+        [OrderGiftMessage]="Order?.GiftMessage ?? null"
+        [OrderGiftCardSignature]="Order?.GiftCardSignature ?? null"
         [EditMode]="EditMode"
         (Closed)="CloseDetails()">
     </mjo-order-line-details-panel>

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Replacing an order's payment schedule from a supplied list, with no database near it
- * (golive #290). `Orders.ReplacePaymentSchedule` reads the order, calls {@link PlanScheduleReplacement},
+ *. `Orders.ReplacePaymentSchedule` reads the order, calls {@link PlanScheduleReplacement},
  * and writes what the plan says.
  *
  * WHY A REPLACEMENT AND NOT AN APPEND. The caller (Sales, copying a deal's schedule at Close Won and
@@ -55,7 +55,7 @@ const lower = (id: string | null | undefined): string => String(id ?? '').toLowe
 /** Statuses a person can no longer change: the customer holds the document. */
 const FROZEN_STATUSES = new Set(['Invoiced', 'Paid', 'WrittenOff']);
 
-/** One order line a row bills, and how much of it (golive #505, #510). */
+/** One order line a row bills, and how much of it. */
 export interface ScheduleReplacementAllocation {
     OrderLineID: string;
     Amount: number;
@@ -362,7 +362,7 @@ function buildPlan(
 
     const plan: ScheduleReplacementPlan = { Delete: [], Update: [], Insert: [], Final: [], AllocationsChanged: false, AllocationsDropped: [], InvoiceTextDropped: [], Unchanged: true };
     for (const row of reusable.slice(wanted.length)) plan.Delete.push(row.ID);
-    // A row sent without allocations keeps those of the scheduled row with its day and amount (golive #505):
+    // A row sent without allocations keeps those of the scheduled row with its day and amount:
     // rows are reused by position, so the allocations are matched by content and rewritten, never left to
     // ride on whichever row a position happens to land on. A row still in its place keeps its own, so two
     // rows with one day and amount do not trade theirs; each existing row is carried over once.

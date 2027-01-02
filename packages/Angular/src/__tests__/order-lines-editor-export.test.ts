@@ -1,5 +1,5 @@
 /**
- * Other apps embed the order lines editor in their own forms (golive #331: the sales deal form), so
+ * Other apps embed the order lines editor in their own forms, so
  * the package entry point exports it as a standalone component with the inputs and outputs a host
  * binds. A host cannot import it from a deep path: the package's exports map does not expose one.
  */

@@ -55,6 +55,7 @@ import { MJOProgressPageComponent } from '../pages/receivables/progress.page';
 import { MJOCustomerARPageComponent } from '../pages/receivables/customer-ar.page';
 import { MJOSubscriptionsPageComponent } from '../pages/subscriptions/subscriptions.page';
 import { MJORenewalsPageComponent } from '../pages/subscriptions/renewals.page';
+import { MJOStandingOrdersPageComponent } from '../pages/subscriptions/standing-orders.page';
 import { MJOProductsPageComponent, MJOChargesTaxPageComponent } from '../pages/catalog/products.page';
 import { MJOPricingPageComponent, MJOPromotionsPageComponent } from '../pages/catalog/pricing.page';
 import { MJOReturnPageComponent } from '../pages/orders/return.page';
@@ -311,8 +312,7 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
 
             // A PAGE THAT MUST RE-READ ON EVERY VISIT says so by exposing `OnShown()`, the same
             // opt-in shape as `Reset()` below. Most cached pages are fine showing what they loaded;
-            // one that lists money a later act can change (Account credits after a return, golive
-            // #475) is not, and recreating every page on every visit would lose part-typed work.
+            // one that lists money a later act can change (Account credits after a return) is not, and recreating every page on every visit would lose part-typed work.
             const page = cached.instance;
             if (typeof page.OnShown === 'function') {
                 void Promise.resolve(page.OnShown()).finally(() => cached.changeDetectorRef.detectChanges());
@@ -630,7 +630,7 @@ export abstract class MJOSectionBaseComponent extends BaseResourceComponent impl
             //
             // Supersedes the fast-entry "stay put and clear" behaviour. That treated the
             // lane as a QUEUE — book one, start the next — which is a real workflow and
-            // will want a way back; the trade is deliberate (Marcelo, 2026-08-07) and
+            // will want a way back; the trade is deliberate (2026-08-07) and
             // taking the queue behaviour further is deferred until the editor path is
             // proven. What is NOT lost is the reason it existed: whatever replaces it must
             // never leave the next order starting as an edit of the last one, which is how
@@ -1100,6 +1100,8 @@ export class SubscriptionsSectionResource extends MJOSectionBaseComponent {
                 return MJORenewalsPageComponent;
             case 'list':
                 return MJOSubscriptionsPageComponent;
+            case 'standing-orders':
+                return MJOStandingOrdersPageComponent;
             default:
                 return null;
         }

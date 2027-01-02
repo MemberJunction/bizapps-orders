@@ -8,8 +8,7 @@ delivers the invoice and collects, and each payment BILL reports is captured thr
 This page describes what is built on `next`. The [design spec](superpowers/specs/2026-09-20-billcom-integration-design.md)
 records the decisions (D-B1 to D-B12) and what changed them (§13); the
 [spike results](superpowers/specs/2026-09-20-billcom-spike-results.md) record what BILL did in the sandbox.
-Built for MemberJunction/bc-aidp-next-golive#146, #147, #148 and #242, released in 5.20.0
-([release notes](../packages/Server/CHANGELOG.md)); bc-aidp-next-golive#311 changed the billing unit in 5.27.0.
+Released in 5.20.0 ([release notes](../packages/Server/CHANGELOG.md)); the billing unit changed in 5.27.0.
 
 ## How it fits together
 
@@ -39,7 +38,7 @@ flowchart TD
 ```
 
 Nothing in the confirm transaction calls BILL (D-B1); an order save only checks that the bill-to name
-fits BILL's customer-name field (bc-aidp-next-golive#280). Confirming an order or issuing an instalment
+fits BILL's customer-name field. Confirming an order or issuing an instalment
 puts a unit on the worklist, and the sweep or a person sends it. Payments come back by polling, because
 BILL has no payment-received event; a verified BILL invoice event only starts the poll sooner.
 
@@ -50,7 +49,7 @@ One BILL invoice is one billing unit: an order, the company that bills it, and a
 - **An order with no payment schedule** is one unit, sent through the rail of the order's company
   (`OrderHeader.CompanyID`) whatever company owns each product. It is invoiceable once `Confirmed` with
   a balance above zero, and numbered as the order; a paid-in-full or free order is not on the worklist,
-  and the order form shows no Send button for it (bc-aidp-next-golive#457). Its BILL invoice has one line per printed invoice row plus `Charges` and
+  and the order form shows no Send button for it. Its BILL invoice has one line per printed invoice row plus `Charges` and
   `Tax`, totalling the order's gross to the cent (`TIE_FAILED` otherwise). An order with money already
   applied is refused (`PART_PAID`), since the invoice would bill that money again.
 - **An order with a payment schedule** has one unit per `OrderHeaderPaymentSchedule` row, sent through
@@ -78,8 +77,8 @@ One BILL invoice is one billing unit: an order, the company that bills it, and a
 about a new customer, decided without calling it: BILL needs an email; a preview reports it as
 `NO_CUSTOMER_EMAIL` and the order form disables Send), `EnsureCustomer`, `IssueInvoice`,
 `GetInvoice`, `CancelInvoice` and `FetchPaymentsSince`, plus `CustomerNameTargets` and
-`InvoiceNumberTargets`, the rail fields a customer name and a document number must fit
-(bc-aidp-next-golive#280); a refusal is a `RailResult` with a `Transient` flag for failures a retry
+`InvoiceNumberTargets`, the rail fields a customer name and a document number must fit;
+a refusal is a `RailResult` with a `Transient` flag for failures a retry
 could change. The `BillCom` type resolves to `BillComInvoiceRail`, and to the payment driver
 `BillComPaymentProvider`, which refuses checkout verbs and tells the capture path the money is already
 collected (`CollectsAtCapture` false). A company has a rail when it has one active `PaymentProvider`
@@ -126,11 +125,11 @@ needs `orders:read`, the others `orders:write`.
 `ESCHEATED` never are (`BILLCOM_PAYMENT_STATUS`). Every invoice a payment is applied to must be a `Sent`
 `ExternalInvoice` of that provider, all for one company, or nothing is captured (`Unmatched`). Each pass
 also rebuilds every open `Unmatched` payment from its stored BILL record, and captures one whose invoices
-have all since been loaded, however long ago BILL last changed it (bc-aidp-next-golive#446). Capture
+have all since been loaded, however long ago BILL last changed it. Capture
 runs `Orders.CapturePayment` for the provider's company with `IdempotencyKey` `billcom:<payment id>`
 and the tender from BILL's `receivablesType` (`OTHER` means a wire, by agreement with Finance). A
 payment that would apply more to an order or instalment than Orders still shows open is `Held`, not
-captured, with a reason saying it is already paid here (golive #148): it is usually the same receipt
+captured, with a reason saying it is already paid here: it is usually the same receipt
 also recorded by hand in Orders. It is re-decided every pass, so voiding the duplicate in Orders lets
 the next pass capture it; **Set aside** keeps the one recorded in Orders. A
 payment voided (`ReversalNeeded`) or re-applied (`Reapplied`) on BILL after capture is flagged, not
@@ -227,7 +226,7 @@ On `next`, with the connector (0.3.2) and integration engine (6.1.5) this repo i
 - **Payments left for a person:** a currency other than the company's functional one (`Refused`), an
   invoice Orders did not send (`Unmatched`), an invoice sent before 5.27.0 by a product company other
   than the order's (`Refused` by `Orders.CapturePayment`; #333), and a void or re-application after capture.
-- **Double entry is caught only by balance** (design §12 Q4; golive #148): a BILL payment also recorded
+- **Double entry is caught only by balance** (design §12 Q4; tracking issue): a BILL payment also recorded
   by hand in Orders is held when the order or instalment has nothing left open for it. A partial hand-recorded
   payment that leaves enough open for the BILL one is not caught, and Orders never marks the BILL
   invoice paid. A held payment raises no `Payment Needs Review` notice.

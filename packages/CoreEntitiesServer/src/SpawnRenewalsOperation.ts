@@ -27,7 +27,7 @@
  * actually works: the invoice goes out before the period it covers. The order carries a one-row
  * payment schedule, so under D92 the receivable is raised by that instalment's invoice, dated when it
  * is issued, not on the term start (#305). The row, and the order, are due the day before the new
- * term starts (`RenewalDueDate`, golive #477). Revenue is not affected — the invoice credits Deferred
+ * term starts (`RenewalDueDate`). Revenue is not affected — the invoice credits Deferred
  * Revenue and the recognition entries are dated into the new term's own window (D14). A subscription
  * with a renewal card (`DefaultCustomerPaymentMethodID`) is the one exception to the due day: its row
  * is due on the term start, when `ChargeRenewals` charges the card (#289). Placing an order still
@@ -52,7 +52,7 @@
  * this operation places from the page is held by the second guard like any other draft: the pass
  * will not place a confirmed order beside it.
  *
- * WHAT IT RENEWS AT (golive #304)
+ * WHAT IT RENEWS AT
  * Not what the customer last paid. A first-term discount lapses, a product with a successor renews
  * as the successor at its own list price, and an annual increase applies when the new term crosses
  * an anniversary of the subscription's start: `PriceRenewal` in orders-entities decides, and
@@ -74,7 +74,7 @@
  * adjustment, not a change to the line's unit price, so `MarkRenewalPriced` still recognises the
  * price the pass wrote.
  *
- * WHEN A RENEWAL IS DUE, AND WHAT A DRAFT ARRIVES WITH (golive #477)
+ * WHEN A RENEWAL IS DUE, AND WHAT A DRAFT ARRIVES WITH
  * Every renewal is due the day before the new term starts, the last day of the expiring term, so it
  * is payable before the coverage it buys begins (`RenewalDueDate`). That holds for a draft, for an
  * order confirmed from the page and for one the nightly pass places; the date is stated on the
@@ -112,6 +112,7 @@ import {
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
+    IsFreeOrderFlag,
     OrdersSpawnRenewalsOperation as OrdersSpawnRenewalsOperationBase,
     MarkLinePriceStated,
     OrderPricingService,
@@ -218,20 +219,20 @@ export interface RenewalCandidate {
     /**
      * The renewal's unit price before the increase. When the line that bought the expiring term was
      * longer than the renewal term (a 24-month line renewing for 12), the term's share of that line's
-     * price: renewal months over line months (golive #338, golive #468).
+     * price: renewal months over line months.
      */
     BasePrice?: number;
     /**
      * The prior line's price, before it was cut to the renewal term's share. Set only when the line
-     * that bought the expiring term was longer than the renewal term (golive #468).
+     * that bought the expiring term was longer than the renewal term.
      */
     PriorUnitPrice?: number;
-    /** The months the prior line covered. Set when it differs from the renewal term's length (golive #468). */
+    /** The months the prior line covered. Set when it differs from the renewal term's length. */
     PriorLineMonths?: number;
     /** The months the renewal term covers. Set alongside `PriorLineMonths`. */
     RenewalTermMonths?: number;
     /**
-     * Why a person should check this renewal's price before it bills (golive #468). Set when the prior
+     * Why a person should check this renewal's price before it bills. Set when the prior
      * line was shorter than the renewal term: it renews at the short line's price, unscaled, since
      * that price may be a part-year price or a full-year price sold over a short first period.
      */
@@ -265,7 +266,7 @@ export interface RenewalCandidate {
 }
 
 /**
- * What a candidate reports about the prior line's length against the renewal term (golive #468):
+ * What a candidate reports about the prior line's length against the renewal term:
  * the unscaled price and both lengths when the line was cut to the term's share, and a review note
  * when the line was shorter than the term and renews at its own price. Empty when the lengths match.
  */
@@ -335,7 +336,7 @@ export interface PriorOrderHeaderFacts {
 
 /**
  * What a renewal order's header takes from the orders its members' expiring terms were bought on
- * (golive #477), given in member order; null where a member's order could not be read.
+ *, given in member order; null where a member's order could not be read.
  *
  * The subscription's own beneficiary stays the bill-to person when it has one. Otherwise the first
  * prior order that names a person supplies it, and the first that names payment terms supplies
@@ -361,12 +362,17 @@ interface DueRow extends RenewalSubjectRow {
     RetainPaymentScheduleOnRenewal?: boolean | number | null;
 }
 
+/** True when the installed entity metadata includes the named column. */
+function hasEntityColumn(provider: IMetadataProvider, entityName: string, columnName: string): boolean {
+    const entity = typeof provider?.EntityByName === 'function'
+        ? provider.EntityByName(entityName)
+        : (provider?.Entities ?? []).find((e) => e.Name === entityName);
+    return (entity?.Fields ?? []).some((f) => f.Name === columnName);
+}
+
 /** True when the installed Subscription entity metadata includes the named column. */
 function hasSubscriptionColumn(provider: IMetadataProvider, columnName: string): boolean {
-    const entity = typeof provider?.EntityByName === 'function'
-        ? provider.EntityByName('MJ_BizApps_Orders: Subscriptions')
-        : (provider?.Entities ?? []).find((e) => e.Name === 'MJ_BizApps_Orders: Subscriptions');
-    return (entity?.Fields ?? []).some((f) => f.Name === columnName);
+    return hasEntityColumn(provider, 'MJ_BizApps_Orders: Subscriptions', columnName);
 }
 
 /** The columns both selections read, under the aliases the rest of the file uses. */
@@ -748,7 +754,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const numbers = members.map((m) => m.due.SubscriptionNumber).join(', ');
         const dbProvider = provider as unknown as DatabaseProviderBase;
         // Prior line text (InvoiceText & Description) and prior payment schedules carry onto renewals
-        // (golive #529). Read once for the whole group before opening the transaction.
+        //. Read once for the whole group before opening the transaction.
         const priorLineTexts = await this.loadPriorLineTexts(provider, members.map((m) => m.due.OrderLineID));
         const priorOrderIDs = [...new Set([...priorLineTexts.values()].map((r) => r.OrderHeaderID).filter(Boolean))];
         const canCarrySchedule =
@@ -760,10 +766,15 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
 
         // Detect whether copied text states explicit money figures or a multi-installment prior
         // schedule cannot be copied cleanly; on an unattended automatic pass, hold as Draft for
-        // review rather than invoicing unreviewed (golive #529).
+        // Review rather than invoicing unreviewed.
         const carryReviewNotes: string[] = [];
         for (const { due } of members) {
             const priorLine = priorLineTexts.get(String(due.OrderLineID).toLowerCase());
+            if (IsFreeOrderFlag(priorLine?.PriorOrderIsFreeOrder)) {
+                carryReviewNotes.push(
+                    `Subscription ${due.SubscriptionNumber} originated on a free order, so this renewal was placed as a Draft for review rather than auto-confirmed and billed.`,
+                );
+            }
             if (TextStatesMoneyFigures(priorLine?.InvoiceText) || TextStatesMoneyFigures(priorLine?.Description)) {
                 carryReviewNotes.push(
                     `Copied line text for ${due.SubscriptionNumber} states money figures that should be checked before invoicing.`,
@@ -823,7 +834,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
             order.CompanyID = first.CompanyID;
             order.BillToOrganizationID = first.HolderOrganizationID;
             // The beneficiary. A draft, which a person reviews, falls back to the person the order being
-            // renewed was billed to (golive #477); an order confirmed unreviewed names nobody it was not told.
+            // renewed was billed to; an order confirmed unreviewed names nobody it was not told.
             order.BillToPersonID = effectivePlaceAs === 'Draft' ? carry.BillToPersonID : first.BeneficiaryPersonID;
             const baseNotes = this.renewalNotes(members, null, effectivePlaceAs, selectedByPerson);
             order.Notes = carryReviewNotes.length ? `${baseNotes}\n${carryReviewNotes.join('\n')}` : baseNotes;
@@ -848,7 +859,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 // lands on the same holder even when the order's customer differs.
                 line.ShipToOrganizationID = due.HolderOrganizationID;
                 line.ShipToPersonID = due.BeneficiaryPersonID;
-                // What the pricer decided (golive #304). Stated on the line, so pricing keeps it rather
+                // What the pricer decided. Stated on the line, so pricing keeps it rather
                 // than resolving today's list price. It is the pass's own deliberate price, not a typed
                 // concession, so the order is told which lines it priced: the concession gate and the
                 // below-engine review leave them alone while their price is unchanged.
@@ -856,7 +867,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 line.UnitPrice = priced.Price.UnitPrice;
                 line.DiscountPct = priced.Price.DiscountPct;
                 // Carry InvoiceText and Description from the prior term's line, shifting stated dates
-                // to the new renewal term (golive #529). When the prior line had Description only,
+                // to the new renewal term. When the prior line had Description only,
                 // keep InvoiceText blank so internal conversion notes never print on a customer invoice.
                 const priorLine = priorLineTexts.get(String(due.OrderLineID).toLowerCase());
                 if (priorLine) {
@@ -898,7 +909,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
             // DRAFT FIRST, THEN THE SCHEDULE, THEN CONFIRM (#305). The renewal is invoiced on the day
             // this pass runs, not on its term start, so it carries a one-row schedule and D92 books
             // it that way: no AR at confirm, and the instalment, due the day before the new term
-            // (golive #477), is issued inside the same confirm, dated when it is issued. The row must
+            //, is issued inside the same confirm, dated when it is issued. The row must
             // tie to the lines' gross, and that gross exists only once pricing has written the lines,
             // which is what the draft save does. All of it sits in this transaction.
             order.Status = 'Draft';
@@ -916,7 +927,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 order.Notes = this.renewalNotes(members, promotions, placeAs, selectedByPerson);
             }
 
-            // Build carried multi-installment schedule once the draft save has priced the lines' gross totals (golive #529).
+            // Build carried multi-installment schedule once the draft save has priced the lines' gross totals.
             let carriedRows: CarriedScheduleRow[] = [];
             if (scheduleSource) {
                 const newGrossTotal = Math.round(
@@ -941,13 +952,13 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
 
             if (effectivePlaceAs === 'Draft') {
                 // A draft is reviewed by a person, so it arrives with its terms filled rather than left
-                // for them to type (golive #477): the walk's, with the prior order's as a rung. The due
+                // for them to type: the walk's, with the prior order's as a rung. The due
                 // date is then stated as the day before the new term starts, so the confirm leaves it.
                 // A subscription with a renewal card is due on the term start instead, the day its card
                 // is charged (#289): a draft has no schedule row, so `ChargeRenewals` reads this date.
                 await order.resolveDueDate({ PriorPaymentTermsTypeID: carry.PaymentTermsTypeID });
                 order.DueDate = new Date(`${RenewalDueDate(order.OrderDate, !!first.DefaultCustomerPaymentMethodID)}T00:00:00Z`);
-                // Carry multi-installment schedule onto the draft so the reviewer can see and edit it (golive #529).
+                // Carry multi-installment schedule onto the draft so the reviewer can see and edit it.
                 if (carriedRows.length > 1) {
                     await this.addCarriedRenewalSchedule(provider, user, order.ID, carriedRows);
                 }
@@ -959,7 +970,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
                 }
             } else {
                 // Due the day before the new term starts, on the order and on its one schedule row
-                // (golive #477). `resolveDueDate` is the confirm's own terms walk, run now so the order
+                //. `resolveDueDate` is the confirm's own terms walk, run now so the order
                 // records its terms; the date is then stated, and confirm leaves a stated date. A
                 // subscription with a renewal card keeps the walk's date on the order, and its row is
                 // due on the order date, the day `ChargeRenewals` first charges the card (#289).
@@ -1020,7 +1031,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         return out;
     }
 
-    /** Prior lines' InvoiceText, Description, and OrderHeaderID, keyed by lower-cased OrderLineID (golive #529). */
+    /** Prior lines' InvoiceText, Description, and OrderHeaderID, keyed by lower-cased OrderLineID. */
     private async loadPriorLineTexts(
         provider: IMetadataProvider,
         orderLineIDs: ReadonlyArray<string>,
@@ -1029,18 +1040,28 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         const ids = RequireUUIDs(orderLineIDs.filter((id) => !!id), 'OrderLineID');
         if (!ids.length) return out;
         const db = provider as unknown as { ExecuteSQL(sql: string): Promise<unknown> };
-        const rows = (await db.ExecuteSQL(`
+        const includeFreeOrder = hasEntityColumn(provider, ORDER_HEADER_ENTITY, 'IsFreeOrder');
+        const rows = (await db.ExecuteSQL(
+            includeFreeOrder
+                ? `
+            SELECT ol.ID AS OrderLineID, ol.OrderHeaderID, ol.InvoiceText, ol.Description, oh.IsFreeOrder AS PriorOrderIsFreeOrder
+            FROM __mj_BizAppsOrders.OrderLine ol
+            JOIN __mj_BizAppsOrders.OrderHeader oh ON oh.ID = ol.OrderHeaderID
+            WHERE ol.ID IN (${ids.map((id) => `'${id}'`).join(',')})
+        `
+                : `
             SELECT ID AS OrderLineID, OrderHeaderID, InvoiceText, Description
             FROM __mj_BizAppsOrders.OrderLine
             WHERE ID IN (${ids.map((id) => `'${id}'`).join(',')})
-        `)) as PriorLineTextFacts[];
+        `,
+        )) as PriorLineTextFacts[];
         for (const row of Array.isArray(rows) ? rows : []) {
             out.set(String(row.OrderLineID).toLowerCase(), row);
         }
         return out;
     }
 
-    /** Live payment schedule rows of the prior orders, keyed by lower-cased OrderHeaderID (golive #529). */
+    /** Live payment schedule rows of the prior orders, keyed by lower-cased OrderHeaderID. */
     private async loadPriorSchedules(
         provider: IMetadataProvider,
         orderHeaderIDs: ReadonlyArray<string>,
@@ -1075,7 +1096,7 @@ export class SpawnRenewalsOperation extends OrdersSpawnRenewalsOperationBase {
         return out;
     }
 
-    /** Write a multi-installment schedule carried forward from the prior order (golive #529). */
+    /** Write a multi-installment schedule carried forward from the prior order. */
     private async addCarriedRenewalSchedule(
         provider: IMetadataProvider,
         user: UserInfo,

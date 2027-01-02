@@ -1,5 +1,5 @@
 /**
- * Server entry-point guards for refund request decisions and withdrawals (bc-aidp-next-golive#355):
+ * Server entry-point guards for refund request decisions and withdrawals:
  * - RecordRefundRequestDecision refuses requester and non-assignee before recording a Tasks decision.
  * - WithdrawRefundRequest refuses anyone other than the requester before cancelling or saving.
  * No database.

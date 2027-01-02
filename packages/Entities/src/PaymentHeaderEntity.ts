@@ -122,7 +122,7 @@ export class PaymentHeaderEntity extends mjBizAppsOrdersPaymentHeaderEntity {
 
     /**
      * Move to `status` by saving, and put the previous status back if the save is refused
-     * (golive #283).
+     *.
      *
      * Without the restore a refused capture stays on the object as an unsaved edit: the screen
      * reads Captured and locks, though nothing was written. The reason is on `LatestResult`.
@@ -137,11 +137,11 @@ export class PaymentHeaderEntity extends mjBizAppsOrdersPaymentHeaderEntity {
 
     /**
      * The detail's company and tender are the header's, so copy them at save time rather than
-     * only when the detail is first created (golive #283). The detail is created by the first
+     * only when the detail is first created. The detail is created by the first
      * instrument field typed; a reference entered before the Receiving Company was chosen left
      * the detail's `CompanyID` null for good, and the save failed on the detail.
      *
-     * A saved detail is never edited (golive #303). The database refuses any change to a saved
+     * A saved detail is never edited. The database refuses any change to a saved
      * detail's company or tender, because a detail is a point-in-time snapshot that an order's
      * payment intent may share. When either differs, the payment gets a new detail carrying the
      * same instrument fields, and the saved one is left as it was.
@@ -193,6 +193,7 @@ export class PaymentHeaderEntity extends mjBizAppsOrdersPaymentHeaderEntity {
                     error.Source ?? '',
                     this.IsSaved,
                     () => false,
+                    this.EntityInfo,
                 ),
         );
         if (kept.length === result.Errors.length) return;

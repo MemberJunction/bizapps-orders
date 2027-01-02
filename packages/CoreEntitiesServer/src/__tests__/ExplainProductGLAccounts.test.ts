@@ -1,6 +1,6 @@
 /**
  * Orders.ExplainProductGLAccounts — the role list it accepts and the shape it hands the product
- * screen (golive#439).
+ * screen.
  */
 import { describe, expect, it } from 'vitest';
 import { PRODUCT_GL_ROLES, RequireGLRoles, ShapeRoleExplanation } from '../ExplainProductGLAccountsOperation.js';

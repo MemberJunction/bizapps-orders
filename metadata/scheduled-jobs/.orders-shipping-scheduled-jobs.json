@@ -1,0 +1,46 @@
+[
+  {
+    "fields": {
+      "Name": "Orders — Create Shipping Labels",
+      "Description": "Retries due pending/failed shipment labels respecting weekly batch limits. Ships Disabled with Preview=true.",
+      "JobTypeID": "3B94DD43-E961-4D85-B7F4-B6783D748766",
+      "CronExpression": "0 */15 * * * *",
+      "Timezone": "UTC",
+      "Status": "Disabled",
+      "ConcurrencyMode": "Skip",
+      "MissedRunPolicy": "RunOnce",
+      "RunImmediatelyIfNeverRun": false,
+      "MaxRuntimeMinutes": 15,
+      "NotifyOnSuccess": false,
+      "NotifyOnFailure": true,
+      "NotifyViaEmail": false,
+      "NotifyViaInApp": true,
+      "Configuration": "{\"ActionID\":\"D598D640-0FAC-4AF2-85A1-A7024ED958DA\",\"Params\":[{\"ActionParamID\":\"4B60A13F-07B3-453B-80B2-9D6EF0E5C7C0\",\"ValueType\":\"Static\",\"Value\":\"true\"}]}"
+    },
+    "primaryKey": {
+      "ID": "F5F9D512-980A-46AA-88F9-C145E96C0A02"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Orders — Poll Shipment Tracking",
+      "Description": "Polls open carrier shipments hourly for tracking updates and delivery milestones. Ships Disabled with Preview=true.",
+      "JobTypeID": "3B94DD43-E961-4D85-B7F4-B6783D748766",
+      "CronExpression": "0 0 * * * *",
+      "Timezone": "UTC",
+      "Status": "Disabled",
+      "ConcurrencyMode": "Skip",
+      "MissedRunPolicy": "RunOnce",
+      "RunImmediatelyIfNeverRun": false,
+      "MaxRuntimeMinutes": 20,
+      "NotifyOnSuccess": false,
+      "NotifyOnFailure": true,
+      "NotifyViaEmail": false,
+      "NotifyViaInApp": true,
+      "Configuration": "{\"ActionID\":\"CF4E6790-19B5-40D2-8952-61E755AEE046\",\"Params\":[{\"ActionParamID\":\"F8E7ED65-45AC-4289-8705-91DFECE7D90E\",\"ValueType\":\"Static\",\"Value\":\"true\"}]}"
+    },
+    "primaryKey": {
+      "ID": "3E4873B6-A998-421C-8D59-9F215F8DE40C"
+    }
+  }
+]

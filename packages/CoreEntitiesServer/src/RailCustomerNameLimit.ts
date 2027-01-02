@@ -1,6 +1,6 @@
 /**
  * @fileoverview A customer's name and an invoice's number must fit the external fields the invoice
- * rail writes them to (bc-aidp-next-golive#280).
+ * rail writes them to.
  *
  * The rail creates the customer once, from the bill-to party's name, and nothing updates it
  * afterwards. A name longer than the rail's field is refused by the rail at send time, which is

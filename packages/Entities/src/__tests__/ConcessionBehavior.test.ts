@@ -20,7 +20,7 @@ import {
 } from '../pricing/ConcessionBehavior';
 
 /**
- * A concession's value, whatever form it was delivered in — golive #222.
+ * A concession's value, whatever form it was delivered in — tracking issue.
  *
  * The guardrails valued a concession only as a percentage off price, so a term extended at no
  * charge was worth 0% and cleared every check. These pin that each form resolves to the same kind
@@ -217,7 +217,7 @@ describe('a change of payment terms (#309)', () => {
 /**
  * Concessions as a share of the order they are given on (#306). A currency limit treats a small
  * order and a large one alike; the share limit measures every concession on the order, together,
- * against the order at its catalog prices, before any discount (golive #494).
+ * against the order at its catalog prices, before any discount.
  */
 describe('share of the order', () => {
     const roomy = (share: number | null) =>
@@ -364,7 +364,7 @@ describe('approval tiers (#308)', () => {
     });
 });
 
-describe('products that always need approval (golive #281)', () => {
+describe('products that always need approval', () => {
     it('is not required when no level states it', () => {
         expect(ResolveRequiresSaleApproval({ Product: null, Categories: [null, undefined], Type: null })).toBe(false);
     });
@@ -382,7 +382,7 @@ describe('products that always need approval (golive #281)', () => {
     });
 });
 
-describe('share limit raised by the product mix (golive #281)', () => {
+describe('share limit raised by the product mix', () => {
     const tiers = [
         { MinProductTypes: 2, MaxConcessionPctOfContract: 0.1 },
         { MinProductTypes: 3, MaxConcessionPctOfContract: 0.15 },
