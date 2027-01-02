@@ -26,7 +26,7 @@ import { EXTERNAL_PAYMENT_ENTITY } from './entity-names.js';
 export const ORDERS_APPLICATION_ID = 'D3E6A4C2-8F5B-4C31-9A74-2E3F7C03D501';
 
 /** Semantic priority levels aligned with Edge 10 `UserNotification.Priority`. */
-export type OrdersNotificationPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
+export type OrdersNotificationPriority = 'Low' | 'Normal' | 'High';
 
 /**
  * Forward-compatible extension of `@memberjunction/notifications`'s `SendNotificationParams`.
