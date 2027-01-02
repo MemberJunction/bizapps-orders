@@ -1,6 +1,6 @@
 /**
  * An order whose selling company invoices through a rail refuses a bill-to name the rail cannot
- * hold (bc-aidp-next-golive#280). The name check itself is `RailCustomerNameLimit`'s subject; this
+ * hold. The name check itself is `RailCustomerNameLimit`'s subject; this
  * pins when the order asks and which companies it asks about.
  *
  * `Object.create` matches the sibling order tests: it holds the server entity without standing up

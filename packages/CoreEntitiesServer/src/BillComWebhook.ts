@@ -17,7 +17,7 @@
  *
  * WHERE THE KEY LIVES. `PaymentProvider.CredentialsRef` on the `BillCom` row is otherwise unused (the
  * connector holds the API credential). The default `EnvironmentSecretResolver` turns a ref such as
- * `BILLCOM_BLUECYPRESS` into `Credentials.WebhookSecret` from `BILLCOM_BLUECYPRESS_WEBHOOK_SECRET`;
+ * `BILLCOM_NORTHSTAR` into `Credentials.WebhookSecret` from `BILLCOM_NORTHSTAR_WEBHOOK_SECRET`;
  * that is the subscription's `securityKey`. No key configured → every delivery is refused.
  *
  * WEB CRYPTO, NOT `node:crypto`, for the same reason the Stripe driver's `HmacSha256Hex` uses it: the

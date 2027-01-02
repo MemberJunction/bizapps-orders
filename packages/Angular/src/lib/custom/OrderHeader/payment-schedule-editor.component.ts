@@ -28,7 +28,7 @@ import { FormatMoney, ParseMoneyInput } from '../../panels/money-format';
 import { MJOMoneyInputDirective } from '../../panels/money-input.directive';
 
 /**
- * The payment schedule editor (bc-aidp-next-golive#505, #507): an order's installments, and for each one
+ * The payment schedule editor: an order's installments, and for each one
  * the order lines it bills when the contract ties the payment to specific products.
  *
  * The same component serves the order form and the deal form, which edits its order's schedule. It
@@ -594,14 +594,14 @@ export class MJOPaymentScheduleEditorComponent implements OnChanges, OnDestroy {
         return percent ? this.trim(percent) : '';
     }
 
-    /** Muted preview of a Remaining balance installment's share of `line` (golive #513). */
+    /** Muted preview of a Remaining balance installment's share of `line`. */
     public AmountPlaceholder(row: ScheduleDraftRow, line: ScheduleDraftLine): string {
         if (!this.Draft || row.Allocations.length > 0) return '$0.00';
         const share = RemainingBalanceShareOf(this.Draft, row, line.ID);
         return share != null && share > 0 ? FormatMoney(share) : '$0.00';
     }
 
-    /** Muted preview of a Remaining balance installment's percent of `line` (golive #513). */
+    /** Muted preview of a Remaining balance installment's percent of `line`. */
     public PercentPlaceholder(row: ScheduleDraftRow, line: ScheduleDraftLine): string {
         if (!this.Draft || row.Allocations.length > 0) return '%';
         const pct = RemainingBalancePercentOf(this.Draft, row, line.ID);

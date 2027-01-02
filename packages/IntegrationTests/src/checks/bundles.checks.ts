@@ -453,7 +453,7 @@ export const BundleChecks: NamedCheck[] = [
   {
     // The concession confirm gate does not re-price a line with a parent, because a component is
     // priced at its share of the bundle. A parent set any other way would let an ordinary line carry
-    // a price below the engine's past that gate (bc-aidp-next-golive#292).
+    // a price below the engine's past that gate.
     Id: "bundles.BN13",
     Name: "BN13: only bundle expansion gives a line a parent; one set through the API is refused",
     RequiresMutation: true,

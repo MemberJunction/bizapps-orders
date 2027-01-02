@@ -9,7 +9,7 @@ import { type MJUserViewEntityExtended } from '@memberjunction/core-entities';
  * Account Credit, Overdue and Fulfillment (Customer A/R was a fourth until its open items became its
  * own table). Each built it in a getter that returned a
  * fresh object literal, which is the natural way to write it and is what deadlocked two of those
- * screens (bc-aidp-next-golive#362): "Loading MJ_BizApps_Orders: Order Headers..." with 0 records,
+ * screens: "Loading MJ_BizApps_Orders: Order Headers..." with 0 records,
  * for as long as anyone was willing to wait.
  *
  * Angular compares an `@Input()` by REFERENCE, so a getter that builds a new object runs the

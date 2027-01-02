@@ -1,5 +1,5 @@
 /**
- * A subscription sold for a length other than its type's term (golive #338).
+ * A subscription sold for a length other than its type's term.
  *
  * Confirm honors a stated service period, so a line can sell 6, 13, 18 or 24 months of a product whose
  * subscription type renews yearly. The length is a commercial decision, and it usually arrives with

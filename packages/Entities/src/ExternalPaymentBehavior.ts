@@ -16,7 +16,7 @@
  *   misstate the payment and hide the unmatched remainder behind a plausible-looking record.
  *
  *   MATCHING IS BY INVOICE ID ONLY. Never by amount, never by `OrderHeader.ExternalDocumentNumber`
- *   (free-form, hand-editable, not unique — golive #146/#148).
+ *   (free-form, hand-editable, not unique — tracking issue).
  *
  * @module @mj-biz-apps/orders-entities
  */
@@ -344,10 +344,10 @@ export function ExternalPaymentIdempotencyKey(typeCode: string, externalPaymentR
  *
  * `OTHER` MEANS WIRE, BY AGREEMENT — not by inference. Wires do arrive (money landing directly in the
  * bank is marked paid in Bill.com by hand), and BILL has no wire type, so whoever marks the invoice
- * must pick something from the enum. Jeremy settled this on PR #235 on 2026-09-25, choosing the
+ * must pick something from the enum. Settled on PR #235 (2026-09-25), choosing the
  * convention the spec offered as option A (§13 A): Finance selects `Other` when marking a wire paid,
  * and `OTHER` maps to Orders' `Wire`. It is safe to spend `OTHER` this way precisely because Finance
- * confirmed AIDP uses no PayPal, wallet or other tender, so nothing else can legitimately claim it.
+ * confirmed this deployment uses no PayPal, wallet or other tender, so nothing else can legitimately claim it.
  *
  * The convention is deliberately NOT a marker read out of the description or reference number: that
  * would depend on consistent typing by a person, which is exactly what this kind of rule must not do.

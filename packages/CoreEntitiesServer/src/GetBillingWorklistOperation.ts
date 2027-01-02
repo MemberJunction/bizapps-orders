@@ -1,7 +1,7 @@
 /**
  * `Orders.GetBillingWorklist` — the due-with-no-invoice control (plan §6.3; W6).
  *
- * Jeremy's team relies on this today, by memory and spreadsheet: which instalments have entered
+ * Finance relies on this today, by memory and spreadsheet: which instalments have entered
  * their billing window and have no invoice behind them yet. Shipped as an operation with a screen
  * rather than a report somebody remembers to run, next to `Orders.GetOverdueWorklist`, and built
  * the same way — "inside the window" moves with the calendar, not with a write, so it is computed
@@ -82,7 +82,7 @@ export class GetBillingWorklistOperation extends OrdersGetBillingWorklistOperati
         const windowEnd = addDays(asOf, windowDays);
         const maxCount = input?.MaxCount != null ? Math.max(1, Math.floor(Number(input.MaxCount))) : null;
 
-        // ONLY CONFIRMED ORDERS ARE BILLED (golive #469). A Draft order carries schedule rows too, and
+        // ONLY CONFIRMED ORDERS ARE BILLED. A Draft order carries schedule rows too, and
         // `Orders.IssueInstalmentInvoice` refuses them, so listing one offered an invoice that could
         // not be issued. Filtered in the query rather than after it, so the row cap and the
         // truncation flag count only rows that belong on the list.

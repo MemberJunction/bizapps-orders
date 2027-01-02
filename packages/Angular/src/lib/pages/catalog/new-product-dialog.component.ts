@@ -30,7 +30,7 @@ type Step = 'details' | 'accounts';
 const COMPANY_ENTITY = 'MJ: Companies';
 
 /**
- * `mjo-new-product-dialog` — the guided way to create a sellable product (golive#434).
+ * `mjo-new-product-dialog` — the guided way to create a sellable product.
  *
  * Step 1 asks for the record and its base price and saves both as one unit, with the product in
  * Draft. Step 2 shows the GL accounts the saved product books to (inherited from its category,
@@ -267,7 +267,7 @@ export class MJONewProductDialogComponent implements OnChanges {
 
     /**
      * Step 2: activates the product. Without `anyway`, runs the readiness check first and stops to
-     * list what is missing; the user can then link accounts, or activate anyway (golive#433's rule).
+     * list what is missing; the user can then link accounts, or activate anyway.
      */
     public async Activate(anyway: boolean): Promise<void> {
         const product = this.Product;

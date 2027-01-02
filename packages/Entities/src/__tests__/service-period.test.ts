@@ -1,5 +1,5 @@
 /**
- * Service period on deferred lines (bc-aidp-next-golive#273).
+ * Service period on deferred lines.
  *
  * A recognition type with `RequiresServicePeriod` earns against a window. Event lines get it from
  * the event and subscription lines from the term; anything else has to be told. Confirming without
@@ -64,7 +64,7 @@ describe('OrdersEngine.ServicePeriodSource', () => {
     });
 
     it('takes the window from the term for a product that inherits its subscription type', () => {
-        // Confirm builds a term from the product type's default (golive #339), so the term supplies it.
+        // Confirm builds a term from the product type's default, so the term supplies it.
         expect(OrdersEngine.Instance.ServicePeriodSource('p-sub-inherited')).toBe('Subscription');
     });
 

@@ -90,7 +90,7 @@ interface MJONextAction {
 /**
  * `mjo-overdue-page` — chase what is late.
  *
- * OVERDUE MEANS INVOICED AND PAST ITS DATE, as on Customer A/R (bc-aidp-next-golive#481). The
+ * OVERDUE MEANS INVOICED AND PAST ITS DATE, as on Customer A/R. The
  * operation lists an order once its next unpaid installment's date has passed, invoiced or not, and
  * reports the whole balance. This page reads the installments too and restates each order
  * (`overdue-page.model.ts`): only invoiced amounts past their own due date are counted, each aged

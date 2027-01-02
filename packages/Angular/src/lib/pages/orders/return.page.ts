@@ -338,7 +338,7 @@ interface MJOReturnLine {
             .mjo-rt__reason { margin-top: var(--mj-space-4); }
             .mjo-rt__qty { width: 74px; }
             .mjo-rt__actions { margin-top: var(--mj-space-4); }
-            /* A SERVER ERROR IS NOT A SENTENCE. Measured on the golive#251 save failure: 11,636
+            /* A SERVER ERROR IS NOT A SENTENCE. Measured on the tracking issue save failure: 11,636
                characters and 4,003px tall, which pushed the whole return off screen. The text is
                kept in full -- it is the only diagnostic anyone gets -- but it scrolls in its own
                box instead of becoming the page. */
@@ -390,7 +390,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     /**
      * The order being returned against.
      *
-     * Optional, and it was the ONLY way in until the picker below existed — which is why golive#250
+     * Optional, and it was the ONLY way in until the picker below existed — which is why tracking issue
      * reported the page as unreachable: nothing in the repo ever set it, so the page showed its
      * "choose the original order" empty state and offered nothing to choose with.
      */
@@ -409,7 +409,7 @@ export class MJOReturnPageComponent implements OnInit, OnChanges {
     private selectedOriginID: string | null = null;
 
     /**
-     * THE ORIGIN PICKER (golive#250, and `mockups/orders/return.html`'s `<!-- origin picker -->`).
+     * THE ORIGIN PICKER.
      *
      * Only BOOKED orders are offered, because that is what a return reverses — `IsBooked` is
      * "journal entries exist and the receivable is real". A Draft or Quoted order has no money to

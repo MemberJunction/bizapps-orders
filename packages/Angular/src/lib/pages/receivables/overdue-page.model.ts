@@ -3,7 +3,7 @@
  *
  * `Orders.GetOverdueWorklist` lists an order once its next unpaid installment's date has passed, and
  * reports the order's whole balance. Two things follow that Customer A/R does not agree with
- * (bc-aidp-next-golive#481): an installment that was never invoiced makes the order "overdue" although
+ *: an installment that was never invoiced makes the order "overdue" although
  * the customer has been asked for nothing, and one late installment makes money not due for months
  * look late.
  *

@@ -3,8 +3,8 @@
  *
  * Some offerings are priced by how much revenue the buying organization makes: one product, one
  * price row per band ("$2M–$5M rev"), each row's Applicability testing
- * `BillToOrganizationRevenue.AnnualRevenue`. Orders does not own that figure. The host does — AIDP
- * Next reads it from the organization's latest tax return — so the figure comes from a provider the
+ * `BillToOrganizationRevenue.AnnualRevenue`. Orders does not own that figure. The host does — a host
+ * application may read it from the organization's latest tax return — so the figure comes from a provider the
  * host registers:
  *
  *     @RegisterClass(BaseOrganizationRevenueProvider, 'TaxReturns')

@@ -1,5 +1,5 @@
 /**
- * The order form's party names after a party is cleared — bc-aidp-next-golive#254.
+ * The order form's party names after a party is cleared.
  *
  * The name fields are read-only view columns, so clearing a person or organization leaves the old
  * name on the record until it reloads. The header and party cards must not show it.

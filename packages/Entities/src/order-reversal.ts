@@ -1,5 +1,5 @@
 /**
- * Reversing booked money (bc-aidp-next-golive#454).
+ * Reversing booked money.
  *
  * Cancelling a subscription (its credit memo), refunding a payment, moving an account credit to
  * another order and lowering an agreed amount all undo money a booked order already holds. Finance

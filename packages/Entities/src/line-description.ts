@@ -15,7 +15,7 @@ export function NormalizeLineDescription(text: string | null | undefined): strin
 }
 
 /**
- * Put a free-text description on an order line (bc-aidp-next-golive#502). The same text reaches
+ * Put a free-text description on an order line. The same text reaches
  * the customer's invoice and the invoicing rail, which print it after the product name. Setting
  * it to what the line already holds leaves the line clean, so a field the user only tabbed
  * through does not make the order look edited.

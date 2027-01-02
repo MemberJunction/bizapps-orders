@@ -1599,8 +1599,8 @@ describe('CheckoutSessionService', () => {
         });
 
         it('maps auto-discovered company and title onto BadgeCompany and BadgeTitle', async () => {
-            const set = await draftWithFields({ company: 'Sidecar', title: 'VP Innovation' });
-            expect(set).toHaveBeenCalledWith('BadgeCompany', 'Sidecar');
+            const set = await draftWithFields({ company: 'Meridian', title: 'VP Innovation' });
+            expect(set).toHaveBeenCalledWith('BadgeCompany', 'Meridian');
             expect(set).toHaveBeenCalledWith('BadgeTitle', 'VP Innovation');
         });
 
@@ -3501,7 +3501,7 @@ describe('CheckoutSessionService', () => {
         });
     });
 
-    describe('Billing location (bc-aidp-next-golive#264)', () => {
+    describe('Billing location', () => {
         const draft = (billing: unknown) =>
             CheckoutSessionService.UpdateDraft(
                 'sess-123',
@@ -4104,7 +4104,7 @@ describe('CheckoutSessionService', () => {
     });
 
     /**
-     * bc-aidp-next-golive#168: `order.OrderDate = new Date()` at both call sites stamped an INSTANT,
+     * `order.OrderDate = new Date()` at both call sites stamped an INSTANT,
      * which serialises in UTC — an order entered at 9 PM Eastern on the 27th was dated the 28th.
      * Unlike the source-text check in `order-header-default-date.test.ts` (Entities package), these
      * two tests drive the REAL, unmocked `CheckoutSessionService.UpdateDraft` / `CompleteCheckout`
@@ -4225,7 +4225,7 @@ describe('CheckoutSessionService', () => {
         });
     });
 
-    describe('OrderDate defaults come from the business day (bc-aidp-next-golive#168)', () => {
+    describe('OrderDate defaults come from the business day', () => {
         const engine = BusinessTimeZoneEngine.Instance as unknown as { _configurations: InstanceConfigurationRow[]; _loaded: boolean };
         const originalEngine = { rows: engine._configurations, loaded: engine._loaded };
 
@@ -4306,7 +4306,7 @@ describe('CheckoutSessionService', () => {
     });
 
     /**
-     * bc-aidp-next-golive#168 whole-branch fix round: defence-in-depth against a module-evaluation-
+     * Business-day defence-in-depth against a module-evaluation-
      * ordering question that cannot be proven from this checkout (see the code comment at both call
      * sites). The server DOES pre-warm `BusinessTimeZoneEngine` via `@RegisterForStartup()` +
      * `StartupManager.Instance.Startup()` — that premise is settled, not what this guards. What these
@@ -4322,7 +4322,7 @@ describe('CheckoutSessionService', () => {
      * `await BusinessTimeZoneEngine.Instance.Config(...)` line at either call site is reverted: the
      * spy is simply never invoked.
      */
-    describe('BusinessTimeZoneEngine defence-in-depth (bc-aidp-next-golive#168)', () => {
+    describe('BusinessTimeZoneEngine defence-in-depth', () => {
         it('UpdateDraft configures the engine, with the caller and the metadata provider, before deriving OrderDate from it', async () => {
             const provider = Metadata.Provider;
             const configSpy = vi.spyOn(BusinessTimeZoneEngine.Instance, 'Config').mockResolvedValue(undefined);

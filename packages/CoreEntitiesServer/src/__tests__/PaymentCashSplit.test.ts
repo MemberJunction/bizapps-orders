@@ -62,7 +62,7 @@ describe('SplitCashForCompany', () => {
         expect(SplitCashForCompany(100, CO_A, rows)).toEqual({ Receivable: 70, Deposit: 30 });
     });
 
-    it('a fully paid schedule has no room, so unnamed cash is a customer credit in AR (Jeremy, #234)', () => {
+    it('a fully paid schedule has no room, so unnamed cash is a customer credit in AR (#234)', () => {
         expect(SplitCashForCompany(50, CO_A, [invoiced('1', 100, 100)])).toEqual({ Receivable: 50, Deposit: 0 });
     });
 

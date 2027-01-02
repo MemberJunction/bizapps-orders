@@ -1,5 +1,5 @@
 /**
- * PROGRESS_JUDGMENT_CALL (golive #279, type 1) — the finance exception `Orders.RecordProgress`
+ * PROGRESS_JUDGMENT_CALL — the finance exception `Orders.RecordProgress`
  * raises for an observation a second person should look at.
  *
  * The attestation always posts; a flagged one ALSO lands on accounting's review list, inside the

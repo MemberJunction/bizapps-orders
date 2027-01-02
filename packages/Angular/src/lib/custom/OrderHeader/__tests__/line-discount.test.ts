@@ -6,7 +6,7 @@ import type { mjBizAppsOrdersOrderLineEntity } from '@mj-biz-apps/orders-entitie
 import { MJOOrderLinesEditorComponent, type MJODiscountDraft } from '../order-lines-editor.component';
 
 /**
- * The line discount control — golive #252.
+ * The line discount control — tracking issue.
  *
  * The defect was that no control existed at all, so these pin the decisions the new one makes
  * rather than a regression it once had: what a percentage is taken from, what counts as too much,
@@ -115,7 +115,7 @@ describe('DiscountError', () => {
         expect(component(stub).DiscountError(line(stub))).toMatch(/more than/i);
     });
 
-    it('does not refuse a concession above the cap on the user authority — it needs approval (golive #328)', () => {
+    it('does not refuse a concession above the cap on the user authority — it needs approval', () => {
         const stub = typed({ cap: 0.1, draft: { Mode: 'percent', Value: 20 } });
         expect(component(stub).DiscountError(line(stub))).toBeNull();
         expect(component(stub).DiscountApprovalNote(line(stub))).toMatch(/above the 10% .* needs approval/i);
@@ -166,7 +166,7 @@ describe('who may discount', () => {
     });
 });
 
-describe('DiscountApprovalNote (golive #328)', () => {
+describe('DiscountApprovalNote', () => {
     const typed = (extra: Stub): Stub => ({ quantity: 1, unitPrice: 1200, ...extra });
 
     it('flags a 100% discount above a 25% cap as needing approval', () => {
@@ -189,7 +189,7 @@ describe('DiscountApprovalNote (golive #328)', () => {
     });
 });
 
-describe('GiveawayHint (golive #328)', () => {
+describe('GiveawayHint', () => {
     const withLine = (extra: Record<string, unknown>) =>
         ({ ...line({ quantity: 1 }), ...extra }) as unknown as mjBizAppsOrdersOrderLineEntity;
 

@@ -543,11 +543,11 @@ describe('BizAppsPaymentHeaderFormComponent PaymentDate field (#209)', () => {
 });
 
 /**
- * A new payment could not be captured (golive #283): Receiving Company was required but nothing
+ * A new payment could not be captured: Receiving Company was required but nothing
  * filled it, a refused capture left the header reading CAPTURED, Wire opened the check panel, and
  * an over-applied order read a $0.00 balance instead of the credit it creates.
  */
-describe('BizAppsPaymentHeaderFormComponent capture (golive #283)', () => {
+describe('BizAppsPaymentHeaderFormComponent capture', () => {
     const CO_A = 'AAAAAAAA-0000-0000-0000-000000000001';
     const CO_B = 'BBBBBBBB-0000-0000-0000-000000000002';
 
@@ -688,11 +688,11 @@ describe('BizAppsPaymentHeaderFormComponent capture (golive #283)', () => {
 });
 
 /**
- * The open-orders table counted days overdue from the UTC clock (golive #341): after 7 PM Central
+ * The open-orders table counted days overdue from the UTC clock: after 7 PM Central
  * the UTC date has rolled over, so an order due today read "1d overdue" and every other one a day
  * too many. The Date column also printed the due date.
  */
-describe('BizAppsPaymentHeaderFormComponent open-orders dates (golive #341)', () => {
+describe('BizAppsPaymentHeaderFormComponent open-orders dates', () => {
     const engine = BusinessTimeZoneEngine.Instance as unknown as {
         _configurations: InstanceConfigurationRow[];
         _loaded: boolean;
@@ -746,10 +746,10 @@ describe('BizAppsPaymentHeaderFormComponent open-orders dates (golive #341)', ()
 
 /**
  * A captured payment's Payment & Allocation tab read open orders, which no longer include the
- * orders it paid, so it showed none and "remaining to allocate before capturing" (golive #342).
+ * orders it paid, so it showed none and "remaining to allocate before capturing".
  * It now reads the payment's own lines.
  */
-describe('BizAppsPaymentHeaderFormComponent captured payment (golive #342)', () => {
+describe('BizAppsPaymentHeaderFormComponent captured payment', () => {
     function capturedForm() {
         const instance = Object.create(BizAppsPaymentHeaderFormComponent.prototype) as BizAppsPaymentHeaderFormComponent;
         instance.record = {
@@ -807,7 +807,7 @@ describe('BizAppsPaymentHeaderFormComponent captured payment (golive #342)', () 
     });
 });
 
-describe('BizAppsPaymentHeaderFormComponent payer pickers (bc-aidp-next-golive#372)', () => {
+describe('BizAppsPaymentHeaderFormComponent payer pickers', () => {
     // The stock FK field lists rows on focus and scans the whole party file; the payer fields use
     // the fast party picker and keep their mode, context and Navigate handler.
     const html = readFileSync(

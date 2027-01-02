@@ -1,5 +1,5 @@
 /**
- * TermExtension — extend a booked term at no charge, with recognition, access and renewal following (golive #221, case B).
+ * TermExtension — extend a booked term at no charge, with recognition, access and renewal following.
  *
  * WHAT CARRIES IT. The approved Duration `OrderConcession` is the amendment: it records who asked, why, the
  * value given away and who approved it. Applying it changes no receivable and produces no customer document —
@@ -494,7 +494,7 @@ async function logExtended(
 }
 
 /**
- * Tell accounting, and keep the change open until they confirm it (golive #221).
+ * Tell accounting, and keep the change open until they confirm it.
  *
  * A term extension moves no cash and changes no invoice, so no reconciliation would surface it. One task,
  * assigned to every active holder of the acknowledgment role except the requester, carries the old and new
@@ -553,7 +553,7 @@ export async function RaiseRecutAcknowledgment(facts: RecutAcknowledgment, ctx: 
     task.NewRecord();
     task.TypeID = typeID;
     task.Name = facts.Name;
-    // Service-period re-cuts revise the invoice without changing the amount due; amount changes credit or reduce it instead (golive #221).
+    // Service-period re-cuts revise the invoice without changing the amount due; amount changes credit or reduce it instead.
     task.Description =
         facts.RevisesInvoice === false
             ? facts.Description

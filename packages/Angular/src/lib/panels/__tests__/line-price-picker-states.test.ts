@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The price picker over every state a line can be in, rendered through its real template (golive #509).
+ * The price picker over every state a line can be in, rendered through its real template.
  *
  * A line's price rule, its amount and its override flag are stored; the buyer's revenue, the user's grant
  * and the prices on offer can all change afterwards. Each combination is rendered, each enabled option is
@@ -270,7 +270,7 @@ describe('the price picker while it is open', () => {
     });
 });
 
-/** The cases this grid was written from, in words (golive #509). */
+/** The cases this grid was written from, in words. */
 describe('a price typed against a picked band, once the buyer’s revenue is known', () => {
     const typed: LineState = { Label: '', Saved: true, Unit: 12000, PriceID: HIGH, Flagged: true };
 

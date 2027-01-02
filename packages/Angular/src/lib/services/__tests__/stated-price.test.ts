@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderHeaderEntity } from '@mj-biz-apps/orders-entities';
 
 /**
- * golive #275 — a saved price override showed list price as the line total.
+ * tracking issue — a saved price override showed list price as the line total.
  *
  * The pass told the engine to hold a line's price only while `UnitPrice` was dirty. Once the
  * override was saved and the order reopened nothing was dirty, the engine resolved list price, and

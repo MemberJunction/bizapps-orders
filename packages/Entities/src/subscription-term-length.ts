@@ -1,6 +1,6 @@
 /**
  * @fileoverview How long a subscription term runs, and how long a line's stated period is
- * (golive #338).
+ *.
  *
  * Confirm honors a subscription line's stated end: the coverage runs to it, as one term or as one
  * term per type term length, and a length other than the type's term is raised as a finance exception

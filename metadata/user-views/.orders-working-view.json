@@ -63,7 +63,7 @@
   },
   {
     "_comments": [
-      "Approved concessions with no signed contract amendment on file (golive #268). Set SignedAmendmentReference on the concession once the customer has signed; it then leaves this view."
+      "Approved concessions with no signed contract amendment on file. Set SignedAmendmentReference on the concession once the customer has signed; it then leaves this view."
     ],
     "fields": {
       "Name": "Concessions: Approved, No Signed Amendment",

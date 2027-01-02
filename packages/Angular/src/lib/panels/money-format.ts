@@ -193,7 +193,7 @@ export function FormatRate(value: number | null | undefined): string {
  *   anywhere west of Greenwich — so the string is read, never parsed.
  * - a `Date` off an entity: the driver materialises a date column at midnight UTC on its day, so the
  *   day is its UTC day ({@link ToISODate}). LOCAL getters on that value gave a payment dated Oct 1
- *   "Sep 30" in its own header for every user in the Americas (golive #168).
+ *   "Sep 30" in its own header for every user in the Americas.
  *
  * **NOT FOR TIMESTAMPS.** A `datetimeoffset` (`EventStartsAt`, `OccurredAt`, a promotion's
  * `EffectiveFrom`) is an instant, and its day is the business day it fell on — use
@@ -219,7 +219,7 @@ export function FormatDate(
 /**
  * Format a TIMESTAMP — a `datetimeoffset` — as the BUSINESS calendar day it fell on.
  *
- * The issue's rule (golive #168): a true timestamp displays converted to the business zone, so
+ * The issue's rule: a true timestamp displays converted to the business zone, so
  * 7:00 PM Central on Oct 1 (`2026-10-02T00:00:00Z`) reads "Oct 1" for a viewer in Chicago, Pune or
  * Auckland alike — not the UTC day, and not the viewer's.
  *

@@ -79,7 +79,7 @@ export const OUTBOUND_DEAD_LETTER_LOG_MARKER = '[ORDERS-OUTBOUND-DEAD-LETTER]';
  * fails is a new Task, because it is a different change nobody heard of.
  *
  * Example: the Learning Hub is down for a day; Jane's access change (Status Active, until 31 Dec) is never
- * delivered. "Outbound delivery failed: sidecar-lxp, GrantStatusChanged, grant 6F1…" is raised, assigned to
+ * delivered. "Outbound delivery failed: learning-portal, GrantStatusChanged, grant 6F1…" is raised, assigned to
  * the alert role, naming the last error.
  */
 export async function raiseOutboundDeadLetterAlert(

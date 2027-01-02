@@ -1,5 +1,5 @@
 /**
- * `Orders.RecordProgress` against finance's books-closed-through date (golive #316).
+ * `Orders.RecordProgress` against finance's books-closed-through date.
  *
  * A measurement date on or before the line's company's `BooksClosedThroughDate` is refused, on
  * preview and post, supersede included. A supersede's reversal of an observation in a closed month
@@ -10,7 +10,7 @@
  * RunView, and each draft's amount and date are recorded where the factory would build it. Today on
  * the business calendar is 2026-10-03, the worked example on the issue.
  *
- * The last block covers golive #397 in the same harness: the person who records progress on an order
+ * The last block covers tracking issue in the same harness: the person who records progress on an order
  * is not the one who replaces it there.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +23,7 @@ const h = vi.hoisted(() => ({
     drafts: [] as Array<{ Delta: number; Date: string }>,
     events: [] as string[],
     ledger: { ID: '00000000-0000-4000-8000-00000000000a', Name: 'System', Email: 'system@example.com' },
-    /** The posted rows the attester signed on the order (golive #397), as the own-rows read returns them. */
+    /** The posted rows the attester signed on the order, as the own-rows read returns them. */
     signed: [] as Array<{ AttestedByUserID: string; SupersedesMeasurementID: string | null }>,
     signedReads: [] as Array<{ ExtraFilter: string; user: unknown }>,
 }));
@@ -387,7 +387,7 @@ describe('a supersede', () => {
     });
 });
 
-// ─── One person does not record and replace on the same order (golive #397) ─────────────────────
+// ─── One person does not record and replace on the same order ─────────────────────
 
 describe('the same person on one order', () => {
     const recorded = () => ({ AttestedByUserID: ATTESTER.ID, SupersedesMeasurementID: null });

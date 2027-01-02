@@ -21,7 +21,7 @@
  * commit or roll back together. It reads nothing itself: the order's lines and the company's
  * sibling rows are read here and passed in.
  *
- * ONE DOCUMENT, ONE ENTRY PER PRODUCT COMPANY (golive #311). The row is the order company's and is
+ * ONE DOCUMENT, ONE ENTRY PER PRODUCT COMPANY. The row is the order company's and is
  * invoiced once, but A/R and revenue stay in each product's company (D13). `CompanySlices` divides
  * the row among the companies whose lines it bills, and each company with a piece gets its own
  * billing entry, sliced against its own pieces of the schedule, exactly as a per-company row was.
@@ -206,7 +206,7 @@ export async function IssueInstalment(
         }
 
         // What the invoiced rows billed (#681), and which lines the rows not yet invoiced are allocated
-        // to (golive #505). Both decide how every row divides between companies and lines.
+        // to. Both decide how every row divides between companies and lines.
         let recorded: RecordedBilledPart[];
         let allocations: LineAllocation[];
         try {
@@ -226,7 +226,7 @@ export async function IssueInstalment(
         }
 
         // The number: the order number, plus the instalment number when the order has more than one
-        // (golive #311). Only a row left over from a per-company schedule (one whose company is not
+        //. Only a row left over from a per-company schedule (one whose company is not
         // the order's, kept because that order had already issued under it) keeps the old company
         // letter, so it cannot collide with what that schedule already issued.
         const orderCompany = String(order.CompanyID).toLowerCase();
@@ -237,7 +237,7 @@ export async function IssueInstalment(
         const companyCount = legacyCompanyRow ? Math.max(1, lineCompanyIDs.length) : 1;
         const mine = (s: ScheduleRow): boolean => String(s.CompanyID).toLowerCase() === rowCompany;
 
-        // THE COUNT INCLUDES CANCELLED ROWS, DELIBERATELY (golive #242, Robert). The suffix exists
+        // THE COUNT INCLUDES CANCELLED ROWS, DELIBERATELY. The suffix exists
         // to disambiguate, and a cancelled instalment does not give its number back: archiving an
         // invoice in Bill.com keeps the number, and re-presenting it 422s as a duplicate. Counting
         // only live rows meant that cancelling a single instalment and adding a replacement produced
@@ -293,7 +293,7 @@ export async function IssueInstalment(
             provider,
             user,
         );
-        // The row divided among the product companies whose lines it bills (golive #311). Each
+        // The row divided among the product companies whose lines it bills. Each
         // company's billing slice is taken against ITS pieces of the live rows, in InstallmentNumber
         // order, so every instalment's pieces of a line sum to that line's full amount. A cancelled
         // instalment bills nothing and takes no share of any line.
@@ -324,7 +324,7 @@ export async function IssueInstalment(
                 const companyLines = booked.map((l) => ReduceLineAmounts(l, reductions));
                 if (!companyLines.length) continue;
                 // What the invoiced rows already billed (#681), then what the allocated rows not yet invoiced
-                // are committed to (golive #505): this instalment bills its own allocation, or slices what
+                // are committed to: this instalment bills its own allocation, or slices what
                 // each line has left once the other allocated rows are set aside.
                 const companyRows = slices
                     .filter((s) => String(s.CompanyID).toLowerCase() === company.toLowerCase())

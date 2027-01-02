@@ -19,7 +19,7 @@
  * COMPANY INVARIANT (plan D6): the resolved account MUST belong to the order line company's
  * LEGAL ENTITY — the company itself, unless it is a Division, Department or Branch, which uses the
  * books of the first company above it of any other type (`AccountingEngineBase.LegalEntityFor`,
- * golive #313). Accounting derives a JE's company from `GLAccount.CompanyID` and takes no CompanyID
+ * tracking issue). Accounting derives a JE's company from `GLAccount.CompanyID` and takes no CompanyID
  * in its contract (their CH-2), so a mis-resolved account would silently book revenue to the wrong
  * legal entity with nothing downstream to catch it. This class is therefore the ONLY place that
  * invariant can be enforced, and it hard-blocks — mapping across legal entities is refused entirely.
@@ -77,7 +77,7 @@ export const GL_ROLE = {
      * Metadata_Sync — but unlike GiftCardLiability it has NO fallback. An entry that needs this leg
      * and finds nothing linked is refused ({@link UnbilledReceivableNotLinkedError}): posting it to
      * Deferred Revenue would put a contract asset in a liability account with nothing on screen to
-     * say so (golive #261). An entry with no Unbilled leg never resolves the role, so a company that
+     * say so. An entry with no Unbilled leg never resolves the role, so a company that
      * bills in advance is unaffected.
      *
      * THE NAME IS A CROSS-REPO CONTRACT. Orders resolves roles by accounting's exact `Name` string,
@@ -87,7 +87,7 @@ export const GL_ROLE = {
     UnbilledReceivable: 'Unbilled Receivable',
     /**
      * Cash received against an instalment that has not been invoiced — money held ahead of billing
-     * (#234 review, Andrew). Credited at capture for the part no invoice covers, debited when that
+     * (#234 review). Credited at capture for the part no invoice covers, debited when that
      * cash is refunded, and cleared against AR when the instalment is issued.
      *
      * NO FALLBACK. Finance may link it to a dedicated account or to Deferred Revenue; the entries are
@@ -147,7 +147,7 @@ export function IsRoleNotLinked(err: unknown): err is GLAccountResolutionError {
 
 /**
  * The refusal for an entry that needs an Unbilled Receivable leg when no account is linked for the
- * role (golive #261).
+ * role.
  *
  * Posting the leg to Deferred Revenue instead would balance and misstate no revenue, but it books a
  * contract asset into a liability account and nothing on any screen would say so. A configuration
@@ -456,7 +456,7 @@ export class GLAccountResolver {
     }
 
     /**
-     * The same walk as {@link Resolve}, reported step by step instead of booked (golive#439).
+     * The same walk as {@link Resolve}, reported step by step instead of booked.
      *
      * Both run {@link walk}, so the account this names as the winner is the one `Resolve` returns for
      * the same arguments, and a refusal carries `Resolve`'s message. Nothing is recorded for the

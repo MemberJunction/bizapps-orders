@@ -1,5 +1,5 @@
 /**
- * Confirming an order copies its addresses onto it (golive #263).
+ * Confirming an order copies its addresses onto it.
  *
  * `stampAddressSnapshots` runs inside the booking transaction. These tests drive it on the real
  * prototype with the Address read stubbed, and check what lands on the header and the lines.

@@ -1,5 +1,5 @@
 /**
- * A recorded adjustment is neither re-authorized nor deleted by hand (golive #328).
+ * A recorded adjustment is neither re-authorized nor deleted by hand.
  *
  * The confirm gate sees a held manual discount only as an adjustment row with no authority and no
  * approver. Stamping either on the row, or deleting it, would hide a discount the line still gives

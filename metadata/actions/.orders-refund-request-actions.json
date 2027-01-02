@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "THE REFUND REQUEST HOOK (bc-aidp-next-golive#355). The ORDERS_REFUND_APPROVAL task type in",
+      "THE REFUND REQUEST HOOK. The ORDERS_REFUND_APPROVAL task type in",
       "metadata/task-types/ names it as its OnComplete, OnCancel and OnReject action, so a decision made in",
       "the Tasks inbox reaches the refund request. The class behind it holds no request logic and is idempotent."
     ],

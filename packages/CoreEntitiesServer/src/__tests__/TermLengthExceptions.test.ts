@@ -1,5 +1,5 @@
 /**
- * A subscription sold for a length other than its type's term (golive #338): when it is raised for
+ * A subscription sold for a length other than its type's term: when it is raised for
  * finance review, and what the exception says about the length and the price.
  */
 import { describe, expect, it } from 'vitest';

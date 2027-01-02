@@ -15,7 +15,7 @@ import { ProductHeaderPanel } from '../lib/form-panels/product-header.panel';
 import '../public-api';
 
 /**
- * golive#184 — the Product form's contributed sections rendered a bare header when every
+ * tracking issue — the Product form's contributed sections rendered a bare header when every
  * field in them was empty, and ten fields rendered twice (generated section + widget).
  *
  * Both fixes are structural, so these tests read the structures:
@@ -26,9 +26,9 @@ import '../public-api';
  *  - Where an `mj-form-field` is DECLARED is what decides whether mj-collapsible-panel's
  *    `@ContentChildren` query can see it. A field declared inside the widget's own template sits
  *    behind a component view boundary and is invisible to the query. That query drives both
- *    hide-when-empty (golive#184) and the rail badge: a section that sees no fields reports no
+ *    hide-when-empty and the rail badge: a section that sees no fields reports no
  *    required-and-empty count before a save and claims none of the field-named errors after a
- *    failed one (golive#255).
+ *    failed one.
  */
 
 /** Inline `template:` of a panel component, from the decorator metadata Angular keeps on the class. */
@@ -49,7 +49,7 @@ const FULFILLMENT_WIDGET_HTML = ReadRepoFile(`${WIDGETS_DIR}product-fulfillment-
 const ACCOUNTING_WIDGET_HTML = ReadRepoFile(`${WIDGETS_DIR}product-accounting-widget.component.html`);
 const PRODUCT_HEADER_HTML = ReadRepoFile('../lib/form-panels/product-header.panel.html');
 const PRODUCT_HEADER_TS = ReadRepoFile('../lib/form-panels/product-header.panel.ts');
-/** The readiness check the header and the New product dialog share (golive#434). */
+/** The readiness check the header and the New product dialog share. */
 const READINESS_CHECK_TS = ReadRepoFile('../lib/form-panels/product-readiness-check.ts');
 const GENERATED_PRODUCT_FORM_HTML = ReadRepoFile(
     '../lib/generated/Entities/mjBizAppsOrdersProduct/mjbizappsordersproduct.form.component.html'
@@ -175,7 +175,7 @@ describe('Contributed sections declare their fields where mj-collapsible-panel c
     });
 
     /**
-     * golive#255 — Accounting kept its fields inside the widget so the panel could never
+     * tracking issue — Accounting kept its fields inside the widget so the panel could never
      * hide-when-empty and take the GL links with it. The cost was that the section saw no
      * fields at all, so the rail never badged it: not before a save, while CompanyID and
      * RevenueRecognitionTypeID sat required-and-empty, and not after the failed save either,
@@ -200,7 +200,7 @@ describe('Contributed sections declare their fields where mj-collapsible-panel c
 });
 
 /**
- * golive#233 — the header claimed `productIdentification` but rendered a read-only hero, so
+ * tracking issue — the header claimed `productIdentification` but rendered a read-only hero, so
  * Name, SKU and Description had no input anywhere on the form. A claim hides the generated
  * section outright, rail item and Manage Sections entry included, so there is no fallback:
  * the claiming panel is the only place those fields can be edited. Name is required, so a
@@ -229,7 +229,7 @@ describe('The Product header panel owns the identification fields it claims', ()
 });
 
 /**
- * golive#433 — Status sat under Fulfillment, where nobody found it, so a new product stayed Draft
+ * tracking issue — Status sat under Fulfillment, where nobody found it, so a new product stayed Draft
  * and hidden from the pickers. It now lives in Lifecycle, and only there.
  */
 describe('Status lives in the Details panel', () => {

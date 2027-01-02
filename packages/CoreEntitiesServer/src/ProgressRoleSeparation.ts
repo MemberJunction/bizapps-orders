@@ -1,5 +1,5 @@
 /**
- * One person may not both record and replace progress on the same order (golive #397).
+ * One person may not both record and replace progress on the same order.
  *
  * WHY. Finance's control: on any one order, the Engagement Lead (who attests progress) and the
  * Orders Revenue Supervisor (who replaces a posted entry) must be different people. Recording posts

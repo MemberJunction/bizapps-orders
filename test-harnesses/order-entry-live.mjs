@@ -45,11 +45,11 @@ const shot = async (page, name) =>
 
 const browser = await chromium.launch({ headless: !HEADED, channel: 'chrome' });
 // 1280x700 — the viewport the below-the-fold pre-flight bug was visible at, and the one
-// Marcelo actually uses. A pass at 1500x950 proved nothing last time.
+// typical laptops use. A pass at 1500x950 proved nothing last time.
 // TALL VIEWPORT FOR THE DRIVE, ON PURPOSE. The editor's tab pane sits below the fold at
 // 1280x700 and its scroll container would not respond to programmatic scrolling, so every
 // interaction was landing on an off-screen control. This run is proving the DATABASE
-// outcome, not the layout — a separate 1280x700 pass checks how it looks at Marcelo's size.
+// outcome, not the layout — a separate 1280x700 pass checks how it looks at that viewport size.
 const context = await browser.newContext({
     viewport: { width: 1280, height: Number(process.env.VH ?? 1600) },
 });

@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "THE PAYMENT-GATED ACCESS ACTION (bc-aidp-next-golive#223). Its own dot-json so parallel work on",
+      "THE PAYMENT-GATED ACCESS ACTION. Its own dot-json so parallel work on",
       "other actions conflicts on nothing.",
       "",
       "WHY AN ACTION. A renewal passes its cutoff with nothing being written, so the payment path cannot",

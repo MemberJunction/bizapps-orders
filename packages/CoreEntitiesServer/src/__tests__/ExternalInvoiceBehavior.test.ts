@@ -61,7 +61,7 @@ describe('DecideInvoiceable — an interrupted send', () => {
 });
 
 /**
- * Craig ruled on golive #242 (2026-09-22) and Jeremy agreed: an instalment is never re-issued.
+ * Review ruled on tracking issue (2026-09-22) and Jeremy agreed: an instalment is never re-issued.
  * Cancelling one raises a credit memo and a REPLACEMENT row with the next number. The old number
  * is replaced by a new schedule row under the next number. The rail would accept the old number
  * once the cancelled invoice is archived (spike S6), so this refusal is ours to make, not the rail's.
@@ -258,7 +258,7 @@ describe('BuildExternalInvoicePayload', () => {
         expect(r.OK && r.Payload.Lines[0].Description).toBe('First quarter');
     });
 
-    it('allocated installment: sends one row per allocated order line in LineNumber order, with wording fallback and Option A Memo (golive #510)', () => {
+    it('allocated installment: sends one row per allocated order line in LineNumber order, with wording fallback and Option A Memo', () => {
         const rows = [
             row(1, 10000, 1, { ProductName: 'Software License', InvoiceText: 'Annual Platform License', ServicePeriodStart: '2026-01-01', ServicePeriodEnd: '2026-12-31' }),
             row(2, 6000, 1, { ProductName: 'Advisory Services', ServicePeriodStart: '2026-01-01', ServicePeriodEnd: '2026-03-31' }),
@@ -470,7 +470,7 @@ describe('DecideAdoption', () => {
 });
 
 describe('ReissueDocumentNumber', () => {
-    // Craig's ruling on golive #242, and the only way a cancelled whole-order unit can be billed at
+    // the ruling on tracking issue, and the only way a cancelled whole-order unit can be billed at
     // all: reusing it would hand a customer who already holds ORD-1234 a second, different ORD-1234.
     // Note the rail would ALLOW that — it refuses a duplicate only while the first invoice is live
     // (spike S6, 2026-09-29) — so this rule exists here because it exists nowhere else.
@@ -542,7 +542,7 @@ describe('BuildExternalInvoicePayload — service period in the line text', () =
 });
 
 /**
- * The invoice date a rail is sent is the BUSINESS day the unit was issued on (bc-aidp-next-golive#517).
+ * The invoice date a rail is sent is the BUSINESS day the unit was issued on.
  *
  * `EVENING` is 02:32 UTC on the 8th, which is 21:32 EST on the 7th: UTC has turned over and the business
  * zone has not. The engine is pinned by reflection, as `PaymentDateBusinessDay.test.ts` does, and the

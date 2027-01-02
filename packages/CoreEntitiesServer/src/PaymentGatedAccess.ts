@@ -1,5 +1,5 @@
 /**
- * Payment-gated access — keep each grant's status in step with the order's cash (bc-aidp-next-golive#223).
+ * Payment-gated access — keep each grant's status in step with the order's cash.
  *
  * `EntitlementBehavior.DecideGrantStatus` says what status a grant should hold. This module finds
  * the grants whose answer can change, reads the order facts it needs, and writes the new status.

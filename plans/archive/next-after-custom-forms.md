@@ -85,7 +85,7 @@ Do not start these without a ruling. They are real, and they are large.
 | Subscription seat quantity | §21c: no quantity on the sub. | L |
 | Sales-rule eval + approval routing | Schema exists; engine beyond `DiscountLimit` does not. Blocked on Tasks filter runtime for the one binding that *is* authored. | L |
 | Intercompany *settlement* | Legs book on payment. Due To/From accumulate and never clear (`intercompany-balancing.md` §8). | L |
-| Manual JE approval (C.8) | Jeremy #6. Do not ship fake Approve buttons. | L |
+| Manual JE approval (C.8) | stakeholder #6. Do not ship fake Approve buttons. | L |
 | Real BC / QBO dispatch | Mock poster is fine until a tenant is on the instance. | L |
 | Statements / order splitting / Stripe sandbox | Master §22 “not built,” none is a surprise. | L |
 | Reports gallery | Accounting rail is `<mj-shell-page-pending>`. Explicitly deferred. | L |

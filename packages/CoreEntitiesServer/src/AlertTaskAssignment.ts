@@ -14,7 +14,7 @@
  * cannot be made is logged, and the Task stays raised. Each outbound dispatch pass then assigns the open
  * alerts nobody holds (`AssignUnassignedAlertTasks`), so a first failure is retried, not final.
  *
- * Example: AIDP names the role "Sidecar Support"; Sess and Ethan hold it. A delivery to the Learning Hub
+ * Example: a host names the role "Support Desk"; Alex and Jordan hold it. A delivery to the learning portal
  * that fails for 24 hours raises a Task assigned to both, and each sees it with an in-app notification.
  */
 import { LogError, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
@@ -130,8 +130,8 @@ export async function AssignAlertTask(taskID: string, provider: IMetadataProvide
  * again by the next sweep: an open alert must reach someone. To retire one, close it; the sweep only takes
  * `Status = 'Open'`.
  *
- * Example: Ethan names "Sidecar Support" a day after two deliveries dead-lettered. On the next pass, both
- * Tasks are assigned to Sess and Ethan.
+ * Example: an administrator names "Support Desk" a day after two deliveries dead-lettered. On the next pass, both
+ * Tasks are assigned to Alex and Jordan.
  */
 export async function AssignUnassignedAlertTasks(provider: IMetadataProvider, user: UserInfo): Promise<AlertTaskAssignmentOutcome> {
     try {

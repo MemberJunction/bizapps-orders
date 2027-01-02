@@ -1,6 +1,6 @@
 /**
  * The order's concession total, which the share check measures, counts only concessions still standing:
- * a Rejected or Withdrawn one gives nothing away (golive #403).
+ * a Rejected or Withdrawn one gives nothing away.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
@@ -26,7 +26,7 @@ describe('OrderConcessionTotal', () => {
         expect(await OrderConcessionTotal(ORDER_ID, PROVIDER, USER)).toBe(500);
     });
 
-    it('counts one price concession per line, at its largest: two on one line are the same give-away (golive #387)', async () => {
+    it('counts one price concession per line, at its largest: two on one line are the same give-away', async () => {
         vi.spyOn(RunView.prototype, 'RunView').mockResolvedValue({
             Success: true,
             Results: [row('Pending', 300, 'line-1'), row('Approved', 200, 'line-1'), row('Approved', 50, 'line-2')],

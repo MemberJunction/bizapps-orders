@@ -64,7 +64,7 @@ export {
 } from './lib/custom/Product/product-save-guard-form.component';
 export { BizAppsProductPricingWidgetComponent } from './lib/custom/Product/widgets/product-pricing-widget.component';
 export { MJOCurrencyInputDirective, ParseCurrencyInput } from './lib/custom/currency-input.directive';
-// The payment schedule editor, with the lines each installment bills; the sales app's deal form embeds it (golive #505, #507).
+// The payment schedule editor, with the lines each installment bills; the sales app's deal form embeds it.
 export { MJOPaymentScheduleEditorComponent } from './lib/custom/OrderHeader/payment-schedule-editor.component';
 export { BizAppsProductPromotionsWidgetComponent } from './lib/custom/Product/widgets/product-promotions-widget.component';
 export { BizAppsProductAccountingWidgetComponent } from './lib/custom/Product/widgets/product-accounting-widget.component';
@@ -78,8 +78,7 @@ export {
 export { MJOOrderConcessionsPanelComponent } from './lib/custom/OrderHeader/order-concessions-panel.component';
 export { BizAppsOrderConcessionFormComponent } from './lib/custom/OrderConcession/order-concession-form.component';
 /**
- * The order lines editor, for other apps that edit an order's lines inside their own form (golive #331:
- * the sales deal form). Standalone: bind `Order`, `EditMode` and optionally `Provider`; it prices the
+ * The order lines editor, for other apps that edit an order's lines inside their own form. Standalone: bind `Order`, `EditMode` and optionally `Provider`; it prices the
  * order itself and emits `PricingChanged` and `Navigate`. The host saves the order.
  */
 export {

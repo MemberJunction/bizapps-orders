@@ -91,7 +91,7 @@ export interface AccountingEngineSurface {
      */
     /**
      * The company whose books `companyId` uses: a Division, Department or Branch walks up to the
-     * first company above it of any other type (golive #313). Throws, naming the company, when the
+     * first company above it of any other type. Throws, naming the company, when the
      * walk finds no parent, a parent with no profile, or a loop.
      */
     LegalEntityFor(companyId: string): string;
@@ -108,7 +108,7 @@ export interface AccountingEngineSurface {
 /** MJ entity ID for a name, with an error that says which name failed rather than `undefined`. */
 export function EntityIDFor(name: string): string {
     // EntityByName, not Entities.find: it is case- and trim-insensitive and O(1), and it side-steps
-    // the global-provider footgun in code paths that were handed a provider (Marcelo, PR #15).
+    // the global-provider footgun in code paths that were handed a provider (PR #15).
     const entity = new Metadata().EntityByName(name);
     if (!entity) {
         throw new Error(`Entity '${name}' not found in metadata. Has CodeGen run for this schema?`);
@@ -210,7 +210,7 @@ export async function BuildGLAccountResolver(
 }
 
 /**
- * The legal-entity lookup `PaymentAllocationFactory` compares companies through (golive #313): two
+ * The legal-entity lookup `PaymentAllocationFactory` compares companies through: two
  * companies on the same books settle each other's receivables directly, with no Due To / Due From.
  */
 export async function BuildLegalEntityLookup(
@@ -313,7 +313,7 @@ export async function SubmitJournalEntryDrafts(
     return payload;
 }
 
-// ─── Finance exception review (golive #279) ─────────────────────────────────────────────────────
+// ─── Finance exception review ─────────────────────────────────────────────────────
 //
 // Accounting owns the review list, its types and their thresholds; orders only raises into it. Both
 // operations are resolved by key through the class factory, like `SubmitJournalEntryDrafts`, so
@@ -443,7 +443,7 @@ export async function RaiseFinanceExceptions(
     return payload;
 }
 
-// ─── Payment date correction (bc-aidp-next-golive#448) ──────────────────────────────────────────
+// ─── Payment date correction ──────────────────────────────────────────
 //
 // A captured payment's journal entries take its date. When finance corrects that date, accounting
 // moves the entries with it while none is batched, and refuses once one is. Resolved by key like the

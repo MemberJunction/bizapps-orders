@@ -5,7 +5,7 @@
  * the same derivation, kept here so it is testable without Angular and so the two views cannot
  * disagree about a customer's numbers.
  *
- * INVOICED AND NOT YET INVOICED ARE DIFFERENT MONEY (bc-aidp-next-golive#481). An order billed in
+ * INVOICED AND NOT YET INVOICED ARE DIFFERENT MONEY. An order billed in
  * installments carries its whole unpaid value in `Balance`, but only the installments that have been
  * issued are receivable. A `Scheduled` installment has no invoice behind it: the customer has not
  * been asked for it, so it cannot be late and it is not aged. It is shown beside the receivable, never

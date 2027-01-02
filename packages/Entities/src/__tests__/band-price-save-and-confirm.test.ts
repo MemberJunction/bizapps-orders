@@ -1,5 +1,5 @@
 /**
- * What save and confirm make of every price a line on a revenue-band product can carry (golive #509): the
+ * What save and confirm make of every price a line on a revenue-band product can carry: the
  * band's own, one typed against it, one typed with no band, and one from a band retired since. Each is
  * judged while the buyer's revenue is unknown and once it is known, since a tax return can arrive between
  * the two.

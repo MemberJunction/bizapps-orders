@@ -1,5 +1,5 @@
 /**
- * What a subscription renews at (golive #304).
+ * What a subscription renews at.
  *
  * The renewal pass used to copy the expiring term's UnitPrice and DiscountPct forward, so a
  * first-term discount never lapsed and nothing ever raised the price. Finance's rule:
@@ -13,11 +13,11 @@
  *      an anniversary of the subscription's start that has passed since the price being renewed
  *      began. Every invoice in a term carries one price, so the increase belongs to a term, never to
  *      part of one. A line that bought several terms set its price once, at the first of them, so
- *      the price began there and not at its last term (golive #478). See {@link RenewalPriceStart}.
+ *      the price began there and not at its last term. See {@link RenewalPriceStart}.
  *   4. A renewal buys one term. A prior line longer than the renewal term (24 months sold as one
  *      line, or a converted line loaded with a multi-year amount) has a price covering all of it, so
  *      the prior price is cut to the renewal term's share of it before the rules above apply, typed or
- *      engine-priced alike (golive #338, golive #468). A prior line SHORTER than the renewal term is
+ *      engine-priced alike. A prior line SHORTER than the renewal term is
  *      not scaled up: whether its price was a part-year price or a full-year price sold over a short
  *      first period is not something the line says, so it renews at its price and is flagged for a
  *      person to review. See {@link PriorLineScaling}.
@@ -63,7 +63,7 @@ export function ResolveRenewalIncrease(levels: RenewalIncreaseLevels): ResolvedR
 
 /**
  * The day the price being renewed began: the start of the earliest term the expiring term's order
- * line bought (golive #478).
+ * line bought.
  *
  * One line buys one term in the ordinary case, and this is that term's start. A line booked as
  * several terms (24 months sold as one line, or a 13-month line booked as a year and a remainder)
@@ -116,7 +116,7 @@ function calendarDay(value: Date | string): { y: number; m: number; d: number } 
     return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() };
 }
 
-/** How a prior line's length compares with the renewal term, and what that does to its price (golive #468). */
+/** How a prior line's length compares with the renewal term, and what that does to its price. */
 export interface PriorLineScale {
     /** The share of the prior price one renewal term is worth: renewal months over line months, never above 1. */
     Share: number;
@@ -131,7 +131,7 @@ export interface PriorLineScale {
 }
 
 /**
- * How much of a prior line's price one renewal term is worth (golive #338, golive #468).
+ * How much of a prior line's price one renewal term is worth.
  *
  * A line longer than the renewal term is cut to the term's share of it: a 24-month line renewing for
  * 12 months is worth half its price, an 18-month line 12/18. A line shorter than the term is NOT
@@ -217,7 +217,7 @@ export interface RenewalPrice {
  */
 export function PriceRenewal(input: RenewalPriceInput): RenewalPrice {
     const discount = input.CarryDiscount ? Number(input.PriorDiscountPct ?? 0) : 0;
-    // One renewal term's worth of the prior price, typed or engine-priced alike (golive #468): a line
+    // One renewal term's worth of the prior price, typed or engine-priced alike: a line
     // longer than the term carries a price for all of it. The list price is not scaled, since the
     // engine quotes one term's price; comparing it with the scaled typed price is what tells a long
     // line sold below list from one sold at it.

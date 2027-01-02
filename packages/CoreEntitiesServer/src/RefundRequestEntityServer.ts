@@ -1,5 +1,5 @@
 /**
- * RefundRequest server subclass — how a refund request may be written (bc-aidp-next-golive#355).
+ * RefundRequest server subclass — how a refund request may be written.
  *
  * The migration's trigger keeps the request and the decision from being rewritten and limits the
  * status moves. What it cannot see is authorization and the approval task, so those live here:

@@ -1,5 +1,5 @@
 /**
- * Payment timing on a new sale (bizapps-orders#1097, golive #268).
+ * Payment timing on a new sale (bizapps-orders#1097).
  *
  * Finance's rule: a new sale is invoiced at confirm and due on receipt; a renewal is due on the first day
  * of its new term; agreed instalments follow the order's payment schedule. Three departures from it on a

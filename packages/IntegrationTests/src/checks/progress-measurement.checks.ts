@@ -1,5 +1,5 @@
 /**
- * progress-measurement — percentage-of-completion by attested catch-up (AIDP-26 · golive #241 · plan Part F, D90).
+ * progress-measurement — percentage-of-completion by attested catch-up (plan Part F, D90).
  *
  * WHY IT EXISTS
  * The three shipped rev-rec types compute their whole schedule at booking. A project's revenue is
@@ -17,7 +17,7 @@
  *   PM4  a posted observation refuses modification (the trigger is the floor; DELETE shares its branch)
  *   PM5  an unchanged percent is a success that writes no entry
  *   PM6  a non-POC line, and an observation dated on or before the last one, are refused
- *   PM7  Andrew's Scenario 4 end to end on a SCHEDULED project — nine steps, each entry's contra
+ *   PM7  Scenario 4 end to end on a SCHEDULED project — nine steps, each entry's contra
  *        legs and the line's running totals exactly as his table states them, closing at zero
  *   PM8  the same nine steps with tax on the order, which is what makes the BASIS observable: both
  *        running totals move by net while AR moves by net + tax and the tax account by the tax
@@ -27,7 +27,7 @@
  *   PM11 a DISCOUNTED project credits Sales the gross share and debits Sales Discounts its share on
  *        every attestation, closing at exactly the discount once the line reaches 100%
  *   PM12 a date two or more months before the current month WARNS and still posts; the prior month
- *        and earlier this month do not, and a Posted batch in the month adds no warning (golive #316)
+ *        and earlier this month do not, and a Posted batch in the month adds no warning
  *   PM13 a Posted observation can only be written by the operation — hand-insert and Draft→Posted
  *        are both refused, by the entity guard and by the trigger respectively
  *   PM14 and the operation itself still posts, so the guard admits exactly one writer
@@ -47,7 +47,7 @@
  *   PM24 an invoice posted between the mistake and the supersede: revenue nets to zero on the
  *        mistaken date, the contra legs need not, and the line's end balances match a control line
  *        that was never mistyped
- *   PM25 finance's books-closed-through date (golive #316): a measurement date on or before it is
+ *   PM25 finance's books-closed-through date: a measurement date on or before it is
  *        refused on preview and post, supersede included; a supersede of an observation in a closed
  *        month books its reversal on the first open day, while the replacement's catch-up posts on
  *        the date entered, and preview and post agree on the dates
@@ -237,7 +237,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  * way {@link withOnlyRole} builds a single-role user. The supervisor role is additive — a supersede is
  * itself an attestation, so it needs Attest as well.
  *
- * ANOTHER ACTIVE USER, not the context user (golive #397): the person who records progress on an
+ * ANOTHER ACTIVE USER, not the context user: the person who records progress on an
  * order may not replace it there, and every other check records as the context user.
  */
 async function supervisor(ctx: IntegrationCheckContext): Promise<UserInfo> {
@@ -275,7 +275,7 @@ async function worklistOutput(ctx: IntegrationCheckContext, user = withOnlyRole(
 const lineTotal = (ctx: IntegrationCheckContext, lineID: string) =>
     TxOne<{ RecognizedToDate: number }>(ctx, `SELECT RecognizedToDate FROM ${ORDERS_SCHEMA}.OrderLine WHERE ID = '${lineID}'`);
 
-/** The refusal for a date in a month finance has closed (golive #316). */
+/** The refusal for a date in a month finance has closed. */
 const CLOSED_BOOKS = 'This month has already been closed by finance. Please contact them to proceed.';
 
 /** Set the line's company's books-closed-through date, or clear it. Rolled back with the check. */
@@ -291,7 +291,7 @@ async function closeBooksThrough(ctx: IntegrationCheckContext, lineID: string, d
 
 
 /* ────────────────────────────────────────────────────────────────────────────
- * Andrew's Scenario 4 (#227): a $100,000 project on four quarterly instalments of $25,000 in
+ * Scenario 4 (#227): a $100,000 project on four quarterly instalments of $25,000 in
  * advance, attested monthly, including a backward slide at month 7.
  *
  * It lives here rather than in `payment-schedule` because what it exercises is RULE 2 CHOOSING ITS
@@ -309,7 +309,7 @@ async function closeBooksThrough(ctx: IntegrationCheckContext, lineID: string, d
  * Four quarters in advance. Instalment 1 falls on the order date, so confirm issues it (D92).
  *
  * The amounts are the CHARGED gross, because that is what the schedule ties to — so a 10% tax turns
- * Andrew's 25,000 instalments into 27,500 while his table's numbers stay the net ones.
+ * the 25,000 instalments into 27,500 while the table's numbers stay the net ones.
  */
 const quarterly = (taxRate: number): Instalment[] =>
     [1, 2, 3, 4].map((n) => ({
@@ -397,7 +397,7 @@ const lineTotals = (ctx: IntegrationCheckContext, lineID: string) =>
 
 
 /**
- * Drive Andrew's nine steps against a real scheduled project and assert every leg of every entry.
+ * Drive the nine worked-example steps against a real scheduled project and assert every leg of every entry.
  *
  * WHY IT RUNS TWICE, ONCE WITH TAX. Untaxed, the line's net, its gross and its instalment amount are
  * all 100,000, so the check cannot tell which of those `BilledToDate` is measured on — it passes on
@@ -406,7 +406,7 @@ const lineTotals = (ctx: IntegrationCheckContext, lineID: string) =>
  * this pair now guards survived review. With a charge on the order the three quantities separate:
  * AR moves by net + tax, the tax account by tax, and BOTH running totals by net alone.
  *
- * The untaxed walk is kept because it is the one a reviewer can read line by line against Andrew's
+ * The untaxed walk is kept because it is the one a reviewer can read line by line against The review's
  * comment; the taxed one is the one that would fail if a writer ever changed basis.
  */
 async function walkScenario4(ctx: IntegrationCheckContext, taxRate: number): Promise<void> {
@@ -603,7 +603,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
     },
     {
         Id: 'progress-measurement.PM7',
-        Name: "PM7: Andrew's Scenario 4 end to end — nine steps on a scheduled project, every contra leg where his table says",
+        Name: "PM7: Scenario 4 end to end — nine steps on a scheduled project, every contra leg where the table says",
         RequiresMutation: true,
         Fn: async (ctx) => InRolledBackTransaction(ctx, () => walkScenario4(ctx, 0)),
     },
@@ -1259,7 +1259,7 @@ export const ProgressMeasurementChecks: NamedCheck[] = [
     },
     {
         Id: 'progress-measurement.PM27',
-        Name: 'PM27: one person does not both record and replace progress on the same order (golive #397)',
+        Name: 'PM27: one person does not both record and replace progress on the same order',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {

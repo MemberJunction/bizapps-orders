@@ -178,7 +178,7 @@ describe('GuestOrderClaimDriver', () => {
 
         // Checkout stamps the payer Person as bill-to before it confirms, so a claimed guest order
         // normally arrives with a bill-to already set. Trigger 51013 refuses re-pointing it once the
-        // order is booked, so the claim must leave it and still succeed (golive #262).
+        // order is booked, so the claim must leave it and still succeed.
         it('keeps a set bill-to on a booked order, re-points ship-to, and still succeeds', async () => {
             mockOrderInstance.BillToPersonID = 'person-checkout-payer';
             mockOrderInstance.ShipToPersonID = 'person-checkout-payer';

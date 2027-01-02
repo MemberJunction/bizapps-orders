@@ -1,5 +1,5 @@
 /**
- * AmountChange — lower a booked term's amount (#506, golive #221 case A).
+ * AmountChange — lower a booked term's amount (#506).
  *
  * CHECK: read everything the change depends on and plan it, writing nothing. `Orders.AmendArrangement` with
  * `NewAmount` and `Preview: true` returns this plan: the reduction and its tax, the catch-up, the staged entries
@@ -286,7 +286,7 @@ export async function CheckAmountChange(request: AmountChangeRequest, ctx: Appro
         RefundRequested: request.RefundRequested === true,
     });
     if (typeof billing === 'string') return billing;
-    // The spread goes by instalment amount, not by line, so allocated instalments are cleared first (golive #505).
+    // The spread goes by instalment amount, not by line, so allocated instalments are cleared first.
     if (billing.Instalments.length > 0) {
         const refusal = await OpenAllocationRefusal(line.OrderHeaderID, 'amount change', ctx.Provider, ctx.User);
         if (refusal) return refusal;

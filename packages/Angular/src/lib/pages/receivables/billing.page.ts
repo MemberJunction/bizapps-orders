@@ -85,7 +85,7 @@ type BillingPreset = 'all' | 'pastdue' | 'week';
 const PRESET_LABELS: Record<BillingPreset, string> = { all: 'All', pastdue: 'Past due', week: 'Next 7 days' };
 
 /**
- * `mjo-billing-page` — instalments due with no invoice behind them (AIDP-24, plan §6.3).
+ * `mjo-billing-page` — instalments due with no invoice behind them (plan §6.3).
  *
  * THE CONTROL FINANCE RUNS BY HAND TODAY. A multi-year contract billed in instalments has rows due
  * in 2027 and 2029 that nobody will remember. This screen is where they surface on their own: every

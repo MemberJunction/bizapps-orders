@@ -1,5 +1,5 @@
 /**
- * bc-aidp-next-golive#277: choosing a product type fills its defaults, which the user can then change.
+ * choosing a product type fills its defaults, which the user can then change.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';

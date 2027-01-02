@@ -1,6 +1,6 @@
 /**
  * RevisedInvoiceNotice — accounting is told to send the revised invoice when the original already went out
- * (golive #221, g221.2).
+ *.
  *
  * A free extension, a moved or shortened term, or new payment terms changes what the order's invoice says
  * but not what is owed. The invoice is the order rendered, so a reprint already carries the change under the

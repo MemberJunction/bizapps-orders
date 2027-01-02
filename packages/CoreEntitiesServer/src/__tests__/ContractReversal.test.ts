@@ -181,7 +181,7 @@ describe('RefuseEarlierThanPriorReversal — a reversal dated before a confirmed
     });
 });
 
-describe("Andrew's Scenario 1 — 12,000 billed quarterly in advance, reversed at month five", () => {
+describe("Scenario 1 — 12,000 billed quarterly in advance, reversed at month five", () => {
     // Two instalments of 3,000 issued (months 1 and 4), two still scheduled. Five months of a
     // 12-month service recognised at 1,000 a month.
     const rows = [

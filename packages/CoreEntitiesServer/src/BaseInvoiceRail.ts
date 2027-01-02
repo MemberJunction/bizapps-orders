@@ -162,7 +162,7 @@ export class BaseInvoiceRail {
     /**
      * The external fields a customer's name is written to, named as the connectors' integration
      * metadata names them. The name is checked against the smallest of their lengths before the
-     * customer is created and when an order is saved (bc-aidp-next-golive#280). Empty — no check —
+     * customer is created and when an order is saved. Empty — no check —
      * for a rail that declares none. Called after `ExternalFieldLimitEngine` is configured.
      */
     public CustomerNameTargets(): ExternalFieldTarget[] {

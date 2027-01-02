@@ -1,5 +1,5 @@
 /**
- * schedule-replace — `Orders.ReplacePaymentSchedule` sets an order's schedule from a list (golive #290).
+ * schedule-replace — `Orders.ReplacePaymentSchedule` sets an order's schedule from a list.
  *
  * Sales calls it when a deal closes Won and whenever a won deal's schedule changes, so the deal's
  * instalments become the order's. These checks drive the real operation against real orders.
@@ -7,7 +7,7 @@
  * WHAT IT PROVES
  *   RP1  four rows on an order not yet confirmed become four Scheduled rows numbered by due date, under
  *        the order's company; the same list again writes nothing
- *   RP2  on a draft, a list that does not tie to the order's lines is saved with a warning (golive #507)
+ *   RP2  on a draft, a list that does not tie to the order's lines is saved with a warning
  *   RP3  a row with no amount is refused by name
  *   RP4  on a confirmed order, the instalment invoiced at confirm is kept with its number and the rest
  *        are re-dated and re-amounted in place
@@ -116,7 +116,7 @@ export const ScheduleReplaceChecks: NamedCheck[] = [
     },
     {
         Id: 'schedule-replace.RP2',
-        Name: 'RP2: a draft keeps a list that does not tie, with a warning saying by how much (golive #507)',
+        Name: 'RP2: a draft keeps a list that does not tie, with a warning saying by how much',
         RequiresMutation: true,
         Fn: async (ctx) =>
             InRolledBackTransaction(ctx, async () => {

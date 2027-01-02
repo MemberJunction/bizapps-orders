@@ -27,7 +27,7 @@ export interface OrderTermsFacts {
     BillToPersonID: string | null;
     DueDate: Date | string | null;
     PaymentTermsTypeID: string | null;
-    /** Optional rung 3b for renewal drafts: terms from the order being renewed (golive #477). */
+    /** Optional rung 3b for renewal drafts: terms from the order being renewed. */
     PriorPaymentTermsTypeID?: string | null;
 }
 

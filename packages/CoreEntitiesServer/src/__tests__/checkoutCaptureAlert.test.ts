@@ -200,7 +200,7 @@ describe('every alert Task is assigned (AlertTaskRole)', () => {
 });
 
 describe('raiseOutboundDeadLetterAlert', () => {
-    const delivery = { ID: 'deliv-1', ConsumerKey: 'sidecar-lxp', Attempts: 9, LastError: 'ECONNREFUSED' };
+    const delivery = { ID: 'deliv-1', ConsumerKey: 'learning-portal', Attempts: 9, LastError: 'ECONNREFUSED' };
     const event = { ID: 'evt-1', EventType: 'GrantStatusChanged', OrderHeaderID: 'ord-1', EntitlementGrantID: 'grant-1' };
     const existingTasks = (rows: Array<{ ID: string; Status?: string }>) =>
         mockRunView.mockImplementation(async (params: { EntityName: string }) =>
@@ -211,7 +211,7 @@ describe('raiseOutboundDeadLetterAlert', () => {
         existingTasks([]);
         await raiseOutboundDeadLetterAlert(delivery, event, user);
         expect(String(mockLogError.mock.calls[0][0])).toContain(OUTBOUND_DEAD_LETTER_LOG_MARKER);
-        expect(mockTask.Name).toBe('Outbound delivery failed: sidecar-lxp, GrantStatusChanged, grant grant-1 (event evt-1)');
+        expect(mockTask.Name).toBe('Outbound delivery failed: learning-portal, GrantStatusChanged, grant grant-1 (event evt-1)');
         expect(mockTask.Description).toContain('Last error: ECONNREFUSED');
         expect(mockTask.Description).toContain('Attempts: 9');
         expect(mockTask.Description).toContain('re-send this change');

@@ -14,7 +14,7 @@ import {
 import { MJOLinePricePickerComponent } from '../../../panels/line-price-picker.component';
 
 /**
- * The price picker behind the pencil — golive #253, and the deal line's use of it (golive #270).
+ * The price picker behind the pencil — tracking issue, and the deal line's use of it.
  *
  * Three faults in one control: Default did nothing, the "overridden" badge stuck after a return
  * to list price, and Default and the named base rule both read $1,200 and appeared to mean the
@@ -170,7 +170,7 @@ describe('the Custom amount row', () => {
         expect(c.ShowCustomRow(line({}))).toBe(false);
     });
 
-    // golive #270: the deal line editor keeps typed prices out of the rep's hands (sales D-DL2).
+    // tracking issue: the deal line editor keeps typed prices out of the rep's hands (sales D-DL2).
     it('is not offered where the screen disallows it, whatever the grant', () => {
         const c = component({ engine, allowCustomAmount: false });
         expect(c.CustomAmountOffered).toBe(false);

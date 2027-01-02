@@ -11,7 +11,7 @@ import {
 } from '../lib/panels/product-lookup-names';
 
 /**
- * bc-aidp-next-golive#436 — the product header said Percentage of Completion while Accounting said
+ * the product header said Percentage of Completion while Accounting said
  * Up Front for the same product. The header resolved the name from the id; Accounting showed the
  * record's virtual `RevenueRecognitionType` name, which still held the previous type. Both now read
  * the id-resolved name, with the type default booking falls back to.
@@ -66,7 +66,7 @@ function accountingField(record: unknown, tracker: ProductLookupNamesTracker): M
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('Product revenue recognition shows one value (golive#436)', () => {
+describe('Product revenue recognition shows one value', () => {
     it('resolves the name from the id, not the stale virtual name', async () => {
         mockEngine();
         const names = await LoadProductLookupNames(staleProduct());

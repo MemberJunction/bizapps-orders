@@ -4,7 +4,7 @@
  * The confirm gate (`ConcessionGate`), the recording of a concession (`OrderConcessionEntityServer`),
  * the check that withdraws a concession an edit to its line has put out of date (`LineConcessionWithdrawal`) and the
  * order form's preview (`PreviewLineConcession`) all value a line here, so what the form shows a rep is
- * what the server records (golive #511).
+ * what the server records.
  *
  * @module @mj-biz-apps/orders-entities
  */
@@ -25,7 +25,7 @@ export interface LineConcessionValueFacts {
     RenewsSubscriptionID?: string | null;
     /** False for an unsaved line whose price the engine has yet to fill; it is charged the engine price. */
     PriceStated?: boolean;
-    /** Manual discounts on the line held for approval: above the rep's authority, with no approver (golive #328). */
+    /** Manual discounts on the line held for approval: above the rep's authority, with no approver. */
     HeldDiscount?: number | null;
 }
 

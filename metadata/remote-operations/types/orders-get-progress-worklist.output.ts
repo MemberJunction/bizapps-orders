@@ -38,13 +38,13 @@ export interface ProgressWorklistRow {
     ConfirmedAt?: string | null;
     /**
      * Why the caller may not record progress on this line, or null when they may: they replaced a
-     * progress entry on this order, and finance requires a different person to record it (golive #397).
+     * progress entry on this order, and finance requires a different person to record it.
      * `Orders.RecordProgress` checks again.
      */
     RecordBlockedReason?: string | null;
     /**
      * Why the caller may not replace this line's latest entry, or null when they may or lack the grant
-     * (see `CanSupersede`): they recorded progress on this order (golive #397). `Orders.RecordProgress` checks again.
+     * (see `CanSupersede`): they recorded progress on this order. `Orders.RecordProgress` checks again.
      */
     SupersedeBlockedReason?: string | null;
 }

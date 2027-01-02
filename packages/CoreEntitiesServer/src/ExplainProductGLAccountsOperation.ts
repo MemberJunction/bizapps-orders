@@ -1,6 +1,6 @@
 /**
  * @fileoverview `Orders.ExplainProductGLAccounts` — which GL account each role books to for a
- * product, and where in the walk it comes from (golive#439).
+ * product, and where in the walk it comes from.
  *
  * WHY THIS IS AN OPERATION AND NOT A CLIENT WALK. The product → category (+ ancestors) → product
  * type → company precedence, the legal-entity scoping of a Division and the cross-company refusal

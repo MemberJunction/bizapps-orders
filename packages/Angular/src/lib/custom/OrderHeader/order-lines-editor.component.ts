@@ -190,7 +190,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     /**
      * The order's payment schedule, as the order form read it. The extend-or-new choice warns when
      * adding the line as the next term would leave instalments due before that term starts
-     * (golive #467). Null or empty: nothing to warn about.
+     *. Null or empty: nothing to warn about.
      */
     @Input() public Instalments: mjBizAppsOrdersOrderHeaderPaymentScheduleEntity[] | null = null;
 
@@ -515,7 +515,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         }
     }
 
-    /* ── Coverage overlap with another band of the family (golive #276) ──
+    /* ── Coverage overlap with another band of the family ──
      *
      * Confirm refuses a band whose term would overlap coverage the holder already has for another
      * band, unless the subscription type allows it or the line acknowledges it. The editor asks the
@@ -657,7 +657,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         this.cdr.detectChanges();
     }
 
-    /* ── The customer already holds this product (golive #299) ──
+    /* ── The customer already holds this product ──
      *
      * At confirm, a subscription line whose subscriber already holds a live subscription to the
      * product follows the type's ConcurrencyMode, and under ExtendExisting it becomes the next term
@@ -729,7 +729,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /**
      * The "extend" choice's label and hint, saying what confirm will do with it: a next term for an
-     * active holding, or the type's reactivation rule for a paused one (golive #339). Judged on the
+     * active holding, or the type's reactivation rule for a paused one. Judged on the
      * order date, as the server's reactivation window is.
      */
     public HoldingExtendText(holding: MJOExistingHolding): ExtendChoiceText {
@@ -738,7 +738,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /**
      * The extend choice's text for one line: {@link HoldingExtendText}, with the dates a renewal would
-     * give this line (golive #338, #480), and a warning when those are not the dates the line states.
+     * give this line, and a warning when those are not the dates the line states.
      * Only the next-term outcome takes the holding's dates; a reactivation or a new subscription runs
      * on the line's own dates.
      */
@@ -762,7 +762,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     }
 
     /**
-     * What the renew choice would leave behind in the payment schedule (golive #467): the
+     * What the renew choice would leave behind in the payment schedule: the
      * instalments due before the new term starts, which confirm refuses. Null when the line is not
      * set to extend, states no start, would not move, or the schedule is fine.
      *
@@ -825,7 +825,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /**
      * The "new subscription" choice's label, with the dates that subscription would run: the line's
-     * own (golive #480), so the two choices can be compared.
+     * own, so the two choices can be compared.
      */
     public HoldingNewSubscriptionText(line: mjBizAppsOrdersOrderLineEntity): string {
         const own = this.ownTermDates(line);
@@ -878,7 +878,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         line.ServicePeriodStart = null;
     }
 
-    /* ── Term end (golive #338) ──────────────────────────────────────────────
+    /* ── Term end ──────────────────────────────────────────────
      *
      * Confirm honors a stated end: the coverage runs to it, as one term or as one term per type term
      * length. NULL means "the type's term", which confirm computes, so the line shows that end. The
@@ -926,7 +926,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         return !line.ServicePeriodEnd;
     }
 
-    /** The effective start date against which a custom term end is measured (golive #508). */
+    /** The effective start date against which a custom term end is measured. */
     public EffectiveTermStartForEnd(line: mjBizAppsOrdersOrderLineEntity): Date | null {
         return this.ContinuationStartFor(line) ?? this.intendedTermStart(line);
     }
@@ -936,7 +936,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         return this.dateInputValue(this.EffectiveTermStartForEnd(line));
     }
 
-    /** Toggle the "Custom term end" override on or off for a draft subscription line (golive #508). */
+    /** Toggle the "Custom term end" override on or off for a draft subscription line. */
     public ToggleCustomTermEnd(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
         if (!this.CanEditServicePeriod()) return;
         const checked = (event.target as HTMLInputElement).checked;
@@ -956,7 +956,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         this.cdr.detectChanges();
     }
 
-    /** Handle typing/picking a custom term end date on a draft subscription line (golive #508). */
+    /** Handle typing/picking a custom term end date on a draft subscription line. */
     public OnTermEndChange(line: mjBizAppsOrdersOrderLineEntity, event: Event): void {
         if (!this.CanEditServicePeriod()) return;
         const target = event.target as HTMLInputElement;
@@ -972,7 +972,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /**
      * Plain-language recognition & renewal impact summary when a draft subscription line has a
-     * custom term end that differs from the subscription type's standard term (golive #508).
+     * custom term end that differs from the subscription type's standard term.
      */
     public CustomTermImpact(line: mjBizAppsOrdersOrderLineEntity): { Message: string; Caution: boolean } | null {
         if (!line.ServicePeriodEnd) return null;
@@ -1061,7 +1061,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /**
      * A percentage-of-completion line: its dates are optional and only say when the work is expected
-     * to run, since recognition follows attested progress (bc-aidp-next-golive#455). Shown when they
+     * to run, since recognition follows attested progress. Shown when they
      * can be typed, or when a booked line carries them.
      */
     public ShowsExpectedServicePeriod(line: mjBizAppsOrdersOrderLineEntity): boolean {
@@ -1161,7 +1161,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     /**
      * True when this product belongs to a different company than the order's selling company.
      *
-     * Selling another company's product is INTENDED — BCC sells SoundPost products — so this marks
+     * Selling another company's product is INTENDED — e.g. one subsidiary selling another's — so this marks
      * a row, it never hides one. It is the same test for a picker row and for a line already added,
      * which is the point of it being one function: the label a user chose by must still be there
      * after they chose it.
@@ -1204,7 +1204,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /**
      * Shown on the line card when a revenue-band product whose buyer has no revenue carries a
-     * stated price without a band (golive #509). Pricing skips stated lines, so `PricedLine.Error`
+     * stated price without a band. Pricing skips stated lines, so `PricedLine.Error`
      * is empty; without this prompt the missing band is only caught at confirm. Lines confirm does
      * not price are never prompted (`LineNeedsRevenueBand`). The prompt says what picking a band does to
      * the price: one that came from another price rule is replaced (`KeepsPriceOnBandPick`), and only a
@@ -1228,7 +1228,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     }
 
     /**
-     * True while the line is overridden and nobody has said why (golive #253 item 4). Done stays
+     * True while the line is overridden and nobody has said why. Done stays
      * disabled until this is false; the server refuses the save on the same rule, so closing the
      * editor another way does not get around it.
      */
@@ -1320,7 +1320,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
     // ── LINE DISCOUNTS ────────────────────────────────────────────────────────
     //
     // A DISCOUNT IS NOT A PRICE OVERRIDE, and the two sit next to each other here because that is
-    // exactly the distinction that was missing (golive #252). An override says the price was
+    // exactly the distinction that was missing. An override says the price was
     // different. A discount says the list price held and value was given away — it is the only one
     // of the two that is reportable as discounting, and the only one that reaches the Sales
     // Discounts leg the journal entry has always been built to produce.
@@ -1415,7 +1415,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
      * user is composing would blank the prices they are composing it against.
      *
      * A discount above the user's cap is not an error: it is staged and saved held for approval
-     * (golive #328) — see {@link DiscountApprovalNote}.
+     * — see {@link DiscountApprovalNote}.
      */
     public DiscountError(line: mjBizAppsOrdersOrderLineEntity): string | null {
         const amount = this.DraftDiscountAmount(line);
@@ -1433,7 +1433,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
      *
      * The server decides (`AuthorizeManualDiscount`, which also weighs the authority's value limit).
      * This says up front what a percentage above the cap means: the order saves with the discount,
-     * and the confirm waits for an approved concession on the line (golive #328).
+     * and the confirm waits for an approved concession on the line.
      */
     public DiscountApprovalNote(line: mjBizAppsOrdersOrderLineEntity): string | null {
         const amount = this.DraftDiscountAmount(line);
@@ -1450,7 +1450,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
 
     /**
      * The hint beside a price typed as zero: a giveaway keeps the price and takes a 100% discount, so
-     * the value given away is on record and goes through approval (golive #328). A zero price on an
+     * the value given away is on record and goes through approval. A zero price on an
      * order a person entered is refused at confirm. Bundle components and return lines are priced by
      * what they belong to, so they get no hint.
      */
@@ -1693,7 +1693,7 @@ export class MJOOrderLinesEditorComponent implements OnDestroy, DoCheck {
         return ExtensionCollapsedHint(this.extensionEntityName(line));
     }
 
-    /* ── Line details (golive #236) ──────────────────────────────────────────
+    /* ── Line details ──────────────────────────────────────────
      *
      * GL dimensions are per-line and there can be five of them, so they live behind a panel rather
      * than on the card. The card is already carrying product, quantity, price, the override editor,

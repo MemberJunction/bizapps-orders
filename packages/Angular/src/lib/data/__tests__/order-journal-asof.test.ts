@@ -1,5 +1,5 @@
 /**
- * The As-of date, the date basis, and the origin resolver — golive #183 items 3, 4 and 5.
+ * The As-of date, the date basis, and the origin resolver — tracking issue items 3, 4 and 5.
  *
  * All pure. The whole point of the shape these functions have is that "what is included" can be
  * decided without a DOM, a database or an Angular fixture — the accounting tab loads once and then

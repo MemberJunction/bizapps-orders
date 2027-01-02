@@ -17,7 +17,7 @@ export type ProductLookupNames = {
 
 const DASH = '—';
 
-/** How a type-default rev-rec is labelled wherever it is shown (bc-aidp-next-golive#436). */
+/** How a type-default rev-rec is labelled wherever it is shown. */
 export const REV_REC_FROM_TYPE_LABEL = 'from product type';
 
 export const EMPTY_PRODUCT_LOOKUP_NAMES: ProductLookupNames = {
@@ -44,7 +44,7 @@ export const EMPTY_PRODUCT_LOOKUP_NAMES: ProductLookupNames = {
  *
  * Rev-rec resolves the way booking does: the product's own id, else its type's default
  * (`RevRecFromType`). The header and the Accounting section both read it from here, so the form
- * shows one value for it (bc-aidp-next-golive#436).
+ * shows one value for it.
  */
 export async function LoadProductLookupNames(
     record: mjBizAppsOrdersProductEntity | null | undefined,

@@ -31,7 +31,7 @@
   },
   {
     "_comments": [
-      "Approval of a Pending concession (golive #274, #312). Its own type, rather than the generic Approval",
+      "Approval of a Pending concession. Its own type, rather than the generic Approval",
       "Request, so that its OnAssign action posts concession approvals, and only those, to the Teams channel",
       "named by the 'Teams Channel Webhook' credential called ORDERS_CONCESSION_APPROVAL. Without that credential the",
       "tasks app falls back to the default 'Teams Channel Webhook' credential, so create it before this metadata is",
@@ -53,7 +53,7 @@
   },
   {
     "_comments": [
-      "Review of an order that hit a review trigger before it may confirm (bc-aidp-next-golive#320 section 5). Its own",
+      "Review of an order that hit a review trigger before it may confirm. Its own",
       "type, rather than the generic Approval Request or sales' ORDER_REVIEW (raised for every won deal), so the",
       "confirm gate can find an order's reviews by Code and so a host can route its OnAssign notices separately.",
       "IsApproval lists its tasks in the Tasks approvals inbox. An approving decision by an assignee lets the order",
@@ -74,7 +74,7 @@
   },
   {
     "_comments": [
-      "Approval of a refund request (bc-aidp-next-golive#355). Its own type, so that closing the task in the Tasks",
+      "Approval of a refund request. Its own type, so that closing the task in the Tasks",
       "inbox runs the Action that applies the decision to the request. IsApproval lists its tasks in the Tasks approvals inbox;",
       "its OnAssign action posts each assignment to the Teams channel named by the 'Teams Channel Webhook' credential called",
       "ORDERS_REFUND_APPROVAL. Without that credential the tasks app falls back to the default 'Teams Channel Webhook' credential."

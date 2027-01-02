@@ -25,7 +25,7 @@
  * The machine zone is pinned to Kolkata (+5:30, whose calendar day at that instant is also the
  * 28th) as defence in depth, matching this repo's convention: nothing in the chain reads
  * `process.env.TZ` today, and the pin exists to catch a future change that starts reading local
- * machine parts — the original shape of bc-aidp-next-golive#168.
+ * machine parts — the original shape of downstream tracking.
  *
  * ## Why the engine is pinned rather than loaded
  *
@@ -50,7 +50,7 @@ const mocks = vi.hoisted(() => ({
 // repo's fake providers do not implement the real view pipeline. Everything else in core stays
 // real, including `BaseRemotableOperation` (which both operations extend) and `BaseEngine` (which
 // backs the `BusinessTimeZoneEngine` singleton these tests pin).
-// The finance gate (bc-aidp-next-golive#454) has its own tests; these drive what comes after it.
+// The finance gate has its own tests; these drive what comes after it.
 vi.mock('../ReversalAuthority.js', () => ({ ReversalGate: () => null, WithGatewayRecord: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('@memberjunction/core', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/core')>();
@@ -623,7 +623,7 @@ describe('PaymentDate is the business calendar day, not the clock instant (#209)
      */
     describe('the sites that are held by source rather than driven', () => {
         it.each([
-            // The received day when finance gave one, else the order's day (bc-aidp-next-golive#448).
+            // The received day when finance gave one, else the order's day.
             ['OrderEntityServer.ts', /payment\.PaymentDate = await CalendarDayOrToday\(InitialPaymentDay\(this\.OrderDate, this\.InitialPaymentReceivedDate\), provider, user\)/, 'the initial payment on order confirm'],
             ['OrderEntityServer.ts', /OrderDate: await CalendarDayOrToday\(this\.OrderDate, provider, user\)/, "the entitlement grant's validity start"],
             ['PaymentHeaderEntityServer.ts', /PaymentDate: await CalendarDayOrToday\(this\.PaymentDate, provider, user\)/, 'the allocation and fee journal entries'],

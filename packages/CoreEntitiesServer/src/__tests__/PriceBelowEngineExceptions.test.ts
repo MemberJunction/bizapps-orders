@@ -1,5 +1,5 @@
 /**
- * Finance exception type 4 (golive #279): a booked line priced below its engine price with no
+ * Finance exception type 4: a booked line priced below its engine price with no
  * approved concession is raised to accounting, and nothing about it refuses the booking.
  *
  * The accounting operations are FAKES REGISTERED UNDER THEIR REAL KEYS, so the bridge resolves them

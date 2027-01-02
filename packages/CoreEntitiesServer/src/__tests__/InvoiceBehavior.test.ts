@@ -421,7 +421,7 @@ describe('assembling documents', () => {
         expect(docs[0].Kind).toBe('Invoice');
     });
 
-    it("bills a two-company order as ONE document from the order's company, totalling the order (golive #311)", () => {
+    it("bills a two-company order as ONE document from the order's company, totalling the order", () => {
         const lines = [
             line({ ID: 'l-a', LineNumber: 1, CompanyID: CO_A, CompanyName: 'Acme', LineTotalNet: 100, ChargeAmount: 6, LineTax: 8, LineTotalGross: 114 }),
             line({ ID: 'l-b', LineNumber: 2, CompanyID: CO_B, CompanyName: 'Beta', LineTotalNet: 200, ChargeAmount: 4, LineTax: 0, LineTotalGross: 204 }),
@@ -695,7 +695,7 @@ describe('assembling documents', () => {
     });
 });
 
-// ── Instalments (AIDP-24, plan §6) ───────────────────────────────────────────────────────────────
+// ── Instalments (plan §6) ───────────────────────────────────────────────────────────────
 
 describe('installment documents', () => {
     const instalment = (over: Partial<InvoiceInstalmentFacts> = {}): InvoiceInstalmentFacts => ({
@@ -717,7 +717,7 @@ describe('installment documents', () => {
         expect(InstalmentDocumentNumber('ORD-1005', 1, 2, 3, 4)).toBe('ORD-1005-B3');
     });
 
-    // CANCELLING AN INSTALMENT DOES NOT GIVE ITS NUMBER BACK (golive #242, Robert). Bill.com 422s
+    // CANCELLING AN INSTALMENT DOES NOT GIVE ITS NUMBER BACK. Bill.com 422s
     // on a duplicate invoice number and archiving keeps the number reserved, so the count fed here
     // is EVERY row of the company whatever its status, not the live ones. These are the two shapes
     // the finding names.
@@ -771,7 +771,7 @@ describe('installment documents', () => {
         expect(plain.Ladder.find((r) => r.Kind === 'Instalment')).toMatchObject({ Label: 'Installment 2 of 4', Note: 'due 2027-03-18' });
     });
 
-    it("bills an order-company installment of a two-company order as one document for every line (golive #311)", () => {
+    it("bills an order-company installment of a two-company order as one document for every line", () => {
         const lines = [
             line({ ID: 'l-a', CompanyID: CO_A, LineTotalNet: 100, LineTotalGross: 100 }),
             line({ ID: 'l-b', LineNumber: 2, CompanyID: CO_B, CompanyName: 'Beta', LineTotalNet: 300, LineTotalGross: 300 }),
@@ -785,7 +785,7 @@ describe('installment documents', () => {
         expect(docs[0].Rows).toHaveLength(2);
     });
 
-    it("rebuilds a product company's own pre-golive-#311 installment as it was issued: its lines, from it", () => {
+    it("rebuilds a product company's own legacy installment as it was issued: its lines, from it", () => {
         const lines = [
             line({ ID: 'l-a', CompanyID: CO_A, LineTotalNet: 100, LineTotalGross: 100 }),
             line({ ID: 'l-b', LineNumber: 2, CompanyID: CO_B, CompanyName: 'Beta', LineTotalNet: 300, LineTotalGross: 300 }),
@@ -836,7 +836,7 @@ describe('installment documents', () => {
         expect(whole.Rows.map((r) => r.InvoiceText)).toEqual(['Annual support plan']);
     });
 
-    it('itemizes an allocated installment by OrderLine.LineNumber with fallback wording and Option A description (golive #510)', () => {
+    it('itemizes an allocated installment by OrderLine.LineNumber with fallback wording and Option A description', () => {
         const lines = [
             line({ ID: 'l-1', LineNumber: 1, CompanyID: CO_A, ProductName: 'License', InvoiceText: 'Annual License', LineTotalNet: 1000, LineTotalGross: 1000 }),
             line({ ID: 'l-2', LineNumber: 2, CompanyID: CO_B, CompanyName: 'Beta', ProductName: 'Services', InvoiceText: null, LineTotalNet: 600, LineTotalGross: 600 }),

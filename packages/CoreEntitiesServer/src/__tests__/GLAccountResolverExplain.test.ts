@@ -1,5 +1,5 @@
 /**
- * GLAccountResolver.Explain — the walk reported step by step (golive#439).
+ * GLAccountResolver.Explain — the walk reported step by step.
  *
  * Each level is pinned as the winner in turn, and every case checks that Explain names the account
  * Resolve returns for the same arguments: the two share one walk and must not disagree.

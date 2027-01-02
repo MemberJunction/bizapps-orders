@@ -1,5 +1,5 @@
 /**
- * The order-date default is the whole reason bc-aidp-next-golive#168 was filed: `new Date()` is an
+ * The order-date default is why this invariant matters: `new Date()` is an
  * instant, an instant serialises in UTC, and an order entered at 9 PM Eastern on the 27th was dated
  * the 28th. The default has to be the business calendar day pinned to UTC midnight.
  */
@@ -37,7 +37,7 @@ describe('OrderHeaderEntity defaults OrderDate to the business day', () => {
      * instant (Kolkata is UTC+5:30; at this instant its calendar day is already the 28th, same as
      * UTC's), and fake the clock to 9 PM Eastern on the 27th — the exact scenario from the bug
      * report. `TodayAsDateValue()` must answer the 27th, pinned to midnight UTC, or a `DATE` column
-     * round-trips it as the 28th again — reproducing bc-aidp-next-golive#168.
+     * round-trips it as the 28th again — reproducing the UTC date-shift bug.
      *
      * The machine-zone pin is defence in depth here rather than strictly load-bearing: both
      * `new Date()` and `TodayAsDateValue()` are demonstrably provably independent of
@@ -46,7 +46,7 @@ describe('OrderHeaderEntity defaults OrderDate to the business day', () => {
      * discriminates old from new here is the UTC/business-zone disagreement at this instant — see
      * the contrasting assertion below. The pin stays anyway, matching this codebase's convention
      * (`date-cell.test.ts`), as a guard against a future change to `Today()`/`TodayAsDateValue()`
-     * that reintroduces a local-parts read of the kind bc-aidp-next-golive#168 was filed over.
+     * that reintroduces a local-parts read of the kind this invariant guards against.
      *
      * WHAT THIS DOES NOT COVER: `OrderHeaderEntity` cannot be constructed cheaply in a unit test.
      * `BaseEntity`'s constructor takes a full `EntityInfo` — a real `Fields` array, primary keys,

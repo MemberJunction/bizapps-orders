@@ -1,6 +1,6 @@
 /**
  * What the New product dialog collects in its first step, and how it becomes a saved product
- * (golive#434).
+ *.
  *
  * A product the catalog can sell needs four things that used to be set on separate screens: the
  * record, a base price, GL accounts for Sales and Deferred Revenue, and Status = Active. Each missing

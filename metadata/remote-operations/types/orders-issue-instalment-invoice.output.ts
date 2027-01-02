@@ -22,7 +22,7 @@ export interface OrdersIssueInstalmentInvoiceOutput {
     /** True when the row was already Invoiced and this call changed nothing. */
     AlreadyInvoiced: boolean;
     /**
-     * The AR reclass journal entry (Unbilled -> AR). Null until AIDP-25 (#240) fills the
+     * The AR reclass journal entry (Unbilled -> AR). Null until the AR reclass follow-up fills the
      * `EmitInstalmentReclassEntry` seam; the number, the stamp and the status advance regardless.
      */
     JournalEntryID?: string | null;

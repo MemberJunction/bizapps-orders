@@ -168,11 +168,11 @@ function addressLines(row: Row | OrderAddressSnapshot | undefined): string[] {
 }
 
 /**
- * Read one order and produce its document: one, from the order's company (golive #311).
+ * Read one order and produce its document: one, from the order's company.
  *
  * @param orderHeaderID The order to render.
  * @param options `AsOf` drives only the days-until-due countdown; `OnlyCompanyID` must name the
- *   order's company (or, for an instalment of a pre-golive-#311 per-company schedule, that row's company).
+ *   order's company (or, for an instalment of a legacy per-company schedule, that row's company).
  */
 export async function BuildInvoiceDocuments(
     orderHeaderID: string,
@@ -232,7 +232,7 @@ export async function BuildInvoiceDocuments(
                 ExtraFilter: `OrderHeaderID = '${id}' AND Status = 'Approved' AND (ScheduleReduction > 0 OR CreditMemoAmount > 0)`,
                 OrderBy: 'DecidedAt',
             },
-            // Approved changes to dates or terms that left the amount alone: the document's "Revised" section (golive #221).
+            // Approved changes to dates or terms that left the amount alone: the document's "Revised" section.
             {
                 EntityName: ORDER_CONCESSION_ENTITY,
                 ExtraFilter: `OrderHeaderID = '${id}' AND Status = 'Approved' AND DeliveryForm IN ('Duration','Shift','Shorten','Terms')`,
@@ -455,7 +455,7 @@ export async function BuildInvoiceDocuments(
     });
 
     // A confirmed order is invoiced to the address it was sold to, not wherever the customer's
-    // Address row says they are now (golive #263). Orders with no snapshot — drafts, and orders
+    // Address row says they are now. Orders with no snapshot — drafts, and orders
     // confirmed before snapshots existed — still read the live row.
     const billToAddress =
         ParseAddressSnapshot(str(order.BillToAddressSnapshot)) ??
@@ -635,7 +635,7 @@ function findRow(rows: InvoiceDocument['Rows'], lineID: string): InvoiceDocument
 
 /**
  * One schedule row as instalment facts, plus how many live instalments share its company — the
- * order's company for every schedule since golive #311 — which is what makes `2 of 4` printable and
+ * order's company for every schedule since tracking issue — which is what makes `2 of 4` printable and
  * the derived number correct when the row has no frozen one.
  */
 async function readInstalment(
@@ -735,7 +735,7 @@ export function OrderCredits(concessions: Array<Record<string, unknown>>): Invoi
     return credits;
 }
 
-/** An approved date or terms concession, as the document's "Revised" section reads it (golive #221). */
+/** An approved date or terms concession, as the document's "Revised" section reads it. */
 export function RevisionFacts(row: Record<string, unknown>): InvoiceRevisionFacts {
     const day = (v: unknown): string | null => ToISODate(v) ?? null;
     return {

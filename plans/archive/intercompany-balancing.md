@@ -244,7 +244,7 @@ CREATE TABLE <schema>.IntercompanyAccountMatchDimension (
 );
 ```
 
-Amith's instinct against JSON here is right, and there is precedent: accounting already models this
+The instinct against JSON here is right, and there is precedent: accounting already models this
 exact shape as `GLAccountLinkDimension` (`GLAccountLinkID`, `DimensionID`, `Sequence`). Mirroring it
 keeps hard FKs to `Dimension` and `DimensionValue`, makes "which pairs use cost-centre 400"
 answerable in SQL, and means the dimension-validation code accounting already has applies unchanged.
@@ -278,7 +278,7 @@ FKs to three of them. It is also reusable: any app posting intercompany entries 
 payroll app) needs the same lookup, and putting it in orders would make those apps depend on orders
 for something that has nothing to do with orders.
 
-The cost is coordination — it is Marcelo's repo, and this lands alongside the `EntryType`
+The cost is coordination — it is review's repo, and this lands alongside the `EntryType`
 generalisation already raised as bizapps-accounting#24.
 
 **Pragmatic fallback if that blocks:** build it in orders and migrate later. Recorded as a fallback
@@ -297,7 +297,7 @@ supported today and unused.
 | set | this payment line settles that specific order line | exactly one → one JE, no IC legs |
 | null | this payment line settles the order | pro-rated across companies → N JEs |
 
-Amith leans toward keeping line-level targeting, and it is worth keeping: the "complex" case is
+The design leans toward keeping line-level targeting, and it is worth keeping: the "complex" case is
 actually the *simpler* one to book, because a single order line has a single company and generates
 no intercompany legs at all. It also expresses real situations — a customer disputing one line while
 paying the rest.
@@ -353,6 +353,6 @@ settle them will eventually need one, and it should be a deliberate follow-on ra
 1. **Timing: capture or settlement?** This design raises the IC legs at **capture**, when cash
    lands. The alternative — raising them only when entities actually settle — leaves the receiving
    company's books overstated in the interim. Capture is the right call under per-line AR, but it
-   deserves Jeremy's confirmation.
+   deserves stakeholder's confirmation.
 2. **Does the receiving company's AR line disappear entirely when it owns no line?** Yes under this
    design (§2). Worth confirming that is acceptable presentation for a shared-services collector.

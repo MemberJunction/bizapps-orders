@@ -10,7 +10,7 @@ import { MJOFulfillmentPageComponent } from '../lib/pages/orders/fulfillment.pag
 import { Today } from '@mj-biz-apps/orders-entities';
 
 /**
- * A PRESET VIEW MUST KEEP ITS IDENTITY (bc-aidp-next-golive#362).
+ * A PRESET VIEW MUST KEEP ITS IDENTITY.
  *
  * `mj-entity-viewer` takes its view as an `@Input()`, and Angular compares those by REFERENCE. A
  * getter that builds a fresh object therefore runs the viewer's `ViewEntity` setter on every
@@ -51,7 +51,7 @@ describe('PresetViewRef hands back the same object until its key changes', () =>
 
 /**
  * The three pages that hand the viewer a synthetic view (Customer A/R was a fourth until its open
- * items became its own table, bc-aidp-next-golive#481). Two were reported (#362); the other two
+ * items became its own table). Two were reported (#362); the other two
  * share the pattern and so shared the defect, waiting on timing rather than on being reported.
  */
 describe('every preset view getter is reference-stable across change detection', () => {

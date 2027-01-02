@@ -1,5 +1,5 @@
 /**
- * A booked order's invoice, revised (golive #221): a free extension, a moved or shortened term, or new
+ * A booked order's invoice, revised: a free extension, a moved or shortened term, or new
  * payment terms keeps the document's number and marks it revised, saying the amount due has not changed.
  * Accounting's acknowledgment task says to send it when the original already went out on the rail.
  */

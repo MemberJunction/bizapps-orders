@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The Orders home's review card (golive #442), rendered through its real template with the Tasks
+ * The Orders home's review card, rendered through its real template with the Tasks
  * inbox replaced by a stub that records its inputs. Setting the inbox's person starts its first
  * read, so the type filter must already be set by then, or that read lists every approval type.
  */

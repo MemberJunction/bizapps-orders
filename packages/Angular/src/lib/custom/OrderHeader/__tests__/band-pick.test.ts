@@ -13,7 +13,7 @@ import { MJOLinePricePickerComponent } from '../../../panels/line-price-picker.c
 /**
  * A revenue-band product whose buyer has no revenue on record: the rules cannot choose the band, so
  * the picker offers the bands to anyone editing the order, override grant or not — and lets a user
- * with OverrideAny combine a picked band with a negotiated custom price (golive #509).
+ * with OverrideAny combine a picked band with a negotiated custom price.
  */
 class Field {
     private current: unknown;
@@ -138,7 +138,7 @@ describe('MJOLinePricePickerComponent — revenue band to pick', () => {
     });
 });
 
-describe('MJOLinePricePickerComponent — combining a picked band and a negotiated price (golive #509)', () => {
+describe('MJOLinePricePickerComponent — combining a picked band and a negotiated price', () => {
     const UNPRICED: Stored = { UnitPrice: null, ProductPriceID: null, PriceOverridden: false, PriceOverrideReason: null };
 
     it('hides the standalone Custom amount dropdown row while a band must be chosen', () => {
@@ -304,7 +304,7 @@ describe('MJOLinePricePickerComponent — combining a picked band and a negotiat
     });
 });
 
-describe('MJOOrderLinesEditorComponent — band prompt and reset on overridden band line (golive #509)', () => {
+describe('MJOOrderLinesEditorComponent — band prompt and reset on overridden band line', () => {
     function editor(applicable: ApplicablePrice[], OverrideKind: 'none' | 'list' | 'any' = 'any') {
         const c = Object.create(MJOOrderLinesEditorComponent.prototype) as MJOOrderLinesEditorComponent;
         const pricingCalls = { count: 0 };

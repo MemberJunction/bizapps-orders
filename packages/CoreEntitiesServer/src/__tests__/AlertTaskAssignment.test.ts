@@ -1,6 +1,6 @@
 /**
  * Every Orders alert Task is assigned to the holders of the `AlertTaskRole` role, so the tasks app tells a
- * person (access sync A3). Example: AIDP names "Sidecar Support"; Sess and Ethan hold it; a dead-lettered
+ * person (access sync A3). Example: a host names "Support Desk"; Alex and Jordan hold it; a dead-lettered
  * delivery to the Learning Hub raises a Task assigned to both.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -42,29 +42,29 @@ import { ALERT_SWEEP_BATCH, AlertSweepDue, AssignAlertTask, AssignUnassignedAler
 
 const USER_ENTITY_ID = '11111111-1111-4111-8111-111111111111';
 const ROLE_ID = '22222222-2222-4222-8222-222222222222';
-const SESS = '33333333-3333-4333-8333-333333333333';
-const ETHAN = '44444444-4444-4444-8444-444444444444';
+const ALEX = '33333333-3333-4333-8333-333333333333';
+const JORDAN = '44444444-4444-4444-8444-444444444444';
 const provider = { EntityByName: (name: string) => (name === 'MJ: Users' ? { ID: USER_ENTITY_ID } : undefined) } as unknown as IMetadataProvider;
 const user = { ID: 'job-user' } as unknown as UserInfo;
 
 beforeEach(() => {
     mockRunView.mockReset().mockResolvedValue({ Success: true, Results: [{ ID: ROLE_ID }] });
-    mockHolders.mockReset().mockResolvedValue([SESS, ETHAN]);
+    mockHolders.mockReset().mockResolvedValue([ALEX, JORDAN]);
     mockEnsure.mockReset().mockResolvedValue(undefined);
     mockLoad.mockReset().mockResolvedValue(undefined);
     mockLogError.mockReset();
-    settings.AlertTaskRole = 'Sidecar Support';
+    settings.AlertTaskRole = 'Support Desk';
 });
 
 describe('AssignAlertTask', () => {
     it('assigns the Task to every active holder of the configured role', async () => {
         const out = await AssignAlertTask('task-1', provider, user);
         expect(out).toEqual({ Assigned: 2 });
-        expect((mockRunView.mock.calls[0][0] as { ExtraFilter: string }).ExtraFilter).toBe("Name = 'Sidecar Support'");
+        expect((mockRunView.mock.calls[0][0] as { ExtraFilter: string }).ExtraFilter).toBe("Name = 'Support Desk'");
         expect(mockHolders.mock.calls[0][0]).toBe(ROLE_ID);
         expect(mockEnsure.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([
-            ['task-1', USER_ENTITY_ID, SESS],
-            ['task-1', USER_ENTITY_ID, ETHAN],
+            ['task-1', USER_ENTITY_ID, ALEX],
+            ['task-1', USER_ENTITY_ID, JORDAN],
         ]);
     });
 
@@ -111,10 +111,10 @@ describe('AssignUnassignedAlertTasks: a later pass assigns what a first failure 
         tasksView([{ ID: 'task-a' }, { ID: 'task-b' }]);
         expect(await AssignUnassignedAlertTasks(provider, user)).toEqual({ Assigned: 2 });
         expect(mockEnsure.mock.calls.map((c) => [c[0], c[2]])).toEqual([
-            ['task-a', SESS],
-            ['task-a', ETHAN],
-            ['task-b', SESS],
-            ['task-b', ETHAN],
+            ['task-a', ALEX],
+            ['task-a', JORDAN],
+            ['task-b', ALEX],
+            ['task-b', JORDAN],
         ]);
         const read = mockRunView.mock.calls.find((c) => (c[0] as { EntityName: string }).EntityName === 'MJ_BizApps_Tasks: Tasks')![0] as {
             ExtraFilter: string;
@@ -148,7 +148,7 @@ describe('AssignUnassignedAlertTasks: a later pass assigns what a first failure 
             if (taskID === 'task-bad') throw new Error('assignment refused');
         });
         expect(await AssignUnassignedAlertTasks(provider, user)).toEqual({ Assigned: 1, Unassignable: 1 });
-        expect(mockEnsure.mock.calls.filter((c) => c[0] === 'task-b').map((c) => c[2])).toEqual([SESS, ETHAN]);
+        expect(mockEnsure.mock.calls.filter((c) => c[0] === 'task-b').map((c) => c[2])).toEqual([ALEX, JORDAN]);
         expect(String(mockLogError.mock.calls[0][0])).toContain('task-bad could not be assigned');
     });
 

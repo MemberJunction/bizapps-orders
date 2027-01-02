@@ -1,5 +1,5 @@
 /**
- * The server's side of linking a provider reference to the provider's own site (bc-aidp-next-golive#514).
+ * The server's side of linking a provider reference to the provider's own site.
  *
  * The address pattern is one Orders application setting per provider type, named from the type's
  * code. A type with no setting must give no address, and the invoice-ready task and webhook must

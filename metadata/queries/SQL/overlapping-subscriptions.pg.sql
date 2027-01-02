@@ -1,9 +1,5 @@
 -- Overlapping subscriptions for one holder (PostgreSQL twin of overlapping-subscriptions.sql).
--- Finance exception review, golive #279 type 5.
---
--- Grain: subscription pair ordered by creation so the later subscription is the one that created
--- the overlap. Subscriptions created at the same instant are ordered by SubscriptionNumber, which
--- is assigned in creation order. Coverage is SubscriptionTerm (excluding Canceled and Lapsed terms) over
+-- Finance exception review) over
 -- subscriptions that are not Migrated. MatchBasis is SameProduct, SameFamily, or SameCategory.
 -- LaterOverlappingTermsAmount is an upper bound: the full amount of each overlapping later term.
 -- Optional parameters: CompanyID, PeriodStart, PeriodEnd.

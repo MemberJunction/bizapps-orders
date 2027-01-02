@@ -13,7 +13,7 @@ import { DaysOverdue, IsOverdue, OverdueFilter, OverdueSQL, OverdueViewSQL, Unpa
  *
  * The second group is the drift guard: the TS predicate and the SQL fragment are two languages
  * stating one rule, and these tests assert they still say the same thing — against the NEXT unpaid
- * due date (AIDP-24) and the BUSINESS day (#168), both of which the committed view must carry.
+ * due date and the BUSINESS day (#168), both of which the committed view must carry.
  */
 
 const DAY = '2026-08-10';
@@ -99,7 +99,7 @@ describe('the SQL and the filter say what the function says', () => {
     });
 
     it('states which schedule rows are unpaid installments once, for the view and for aging', () => {
-        // The aging screens read these rows through a RunView filter (golive#481); NextDueDate reads
+        // The aging screens read these rows through a RunView filter; NextDueDate reads
         // them inside the view. Both come from UnpaidInstalmentClauses, so they cannot disagree.
         expect(UnpaidInstalmentClauses()).toEqual(["Status IN ('Scheduled','Invoiced')", 'Balance > 0']);
         const view = OverdueViewSQL();

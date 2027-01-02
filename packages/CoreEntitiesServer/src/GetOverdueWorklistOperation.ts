@@ -77,7 +77,7 @@ interface OrderShape extends Record<string, unknown> {
     OrderNumber: string;
     OrderDate: string;
     DueDate: string | null;
-    /** The earliest unpaid instalment's due date, or DueDate when the order has no schedule (AIDP-24). */
+    /** The earliest unpaid instalment's due date, or DueDate when the order has no schedule. */
     NextDueDate: string | null;
     Status: string;
     CompanyID: string;
@@ -210,7 +210,7 @@ export class GetOverdueWorklistOperation extends OrdersGetOverdueWorklistOperati
      * The last day a past-due renewal keeps its access, per order — only while that day is still ahead.
      *
      * A renewal whose grants follow `OnFirstPayment` is suspended once it is
-     * `RenewalAccessCutoffDaysPastDue` days past due (bc-aidp-next-golive#223), so the day before
+     * `RenewalAccessCutoffDaysPastDue` days past due, so the day before
      * that is the collector's deadline. Orders with no such grant have no grace, and an order already
      * past the cutoff has none left; both are omitted. ONE query for the whole worklist.
      */

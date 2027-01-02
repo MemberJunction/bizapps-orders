@@ -1,6 +1,6 @@
 /**
  * The REAL `OrdersSettings.RefundApprovalThreshold` getter, which turns refund approval on
- * (bc-aidp-next-golive#320 §3, #355). Pins the parse table, that an unreadable value tightens it to 0,
+ *. Pins the parse table, that an unreadable value tightens it to 0,
  * and that a missing Orders app row throws rather than reading approval as off. No database.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';

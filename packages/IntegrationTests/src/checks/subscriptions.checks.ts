@@ -23,14 +23,14 @@
  *   SB13  a stated start in the future defers the term and every recognition entry with it
  *   SB14  each subscription line on one order carries its own term start
  *   SB15  a renewal ignores a stated start and continues where existing coverage ends
- *   SB16  a different band of the same family is refused while the holder has coverage (golive #276)
+ *   SB16  a different band of the same family is refused while the holder has coverage
  *   SB17  …unless the line acknowledges it, which books a second subscription alongside
  *   SB18  a cancelled band still blocks until its coverage ends; a start after that confirms
  *   SB19  two bands on ONE order are checked against each other
  *   SB20  Orders.CheckCoverageOverlap reports what confirm will do, and writes nothing
  *   SB21  a product cannot join a subscription family of another company
  *   SB22  a band bought with no contact still blocks another band ordered naming one
- *   SB23  a product created on the server takes its product type's defaults (golive #277)
+ *   SB23  a product created on the server takes its product type's defaults
  *   SB24  a band inside a bundle is previewed on its own line; acknowledging it there confirms
  *   SB25  acknowledging the bundle line covers the band inside it, in a one-step confirm
  *   SB26  cancelling a held Immediate band first is offered, and a start after its access ends confirms (#470)
@@ -41,7 +41,7 @@
  *   SB31  a subscription bought at quantity 10 records 10 seats on its term, prorated or not (#589)
  *   SB32  a fractional quantity is refused; a one-person type records more than one seat on its term
  *   SB33  a confirmed subscription line keeps its subscription link and its term's service period
- *   SB34  a stated 6-month period is one 6-month term at the line price, recognized over 6 months (golive #338)
+ *   SB34  a stated 6-month period is one 6-month term at the line price, recognized over 6 months
  *   SB35  a stated 13-month period is a 12-month and a 1-month term, recognized evenly over 13 months
  *   SB36  a stated 18-month period is a 12-month and a 6-month term
  *   SB37  a stated 24-month period is two 12-month terms, and the line keeps the stated end
@@ -227,7 +227,7 @@ interface OverlapPreview {
 
 /**
  * Confirm one SubRolling line (annual, 12-month terms, monthly recognition) at its engine price of
- * 1,200 with a stated service period, and read back what the confirm made of it (golive #338).
+ * 1,200 with a stated service period, and read back what the confirm made of it.
  */
 async function buyStatedPeriod(
     ctx: IntegrationCheckContext,
@@ -665,7 +665,7 @@ export const SubscriptionChecks: NamedCheck[] = [
                 // were read by nobody and overwritten twice.
                 //
                 // The stated end is the type's own twelve months; a different stated end is honored
-                // too (SB34-SB38, golive #338).
+                // too (SB34-SB38).
                 const result = await ConfirmOrder(ctx.User, {
                     CompanyID: f.CoA.ID,
                     OrderDate: BOOKED_AUG_27,

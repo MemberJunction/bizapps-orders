@@ -6,14 +6,14 @@ import { OrderEntityServer } from '../OrderEntityServer.js';
 import { OrderLineEntityServer } from '../OrderLineEntityServer.js';
 import { MarkDependentsCleared } from '../OrderLineDependents.js';
 
-// A removed line is deleted as the system user (golive #461); the unit tests have no user cache.
+// A removed line is deleted as the system user; the unit tests have no user cache.
 vi.mock('@memberjunction/generic-database-provider', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/generic-database-provider')>();
     return { ...actual, UserCache: { Instance: { GetSystemUser: () => ({ ID: 'system' }) } } };
 });
 
 /**
- * THE WHOLE-ORDER PATH IS NOT ENTITLED TO SKIP AN EXTERNAL FREEZE (golive#206 item 1, review 2).
+ * THE WHOLE-ORDER PATH IS NOT ENTITLED TO SKIP AN EXTERNAL FREEZE.
  *
  * There are two ways a line gets saved. On its own — which is what the deal form's "What's being
  * sold" grid does — and as part of the whole order, header and lines together, which is what the deal
@@ -59,7 +59,7 @@ function patchParentProto(instance: object, name: string, value: unknown): void 
 }
 
 /**
- * @param dirty which fields the save is changing, for the service-period exemption (golive#322).
+ * @param dirty which fields the save is changing, for the service-period exemption.
  *        Default EMPTY, which is what every case written before that existed assumes: with nothing
  *        dirty the exemption cannot apply and the veto is asked, as those cases expect.
  * @param status the parent order's STORED status, which the exemption consults.
@@ -92,7 +92,7 @@ function realLine(
         PriceOverridden: false,
         PriceOverrideReason: null,
         LineNumber: 1,
-        // Read by the whole-order save to see which lines' concessions to check (golive #511).
+        // Read by the whole-order save to see which lines' concessions to check.
         JournalEntryID: null,
         GetFieldByName: (name: string) => dirty.find((f) => f.Name === name),
     })) {
@@ -179,7 +179,7 @@ describe('saving the whole order, NOT booking', () => {
 });
 
 /**
- * THE SERVICE-PERIOD EXEMPTION REACHES THIS PATH TOO (golive#322).
+ * THE SERVICE-PERIOD EXEMPTION REACHES THIS PATH TOO.
  *
  * The exemption was written and tested against a line saved ON ITS OWN. This is the other way a line
  * gets saved, and it is the path that regressed before: `savePendingLines` runs on any header save

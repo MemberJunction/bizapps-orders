@@ -1,5 +1,5 @@
 /**
- * A held manual discount is refused on a walk that books the order on the same save (golive #328).
+ * A held manual discount is refused on a walk that books the order on the same save.
  *
  * `AuthorizeManualDiscount` holds an over-cap discount for approval instead of refusing it, and the
  * confirm gate that would hold the order has already run by the time a booking walk prices it. So a

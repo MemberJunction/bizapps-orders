@@ -191,7 +191,7 @@ export function ValidateReversal(
  * 400, and the 50 is given away. The journal entry balances perfectly while doing it.
  *
  * RT7 tested exactly this concern and passed, because it used `DiscountPct`. The two fields express
- * the same idea and only one of them was carried through. Surfaced by Marcelo on PR #17.
+ * the same idea and only one of them was carried through. Surfaced in PR #17 review.
  *
  * THE COVERAGE WINDOW DOES NOT SCALE, and it is the one thing here that does not. Money is
  * proportional — returning half the units gives back half the cash — but a period is not divisible

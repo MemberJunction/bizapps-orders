@@ -1,7 +1,7 @@
 /**
  * Cancelling a subscription a payment gateway bills cancels it at the gateway FIRST (E2b, bizapps-orders#972).
  *
- * Before: Sess cancels Jane's Stripe-billed SUB-000110 in March; Orders ends her access and Stripe still
+ * Before: staff cancels a customer's Stripe-billed SUB-000110 in March; Orders ends access and Stripe still
  * charges her $599 in October, because nothing in the cancel ever spoke to Stripe. After: the gateway is
  * asked before the transaction opens, nothing is written unless it confirmed, and the stamp on the
  * subscription is the one sanctioned write. A subscription no gateway bills cancels exactly as before.
@@ -46,7 +46,7 @@ const mocks = vi.hoisted(() => ({
     txWhenGatewayAsked: [] as string[][],
 }));
 
-// The finance gate (bc-aidp-next-golive#454) has its own tests; these drive what comes after it.
+// The finance gate has its own tests; these drive what comes after it.
 vi.mock('../ReversalAuthority.js', () => ({ ReversalGate: () => null, WithGatewayRecord: (fn: () => Promise<unknown>) => fn() }));
 vi.mock('@memberjunction/core', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/core')>();
@@ -467,7 +467,7 @@ describe('cancelling a subscription the payment gateway bills (E2b)', () => {
         },
     );
 
-    describe("END OF TERM on a gateway-billed subscription ends with the LATEST BOOKED term (Ethan, 29 Oct)", () => {
+    describe("END OF TERM on a gateway-billed subscription ends with the LATEST BOOKED term (29 Oct)", () => {
         const T2 = { ID: 'term-2', SubscriptionID: SUB, TermNumber: 2, OrderLineID: L1, StartDate: '2027-01-01', EndDate: '2027-12-31', Amount: 599, Status: 'Active' };
         const withTerm2 = (billed = true) => {
             seed(NO_REFUND_END_OF_TERM, billed);
@@ -754,7 +754,7 @@ describe('cancelling a subscription the payment gateway bills (E2b)', () => {
             });
         });
 
-        describe("Robert's question: a refunded renewal OUTSIDE the D19 skip reverses refunded − credited, never the type's rule on top", () => {
+        describe("the question: a refunded renewal OUTSIDE the D19 skip reverses refunded − credited, never the type's rule on top", () => {
             it('Immediate on 31 Dec, term 2 refunded in full and ALREADY credited by the refund door: term 2 reverses 0 (599 credited once, not 1,198)', async () => {
                 booked(false);
                 t2(599, 599);
@@ -1026,7 +1026,7 @@ describe('cancelling a subscription the payment gateway bills (E2b)', () => {
             const { out } = await cancel({ RequestDate: '2026-12-31', Timing: 'EndOfTerm' });
             expect(out.LaterTerms?.[0]?.Decision?.RefundAmount).toBe(0);
         });
-        it("control: while the gateway still bills, a person's Immediate cancel follows the type's refund rule (Ethan, D19)", async () => {
+        it("control: while the gateway still bills, a person's Immediate cancel follows the type's refund rule (D19)", async () => {
             terms();
             kept(L2, 0);
             vi.setSystemTime(new Date('2027-01-03T18:00:00Z'));

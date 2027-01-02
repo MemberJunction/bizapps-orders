@@ -201,7 +201,7 @@ export class MJOProductsPageComponent implements OnInit {
 
     @Output() ProductOpened = new EventEmitter<mjBizAppsOrdersProductEntity>();
 
-    /** The grid's New button opens the guided New product dialog (golive#434) rather than a blank form. */
+    /** The grid's New button opens the guided New product dialog rather than a blank form. */
     public NewProductOpen = false;
     /** The product the dialog saved, opened once the dialog closes. */
     private createdProductID: string | null = null;

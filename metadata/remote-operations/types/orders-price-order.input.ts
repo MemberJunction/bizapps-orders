@@ -49,7 +49,7 @@ export interface PriceOrderInput {
         /**
          * The named price the line is on, carried with a pinned `UnitPrice` so the answer names the
          * rule it was picked from (a revenue band the rep chose, a named list price). Ignored when
-         * `UnitPrice` is omitted: the engine then decides the rule (golive #470).
+         * `UnitPrice` is omitted: the engine then decides the rule.
          */
         ProductPriceID?: string | null;
         DiscountPct?: number | null;

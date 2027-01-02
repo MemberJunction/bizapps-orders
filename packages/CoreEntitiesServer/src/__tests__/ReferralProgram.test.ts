@@ -1,5 +1,5 @@
 /**
- * A referral program's verdict on a concession that names it (golive #268, #529): one rule, read by the
+ * A referral program's verdict on a concession that names it: one rule, read by the
  * concession when it is recorded and by Orders.AmendArrangement's preview.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';

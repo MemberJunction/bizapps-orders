@@ -1,7 +1,7 @@
 [
   {
     "_comments": [
-      "REPLACE AN ORDER'S PAYMENT SCHEDULE FROM A SUPPLIED LIST (golive #290). Its own dot-json so it conflicts with",
+      "REPLACE AN ORDER'S PAYMENT SCHEDULE FROM A SUPPLIED LIST. Its own dot-json so it conflicts with",
       "no other change to the remote operations. Called by Sales when a deal closes Won and whenever a won deal's schedule changes."
     ],
     "fields": {

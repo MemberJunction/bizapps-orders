@@ -21,7 +21,7 @@ export type ExternalReferenceLinker = (paymentProviderID: string | null | undefi
 export const NO_EXTERNAL_REFERENCE_LINKS: ExternalReferenceLinker = () => null;
 
 /**
- * Loads what a screen needs to turn provider references into links (bc-aidp-next-golive#514).
+ * Loads what a screen needs to turn provider references into links.
  *
  * The address pattern is an Orders application setting per provider type, named from the type's
  * code (`BillComInvoiceUrlPattern`); see `external-reference-links.ts` in orders-entities. The

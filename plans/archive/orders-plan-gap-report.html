@@ -438,7 +438,7 @@
           <tr><td>1 NOW</td><td>Per-line booking</td><td><span class="chip shipped">done</span></td></tr>
           <tr><td>2</td><td>Company-model S1</td><td><span class="chip shipped">in ORM</span> — plan still says pending</td></tr>
           <tr><td>3</td><td>Rev-rec rework to D14</td><td><span class="chip shipped">done</span></td></tr>
-          <tr><td>4</td><td>LH4I slices</td><td><span class="chip gap">not closed</span> — see §8</td></tr>
+          <tr><td>4</td><td>LXP slices</td><td><span class="chip gap">not closed</span> — see §8</td></tr>
           <tr><td>5</td><td>Full GUI validation + order-editor pilot</td><td><span class="chip partial">one form, not the thesis</span></td></tr>
           <tr><td>6</td><td>Cross-app FK hardening</td><td><span class="chip later">blocked on CodeGen include-mode</span></td></tr>
           <tr><td>7 Later</td><td>IC design, sales-rules, sub lifecycle, refund UI, fulfillment, gift cards…</td><td>Most of that list later <em>shipped</em>. What remains from it: sales-rule engine, IC <em>settlement</em>, order splitting, gift-card <em>redemption/breakage</em>, provider expansion, CDP migration.</td></tr>
@@ -504,26 +504,26 @@
     </section>
 
     <section id="lxp">
-      <h2>8. LXP / LH4I — first integrating consumer</h2>
+      <h2>8. LXP / LXP — first integrating consumer</h2>
       <p>
         Master §16: Orders is the exclusive go-forward commerce engine. Launch surface is
-        LH4I individual checkout — 3 digital tiers + coupons + track/bundle + Stripe card.
+        LXP individual checkout — 3 digital tiers + coupons + track/bundle + Stripe card.
         The gate that means “BAO ready” is a recorded dry run, not a checklist of tables.
       </p>
       <table>
         <thead><tr><th>Gate step</th><th>Engine</th><th>Missing for a real LXP</th></tr></thead>
         <tbody>
-          <tr><td>Buy a tier with a coupon</td><td>Products, bundles, promotions exist</td><td>No LH4I seed of the three Sidecar tiers. Coupon path is Orders-native promotions, not Stripe-hosted promotion codes (D22 Option A). Schema-freeze still parked with Robert.</td></tr>
+          <tr><td>Buy a tier with a coupon</td><td>Products, bundles, promotions exist</td><td>No LXP seed of the three learning tiers. Coupon path is Orders-native promotions, not Stripe-hosted promotion codes (D22 Option A). Schema-freeze still parked with stakeholder.</td></tr>
           <tr><td>Through Stripe checkout (test mode)</td><td>Intent + capture + webhook code exists</td><td><span class="chip gap">No live/test-mode dry run.</span> Default is the stub. Hosted Checkout subset is not a productized LXP API.</td></tr>
           <tr><td>Order books</td><td>Confirm/Save books JEs</td><td>LXP would call entity graph save, not a dedicated checkout op. Fine if documented; not packaged as a consumer SDK.</td></tr>
           <tr><td>Grants emitted</td><td>EntitlementGrant at booking</td><td>OK.</td></tr>
-          <tr><td>LXP-style poll reads them</td><td>—</td><td><span class="chip gap">No Scheduled Job / RSP poll, no published read contract.</span> Ethan still owns grant-shape questions (§20).</td></tr>
+          <tr><td>LXP-style poll reads them</td><td>—</td><td><span class="chip gap">No Scheduled Job / RSP poll, no published read contract.</span> stakeholder still owns grant-shape questions (§20).</td></tr>
           <tr><td>Sub + staged rev-rec</td><td>Shipped</td><td>Renewals are explicitly not a launch need.</td></tr>
           <tr><td>Payment captured, A/R correct</td><td>Shipped on Manual / stub</td><td>Needs the Stripe test-mode pass.</td></tr>
           <tr><td>See LXP orders in Explorer</td><td>—</td><td><span class="chip gap">U18 OriginChannel does not exist.</span> Support cannot tell staff-entered from checkout without inference.</td></tr>
         </tbody>
       </table>
-      <p class="muted">Tax at launch is still Jeremy + John’s call. Default: stay deferred. The tax <em>mechanism</em> is already there if they say yes.</p>
+      <p class="muted">Tax at launch is still stakeholder + John’s call. Default: stay deferred. The tax <em>mechanism</em> is already there if they say yes.</p>
     </section>
 
     <section id="named">
@@ -565,7 +565,7 @@
           <tr>
             <td>Company-scope UX</td>
             <td>§19 Q2</td>
-            <td>Marcelo’s “unselected companies don’t exist.” No doctrine, no code.</td>
+            <td>engineering review’s “unselected companies don’t exist.” No doctrine, no code.</td>
           </tr>
           <tr>
             <td>Pending-JE void semantics</td>
@@ -590,7 +590,7 @@
           <tr>
             <td>Order splitting / reservations</td>
             <td>§21, D15</td>
-            <td>Queue shipped. Partial fulfillment that splits one order into several shipments did not. Robert: real-world need.</td>
+            <td>Queue shipped. Partial fulfillment that splits one order into several shipments did not. stakeholder: real-world need.</td>
           </tr>
           <tr>
             <td>Statements / consolidated bills</td>
@@ -600,7 +600,7 @@
           <tr>
             <td>CDP migration</td>
             <td>§17</td>
-            <td>aidp Stage 4. Open-AR rule is decided; tooling is not.</td>
+            <td>Host-app Stage 4. Open-AR rule is decided; tooling is not.</td>
           </tr>
           <tr>
             <td>Gift-card redemption / breakage / cross-company</td>
@@ -660,7 +660,7 @@
           <h4>Do not start until someone answers</h4>
           <ol>
             <li>U18 Origin — required before LXP traffic.</li>
-            <li>LH4I dry-run: who owns the Stripe test account and the three-tier seed?</li>
+            <li>LXP dry-run: who owns the Stripe test account and the three-tier seed?</li>
             <li>Event capacity / holds.</li>
             <li>Subscription seats.</li>
             <li>Sales-rule v-next (and the Tasks install blocker).</li>

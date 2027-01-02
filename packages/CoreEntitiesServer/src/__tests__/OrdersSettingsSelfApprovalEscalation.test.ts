@@ -1,5 +1,5 @@
 /**
- * How `ConcessionSelfApprovalEscalation` is read (bc-aidp-next-golive#320): an ordered list of targets, where
+ * How `ConcessionSelfApprovalEscalation` is read: an ordered list of targets, where
  * an empty value keeps a holder of the approving role approving their own concession.
  */
 import { afterEach, describe, expect, it } from 'vitest';

@@ -359,7 +359,7 @@ export function NetAfterDiscount(gross: number, discountPct: number, discountAmo
     // refund. A discount reduces what changes hands, and that is true in whichever direction it
     // changes hands.
     //
-    // Marcelo raised this on PR #17 as the reachable-or-not question. It is reachable twice over: an
+    // Raised in PR #17 review as the reachable-or-not question. It is reachable twice over: an
     // AmountOff promotion allocating onto a reversal line, and the origin's own allocated discount
     // being inherited by a return (which is the more expensive one, because it is the ordinary path).
     const magnitude = Math.abs(discountAmount || 0);

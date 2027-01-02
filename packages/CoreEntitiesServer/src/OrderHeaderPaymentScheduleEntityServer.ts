@@ -1,7 +1,7 @@
 /**
- * OrderHeaderPaymentSchedule server subclass — two rules the database cannot state (AIDP-24).
+ * OrderHeaderPaymentSchedule server subclass — two rules the database cannot state.
  *
- * 1. `CompanyID` IS THE ORDER'S, NEVER AUTHORED (D86, golive #311). An order is invoiced once per
+ * 1. `CompanyID` IS THE ORDER'S, NEVER AUTHORED (D86). An order is invoiced once per
  *    instalment by the company that sold it, whatever company owns each product (D61), so a new row
  *    is stamped with the order header's `CompanyID` whatever the caller sent. The ledger divides the
  *    row among the product companies (`CompanySlices`). A row that already exists keeps its company:
@@ -10,7 +10,7 @@
  *
  * 2. THE ROLLUPS ARE THE DATABASE'S. `AmountPaid` and `Balance` are maintained by
  *    `spRecalcOrderHeaderPaymentSchedule`, and `spUpdateOrderHeaderPaymentSchedule` would obey a
- *    stale client copy of them — the same erase-the-total hazard OrderHeader had (golive #186). So
+ *    stale client copy of them — the same erase-the-total hazard OrderHeader had. So
  *    they are re-read from the row before every update, exactly as `OrderEntityServer` does.
  *
  * 3. ONLY THE OPERATION ISSUES (D91). Invoicing is what creates the receivable and posts the

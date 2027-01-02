@@ -1,5 +1,5 @@
 /**
- * A payment's date, and correcting it (bc-aidp-next-golive#448).
+ * A payment's date, and correcting it.
  *
  * A wire that arrived on 30 October and was entered on 2 November carried the day it was entered,
  * and its cash entry took that date, so a batch posted on 30 October left it out. Two corrections:

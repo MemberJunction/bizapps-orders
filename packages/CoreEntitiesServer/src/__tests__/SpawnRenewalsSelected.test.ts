@@ -188,7 +188,7 @@ describe('RenewalGroupKey: which subscriptions renew on one order', () => {
     });
 });
 
-describe('RenewalHeaderCarry: what a renewal takes from the order it renews (golive #477)', () => {
+describe('RenewalHeaderCarry: what a renewal takes from the order it renews', () => {
     const held = { HolderOrganizationID: 'org-1', BeneficiaryPersonID: null };
     const prior = (over: Record<string, string | null> = {}) => ({ BillToOrganizationID: 'ORG-1', BillToPersonID: null, PaymentTermsTypeID: null, ...over });
 

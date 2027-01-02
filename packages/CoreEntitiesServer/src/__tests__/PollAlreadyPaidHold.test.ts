@@ -1,6 +1,6 @@
 /**
  * A rail payment that would pay more than an order or instalment still owes is Held, not captured
- * (golive #148). A receipt keyed in Orders and then marked paid on the Bill.com invoice came back
+ *. A receipt keyed in Orders and then marked paid on the Bill.com invoice came back
  * through the poll as a second payment, and the cash was booked twice.
  *
  * The rule is pure and tested directly; the poller runs against the faked ledger of

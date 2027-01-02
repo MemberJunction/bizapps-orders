@@ -1,5 +1,5 @@
 /**
- * RefundRequestEntityServer guard checks (bc-aidp-next-golive#355):
+ * RefundRequestEntityServer guard checks:
  * - Direct save of Approved or Rejected delegates to RefundDecisionRefusalFor.
  * - Disallowed status transitions are refused in the entity server before hitting the DB trigger.
  * No database.

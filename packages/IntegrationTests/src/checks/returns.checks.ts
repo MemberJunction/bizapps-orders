@@ -441,7 +441,7 @@ export const ReturnsChecks: NamedCheck[] = [
         // NO SERVICE PERIOD STATED, and that is the point of this line. It used to pass one —
         // "an EvenOverTime line has to say what period it is unwinding" — which was true of the
         // ENGINE and false of every caller: the Return page states only product, quantity and the
-        // pointer, so a subscription order could not be returned from the UI at all (golive #235).
+        // pointer, so a subscription order could not be returned from the UI at all.
         // The window now comes from the origin, the same way the price does, so a reversal that
         // states nothing books.
         const ret = await returnAgainst(ctx, sale.Lines[0].ID as string, {
@@ -580,7 +580,7 @@ export const ReturnsChecks: NamedCheck[] = [
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {
-        // golive #235. RT8 proves a reversal that states no window BOOKS. This proves it books the
+        // tracking issue. RT8 proves a reversal that states no window BOOKS. This proves it books the
         // RIGHT one — the schedules have to line up entry for entry, not merely sum to zero. A
         // reversal spread over the wrong months leaves every month of the year misstated while the
         // year itself foots, which is the failure shape nothing downstream reports.

@@ -4,7 +4,7 @@
  * Read receivable payments from every company's external AR rail (Bill.com) since the last
  * watermark, and capture each CLEARED payment exactly once through `Orders.CapturePayment`, applied
  * to the orders its invoices belong to. Poll-authoritative: Bill.com publishes no payment-received
- * webhook (golive #148). Meant for a scheduled job through the `Orders: Poll External Payments` Action.
+ * webhook. Meant for a scheduled job through the `Orders: Poll External Payments` Action.
  *
  * NO import statements — definitions are emitted verbatim.
  */

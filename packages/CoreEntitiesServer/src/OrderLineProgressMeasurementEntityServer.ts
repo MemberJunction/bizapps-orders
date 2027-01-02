@@ -1,6 +1,6 @@
 /**
  * OrderLineProgressMeasurement server subclass — the half of the posting guard a trigger cannot see
- * (golive #241, Jeremy on PR #227).
+ *.
  *
  * A Posted observation carries a `RecognitionAmount` and a `JournalEntryID`, and the only thing that
  * makes those true is that `Orders.RecordProgress` wrote the journal entry in the same transaction.

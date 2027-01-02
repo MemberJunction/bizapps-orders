@@ -1,5 +1,5 @@
 /**
- * Booking for companies that keep no books of their own (golive #313).
+ * Booking for companies that keep no books of their own.
  *
  * A Division, Department or Branch uses the books of its legal entity. Two consequences, both
  * tested here against the real classes with the accounting engine stubbed out:

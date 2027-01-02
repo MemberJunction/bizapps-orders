@@ -1,6 +1,6 @@
 /**
  * A holder of the approving role no longer approves their own concession once `ConcessionSelfApprovalEscalation`
- * is set (bc-aidp-next-golive#320): it is Pending for the next approver up, only they decide it, and it is
+ * is set: it is Pending for the next approver up, only they decide it, and it is
  * refused when no one other than the requester is there. Unset, nothing changes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

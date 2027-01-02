@@ -2,8 +2,8 @@
  * @fileoverview `mjo-line-price-picker` — the price choice for one order line.
  *
  * One control for every screen that states intent on an `OrderLine`: the order lines editor and
- * the deal line editor in bizapps-sales (golive #270). Two copies would be two answers to "which
- * price is this line on?", and the order side's picker has already needed four fixes (golive #253)
+ * the deal line editor in bizapps-sales. Two copies would be two answers to "which
+ * price is this line on?", and the order side's picker has already needed four fixes
  * that a copy would have had to receive separately.
  *
  * WHAT IT OFFERS. The Default row (the rule the engine chose, named and priced), the product's other
@@ -61,7 +61,7 @@ import { MJOMoneyInputDirective } from './money-input.directive';
                     applied before its @if/@for options exist, so a value naming one of them fell
                     through to the first row — Default — while the component still thought the line
                     was on a custom amount. Choosing Default then changed nothing, because it was
-                    already the DOM's choice (golive #253).
+                    already the DOM's choice.
                 -->
                 <select class="mjo-lpp__pick" (change)="PickNamedPrice(Line, $event)" aria-label="Named price">
                     <option value="__default__" [selected]="IsPicked(Line, '__default__')" [disabled]="!CanRestoreDefault(Line)">{{ DefaultLabel() }}</option>
@@ -193,7 +193,7 @@ export class MJOLinePricePickerComponent implements OnInit {
      * A host that passes false keeps any price field out of the user's hands; choosing one of orders' own
      * named rules is not entering a price. A line already on a typed amount still SAYS so there — the
      * row is shown disabled rather than hidden, because a picker reading "Default" over a concession
-     * would be the misstatement golive #253 fixed. While a revenue band is to be picked there is no such
+     * would be the misstatement tracking issue fixed. While a revenue band is to be picked there is no such
      * row, and the amount is named beside the select ({@link ChargedNote}).
      */
     @Input() public AllowCustomAmount = true;
@@ -249,7 +249,7 @@ export class MJOLinePricePickerComponent implements OnInit {
 
     /**
      * True when the line states a price that cannot be confirmed until a band is picked to supply the
-     * list price (golive #509). See `LineNeedsRevenueBand` for the lines that are never asked.
+     * list price. See `LineNeedsRevenueBand` for the lines that are never asked.
      */
     public NeedsBandForOverride(line: mjBizAppsOrdersOrderLineEntity): boolean {
         return LineNeedsRevenueBand(line, this.EngineDefault, this.Applicable ?? []);
@@ -275,7 +275,7 @@ export class MJOLinePricePickerComponent implements OnInit {
      * The listed price an overridden line is on: the rule it names, at that rule's own amount. Null when the
      * line names a rule this picker does not list, or is charged something else. A price typed against a
      * picked band is that once the buyer's revenue is known, because the band is then the Default row or no
-     * longer offered (golive #509).
+     * longer offered.
      */
     private listedPrice(line: mjBizAppsOrdersOrderLineEntity): ApplicablePrice | null {
         const named = this.NamedPricesFor().find((p) => UUIDsEqual(p.ID, line.ProductPriceID));
@@ -308,7 +308,7 @@ export class MJOLinePricePickerComponent implements OnInit {
     /**
      * Offered when the user may type an amount; shown, disabled, when the line is already on one.
      * Hidden while a revenue band must be picked: typing a price with no band cannot be confirmed,
-     * and once a band is picked the amount input opens beside it (golive #509).
+     * and once a band is picked the amount input opens beside it.
      */
     public ShowCustomRow(line: mjBizAppsOrdersOrderLineEntity): boolean {
         if (this.BandChoiceOpen) return false;
@@ -368,12 +368,12 @@ export class MJOLinePricePickerComponent implements OnInit {
      * The `Default` row — which rule is in force, and for how much.
      *
      * Every other option names its rule and carries a currency symbol, so the one entry that is
-     * ACTUALLY APPLIED must as well (golive #194). The engine default names its own rule even while
+     * ACTUALLY APPLIED must as well. The engine default names its own rule even while
      * the line is pinned; `PriceSource` says 'stated' for a pinned line, and 'stated' is not a rule
      * name — "Default (stated)" would present the user's own entry back to them as a resolution.
      *
      * On a line off the price of the revenue band it names, the row is the way back to the band's price, so
-     * it says that and how much (golive #509). While a band is still to be picked there is no default,
+     * it says that and how much. While a band is still to be picked there is no default,
      * whatever unit price an earlier pass left behind.
      */
     public DefaultLabel(): string {
@@ -418,7 +418,7 @@ export class MJOLinePricePickerComponent implements OnInit {
         if (id === PRICE_PICK_DEFAULT) {
             this.applied(RestoreLineDefault(line, this.EngineDefault, this.Applicable) ? 'restored' : null);
             // A restore to a band's price leaves the band's option selected, as it already was, so its
-            // binding does not change and the select would stay on this row (golive #253, #509).
+            // binding does not change and the select would stay on this row.
             const band = this.PickedBand(line);
             if (band) target.value = band.ID;
             return;

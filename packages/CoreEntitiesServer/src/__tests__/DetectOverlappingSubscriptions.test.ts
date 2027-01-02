@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * `Orders.DetectOverlappingSubscriptions` — finance exception type 5 (golive #279).
+ * `Orders.DetectOverlappingSubscriptions` — finance exception type 5.
  *
  * The two accounting operations are FAKES registered under their contract names, which is the
  * point: orders resolves them by name through the class factory and has no other way to reach

@@ -1,5 +1,5 @@
 /**
- * Order review by trigger on the server (bc-aidp-next-golive#320 §5): the confirm gate, the change hook,
+ * Order review by trigger on the server: the confirm gate, the change hook,
  * and who a review task goes to. No database: the provider and its views are an in-memory fake.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -370,7 +370,7 @@ describe('CheckOrderReviewAtConfirm: raising a review', () => {
         expect(reviewTasks()).toHaveLength(0);
     });
 
-    it('refuses rather than raise a review nobody can see when no reviewer has a Person (golive #326)', async () => {
+    it('refuses rather than raise a review nobody can see when no reviewer has a Person', async () => {
         settings({ OrderReviewTriggers: 'NoDeal' });
         people.byUser = new Map();
         expect(await CheckOrderReviewAtConfirm(order(), ctx)).toMatch(/active Person linked/);
@@ -734,7 +734,7 @@ describe('OrdersSettings.OrderReview', () => {
     });
 });
 
-// ─── Who may confirm an order with no deal (golive #390) ─────────────────────────────────────────
+// ─── Who may confirm an order with no deal ─────────────────────────────────────────
 
 describe('CheckNoDealConfirm', () => {
     const FINANCE_ROLES = 'Finance,Senior Finance (AR),CFO';
@@ -761,7 +761,7 @@ describe('CheckNoDealConfirm', () => {
         expect(await CheckNoDealConfirm(order(), ctx)).toBeNull();
     });
 
-    it('lets a user holding Account Director and Finance confirm it (golive #310)', async () => {
+    it('lets a user holding Account Director and Finance confirm it', async () => {
         holds('Account Director', 'finance');
         expect(await CheckNoDealConfirm(order(), ctx)).toBeNull();
     });

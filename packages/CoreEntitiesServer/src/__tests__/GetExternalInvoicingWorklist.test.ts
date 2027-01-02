@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
 
 /**
- * Regression test for golive #523:
+ * Regression test for tracking issue:
  *   1. Every RunView read in BuildExternalInvoicingWorklist MUST pass IgnoreMaxRows: true so
  *      MJ's default UserViewMaxRows (1,000) never truncates send history and re-offers already-sent
  *      invoices as unsent (duplicate-invoice risk).
@@ -59,7 +59,7 @@ const COMPANY_ID = '22222222-2222-4222-8222-222222222222';
 const PROVIDER_ID = '11111111-1111-4111-8111-111111111111';
 const uuidFor = (n: number): string => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
 
-describe('GetExternalInvoicingWorklistOperation (golive #523)', () => {
+describe('GetExternalInvoicingWorklistOperation', () => {
     it('passes IgnoreMaxRows: true and never re-lists a sent invoice past 1,000 history rows', async () => {
         mocks.runViewParams.length = 0;
         // 1,050 sent history rows: orders 1..1050 were ALREADY sent to Bill.com.
@@ -87,7 +87,7 @@ describe('GetExternalInvoicingWorklistOperation (golive #523)', () => {
                 ConfirmedAt: '2026-11-01T00:00:00Z',
                 BillToOrganization: 'Already Sent Corp',
                 BillToPerson: null,
-                Company: 'Sidecar',
+                Company: 'Meridian',
             },
             {
                 ID: uuidFor(2000),
@@ -99,7 +99,7 @@ describe('GetExternalInvoicingWorklistOperation (golive #523)', () => {
                 ConfirmedAt: '2026-12-01T00:00:00Z',
                 BillToOrganization: 'Truly Unsent Corp',
                 BillToPerson: null,
-                Company: 'Sidecar',
+                Company: 'Meridian',
             },
         ];
 
@@ -133,7 +133,7 @@ describe('GetExternalInvoicingWorklistOperation (golive #523)', () => {
             ConfirmedAt: new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString(),
             BillToOrganization: `Customer ${i + 1}`,
             BillToPerson: null,
-            Company: 'Sidecar',
+            Company: 'Meridian',
         }));
 
         const op = new GetExternalInvoicingWorklistOperation();

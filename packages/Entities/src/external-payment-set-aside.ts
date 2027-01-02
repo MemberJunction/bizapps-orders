@@ -1,6 +1,6 @@
 /**
  * @fileoverview Setting an external-payment exception aside: which rows may be, and which a bulk
- * set-aside leaves out (bc-aidp-next-golive#449). Pure, so the entity, the queue page and the tests
+ * set-aside leaves out. Pure, so the entity, the queue page and the tests
  * read one statement of the rule.
  *
  * SETTING ASIDE IS PERMANENT. `Ignored` is terminal for the poll (`DecideExternalPayment`): a payment
@@ -11,7 +11,7 @@
  *   setting it aside would hide that action while the wrong allocation or the reversed cash stays put.
  *
  *   A BULK SET-ASIDE LEAVES RECENT UNMATCHED ROWS ALONE. An `Unmatched` payment may be one whose invoice
- *   is still being converted (bc-aidp-next-golive#446), and the poll captures it on its own once the
+ *   is still being converted, and the poll captures it on its own once the
  *   invoice is loaded. Clearing pre-go-live rows in bulk must not sweep those up, so in a set of more
  *   than one row an `Unmatched` row is included only when it is dated before the cut day the person
  *   chose. One row set aside on its own is a deliberate decision about that payment and is not limited.

@@ -1,5 +1,5 @@
 /**
- * Withdrawing a Price or Scope concession that an edit to its draft line has put out of date (golive #511).
+ * Withdrawing a Price or Scope concession that an edit to its draft line has put out of date.
  *
  * Three parts: which concessions an edit puts out of date (`FindOutdatedLineConcessions`), a line saved on its own
  * (`OrderLineEntityServer.Save`), and an order saved with its lines (`OrderEntityServer.savePendingLines`).

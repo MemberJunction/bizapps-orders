@@ -1,6 +1,6 @@
 /**
  * Pure helpers for carrying prior order line text and multi-installment payment schedules onto
- * renewal orders (golive #529).
+ * renewal orders.
  *
  * Keeps date shifting, money-figure detection, schedule shape matching, and proportional penny-exact
  * installment splitting completely pure and unit-testable without a database.
@@ -115,7 +115,7 @@ function formatInStyle(isoDate: string, style: DateStyle): string {
 
 /**
  * Shift dates stated inside copied InvoiceText or Description from the expiring term to the new
- * renewal term (golive #529). Preserves the original date format (`MM/DD/YYYY`, `M/D/YYYY`, or
+ * renewal term. Preserves the original date format (`MM/DD/YYYY`, `M/D/YYYY`, or
  * `YYYY-MM-DD`). Exact matches of `priorTermStart` / `priorTermEnd` map directly to
  * `newTermStart` / `newTermEnd`; other dates (e.g. installment sub-windows) shift by the term length.
  */
@@ -164,7 +164,7 @@ export function ShiftTextDates(
 
 /**
  * True when copied text states explicit currency/money figures (e.g. `$4,140.26`, `AUD 6,300.00`,
- * `USD 4,140.26`) that date-shifting alone cannot update safely (golive #529).
+ * `USD 4,140.26`) that date-shifting alone cannot update safely.
  */
 export function TextStatesMoneyFigures(text: string | null | undefined): boolean {
     if (!text) return false;
@@ -202,7 +202,7 @@ export function PriorSchedulesMatchShape(
 
 /**
  * Build carried multi-installment schedule rows for a renewal order from the prior order's schedule
- * (golive #529). Returns empty `Rows` when the prior order had 0 or 1 installment, or when the
+ *. Returns empty `Rows` when the prior order had 0 or 1 installment, or when the
  * prior schedule looks like a converted/irregular schedule whose dates fall outside the expiring term.
  */
 export function BuildCarriedRenewalSchedule(input: {

@@ -25,7 +25,7 @@ const checks: NamedCheck[] = [
             const world = await LoadWorld(ctx);
             SetWorld(world);
 
-            Assert(!!world.Companies.BCP, 'Blue Cypress Press missing');
+            Assert(!!world.Companies.BCP, 'Beacon Crest Press missing');
             Assert(!!world.Companies.HH, 'Harbor House missing');
             Assert(!!world.Companies.ORPHAN, 'Orphan Ledger missing');
             Assert(!!world.Companies.DEMO, 'DEMO Publishing Co missing');

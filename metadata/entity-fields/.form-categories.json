@@ -3538,7 +3538,7 @@
   },
   {
     "_comments": [
-      "Fields added by the concession approvals work (golive #281, #268): RequiresSaleApproval sits with each form's pricing or default settings, and the signed-amendment reference with the concession's approval."
+      "Fields added by the concession approvals work: RequiresSaleApproval sits with each form's pricing or default settings, and the signed-amendment reference with the concession's approval."
     ],
     "fields": {
       "Category": "Pricing and Ordering",
@@ -3606,7 +3606,7 @@
   },
   {
     "_comments": [
-      "The referral program a Duration concession names sits with the concession's other details (golive #268)."
+      "The referral program a Duration concession names sits with the concession's other details."
     ],
     "fields": {
       "Category": "Concession Details",
@@ -3622,7 +3622,7 @@
   },
   {
     "_comments": [
-      "The payment timing a Timing concession records sits with the concession's other details (golive #268)."
+      "The payment timing a Timing concession records sits with the concession's other details."
     ],
     "fields": {
       "Category": "Concession Details",
@@ -3634,7 +3634,7 @@
   },
   {
     "_comments": [
-      "Referral Programs was generated without CodeGen's AI layout pass, so its fields are grouped here (golive #268)."
+      "Referral Programs was generated without CodeGen's AI layout pass, so its fields are grouped here."
     ],
     "fields": {
       "Category": "Program Details",

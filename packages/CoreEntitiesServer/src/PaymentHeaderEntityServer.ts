@@ -141,7 +141,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
             );
         }
 
-        // Correcting a captured payment's date moves its journal entries (bc-aidp-next-golive#448),
+        // Correcting a captured payment's date moves its journal entries,
         // which is finance's to do. Save checks this before it opens the correction's transaction
         // (saveDateCorrection), so a save never reaches accounting's own check of the same
         // authorization; this copy reports it to a caller that validates without saving.
@@ -283,7 +283,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
 
     /**
      * Save a captured payment's corrected date and move its journal entries to the same day, in one
-     * transaction (bc-aidp-next-golive#448, g448.1 A). The entries are the header's own (cash, fee)
+     * transaction. The entries are the header's own (cash, fee)
      * and each allocation's; accounting refuses, with its own message, once any of them is batched,
      * and then nothing is written. A correction never comes with other changes to a captured
      * payment: trigger 51005 freezes the rest of its money.
@@ -346,7 +346,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
     }
 
     /**
-     * Move payment-gated grants on the orders this payment touched (bc-aidp-next-golive#223).
+     * Move payment-gated grants on the orders this payment touched.
      *
      * Here, inside the booking transaction, because this is the one point every capture and every
      * reversal passes — card, ACH on settlement, check, a refund, a returned debit — and the rollup
@@ -677,7 +677,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
                 .map((l) => l.OrderHeaderPaymentScheduleID);
             const working =
                 workingByOrder.get(orderKey) ?? (await this.depositWorkingFor(orderKey, before, isReversal, namedRowIDs));
-            // Cash on an instalment settles the lines that instalment bills, not every line by gross (golive #505).
+            // Cash on an instalment settles the lines that instalment bills, not every line by gross.
             const weightedLines = await WeightOrderLinesForCash({
                 OrderHeaderID: line.OrderHeaderID,
                 OrderLines: orderLines,
@@ -846,7 +846,7 @@ export class PaymentHeaderEntityServer extends PaymentHeaderEntity {
         const user = this.ContextCurrentUser as UserInfo;
         // A RAIL THAT ALREADY MOVED THE MONEY HAS NOTHING TO CAPTURE. Bill.com payments are polled
         // after they clear and RECORDED here with the provider kept for attribution; asking that
-        // driver for an intent would refuse every one of them (golive #148).
+        // driver for an intent would refuse every one of them.
         const driver = await ResolvePaymentProvider(providerID, provider, user);
         if (!driver.CollectsAtCapture) return;
 

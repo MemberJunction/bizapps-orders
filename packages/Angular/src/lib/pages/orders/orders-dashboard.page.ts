@@ -172,7 +172,7 @@ interface MJOAttentionItem {
                     </div>
                 </mj-surface>
 
-                <!-- Order Review tasks waiting on the signed-in user (bc-aidp-next-golive#442). -->
+                <!-- Order Review tasks waiting on the signed-in user. -->
                 <mjo-order-review-queue />
 
                 <div class="mjo-dash__split">
@@ -701,7 +701,7 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
     private orders: MJODashboardOrderRow[] = [];
     /**
      * Unpaid instalments by order id (lower case), so aging reads each on its own due date
-     * (golive#481). Undefined until the first load; every order then ages on its header date.
+     *. Undefined until the first load; every order then ages on its header date.
      */
     private instalmentsByOrder: Map<string, MJOOpenInstalmentRow[]> | undefined;
     /** Bumped per preset request, so a slow earlier request cannot land after a later one. */
@@ -914,7 +914,7 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
                 Tone: 'error',
                 Icon: 'fa-solid fa-hourglass-half',
                 Headline: `${worst.OrderNumber} is ${days} days past due.`,
-                // What is late, not the whole balance: only some instalments may be (golive#481).
+                // What is late, not the whole balance: only some instalments may be.
                 Detail: `${FormatMoney(PastDueAmountOf(worst, this.instalmentsByOrder?.get(String(worst.ID).toLowerCase()), today))} from ${this.customerOf(worst)}.`,
             });
         }
@@ -968,7 +968,7 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
     public get overdue(): MJODashboardOrderRow[] {
         const today = Today();
         // The next unpaid instalment's day, as `IsOverdue` reads it; the header date alone called an
-        // instalment order late by a day that never moves (golive#481).
+        // instalment order late by a day that never moves.
         return this.owing.filter((o) => NextDueDayOf(o) && DaysSince(NextDueDayOf(o), today) > 0);
     }
 
@@ -989,11 +989,11 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
     }
 
     /**
-     * The money that is actually late: the three past-due buckets, summed (bc-aidp-next-golive#481).
+     * The money that is actually late: the three past-due buckets, summed.
      *
      * This was the whole balance of every overdue order. For an order billed in instalments that
      * counted instalments not due for months as late, and the tile then disagreed with the aging
-     * bar beside it. The tile and the past-due buckets are the same money (golive#361), so the
+     * bar beside it. The tile and the past-due buckets are the same money, so the
      * tile reads the buckets.
      */
     public get OverdueValue(): number {
@@ -1016,7 +1016,7 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
     }
 
     /**
-     * The open balance split by age, on the SAME rule the Customer A/R page uses (golive#361).
+     * The open balance split by age, on the SAME rule the Customer A/R page uses.
      *
      * These were four hand-rolled filters, and the first one swept everything up to thirty days PAST
      * DUE into a tile labelled "Current". On QA that put $6.5M of overdue money under "Due or
@@ -1024,7 +1024,7 @@ export class MJOOrdersDashboardPageComponent implements OnInit {
      * differed too: 61-90 and 90+ here, 61+ there.
      *
      * Now both screens bucket through `AddOrderToAgingBuckets` (which asks `AgingBucketOf` once per
-     * instalment, golive#481), so neither can drift, and the tiles below are
+     * instalment), so neither can drift, and the tiles below are
      * the four buckets the shared bar already draws -- including its colour ramp, which was validated
      * for exactly these four segments.
      */

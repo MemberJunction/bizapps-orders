@@ -1,5 +1,5 @@
 /**
- * A line flagged `PriceOverridden` has to say why — golive #253 item 4.
+ * A line flagged `PriceOverridden` has to say why — tracking issue item 4.
  *
  * The reason is the audit trail for a price that left the rules. Nothing validated it: the field
  * existed, the panel captured it, and a line could be moved off list by any amount with the

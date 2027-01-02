@@ -81,7 +81,7 @@ interface SubjectRow {
     LatestTermStatus: string;
     LatestOrderLineID: string;
     LatestQuantity: number;
-    /** Earliest term start on the latest term's order line (golive #478). */
+    /** Earliest term start on the latest term's order line. */
     LatestLineFirstTermStart: string | null;
     PriorTermID: string | null;
     PriorTermNumber: number | null;

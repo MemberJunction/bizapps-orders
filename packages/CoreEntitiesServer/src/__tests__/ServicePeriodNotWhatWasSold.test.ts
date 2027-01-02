@@ -3,7 +3,7 @@ import { RegisterOrderLineEditVeto } from '@mj-biz-apps/orders-entities';
 import { OrderLineEntityServer } from '../OrderLineEntityServer.js';
 
 /**
- * A SERVICE PERIOD IS NOT WHAT WAS SOLD (bc-aidp-next-golive#322).
+ * A SERVICE PERIOD IS NOT WHAT WAS SOLD.
  *
  * The deal lock refuses order-line edits while the deal is closed, and its own message says what it is
  * protecting: "before changing what was sold". Service dates are the coverage WINDOW — the product,
@@ -13,7 +13,7 @@ import { OrderLineEntityServer } from '../OrderLineEntityServer.js';
  * whose product requires a service period until it has BOTH a start and an end; Sales can state a term
  * START on a deal line and nothing more, because `DealLine` has no date columns at all. So with the
  * lock covering every field, the only route to a confirmable order ran through reopening the deal —
- * and reopening is itself now refused for the confirm (golive#323).
+ * and reopening is itself now refused for the confirm.
  *
  * These drive the real rule on a real `OrderLineEntityServer`. `Object.create` holds the entity
  * without standing up metadata, the same way the sibling veto tests do; only the status read and the

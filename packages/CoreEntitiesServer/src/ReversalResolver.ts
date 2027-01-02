@@ -88,7 +88,7 @@ export async function LoadReversalContext(
     // A FORMAT CHECK ON AN INTERPOLATED ID. Everything reaching here comes from our own columns, so
     // this is not the last line of defence against injection — but it is free, it turns a malformed
     // pointer into a clear refusal instead of a SQL syntax error from inside a booking transaction,
-    // and it means the filter below cannot be built from arbitrary text. Raised by Marcelo on PR #17.
+    // and it means the filter below cannot be built from arbitrary text. Raised in PR #17 review.
     if (!UUID_PATTERN.test(reversesOrderLineID)) {
         throw new Error(
             `'${reversesOrderLineID}' is not a valid order line identifier, so the line it claims to ` +
@@ -246,8 +246,8 @@ export async function LoadReversalContext(
         ScheduleRows: scheduleRows,
         PriorReversals: priorReversals,
         // Billed by instalment when the origin line's company has rows of its own (a per-company
-        // schedule from before golive #311) or the origin ORDER's company has rows, which since
-        // golive #311 bill every product company's lines.
+        // schedule from before tracking issue) or the origin ORDER's company has rows, which since
+        // tracking issue bill every product company's lines.
         OriginScheduled: scheduleRows.some((r) =>
             [String(origin.CompanyID ?? '').toLowerCase(), companyByOrder.get(String(origin.OrderHeaderID).toLowerCase())].includes(
                 r.CompanyID.toLowerCase(),
@@ -349,7 +349,7 @@ async function loadScheduleRows(
 
 /**
  * Every sale line on an order has been taken back in full, counting reversals already confirmed —
- * which is when a reversal may withdraw the order's unissued instalments (Andrew, #237).
+ * which is when a reversal may withdraw the order's unissued instalments (#237).
  *
  * A reversal of one line of three, or 4 units of 10, leaves lines that the schedule still bills
  * for, so withdrawing the instalments would stop billing for goods the customer kept. Reads each

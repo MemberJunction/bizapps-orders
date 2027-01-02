@@ -13,12 +13,12 @@
  *
  * `DiscountPct` counts because it is the same give-away written in another column. A deal's
  * Discount %, an API call or an import writes it straight onto the line, so a gate that read only
- * `UnitPrice` let any of them discount with no Sales Authority and no approval (golive #305). A
+ * `UnitPrice` let any of them discount with no Sales Authority and no approval. A
  * manual discount (`DiscountAmount`) is gated where it is applied, by `AuthorizeManualDiscount`, and
  * leaves its own adjustment row. One within the rep's authority, or granted by a DiscountLimit
  * approver, is not counted here; one above the rep's authority is saved HELD, with neither an
  * authority nor an approver on its row, and is counted until an approved concession covers it
- * (golive #328). Nor is the `DiscountPct` on a line that renews a subscription, which carries the
+ *. Nor is the `DiscountPct` on a line that renews a subscription, which carries the
  * renewed line's discount forward; that discount was settled when the subscription was sold.
  *
  * Every line with a stated price is re-priced here, not only those flagged `PriceOverridden`. The
@@ -40,10 +40,10 @@
  *      longer covers what the order now gives away. An approver's decision on another concession
  *      does not cover it: the share that approver saw belongs to the order as it was then. The
  *      concession is withdrawn and recorded again, which measures it against the order as it is now
- *      and routes it for approval. The limit is the one the order now earns: a mix tier (golive #281)
+ *      and routes it for approval. The limit is the one the order now earns: a mix tier
  *      raises it by the order's distinct product types, so removing a product type can lower it.
  *
- *   4. on an order not yet confirmed, a line whose product always needs approval (golive #281) with no
+ *   4. on an order not yet confirmed, a line whose product always needs approval with no
  *      Approved Price or Scope concession decided through the ConcessionLimit rule recorded for it. Such
  *      products are priced per engagement: often nothing resolves an engine price for them, so (2) has
  *      nothing to compare against, and the requester's own authority never approves them. The flag is
@@ -55,7 +55,7 @@
  *      starts, or payment terms other than due on receipt, with no Approved Timing concession recorded for the
  *      order's timing as it stands. Off while no PaymentTiming sales rule is active. ./PaymentTiming.ts.
  *
- * The order is judged as a whole on price (golive #499). A contract is often split across lines: an
+ * The order is judged as a whole on price. A contract is often split across lines: an
  * upgrade written as the existing plan at what the customer already pays plus an upsell line for the
  * increase prices one line below its engine price and another above it, while the order gives nothing
  * away. So when the lines priced above a positive engine price make up at least as much as the
@@ -209,7 +209,7 @@ export interface LineConcessionFacts extends PricedLineFacts {
     PriceStated?: boolean;
     /**
      * Manual discounts on the line held for approval: above the rep's authority, with no approver
-     * (golive #328). See {@link HeldManualDiscounts}.
+     *. See {@link HeldManualDiscounts}.
      */
     HeldDiscount?: number | null;
 }
@@ -222,7 +222,7 @@ export interface LineConcessionFacts extends PricedLineFacts {
  * stated price (#905).
  *
  * A line charged nothing once its concession is taken off is Scope — a product given away — rather than
- * Price: a typed price of zero, or a price kept with a 100% discount (golive #328). Its value is then
+ * Price: a typed price of zero, or a price kept with a 100% discount. Its value is then
  * the whole of what the line would have cost, list price times quantity.
  *
  * One figure for all of it, because one Approved Price or Scope concession covers the line: the rep
@@ -248,8 +248,8 @@ async function linePricing(line: LineConcessionFacts, provider: IMetadataProvide
  * The order at the catalog prices chosen for it, before any concession: each line's quantity times its
  * engine price where the stated price is below it, else times its stated price, with no discount taken
  * off. A line with no engine price is counted at its stated price (#905), and so is a line the order
- * nets (golive #499), since its price is then not a concession. The order's concessions are
- * measured as a share of this (golive #494): a 10% discount on every line is 10% of the order, the
+ * nets, since its price is then not a concession. The order's concessions are
+ * measured as a share of this: a 10% discount on every line is 10% of the order, the
  * same base the per-line `MaxDiscountPct` uses. Measuring against the total after discounts counted
  * that discount twice, once by raising what was given away and again by lowering the total.
  *
@@ -298,14 +298,14 @@ export async function OrderCatalogTotal(
             ? (await linePricing(line, provider, user)).base
             : Math.max(0, Number(line.UnitPrice ?? 0)) * Math.abs(Number(line.Quantity ?? 0));
     }
-    // A line the order nets (golive #499) gives nothing away by price, so it counts at its stated price:
+    // A line the order nets gives nothing away by price, so it counts at its stated price:
     // counting it at its engine price would put the netted amount in the total but not in what is given away.
     const offset = await orderPriceOffset(orderHeaderID, inMemoryLines, provider, user);
     const netted = offset ? offset.Offset.reduce((t, o) => t + o.PriceValue, 0) : 0;
     return Money(total - netted);
 }
 
-/** The order's netting (golive #499), as the gate judges it now; null when nothing is netted. */
+/** The order's netting, as the gate judges it now; null when nothing is netted. */
 async function orderPriceOffset(
     orderHeaderID: string,
     inMemoryLines: readonly ConcessionLineFacts[],
@@ -380,7 +380,7 @@ export async function FindUnapprovedConcessions(
 export interface ConcessionGateReport {
     /** One clause per refusal, as {@link FindUnapprovedConcessions} words them. */
     Problems: string[];
-    /** One clause per thing the gate let through on the order as a whole: lines priced above their engine price making up for lines below theirs (golive #499). */
+    /** One clause per thing the gate let through on the order as a whole: lines priced above their engine price making up for lines below theirs. */
     Notes: string[];
 }
 
@@ -573,7 +573,7 @@ async function saleApprovalProblems(
 }
 
 /**
- * The IDs, lowercased, of the given products that always need approval (golive #281): each product's own
+ * The IDs, lowercased, of the given products that always need approval: each product's own
  * `RequiresSaleApproval`, else its category's, else the nearest ancestor's, else its product type's.
  */
 export async function ProductsRequiringSaleApproval(
@@ -772,7 +772,7 @@ async function loadShareLimits(
 }
 
 /**
- * The mix tiers of the given authorities (golive #281), keyed by lower-cased SalesAuthorityID. An
+ * The mix tiers of the given authorities, keyed by lower-cased SalesAuthorityID. An
  * authority with none is absent from the map.
  */
 export async function LoadShareLimitMixTiers(
@@ -804,7 +804,7 @@ export async function LoadShareLimitMixTiers(
 }
 
 /**
- * How many distinct product types (product families, golive #281) the order's lines span. Bundle
+ * How many distinct product types (product families) the order's lines span. Bundle
  * components and reversals are left out, as the gate leaves them out: a component is part of the
  * bundle line's product, and a reversal gives back what another order sold. A renewal line counts.
  *
@@ -855,7 +855,7 @@ export async function OrderProductTypeCount(
 
 /**
  * The rep's authority with its share limit for this order: `MaxConcessionPctOfContract` raised by the
- * highest mix tier the order's product-type count meets (golive #281). Unchanged when the authority
+ * highest mix tier the order's product-type count meets. Unchanged when the authority
  * has no share limit or no tiers.
  */
 export async function ApplyShareLimitMixTiers(
@@ -872,7 +872,7 @@ export async function ApplyShareLimitMixTiers(
 }
 
 function concessionTotal(rows: readonly ConcessionRow[]): number {
-    // Rejected and Withdrawn concessions give nothing away (golive #403).
+    // Rejected and Withdrawn concessions give nothing away.
     const active = rows.filter((r) => r.Status === 'Pending' || r.Status === 'Approved');
     // A line's price concessions are alternatives for the same give-away, not additions to it: a
     // resent save can leave two rows on one line, so each line counts once, at its largest (#387).
@@ -907,7 +907,7 @@ export interface UncoveredLinePrice {
  * price or `DiscountPct` gives away value with no Approved concession covering it, with the value
  * left uncovered. Refuses nothing.
  *
- * Asked at booking, after the gate, for the bookings the gate lets through (golive #279). It is
+ * Asked at booking, after the gate, for the bookings the gate lets through. It is
  * the gate's own evaluation, so the two cannot disagree about which lines are concessions: bundle
  * components, reversals, the engine's own price and a named list pick are excluded here exactly as
  * there. A Pending concession covers nothing, as it does not at the gate.
@@ -946,7 +946,7 @@ interface LinePriceStandingOnOrder {
     Covered: boolean;
 }
 
-/** Lines priced below their engine price that lines priced above theirs make up for (golive #499). */
+/** Lines priced below their engine price that lines priced above theirs make up for. */
 export interface PriceOffset {
     /** Each line whose below-engine price is made up for, and what that price took off. */
     Offset: { Line: ConcessionLineFacts; PriceValue: number }[];
@@ -1092,7 +1092,7 @@ function hasStatedPriceOrDiscount(line: ConcessionLineFacts): boolean {
 
 /**
  * Per saved line of the order, lowercased ID to amount: the manual discounts held for approval. A held
- * row names no promotion, no authority and no approver (`AuthorizeManualDiscount`, golive #328). Each
+ * row names no promotion, no authority and no approver (`AuthorizeManualDiscount`). Each
  * row names its line: an order-level discount is written as one row per line's share.
  */
 export async function HeldManualDiscounts(

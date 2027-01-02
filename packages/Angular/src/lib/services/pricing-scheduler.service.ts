@@ -22,7 +22,7 @@ export interface MJOLinePrice {
      *
      * Reported so the card can say a discount was given rather than only showing a smaller total.
      * A price that is simply lower and a price that was discounted are different facts, and only
-     * the second one is discounting (golive #252).
+     * the second one is discounting.
      */
     DiscountAmount: number;
     UnitPrice: number | null;
@@ -38,7 +38,7 @@ export interface MJOLinePrice {
      * but wrong: a line priced off a member list was labelled as base-priced, which a
      * finance user checking an order against a contract would read as proof the list did
      * not apply. The name was already on the client — `PriceResolver` emits it as the
-     * winning component's `Label` — and was being discarded here (golive #194).
+     * winning component's `Label` — and was being discarded here.
      *
      * Distinct from `PriceListName` on purpose. The badge treats a null source as
      * "pricing finished and found nothing" and says *no price rule* — so feeding it
@@ -218,7 +218,7 @@ export class MJOPricingScheduler {
 
         const issued = ++this.sequence;
         // A booked/locked order displays the prices and totals it was confirmed with, never
-        // re-evaluating today's catalog — retiring a product must not blank past orders (golive #524).
+        // re-evaluating today's catalog — retiring a product must not blank past orders.
         if (order.MoneyLocked) {
             this.applied = issued;
             onState({ Result: this.summarizeBookedOrder(order), Loading: false, Error: null });
@@ -330,7 +330,7 @@ export class MJOPricingScheduler {
             const stated = StatedLineUnitPrice(source);
             if (stated != null) {
                 line.UnitPrice = stated;
-                // The rule the pinned price was picked from travels with it (golive #470).
+                // The rule the pinned price was picked from travels with it.
                 if (source.ProductPriceID) line.ProductPriceID = source.ProductPriceID;
             }
             line.DiscountPct = Number(source.DiscountPct ?? 0);
@@ -367,9 +367,9 @@ export class MJOPricingScheduler {
             Charges: (await StagedCharges(order)).map((c) => ({ Code: c.Code, Amount: c.Amount, Rate: c.Rate })),
             // The editor needs the rules' answer for a pinned line too — see `MJOLinePrice.Default`.
             IncludeDefaultsForStatedLines: true,
-            // A band still to pick on one line leaves that line unpriced, not the order (golive #470).
+            // A band still to pick on one line leaves that line unpriced, not the order.
             LeaveUndecidedBandsUnpriced: true,
-            // A discontinued product on a draft/quote warns on that line without blanking the order (golive #524).
+            // A discontinued product on a draft/quote warns on that line without blanking the order.
             RecordSellabilityAsLineError: true,
             IsFreeOrder: !!order.IsFreeOrder,
         });
@@ -415,7 +415,7 @@ export class MJOPricingScheduler {
 
     /**
      * Build a pricing summary directly from a booked order's stored line amounts and totals,
-     * without consulting today's catalog (golive #524).
+     * without consulting today's catalog.
      */
     private summarizeBookedOrder(order: OrderHeaderEntity): MJOPricingResult {
         const priced = order.Lines.Items.map((line) => ({

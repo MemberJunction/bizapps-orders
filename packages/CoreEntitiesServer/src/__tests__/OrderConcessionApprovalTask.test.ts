@@ -1,6 +1,6 @@
 /**
  * Recording a Pending concession raises its own approval task, and deciding one on its record closes that
- * task — each in the concession's own transaction (golive #274).
+ * task — each in the concession's own transaction.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BaseEntity } from '@memberjunction/core';
@@ -90,7 +90,7 @@ describe('OrderConcessionEntityServer.Save and the approval task', () => {
         );
     });
 
-    it('raises no approval task for a concession approved on save, only accounting\'s acknowledgment (golive #268)', async () => {
+    it('raises no approval task for a concession approved on save, only accounting\'s acknowledgment', async () => {
         vi.spyOn(BaseEntity.prototype, 'Save').mockResolvedValue(true);
         const { row } = concession({ saved: false, status: 'Approved' });
 

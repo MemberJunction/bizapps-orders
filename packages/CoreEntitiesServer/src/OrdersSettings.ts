@@ -41,13 +41,13 @@ export const ORDERS_SETTING = {
      */
     OrganizationAffiliationRelationshipTypes: 'OrganizationAffiliationRelationshipTypes',
     /**
-     * Days past due at which a renewal's `OnFirstPayment` grants are suspended (bc-aidp-next-golive#223).
+     * Days past due at which a renewal's `OnFirstPayment` grants are suspended.
      * A whole number of 0 or more; `off` disables the cutoff.
      */
     RenewalAccessCutoffDaysPastDue: 'RenewalAccessCutoffDaysPastDue',
     /**
      * The NAME of the MJ role whose active holders acknowledge an amendment to a booked arrangement
-     * (bc-aidp-next-golive#221). Every holder but the amendment's requester is assigned the task that
+     *. Every holder but the amendment's requester is assigned the task that
      * confirms the recognition re-cut. Unset or empty refuses every amendment: a change nobody in
      * accounting is told about is the failure the acknowledgment exists to prevent.
      */
@@ -92,14 +92,14 @@ export const ORDERS_SETTING = {
      */
     RenewalPaymentLinkBaseUrl: 'RenewalPaymentLinkBaseUrl',
     /**
-     * Who decides a concession requested by a holder of its ConcessionLimit rule's role (bc-aidp-next-golive#320).
+     * Who decides a concession requested by a holder of its ConcessionLimit rule's role.
      * Comma-separated targets, tried in order: `CompanyCFO` (the order company's `ApprovalCFOUserID`) or an MJ
      * role NAME (its active holders). The first that names an active user other than the requester decides it.
      * Unset or empty keeps the requester approving their own.
      */
     ConcessionSelfApprovalEscalation: 'ConcessionSelfApprovalEscalation',
     /**
-     * Comma-separated order review triggers that are switched on (bc-aidp-next-golive#320 §5): any of
+     * Comma-separated order review triggers that are switched on: any of
      * `NoDeal`, `PriceVariance`, `ChangedAfterDealOrReview`, `OverThreshold`, `ServicePeriod`. Empty or
      * unset switches review off, so an order confirms as it always has. An entry that names no trigger
      * refuses every reviewed confirm until it is corrected.
@@ -123,12 +123,12 @@ export const ORDERS_SETTING = {
     OrderReviewEscalationRole: 'OrderReviewEscalationRole',
     /**
      * Comma-separated NAMES of the MJ roles whose holders may confirm an order no deal created
-     * (bc-aidp-next-golive#390). Checkout, provider-payment, reversal and renewal-only orders are exempt.
+     *. Checkout, provider-payment, reversal and renewal-only orders are exempt.
      * Empty or unset switches the check off, so anyone who may confirm an order may confirm it.
      */
     NoDealConfirmRoles: 'NoDealConfirmRoles',
     /**
-     * Turns on refund approval (bc-aidp-next-golive#320 §3, #355). While set, a refund is requested,
+     * Turns on refund approval. While set, a refund is requested,
      * approved through Tasks by someone other than the requester, then issued by the requester for the
      * approved amount. At or below it the other holders of `RefundApproverRole` approve; above it the
      * receiving company's `ApprovalCFOUserID`, or the `AccessOverrideFallbackApproverRole` holders when
@@ -139,7 +139,7 @@ export const ORDERS_SETTING = {
     RefundApprovalThreshold: 'RefundApprovalThreshold',
     /**
      * The NAME of the MJ role whose holders approve a refund at or below `RefundApprovalThreshold`,
-     * never their own (bc-aidp-next-golive#355). Unset, the company approver approves every refund
+     * never their own. Unset, the company approver approves every refund
      * while the threshold is set.
      */
     RefundApproverRole: 'RefundApproverRole',
@@ -500,7 +500,7 @@ export class OrdersSettings {
 
     /**
      * The address pattern that opens one of a provider type's references in the provider's own site,
-     * or `null` when that type has none (bc-aidp-next-golive#514).
+     * or `null` when that type has none.
      *
      * One setting per provider type, named from its code (`BillComInvoiceUrlPattern`), so the key is
      * built here and is not in `ORDERS_SETTING`: a second provider is a setting row, not a code change.

@@ -31,7 +31,7 @@ interface MJOUnapplication {
  *
  * FINANCE ISSUES REFUNDS. Without MJ.BizApps.Orders.Order.Reverse (the Finance role) the page shows
  * what a refund would do and does not offer to issue one; the operation refuses it anyway
- * (bc-aidp-next-golive#454).
+ *.
  *
  * THE PROCESSING FEE IS NOT REVERSED. The processor kept its cut; reversing it
  * would claim money back from them that never returns.
@@ -246,7 +246,7 @@ export class MJORefundPageComponent implements OnInit {
     public Reason = '';
     public Busy = false;
     public Error: string | null = null;
-    /** Whether the viewer holds the finance reversal authorization (bc-aidp-next-golive#454). */
+    /** Whether the viewer holds the finance reversal authorization. */
     public readonly MayReverse = UserCanReverse(new Metadata().CurrentUser, new Metadata());
     public readonly ReverseAuth = ORDER_REVERSE_AUTH;
 

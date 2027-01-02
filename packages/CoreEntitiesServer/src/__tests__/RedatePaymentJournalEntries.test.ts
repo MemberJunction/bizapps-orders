@@ -1,6 +1,6 @@
 /**
  * Changing a captured payment's date moves its journal entries through accounting's
- * `Accounting.RedatePendingJournalEntries` (bc-aidp-next-golive#448), and accounting's refusal —
+ * `Accounting.RedatePendingJournalEntries`, and accounting's refusal —
  * an entry already batched — reaches the person as the reason the date did not change. The
  * operation is resolved by key, so with accounting not loaded the change fails, naming it.
  */

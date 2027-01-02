@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SubscriptionTermEntity } from '../SubscriptionTermEntity';
 
 /**
- * A booked term's dates and amount are fixed — golive #222.
+ * A booked term's dates and amount are fixed — tracking issue.
  *
  * Nothing guarded them, so a term could be extended at no charge by moving its end date, with no
  * value recorded and no approval sought. The extension is a Duration concession instead. These drive

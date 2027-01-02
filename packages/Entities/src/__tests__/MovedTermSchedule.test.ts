@@ -10,7 +10,7 @@ import { ExplainUnansweredHeldLines, type UnansweredHeldLine } from '../existing
 
 /**
  * A confirm that adds a line as the next term of a subscription the customer already holds moves the
- * line's dates, but not the order's payment schedule (golive #467). These pin which schedules confirm
+ * line's dates, but not the order's payment schedule. These pin which schedules confirm
  * refuses and what it says.
  */
 const moved: MovedTermLine = {

@@ -54,7 +54,7 @@ export function MatchesAttestationFilter(row: { LastMeasurementDate?: string | n
 }
 
 /**
- * `mjo-progress-page` — the monthly progress attestation (AIDP-26, plan §9.4 version 1).
+ * `mjo-progress-page` — the monthly progress attestation (plan §9.4 version 1).
  *
  * EVERY OPEN PERCENTAGE-OF-COMPLETION LINE, ITS LAST OBSERVATION, AND A FIELD FOR THIS PERIOD'S.
  * That is the whole feature. The delivery lead picks a line, states the cumulative percent complete
@@ -69,7 +69,7 @@ export function MatchesAttestationFilter(row: { LastMeasurementDate?: string | n
  * POSTING IS THE IRREVERSIBLE STEP, so it asks first — through `MJConfirmService`, never
  * `window.confirm`, which throws under the Electron host.
  *
- * SUPERSEDE IS THE WAY BACK FROM A WRONG ONE (golive #260). A user holding the supersede
+ * SUPERSEDE IS THE WAY BACK FROM A WRONG ONE. A user holding the supersede
  * authorization sees a toggle that makes the next post replace the line's last observation: its
  * recognition is reversed and the new observation posts as if it had never been there. Nothing is
  * edited. The reversal lands on the replaced date, or on the first open day when finance has closed
@@ -77,7 +77,7 @@ export function MatchesAttestationFilter(row: { LastMeasurementDate?: string | n
  * date the reversal got. The operation checks the grant again; the toggle only hides the action from
  * people who cannot use it.
  *
- * A DATE IN A MONTH FINANCE HAS CLOSED IS REFUSED by the operation (golive #316), on preview and
+ * A DATE IN A MONTH FINANCE HAS CLOSED IS REFUSED by the operation, on preview and
  * post, supersede included. The screen shows the refusal's message as the error notice, as it does
  * every refusal.
  *
@@ -450,7 +450,7 @@ export class MJOProgressPageComponent implements OnInit {
 
     public get CanSubmit(): boolean {
         const p = Number(this.PercentInput);
-        // The same person does not record and replace on one order (golive #397); the operation
+        // The same person does not record and replace on one order; the operation
         // refuses it too, so this only saves a round trip.
         const blocked = this.Supersede ? this.Selected?.SupersedeBlockedReason : this.Selected?.RecordBlockedReason;
         return !!this.Selected && !blocked && !!this.MeasurementDate && this.PercentInput !== null && Number.isFinite(p) && p >= 0 && p <= 100;

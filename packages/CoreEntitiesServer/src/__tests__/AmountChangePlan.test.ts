@@ -4,7 +4,7 @@ import { RevenueRecognitionDriver, type RevRecContext, type RevRecSchedule } fro
 import type { StagedEntry } from '../TermExtensionPlan';
 
 /**
- * #506 (golive #221, case A): lowering a booked term's amount takes the earned share back at once (cumulative
+ * #506: lowering a booked term's amount takes the earned share back at once (cumulative
  * catch-up), nets the slices still to come and re-spreads what is left, and takes the reduction off the
  * instalments not yet invoiced before crediting a document already sent.
  */

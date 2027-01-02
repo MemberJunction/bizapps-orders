@@ -1,8 +1,7 @@
 # Bill.com integration for Orders — design
 
 > **Status (2026-10-11): shipped.** Released in 5.20.0 (`packages/Server/CHANGELOG.md`). The billing
-> unit changed in 5.27.0 (golive #311: the order's company bills every unit, one invoice per order or
-> per instalment, instead of one per product company; an order that had already issued an instalment
+> unit changed in 5.27.0 (an order that had already issued an instalment
 > under per-company schedule rows keeps them). What is built, and what is still open, is described in
 > [`docs/billcom-invoice-rail.md`](../../billcom-invoice-rail.md).
 > This file is the record of the design decisions (D-B1 to D-B12) and of the findings that changed
@@ -11,8 +10,8 @@
 > numbers used below.
 
 **Date:** 2026-09-20 · **Author:** Claude
-**Stories:** golive #146 (O-US6 invoice), #147 (O-US7 cancel), #148 (O-US8 payment polling), #242 (trigger hazard)
-**Depends on:** bizapps-orders PR #220 (`OrderHeaderPaymentSchedule`, golive #239) · `@memberjunction/connector-bill-com` 0.3.1
+**Stories:** invoice send, cancel, payment polling, and trigger guards
+**Depends on:** bizapps-orders PR #220 (`OrderHeaderPaymentSchedule`) · `@memberjunction/connector-bill-com` 0.3.1
 
 > **How to read this.** The requester was away while this was drafted, so every place where a
 > colleague would normally have asked a question is written as a **Decision** with the reasoning,
@@ -68,7 +67,7 @@ sending the invoice *email* from Bill.com (see D-B12), Stripe.
 - **No Bill.com code, metadata row or package dependency.** Prior art (master plan D77) dropped
   Bill.com as a *payment rail* in favour of Stripe; it was retained as a downstream sync target.
 
-**In PR #220 (open, branch `aidp-24`):** `OrderHeaderPaymentSchedule` with
+**In PR #220 (open, branch `feat/payment-schedule`):** `OrderHeaderPaymentSchedule` with
 `ExternalSystem`, `ExternalInvoiceRef`, `SentAt` reserved for this work; `Orders.IssueInstalmentInvoice`
 (freezes `DocumentNumber`, idempotent); `Orders.GetBillingWorklist`; per-instalment document via
 `InvoiceInstalmentFacts` / `ImplicitInstalment`; `PaymentLine.OrderHeaderPaymentScheduleID`. The
@@ -101,7 +100,7 @@ immutability trigger permits `ExternalSystem`/`ExternalInvoiceRef`/`SentAt` edit
   generic CRUD cannot reach BILL on a freshly seeded database; (6) nothing on the
   `ConnectorFactory.Resolve` → `CreateRecord` path loads the engine's object cache.
 
-**In the host (`aidp-next`):** `mj.config.cjs` lists `@memberjunction/connector-bill-com` as an
+**In the host application:** `mj.config.cjs` lists `@memberjunction/connector-bill-com` as an
 enabled dynamic package, but `apps/MJAPI/package.json` does not depend on it, and there is no
 `MJ: Company Integrations` row for Bill.com. Orders is installed at 5.12.2.
 
@@ -285,7 +284,7 @@ refuses to send when they disagree.
 ### 4.4 Sequencing constraint
 
 Phase 2 (outbound) needs `OrderHeaderPaymentScheduleID` on `ExternalInvoice` to reference PR #220's
-table. **Build on `next` after #220 merges**, or rebase onto `aidp-24` if it has not by the time
+table. **Build on `next` after #220 merges**, or rebase onto `feat/payment-schedule` if it has not by the time
 phase 2 starts. Phase 1 and the spikes have no dependency on #220.
 
 ---
@@ -501,7 +500,7 @@ Go-live is the renewal job's two acts: enable, read the preview run's list with 
 | U1 ([#391](https://github.com/MemberJunction/Integrations/issues/391), PR [#392](https://github.com/MemberJunction/Integrations/pull/392)) | Integrations `Finance/BillCom` | Expose archive/restore as a connector verb (or a generic `InvokeObjectAction(object, id, 'archive')`). | ~~Spike S1: `UpdateRecord({archived:true})` via `PUT` if BILL honours it.~~ **It does not (400).** The last resort is what shipped: `BillComGateway.archiveInvoice` calls `POST /invoices/{id}/archive` through the connector's session helpers (§13.7). |
 | U2 (not filed) | MJ `integration-engine` / connector | Honour `WatermarkValue` in `FetchChanges` (`filters=updatedTime:gte:…`) or add a filtered `ListRecords`. | Full scan + local filter (works, scales poorly). |
 | U3 ([#390](https://github.com/MemberJunction/Integrations/issues/390), PR [#392](https://github.com/MemberJunction/Integrations/pull/392)) | Integrations `Finance/BillCom` | Fix the double `/v3` (seed paths without the version prefix, or collapse it in `BuildFullURL`); read BILL's array-shaped error bodies in `ExtractErrorMessage`. | Per-database metadata patch stripping `/v3` from the three objects' paths (applied to the test database). |
-| U3 | `aidp-next` | Add `@memberjunction/connector-bill-com` to `apps/MJAPI/package.json`; create the `Bill.com` `MJ: Integrations`/`Company Integrations`/`Credentials` rows per company (sandbox first). | None — deployment prerequisite. |
+| U3 | host application | Add `@memberjunction/connector-bill-com` to `apps/MJAPI/package.json`; create the `Bill.com` `MJ: Integrations`/`Company Integrations`/`Credentials` rows per company (sandbox first). | None — deployment prerequisite. |
 | U4 | Integrations | Optional: ship the `customers` Get/Create Actions so agents can use them too. Not needed by this design. | — |
 
 ---
@@ -534,7 +533,7 @@ Decisions above were made so work can start; each is reversible before phase 2 s
    owner.
 4. **D-B8:** BILL-recorded checks are captured by the poller and must not be keyed manually. For
    Finance to confirm.
-5. ~~**D-B9:** zero fee leg on BILL payments. For Finance.~~ **CLOSED** — no fee leg in AIDP by
+5. ~~**D-B9:** zero fee leg on BILL payments. For Finance.~~ **CLOSED** — no fee leg in the host application by
    design; the bank's fee is booked in Business Central at bank reconciliation (Finance, 2026-09-25,
    §13 B).
 6. ~~**Tender mapping** for BILL payments (`ACH` default). Is there a `receivablesType`/funding value
@@ -569,7 +568,7 @@ Read from developer.bill.com ("Webhook Events & Subscriptions", "Webhooks", rele
 - **AR coverage.** Invoice events only: `invoice.created`, `invoice.updated`, `invoice.archived`,
   `invoice.restored` (the March 2026 release added a `createdBy` field to them). **There is no
   payment-received event, and `invoice.updated` carries no receivable-payment id** — confirmed both
-  by the connector's own research (golive #49) and by the docs read today.
+  by the connector's own research and by the docs read today.
 - **Consequence.** The poll stays authoritative (§5.3). A webhook is useful only as a *latency
   trigger*: a verified `invoice.*` event on an invoice we issued means "run the poll for this provider
   now". That is what shipped: `POST /webhooks/billcom/:providerId` (`BillComWebhookExtension`,
@@ -694,15 +693,15 @@ the fixes introduced; all four are fixed:
 
 - **PR #208 merged to `next`** (`660cc823`) after its view migration was renumbered `V202609211100` past the
   append-only gate's new floor (`V202609201435`, #219's event attributes). CI green.
-- **A rebase of #220 onto #208 is prepared** on a local branch: `next` merged into `aidp-24`, `overdue.ts`
+- **A rebase of #220 onto #208 is prepared** on a local branch: `next` merged into `feat/payment-schedule`, `overdue.ts`
   and its test reconciled, migrations renumbered `V202609211200` / `V202609211300`, the view block
   byte-identical to `OverdueViewSQL()`, the generated GraphQL schema a union of both CodeGen outputs.
   Builds; 1,729 unit tests pass (the two checkout-element failures are the local Angular-build ones). Not
-  pushed: whether it goes to #220's author as a PR against `aidp-24` or as a pointer is still to decide.
+  pushed: whether it goes to #220's author as a PR against `feat/payment-schedule` or as a pointer is still to decide.
 - **This branch** now carries `next` (with #208 and the predictive/event-attribute PRs) plus that rebase;
   the Bill.com migrations still sort after #220's (`V2026092210xx` > `V202609211300`).
 - **Deploy prerequisites carried forward:** bizapps-common ≥ 5.43 on the host (`fnBusinessToday`) and the
-  `BizApps.BusinessTimeZone` configuration row set to Central — `aidp-next` pins common 5.42.0 today.
+  `BizApps.BusinessTimeZone` configuration row set to Central — the host application pins common 5.42.0 today.
 
 ### 13.11 2026-09-24 — connector 0.3.2, and the workaround is gone
 
@@ -729,7 +728,7 @@ invoice create with totals tying at 250.25, archive returning 200 and `archived:
 `recordStatus: INACTIVE`, a second archive also 200 (idempotent), and the environment guard reading
 `sandbox` correctly.
 
-**For stage:** pin `@memberjunction/connector-bill-com` to 0.3.2 or later. `aidp-next`'s stage branch
+**For stage:** pin `@memberjunction/connector-bill-com` to 0.3.2 or later. the host application's stage branch
 currently pins 0.3.1, which needs bumping before Bill.com will work there.
 
 ### 13.10 2026-09-23 — the CFO's answers, and the two things they expose
@@ -779,7 +778,7 @@ Two things the answer exposes, neither previously visible.
 The problem as it stood: Earlier notes said wires simply
 do not come through Bill.com. That was wrong. Money arriving directly in the bank — ACH, wire and
 cheque — is recorded by Finance and then **marked as paid in Bill.com**, and that practice continues
-after cutover because the flow out of Bill.com is how AIDP Next learns about cash. So wires do arrive
+after cutover because the flow out of Bill.com is how the host application learns about cash. So wires do arrive
 here, as offline-recorded payments.
 
 Bill.com has no wire payment type: its enum is `CASH`, `CHECK`, `CREDIT_CARD`, `ACH`, `PAYPAL`,
@@ -792,9 +791,9 @@ Options as they were put: agree a convention (mark wires as `OTHER` and map `OTH
 safe only because PayPal and wallet genuinely do not occur here); read Bill.com's `description` or
 `referenceNumber` for a marker; or accept the loss and reclassify downstream. **The first was chosen.**
 
-**B. THE WIRE FEE — SETTLED 2026-09-25: NO FEE LEG IN AIDP, BY DESIGN.**
+**B. THE WIRE FEE — SETTLED 2026-09-25: NO FEE LEG IN THE HOST APPLICATION, BY DESIGN.**
 
-> **Finance's answer (on PR #235, 2026-09-25):** "No fee leg in AiDP. Capture books the payment gross and
+> **Finance's answer (on PR #235, 2026-09-25):** "No fee leg in the host application. Capture books the payment gross and
 > relieves the full invoice amount. Finance books the bank's fee in BC as a bank fee expense during
 > the bank reconciliation. Bank feeds come after go-live, and that's where fees belong."
 >
@@ -905,7 +904,7 @@ Full table in `2026-09-20-billcom-spike-results.md`. What it changed in this des
 - **D-B7 hardens, but not for the reason first written.** A duplicate `invoiceNumber` is refused while
   the invoice holding it is LIVE. The second half of this bullet — "an archived invoice keeps its
   number" — was extrapolated, never probed, and is **wrong**: see S6 (2026-09-29), where the same
-  number is accepted once the first invoice is archived. The `-R1` suffix stays (ruled on golive #242),
+  number is accepted once the first invoice is archived. The `-R1` suffix stays (per finance review),
   and the corrected reasoning is stronger: reuse IS an option BILL offers, and taking it would put a
   second, different `ORD-1234` in front of a customer who already holds the first.
 - **D-B12 stands.** Creating an invoice shows no sent indicator; the human gate remains BILL's Send.
@@ -930,7 +929,7 @@ Full table in `2026-09-20-billcom-spike-results.md`. What it changed in this des
     authoritative. **Orders' `Wire` tender is unreachable from this rail** — worth saying out loud to
     Finance, since §12 q6 asked about it. **Since settled — see §13 A: `OTHER` now maps to `Wire`, so
     Orders' `Wire` tender is reachable after all, by agreed convention rather than by a BILL type.**
-  - `PAYPAL`, `WALLET` and `UNDEFINED` still fall to ACH. **§12 q6 is CLOSED** (Finance, 2026-09-25): AIDP
+  - `PAYPAL`, `WALLET` and `UNDEFINED` still fall to ACH. **§12 q6 is CLOSED** (Finance, 2026-09-25): the host application
     uses no PayPal, wallet or other tender, so the residue is unreachable rather than a placeholder.
 - **The capture leg is still unproven.** The poll correctly returned `Unmatched`, because the probe invoice
   was created in BILL directly and Orders never issued it. Proving capture needs a Confirmed test order, an

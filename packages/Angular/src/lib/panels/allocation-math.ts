@@ -118,7 +118,7 @@ export function AllocateOldestFirst(
 }
 
 /**
- * Whether settling these companies' orders together raises intercompany entries (golive #313).
+ * Whether settling these companies' orders together raises intercompany entries.
  *
  * Intercompany is between LEGAL ENTITIES, not companies: a Division, Department or Branch uses the
  * books of its legal entity, so cash one collects for the other is settled directly. `legalEntityFor`

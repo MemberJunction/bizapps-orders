@@ -1,8 +1,8 @@
 # Product options, with the schema for variant SKUs
 
 **Status:** not started. **Post go-live.** Plan only; no code, migration or metadata in the PR that adds
-it. Owner: Boston Gunderson. Reviewers: Robert Kihm, Craig Adam, Andrew. First use: converting
-BlueCypress's MJ Central hosting products to options a few weeks after this ships. It builds on the
+it. First use: converting
+managed hosting products to options a few weeks after this ships. It builds on the
 code-described pricing source that #996 (revenue-band pricing) introduces.
 
 ## The problem
@@ -238,7 +238,7 @@ validation on the entity, and the screens bind to both.
 
 ## Variant SKUs: schema now, wiring deferred
 
-BlueCypress sells nothing physical, so it does not need a SKU per combination. Physical goods will,
+The initial deployment sells nothing physical, so it does not need a SKU per combination. Physical goods will,
 because stock and cost attach to a SKU: a shirt in navy, size L, is a different thing on a shelf from
 the same shirt in red. The schema for that ships in this build so the option model is settled once and
 the later work is additive; the engines that would use it do not.
@@ -274,7 +274,7 @@ feature.
 
 **Inventory and costing are a separate system**, likely their own Open App: accounting lists inventory
 and cost of goods as outside its scope. Variant SKUs are the prerequisite, since stock is held per
-variant row. Not needed by BlueCypress.
+variant row. Not needed for digital-only deployments.
 
 ## Decisions
 
@@ -282,7 +282,7 @@ variant row. Not needed by BlueCypress.
 |---|---|---|
 | 1 | Options inherit type → category chain → product; the most specific row per option wins whole | Column-level inheritance (D73 shape) |
 | 2 | Options are tables | `ProductType.Configuration` JSON |
-| 3 | Shared options (`CompanyID` NULL) and company options; only shared ones at type level | Company-only options, which leaves type-level defaults impossible. **Robert to confirm against D7.** |
+| 3 | Shared options (`CompanyID` NULL) and company options; only shared ones at type level | Company-only options, which leaves type-level defaults impossible. **To confirm against D7.** |
 | 4 | Picks are stored in `OrderLineChoice` | A new table, which repeats the renewal copy and entitlement matching |
 | 5 | List options with one value each. Free text stays on the extension entity; multi-select stays in widget choice groups | A value type with free text and multi-select in this build |
 | 6 | Price by matrix through `Applicability`, one winning rule | A price adjustment per option value |
@@ -319,7 +319,7 @@ variant row. Not needed by BlueCypress.
 
 ## After it ships: converting MJ Central hosting
 
-This is BlueCypress catalog data in BlueCypress's instance, not `metadata/`, which ships to every host
+This is host-specific catalog data in each deployment's instance, not `metadata/`, which ships to every host
 and holds only vocabulary. Create Tier and Size, assign them to the hosting product (or its category),
 add the nine price rules and the conditional entitlements, map any gateway prices with their picks,
 and retire the per-tier products once open question 3 is settled.

@@ -4,7 +4,7 @@ import { SubscriptionTermEntity } from '@mj-biz-apps/orders-entities';
 import { SanctionTermAmendment, SubscriptionTermEntityServer } from '../SubscriptionTermEntityServer';
 
 /**
- * A booked term's dates change only through an approved extension — golive #221.
+ * A booked term's dates change only through an approved extension — tracking issue.
  *
  * The shared entity refuses the edit on every tier. The server subclass admits it for one object the
  * amendment has sanctioned, and for no other. Driven through the real `Validate()` on an instance held

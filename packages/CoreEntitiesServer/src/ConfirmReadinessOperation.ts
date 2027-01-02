@@ -1,6 +1,6 @@
 /**
  * @fileoverview `Orders.ConfirmReadiness` — what would the concession gate refuse this order's
- * confirm for (golive #340)?
+ * confirm for?
  *
  * WHY THIS IS AN OPERATION AND NOT A CLIENT CHECK. Whether a line's price gives away value, which
  * concession covers it, and whether a product needs sale approval are decided on the server from the

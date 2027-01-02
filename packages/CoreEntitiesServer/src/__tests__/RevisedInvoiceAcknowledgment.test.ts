@@ -1,5 +1,5 @@
 /**
- * Acknowledgment task descriptions and revision reads for revised invoices (golive #221):
+ * Acknowledgment task descriptions and revision reads for revised invoices:
  * - RaiseRecutAcknowledgment appends the revised-invoice note for service-period re-cuts, but NOT when
  *   RevisesInvoice is false (amount changes, which credit or reduce the amount instead).
  * - RaiseConcessionAcknowledgment appends the revised-invoice note only for revision delivery forms.
@@ -162,7 +162,7 @@ beforeEach(() => {
     state.capturedBatchParams.length = 0;
 });
 
-describe('RaiseRecutAcknowledgment revised-invoice note (golive #221)', () => {
+describe('RaiseRecutAcknowledgment revised-invoice note', () => {
     const baseFacts = {
         Name: 'Confirm the recognition re-cut: term 1 of SUB-1',
         Description: 'The reduction of 200.00 was credited on ORD-1-CM1.',
@@ -189,7 +189,7 @@ describe('RaiseRecutAcknowledgment revised-invoice note (golive #221)', () => {
     });
 });
 
-describe('RaiseConcessionAcknowledgment revised-invoice note (golive #221)', () => {
+describe('RaiseConcessionAcknowledgment revised-invoice note', () => {
     const baseConcession = {
         ID: CONCESSION_ID,
         OrderHeaderID: ORDER_ID,
@@ -217,7 +217,7 @@ describe('RaiseConcessionAcknowledgment revised-invoice note (golive #221)', () 
     });
 });
 
-describe('BuildInvoiceDocuments revision concession filter (golive #221)', () => {
+describe('BuildInvoiceDocuments revision concession filter', () => {
     it('reads only approved Duration, Shift, Shorten, and Terms concessions for revisions', async () => {
         const ctx = makeContext();
         await BuildInvoiceDocuments(ORDER_ID, ctx.Provider, ctx.User, { AsOf: '2026-12-01' });

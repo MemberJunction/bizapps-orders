@@ -4,8 +4,8 @@
  * ONE IMPLEMENTATION FOR EVERY WAY A LINE IS DELETED. A line goes three ways: removed from a draft
  * order's save (`OrderEntityServer.deleteRemovedLines`), with its whole draft order
  * (`OrderEntityServer.deleteDraftOrderRows`), and on its own (`OrderLineEntityServer.Delete`). Only the
- * first two cleared these rows, so a line deleted on its own failed on the first foreign key: in AIDP
- * production, deleting ORD-004906 from the Orders form sent a delete for each of its lines and the first
+ * first two cleared these rows, so a line deleted on its own failed on the first foreign key: in
+ * production, deleting an order from the Orders form sent a delete for each of its lines and the first
  * one failed on FK_OrderLineDimension_OrderLine. All three now clear through here.
  *
  * `spDeleteOrderLine` is a bare `DELETE ... WHERE ID = @ID` and none of the foreign keys into
@@ -40,7 +40,7 @@ export const ORDER_LINE_DEPENDENT_ENTITIES = [
     'MJ_BizApps_Orders: Order Adjustment Allocations',
     'MJ_BizApps_Orders: Order Adjustments',
     'MJ_BizApps_Orders: Order Line Dimensions',
-    // What instalments are allocated to the line (golive #505). The instalment is then short of its
+    // What instalments are allocated to the line. The instalment is then short of its
     // amount, which the confirm refuses until the schedule is put right.
     'MJ_BizApps_Orders: Instalment Line Allocations',
     // The options the buyer chose for the line (#291). They decide its entitlements once booked; on a
@@ -59,7 +59,7 @@ export const DEPENDENT_ROW_CAP = 1000;
  * The rows a removed draft line or a deleted draft order leaves behind — the line itself, its price
  * components, dimensions, concessions, adjustments and allocations — are written by Orders' own saves
  * and never edited by hand, so the business roles hold Create and Update on them and not Delete.
- * Deleting them as the signed-in user refused every line removal for those roles (golive #461). The
+ * Deleting them as the signed-in user refused every line removal for those roles. The
  * person's right is checked once, at the order or at the line, and the deletes that follow are
  * Orders' own. The change log names the system user as the deleter.
  */

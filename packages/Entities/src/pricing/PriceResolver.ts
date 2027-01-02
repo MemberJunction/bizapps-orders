@@ -145,7 +145,7 @@ export class NoApplicablePriceRuleError extends PriceResolutionError {
     /**
      * Every rule failed only on its Effective From–To window: on the day priced, the product has no
      * list price. A caller measuring a stated price treats this as no engine price
-     * (bc-aidp-next-golive#437); a caller that must find a price still refuses.
+     *; a caller that must find a price still refuses.
      */
     public get NoneInForce(): boolean {
         return this.Reasons.length > 0 && this.Reasons.every((r) => r != null && OUT_OF_FORCE_REASONS.has(r));
@@ -949,7 +949,7 @@ export async function ListApplicablePrices(
 
 /**
  * Other named prices first, in the order the catalog gave them, then the revenue bands from the
- * lowest lower edge up (golive #470), so a band picker reads as a ladder rather than in row order.
+ * lowest lower edge up, so a band picker reads as a ladder rather than in row order.
  * An open bottom edge sorts first.
  */
 export function SortApplicablePrices<T extends Pick<ApplicablePrice, 'IsRevenueBand' | 'RevenueBandMin'>>(prices: readonly T[]): T[] {

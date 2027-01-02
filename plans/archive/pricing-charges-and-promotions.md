@@ -19,7 +19,7 @@ mistake that makes pricing systems unexplainable.
 | **Price** | what the product costs | **ONE** resolver wins |
 | **Adjustment** | promotions, discounts | **MANY** stack, in a declared order |
 | **Charge** | shipping, handling, **tax** | **MANY** apply, in sequence, each on a declared basis |
-| **Tax** | a *kind of charge*, not a fourth thing | as charges (Amith 2026-07-26) |
+| **Tax** | a *kind of charge*, not a fourth thing | as charges (2026-07-26) |
 
 Treating tax as a charge is the unlock. Multi-layer tax (state + county + city + district) stops
 being a special case and becomes what it obviously is: several charges. The GL treatment, the
@@ -171,7 +171,7 @@ matters for tax (per line), GL (per line's company) and returns (refunding a lin
 
 ### Charges are computed, never hand-typed — but overridable ON THE RECORD
 
-Amith: *"we control/automate charges completely and never let user manipulate these directly."*
+Design note: *"we control/automate charges completely and never let user manipulate these directly."*
 Agreed as the default. But real operations waive shipping and dispute tax, so the answer is not
 "never editable" — it is **never silently editable**. An override stores who, when and why, and the
 computed value it replaced. A system that forbids the override entirely gets worked around with a
@@ -179,7 +179,7 @@ fake discount line, which is worse.
 
 **This is why shipping is a charge and not an order line** (reversing my earlier lean). A line is a
 user-editable thing in a catalog; a charge is a system-computed thing with an override trail. The
-control model decides it, and Amith's control model is the right one.
+control model decides it, and that control model is the right one.
 
 ### `ChargeType.Basis` — the field that makes tax-on-shipping work
 
@@ -195,7 +195,7 @@ configuration rather than code.
 
 ## 6. Tax — outsource the DATA, insource the DECISION and the RECORD
 
-Amith: *"outsourcing the entirety of properly calculating and applying taxes and having sufficient
+Design note: *"outsourcing the entirety of properly calculating and applying taxes and having sufficient
 detail in our system is a flaw."* Agreed, and the split is cleaner than it first looks.
 
 **Genuinely hard to insource:** rate maintenance (the US alone has ~13,000 taxing jurisdictions,
@@ -249,7 +249,7 @@ downstream financial question decomposes along it.
 
 ## 7. Every adjustment and every charge books its own GL treatment
 
-Amith: *"we need to handle the journal entry for each adjustment and each charge."*
+Design note: *"we need to handle the journal entry for each adjustment and each charge."*
 
 This extends the existing `GLAccountLink` role mechanism rather than inventing anything: **roles are
 additive at runtime and seeded via metadata**, which is precisely the extension point.
@@ -294,7 +294,7 @@ and it is what makes the dry-run tool honest.
 ## 9. Dry run — same code path or it lies
 
 `Orders.PreviewPrice`: given a product, quantity, customer and date, return the full component
-breakdown **without writing**. Amith asked for this at product level ("what price would this
+breakdown **without writing**. Requested at product level ("what price would this
 person/org get") and it is cheap once the pipeline exists.
 
 The one rule that matters: **it must execute the real pipeline**, not a parallel simplified one. A

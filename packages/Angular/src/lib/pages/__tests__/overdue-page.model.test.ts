@@ -1,6 +1,6 @@
 /**
  * What the Overdue worklist counts as overdue: invoiced amounts past their own due date, as Customer
- * A/R reads them (bc-aidp-next-golive#481).
+ * A/R reads them.
  */
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';

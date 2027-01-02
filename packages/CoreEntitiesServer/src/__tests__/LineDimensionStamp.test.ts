@@ -212,7 +212,7 @@ describe('stampLineDimensions', () => {
         expect(accounting.LoadAccountingEngine).not.toHaveBeenCalled();
     });
 
-    it('carries the reversed line ARR-Type and other stored tags onto a reversal line (golive #566)', async () => {
+    it('carries the reversed line ARR-Type and other stored tags onto a reversal line', async () => {
         const ORIGINAL_LINE = 'a0000000-0000-4000-8000-000000000099';
         const PRODUCT_ID = 'd0000000-0000-4000-8000-000000000001';
         const ARR_TYPE_AXIS = 'b0000000-0000-4000-8000-000000000003';

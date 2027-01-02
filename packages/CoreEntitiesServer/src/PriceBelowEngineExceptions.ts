@@ -1,13 +1,13 @@
 /**
  * Finance exception type 4 — a line booked below its engine price with no approved concession
- * (golive #279). A `DiscountPct` the gate counts is raised here too (golive #305): it gives away value
+ *. A `DiscountPct` the gate counts is raised here too: it gives away value
  * the same way, and the gate and this report must agree about what a concession is.
  *
  * NOTHING HERE BLOCKS POSTING. The concession gate on `OrderEntityServer` refuses a confirm whose
  * lines give away value no approved concession covers, but some bookings still get past it — the
  * gate is skipped when the save has no context user, and it runs before bundle expansion, proration
  * and pricing and against the header as it was last saved. This records those lines for finance to
- * review at month end; it does not refuse them.
+ * Review at month end; it does not refuse them.
  *
  * The lines are judged by the gate's own evaluation (`FindUncoveredLinePrices`), so the two cannot
  * disagree about what a concession is: bundle components, reversals, the engine's own price and a

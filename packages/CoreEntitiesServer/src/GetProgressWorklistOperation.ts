@@ -3,7 +3,7 @@
  *
  * Every booked percentage-of-completion line, its last posted observation, and what has been
  * recognised so far — so the delivery lead can state this period's percent. That is the whole
- * feedback loop Jeremy said was missing; it needs an owner and a cadence, not automation.
+ * feedback loop Finance identified as missing; it needs an owner and a cadence, not automation.
  *
  * Built like `Orders.GetBillingWorklist`: the set is computed per request from the rows, because
  * "open" moves as observations post. POC-ness is decided the way booking decides it — the product's
@@ -83,7 +83,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
     /**
      * The worklist itself, callable in-process by a server caller that needs the same set of lines
      * rather than a second query that could come to disagree with this one — the nightly
-     * unattested-progress detector (golive #279) is that caller.
+     * unattested-progress detector is that caller.
      */
     public async Build(
         input: OrdersGetProgressWorklistInput,
@@ -162,7 +162,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
         // POC line, and a screen that keeps its own running total is a second answer waiting to
         // disagree with the operation's.
         //
-        // A SUPERSEDED observation is not "last" (golive #260): it was replaced, and its successor is
+        // A SUPERSEDED observation is not "last": it was replaced, and its successor is
         // what the line now stands on. Its id is what a supersede from this screen would name.
         const byLine = new Map<string, MeasurementShape[]>();
         for (const m of (measurements.Results as MeasurementShape[] | undefined) ?? []) {
@@ -175,7 +175,7 @@ export class GetProgressWorklistOperation extends OrdersGetProgressWorklistOpera
             if (last) lastByLine.set(key, last);
         }
 
-        // WHO MAY DO WHAT ON EACH ORDER (golive #397): the posted rows on the order's lines, read
+        // WHO MAY DO WHAT ON EACH ORDER: the posted rows on the order's lines, read
         // above, are the ones the rule judges. Every observation is on a POC line, and every POC line
         // of a confirmed order is in this read, so nothing the rule needs is missing — the
         // `IncludeComplete` filter and the cap apply only after.

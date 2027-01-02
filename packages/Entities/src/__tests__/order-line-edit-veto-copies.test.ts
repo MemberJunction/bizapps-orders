@@ -4,7 +4,7 @@
  * A host that resolves two copies of `orders-entities` — two consumers disagreeing on a version, npm
  * nesting one under the other — runs this module twice. With a module-scoped registry, Sales would
  * register into one copy and the order-line save path would read the other, find nothing, and allow
- * every edit the deal lock exists to refuse (bc-aidp-next-golive#258).
+ * every edit the deal lock exists to refuse.
  *
  * The two copies are real separate module instances: a distinct query string gives each import its
  * own module record, so each has its own top-level scope — exactly what a nested second copy has.

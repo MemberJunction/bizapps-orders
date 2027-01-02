@@ -11,13 +11,13 @@ Everything else in this folder is tenant/world data: selling companies, GL, peop
 `LoadWorld()` reads the CSVs and upserts through `BaseEntity.Save()`. No raw SQL. Natural keys (`CompanyCode`, `SKU`, `Email`, …). Re-running is idempotent.
 
 - **ORD-00 / `catalog-world`** — the first bundle. One check (`CW1`) loads the world and asserts referential integrity.
-- **Later bundles** call `CreateOrdersFixture()`, which remaps this world onto the existing `Fx()` shape (`CoA` = Blue Cypress Press, `CoB` = Harbor House, `CoC` = Orphan Ledger, `CoD` = Unpaired Press; `WidgetA` = Style Handbook, …). Mutations run inside rolled-back transactions.
+- **Later bundles** call `CreateOrdersFixture()`, which remaps this world onto the existing `Fx()` shape (`CoA` = Beacon Crest Press, `CoB` = Harbor House, `CoC` = Orphan Ledger, `CoD` = Unpaired Press; `WidgetA` = Style Handbook, …). Mutations run inside rolled-back transactions.
 
 ## The companies
 
 | Code   | Name                | Role                                      |
 | ------ | ------------------- | ----------------------------------------- |
-| BCP     | Blue Cypress Press  | Home seller — fully GL-linked             |
+| BCP     | Beacon Crest Press  | Home seller — fully GL-linked             |
 | HH      | Harbor House        | Second company — multi-company / interco  |
 | DEMO    | DEMO Publishing Co  | Demo seller still in the catalog          |
 | PARTNER | DEMO Partner Press  | Second demo seller                        |
@@ -29,7 +29,7 @@ Everything else in this folder is tenant/world data: selling companies, GL, peop
 Per-company. `ParentCode` in `product-categories.csv` is the sibling `Code` in the same company
 (empty = root). Load is two-pass so the CSV order does not matter.
 
-Blue Cypress Press Events is the tree Explorer's category hierarchy panel is meant to show:
+Beacon Crest Press Events is the tree Explorer's category hierarchy panel is meant to show:
 
 ```
 Events
@@ -56,7 +56,7 @@ linked at each selling company so a confirm can book without per-product wiring.
 linked at the product-type level (and a couple of category / product overrides) so the walk has
 something to inherit.
 
-Customer Deposits is linked at Blue Cypress Press only (`21400`), with a product override on
+Customer Deposits is linked at Beacon Crest Press only (`21400`), with a product override on
 `EDIT-COURSE` (`21410`) so a deposit on that product proves the role resolves per line, the way the
 invoice entry resolves every role. Harbor House has no link on purpose: a deposit there is refused.
 

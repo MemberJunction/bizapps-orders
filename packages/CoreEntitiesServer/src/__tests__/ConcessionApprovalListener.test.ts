@@ -1,6 +1,6 @@
 /**
  * A decision recorded on a concession's approval task decides that concession; when the concession refuses
- * it, the concession is put back in front of its approvers on a fresh task (golive #274).
+ * it, the concession is put back in front of its approvers on a fresh task.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

@@ -179,7 +179,7 @@ describe('DaysSince', () => {
 });
 
 /**
- * Date-only cells versus timestamps (golive #168).
+ * Date-only cells versus timestamps.
  *
  * A `date` column comes back from the driver as midnight UTC on its day; a `datetimeoffset` is an
  * instant. They are formatted by two functions, because they cannot be told apart by value: 7:00 PM
@@ -276,7 +276,7 @@ describe('Initials', () => {
     });
 
     it('caps at two even for long names', () => {
-        expect(Initials('Blue Cypress Media LLC')).toBe('BC');
+        expect(Initials('Northstar Media LLC')).toBe('NM');
     });
 
     it('handles one word', () => {

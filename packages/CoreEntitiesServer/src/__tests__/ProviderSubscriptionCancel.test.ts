@@ -1,7 +1,7 @@
 /**
  * E2b: carrying an Orders cancel to the gateway that bills the subscription.
  *
- * The running example: Jane's term 1 ends 30 Oct 2027; Sess cancels at end of term on 3 Mar 2027 in
+ * The running example: a subscriber's term 1 ends 30 Oct 2027; staff cancels at end of term on 3 Mar 2027 in
  * America/Chicago. Coverage runs through 30 Oct, so the gateway must charge nothing after 00:00 Central
  * on 31 Oct 2027 = 05:00 UTC (CDT, UTC-5: US DST ends 7 Nov 2027). A winter cancel lands on CST (UTC-6).
  *

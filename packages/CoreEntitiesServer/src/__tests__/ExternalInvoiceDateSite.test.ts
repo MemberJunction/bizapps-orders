@@ -1,5 +1,5 @@
 /**
- * The SITE that dates an invoice sent through a rail: `IssueOneUnit` (bc-aidp-next-golive#517).
+ * The SITE that dates an invoice sent through a rail: `IssueOneUnit`.
  *
  * The rule, that an issue instant is read as a BUSINESS day, is `ExternalInvoiceDate`, proven in
  * `ExternalInvoiceBehavior.test.ts`. This file proves the send reaches that rule: the date handed to

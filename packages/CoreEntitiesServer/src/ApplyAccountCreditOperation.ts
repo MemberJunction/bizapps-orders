@@ -182,7 +182,7 @@ export class ApplyAccountCreditOperation extends OrdersApplyAccountCreditOperati
         provider: IMetadataProvider,
         user: UserInfo,
     ): Promise<ApplyAccountCreditOutput> {
-        // FIRST, BEFORE ANY READ OR WRITE: reversing booked money is finance's (bc-aidp-next-golive#454).
+        // FIRST, BEFORE ANY READ OR WRITE: reversing booked money is finance's.
         const refusal = ReversalGate('Moving an account credit to another order', provider, user);
         if (refusal) return { Success: false, Message: refusal };
         if (!input?.SourceOrderHeaderID || !input?.TargetOrderHeaderID) {

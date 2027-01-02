@@ -10,7 +10,7 @@ import { MJOOrderLinesEditorComponent } from '../order-lines-editor.component';
 import type { MJOExistingHolding, MJOProductOption } from '../../../data/orders-queries';
 
 /**
- * The line card's term fields (golive #338, u623.1).
+ * The line card's term fields.
  *
  * A subscription line shows its term end, read-only: the end the type computes until one is stated. The extend-or-new choice names the end an extension would keep. A bundle line
  * whose bundle contains a subscription shows the term start only, and never a dictated one.
@@ -203,7 +203,7 @@ describe('term start on a bundle line (u623.1)', () => {
     });
 });
 
-describe('term start on a renewal line (golive #528)', () => {
+describe('term start on a renewal line', () => {
     const renewal = (start: string | null, end: string | null) => line('p-member', start, end, { RenewsSubscriptionID: 's1' });
 
     it('forecasts the start from the subscription while the order is a draft', () => {

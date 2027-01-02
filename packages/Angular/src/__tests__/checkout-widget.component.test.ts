@@ -551,7 +551,7 @@ describe('MJCheckoutWidgetComponent', () => {
         });
     });
 
-    describe('billing location (bc-aidp-next-golive#264)', () => {
+    describe('billing location', () => {
         const fillBuyer = (c: MJCheckoutWidgetComponent) => {
             c.config = { unitPrice: 0, isEvent: false } as CheckoutWidgetConfig;
             c.email.set('jane@example.com');

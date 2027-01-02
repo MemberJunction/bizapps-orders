@@ -26,8 +26,8 @@ const DIMENSIONS: MJODimensionOption[] = [
         Name: 'Product',
         DisplayOrder: 1,
         Values: [
-            { ID: VAL_BCC_ADV, Code: 'BCC-ADVISORY', Name: 'BCC Advisory' },
-            { ID: VAL_BCC_OTHER, Code: 'SIDECAR-LH', Name: 'Sidecar Learning Hub' },
+            { ID: VAL_BCC_ADV, Code: 'NSC-ADVISORY', Name: 'Northstar Advisory' },
+            { ID: VAL_BCC_OTHER, Code: 'MERIDIAN-LH', Name: 'Meridian Learning Hub' },
         ],
     },
     {
@@ -35,11 +35,11 @@ const DIMENSIONS: MJODimensionOption[] = [
         Code: 'VENTURE',
         Name: 'Venture',
         DisplayOrder: 2,
-        Values: [{ ID: VAL_VENTURE_BCC, Code: 'BCC', Name: 'Blue Cypress Consulting' }],
+        Values: [{ ID: VAL_VENTURE_BCC, Code: 'NSC', Name: 'Northstar Consulting' }],
     },
 ];
 
-describe('product-dimensions.model (golive #568)', () => {
+describe('product-dimensions.model', () => {
     it('lists direct defaults and fills uncovered axes with inherited category/company defaults', () => {
         const rows = BuildDimensionDefaultRows({
             AllDefaults: [
@@ -58,15 +58,15 @@ describe('product-dimensions.model (golive #568)', () => {
 
         expect(rows).toHaveLength(2);
         // Direct Product default overrides Category Product default.
-        expect(rows[0]).toMatchObject({ DimensionCode: 'PRODUCT', DimensionValueCode: 'BCC-ADVISORY', Source: 'Direct', Inherited: false });
+        expect(rows[0]).toMatchObject({ DimensionCode: 'PRODUCT', DimensionValueCode: 'NSC-ADVISORY', Source: 'Direct', Inherited: false });
         // Venture default is inherited from Company.
-        expect(rows[1]).toMatchObject({ DimensionCode: 'VENTURE', DimensionValueCode: 'BCC', Source: 'Company', Inherited: true });
+        expect(rows[1]).toMatchObject({ DimensionCode: 'VENTURE', DimensionValueCode: 'NSC', Source: 'Company', Inherited: true });
     });
 
     it('filters value picker to values the company already books under, with showAll override', () => {
         const companyValues = new Set([VAL_BCC_ADV.toLowerCase()]);
-        expect(FilterDimensionValuesForCompany(DIMENSIONS[0], companyValues, false).map((v) => v.Code)).toEqual(['BCC-ADVISORY']);
-        expect(FilterDimensionValuesForCompany(DIMENSIONS[0], companyValues, true).map((v) => v.Code)).toEqual(['BCC-ADVISORY', 'SIDECAR-LH']);
+        expect(FilterDimensionValuesForCompany(DIMENSIONS[0], companyValues, false).map((v) => v.Code)).toEqual(['NSC-ADVISORY']);
+        expect(FilterDimensionValuesForCompany(DIMENSIONS[0], companyValues, true).map((v) => v.Code)).toEqual(['NSC-ADVISORY', 'MERIDIAN-LH']);
     });
 
     it('warns when an active, sellable product has no Product dimension default', () => {

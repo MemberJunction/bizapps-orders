@@ -1,7 +1,7 @@
 /**
  * A draft line deleted ON ITS OWN takes the rows that point at it with it, in one transaction.
  *
- * The failure this pins (AIDP production, ORD-004906): deleting an order from the Orders form sent
+ * The failure this pins (production regression): deleting an order from the Orders form sent
  * one `DeletemjBizAppsOrdersOrderLine` mutation per line — the browser runs the header's related-record
  * collections as a delete graph — and the first one failed on FK_OrderLineDimension_OrderLine. Only
  * the ORDER's delete cleared a line's dependents; a line deleted by itself went straight to
@@ -133,7 +133,7 @@ describe('a draft line deleted on its own', () => {
         expect(log).toEqual(['begin', 'dimension', 'line', 'commit']);
         const dependentReads = asked.filter((a) => a.entity !== 'MJ_BizApps_Orders: Order Headers');
         expect(dependentReads.length, 'every dependent entity is read').toBeGreaterThanOrEqual(7);
-        expect(new Set(dependentReads.map((a) => a.user)), 'as the system user (golive #461)').toEqual(new Set([SYSTEM]));
+        expect(new Set(dependentReads.map((a) => a.user)), 'as the system user').toEqual(new Set([SYSTEM]));
         expect(new Set(asked.map((a) => a.provider)), "through the line's own provider").toEqual(new Set([prov]));
     });
 

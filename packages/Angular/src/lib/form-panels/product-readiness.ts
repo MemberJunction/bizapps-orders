@@ -1,5 +1,5 @@
 /**
- * Is a Draft product ready to sell? (golive#433, g433.1 A: warn but allow.)
+ * Is a Draft product ready to sell?
  *
  * Activating a product puts it in the deal and order pickers. Two gaps then fail at a bad moment: a
  * product with no price in force cannot be priced on a line, and a product whose Sales or Deferred

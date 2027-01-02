@@ -1,6 +1,6 @@
 /**
  * @fileoverview Pure helpers and network-transparent preview for requesting and deciding order
- * concessions from the UI (golive #511).
+ * concessions from the UI.
  *
  * Lives in `@mj-biz-apps/orders-entities` (browser-safe) so both the Angular order form / generic
  * concession form and any non-Angular caller use the same formatting, blocker matching, authority
@@ -68,7 +68,7 @@ export function FormatConcessionMoney(amount: number): string {
 
 /**
  * Human-readable label for an order line in both the Request Concession dialog and the generic
- * Order Concessions form line picker (golive #511):
+ * Order Concessions form line picker:
  * - without list price: `"Line 2 — Skip Analyst — $90,000.00"`
  * - with list price:    `"Line 2 — Skip Analyst — $90,000.00, list $120,000.00"`
  */
@@ -158,7 +158,7 @@ function needsApprovalMessage(approver: string): string {
 
 /**
  * Pure prediction of what `OrderConcessionEntityServer.prepareNew()` will do when a user saves a
- * Price or Scope concession (golive #511 item 3).
+ * Price or Scope concession.
  */
 export function EvaluateConcessionPreviewOutcome(input: EvaluateConcessionPreviewInput): ConcessionPreviewOutcome {
     const share = ConcessionShare(input.OtherConcessionsTotal + input.Valuation.Value, input.CatalogTotal);
@@ -308,7 +308,7 @@ interface PreviewRows {
 }
 
 /**
- * Preview a line-level Price or Scope concession before saving (golive #511 items 2 & 3).
+ * Preview a line-level Price or Scope concession before saving.
  *
  * The line is valued with the functions the server values it with (`ValueLinePrice`,
  * `SaleApprovalValuation`), and routed with the same authority, tier and escalation rules. Throws when
@@ -563,7 +563,7 @@ function otherConcessionsTotal(rows: readonly PreviewConcessionRow[], lineID: st
     return Money(total);
 }
 
-/** The rep's authority with its share limit for this order, mix tiers applied (golive #281). */
+/** The rep's authority with its share limit for this order, mix tiers applied. */
 async function authorityForOrder(
     authority: ConcessionAuthority | null,
     lines: readonly PreviewLineRow[],
@@ -632,7 +632,7 @@ async function resolveApprover(
     return { ...outcome, Message: needsApprovalMessage(approver), ApproverLabel: approver };
 }
 
-/** Whether the product always needs sale approval (golive #281), from the cached catalog. */
+/** Whether the product always needs sale approval, from the cached catalog. */
 export function ProductRequiresSaleApproval(productID: string): boolean {
     const product = OrdersEngine.Instance.ProductByID(productID);
     if (!product) return false;
@@ -680,8 +680,7 @@ export interface ConcessionActions {
 }
 
 /**
- * Which of Approve / Decline / Withdraw to show a user on a concession in the order form (golive #511
- * item 4), and who it waits on. The server (`OrderConcessionEntityServer`) enforces the rule on save.
+ * Which of Approve / Decline / Withdraw to show a user on a concession in the order form, and who it waits on. The server (`OrderConcessionEntityServer`) enforces the rule on save.
  *
  * @param escalation  who decides it instead of the role's holders, from {@link LoadConcessionEscalations};
  *                    null when the escalation does not apply to it.
@@ -729,7 +728,7 @@ export interface EscalatableConcession {
 
 /**
  * Who decides each Pending concession whose requester holds the role that approves it, keyed by lowercased
- * concession ID (bc-aidp-next-golive#320). A concession the escalation does not apply to is left out. One
+ * concession ID. A concession the escalation does not apply to is left out. One
  * whose approvers could not be read is given a refusal, so nobody is offered a decision the server may refuse.
  */
 export async function LoadConcessionEscalations(

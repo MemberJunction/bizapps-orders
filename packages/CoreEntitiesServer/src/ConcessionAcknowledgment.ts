@@ -1,5 +1,5 @@
 /**
- * ConcessionAcknowledgment — accounting is told of every approved concession (golive #268).
+ * ConcessionAcknowledgment — accounting is told of every approved concession.
  *
  * An approved term extension already raises an acknowledgment task for accounting (./TermExtension.ts). Every
  * other approved concession changes what the customer was sold too, including one approved within the

@@ -363,7 +363,7 @@ abstract class BaseDimensionDefaultsPanel<T extends BaseEntity & { ID: string; C
 }
 
 /**
- * Dimensions section on the Product form (golive #568).
+ * Dimensions section on the Product form.
  */
 @RegisterClassEx(BaseFormPanel, {
     key: 'form-panel:Products:dimensions',
@@ -409,7 +409,7 @@ export class ProductDimensionsPanel extends BaseDimensionDefaultsPanel<mjBizApps
 }
 
 /**
- * Dimensions section on the Product Category form (golive #568).
+ * Dimensions section on the Product Category form.
  */
 @RegisterClassEx(BaseFormPanel, {
     key: 'form-panel:ProductCategories:dimensions',

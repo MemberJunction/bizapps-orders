@@ -3,7 +3,7 @@ import { EvenOverTimeDriver, RevenueRecognitionDriver, type RevRecContext, type 
 import { NetRelease, PlanTermExtension, type StagedEntry, type TermExtensionInput } from '../TermExtensionPlan';
 
 /**
- * Golive #221, case B: extending a term at no charge nets against the staged schedule and re-spreads
+ * tracking issue, case B: extending a term at no charge nets against the staged schedule and re-spreads
  * what is left, prospectively, from the first replaced slice to the new end.
  */
 

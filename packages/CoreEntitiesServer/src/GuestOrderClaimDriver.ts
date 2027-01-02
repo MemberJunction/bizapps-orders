@@ -97,7 +97,7 @@ export class GuestOrderClaimDriver extends BaseIdentityClaimDriver {
 
         // Link Order Header parties to the redeeming person if unset or different.
         //
-        // A BOOKED ORDER KEEPS ITS BILL-TO (golive #262). Checkout resolves the payer Person and
+        // A BOOKED ORDER KEEPS ITS BILL-TO. Checkout resolves the payer Person and
         // stamps it as the bill-to before it confirms, so a claimed guest order already records who
         // paid, and trigger 51013 refuses re-pointing it: the sale is history. On a booked order the
         // claim fills an empty bill-to only and moves the ship-to (not frozen) on its own, so the

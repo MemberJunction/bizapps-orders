@@ -112,7 +112,7 @@ describe('order header link wiring', () => {
         expect(missing).toEqual([]);
     });
 
-    it('renders the four party lookups as the fast party picker, keeping their mode and handlers (bc-aidp-next-golive#372)', () => {
+    it('renders the four party lookups as the fast party picker, keeping their mode and handlers', () => {
         const html = readFileSync(
             join(here, '../lib/custom/OrderHeader/order-header-form.component.html'),
             'utf8',
@@ -193,10 +193,10 @@ describe('order header link wiring', () => {
         expect(header).toMatch(/FieldName="FulfillmentStatus"[\s\S]*?\[EditMode\]="false"/);
     });
 
-    // Issue bc-aidp-next-golive#186 — an unpaid $895 order rendered its Balance as `—`. The dash is the
+    // an unpaid $895 order rendered its Balance as `—`. The dash is the
     // "not computed yet" marker, so a screen showing it for a real debt is claiming not to
     // know. These pin the two halves: a real zero prints, and an unknown falls back.
-    describe('hero money trio (bc-aidp-next-golive#186)', () => {
+    describe('hero money trio', () => {
         const form = (
             record: Partial<mjBizAppsOrdersOrderHeaderEntity> | null,
             pricing: MJOPricingState = { Result: null, Loading: false, Error: null },
@@ -285,7 +285,7 @@ describe('order header link wiring', () => {
             join(here, '../lib/custom/OrderHeader/order-lines-editor.component.html'),
             'utf8',
         );
-        // The picker itself is shared with the deal line editor (golive #270), and the stamps it
+        // The picker itself is shared with the deal line editor, and the stamps it
         // makes are the entity layer's, so each is asserted where it now lives.
         const picker = readFileSync(join(here, '../lib/panels/line-price-picker.component.ts'), 'utf8');
         const rules = readFileSync(join(here, '../../../Entities/src/pricing/linePricePick.ts'), 'utf8');

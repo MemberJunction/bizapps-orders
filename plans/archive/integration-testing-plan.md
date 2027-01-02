@@ -112,7 +112,7 @@ I initially wrote this up as an MJ CLI defect, reasoning that a single-connectio
 deadlock with itself so the runner must be pipelining batches. **That was wrong**, and the
 correction is worth recording because the reasoning error is instructive.
 
-Amith pushed back — skyway just runs each file's batches serially inside one transaction — and
+Review pushed back — skyway just runs each file's batches serially inside one transaction — and
 suggested running the same SQL through `sqlcmd`. Doing that *with a `BEGIN TRAN` wrapper*, which is
 what skyway does and what my earlier bare-`sqlcmd` comparison had omitted, reproduced it instantly
 and printed the detail the CLI had swallowed:

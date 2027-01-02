@@ -109,7 +109,7 @@ export class ProductHeaderPanel extends BaseFormPanel<mjBizAppsOrdersProductEnti
         return this.Lookups.RevRecFromType ? REV_REC_FROM_TYPE_LABEL : null;
     }
 
-    // ── Draft → Active (golive#433) ───────────────────────────────────────────────────────────
+    // ── Draft → Active ───────────────────────────────────────────────────────────
     //
     // A Draft product is hidden from the deal and order pickers, and nothing on the form said so.
     // The banner says it and offers Activate. Activate checks readiness first and warns rather than

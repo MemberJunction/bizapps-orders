@@ -1,6 +1,6 @@
 /**
  * Shared Product subclass: a product takes its type's defaults when the type is chosen
- * (bc-aidp-next-golive#277).
+ *.
  *
  * `ProductType` carries `DefaultRevenueRecognitionTypeID`, `DefaultSubscriptionTypeID` and
  * `DefaultIsTaxable`. Nothing copied them onto a new product, so `RevenueRecognitionTypeID` (NOT

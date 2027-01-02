@@ -1,5 +1,5 @@
 /**
- * amount-change — lowering a booked term's amount (#506, bc-aidp-next-golive#221 case A).
+ * amount-change — lowering a booked term's amount (#506).
  *
  * `Orders.AmendArrangement` with `NewAmount` and `Preview` plans the change against the real ledger and schedule:
  * the share of the reduction already earned is taken back at once, the staged slices from today on are offset and
@@ -18,7 +18,7 @@
  *   AC8   billed as a whole: all of it is a credit memo on the order, whose balance falls by it
  *   AC9   a refund of a paid invoice's credit: recorded on that invoice, then paid with Orders.RefundPayment
  *   AC10  two lines on one schedule, one lowered: the later instalments bill each line what it has left (#681)
- *   AC13  an instalment allocated to lines refuses a reduction that would lower it; cleared, it applies (golive #505)
+ *   AC13  an instalment allocated to lines refuses a reduction that would lower it; cleared, it applies
  *   AC11  billed as a whole and partly paid, with a refund asked for: the applied change refunds what the preview
  *         said, not the open balance as well
  *
@@ -570,7 +570,7 @@ export const AmountChangeChecks: NamedCheck[] = [
   },
   {
     Id: "amount-change.AC13",
-    Name: "AC13: a reduction is refused while an uninvoiced installment is allocated to lines, and applies once the allocations are cleared (golive #505)",
+    Name: "AC13: a reduction is refused while an uninvoiced installment is allocated to lines, and applies once the allocations are cleared",
     RequiresMutation: true,
     Fn: async (ctx) =>
       InRolledBackTransaction(ctx, async () => {

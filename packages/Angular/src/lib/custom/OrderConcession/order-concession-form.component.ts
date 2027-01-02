@@ -29,7 +29,7 @@ interface OrderLineLookupRow {
 }
 
 /**
- * Custom Order Concession form (golive #511 item 5).
+ * Custom Order Concession form.
  *
  * Replaces the raw GUID `OrderLineID` textbox with a human-readable dropdown limited to the chosen
  * order's lines ("Line 2 — Skip Analyst — $90,000.00").

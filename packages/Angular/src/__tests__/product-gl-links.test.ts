@@ -181,7 +181,7 @@ describe('#113 — the write half refuses to act on an incomplete draft', () => 
         expect(c.Draft, 'opening must produce a draft').toBeTruthy();
         expect(c.WriteError, 'opening clears a stale refusal from a previous attempt').toBeNull();
 
-        // The BUSINESS day, not the browser's local day and not the UTC day (golive #168). The window
+        // The BUSINESS day, not the browser's local day and not the UTC day. The window
         // is stored as that day at midnight UTC and rendered by UTC parts; what has to be right is the
         // day. The 8 PM Central case is pinned in date-display-golive-168.test.ts.
         expect(c.Draft?.StartedAt).toBe(Today());
@@ -303,32 +303,32 @@ describe('#113 — which accounts the picker may offer (PR #125 review)', () => 
      * So the failure is not a wrong posting — it is configuration that looks set and does nothing.
      * That is the worse of the two, because a wrong posting is at least visible in the ledger.
      */
-    const BC = 'company-blue-cypress';
-    const BETTY = 'company-betty';
+    const NORTHSTAR = 'company-northstar';
+    const AURORA = 'company-aurora';
 
     it('offers an account belonging to the product\'s company', () => {
-        expect(AccountIsOfferable(BC, BC)).toBe(true);
+        expect(AccountIsOfferable(NORTHSTAR, NORTHSTAR)).toBe(true);
     });
 
     it('REFUSES an account belonging to another company — the booking would skip it', () => {
-        expect(AccountIsOfferable(BETTY, BC)).toBe(false);
+        expect(AccountIsOfferable(AURORA, NORTHSTAR)).toBe(false);
     });
 
     it('compares case- and whitespace-insensitively, because ids arrive from several sources', () => {
-        expect(AccountIsOfferable('  COMPANY-Blue-Cypress ', BC)).toBe(true);
+        expect(AccountIsOfferable('  COMPANY-Northstar ', NORTHSTAR)).toBe(true);
     });
 
     it('offers everything when the product has no company, rather than an empty picker', () => {
         // Product.CompanyID is NOT NULL, so this is a defensive branch. An empty picker would read as
         // "no accounts exist"; the unfiltered list is at worst what shipped before.
-        expect(AccountIsOfferable(BETTY, null)).toBe(true);
-        expect(AccountIsOfferable(BETTY, '   ')).toBe(true);
+        expect(AccountIsOfferable(AURORA, null)).toBe(true);
+        expect(AccountIsOfferable(AURORA, '   ')).toBe(true);
     });
 
     it('refuses an account with NO company when the product has one', () => {
         // A company-less account cannot satisfy a company-scoped resolution, so offering it would be
         // offering another dead link.
-        expect(AccountIsOfferable(null, BC)).toBe(false);
+        expect(AccountIsOfferable(null, NORTHSTAR)).toBe(false);
     });
 });
 
@@ -354,7 +354,7 @@ describe('#113 — the ROLE picker gets the same treatment as the account picker
         (c as unknown as { Product: unknown }).Product = { ID: 'p1', IsSaved: true };
         c.EditMode = true;
         c.Roles = [{ ID: 'role-rev', Name: 'Revenue' }];
-        c.Accounts = [{ ID: 'acct-4000', Label: '4000 Sales — Blue Cypress' }];
+        c.Accounts = [{ ID: 'acct-4000', Label: '4000 Sales — Northstar' }];
         return c;
     }
 
@@ -545,7 +545,7 @@ describe('#113 — ids compare by VALUE, not by the case they arrive in', () => 
         const c = Object.create(BizAppsProductGLLinksComponent.prototype) as BizAppsProductGLLinksComponent;
         // Object.create bypasses field initialisers, so the collections need setting explicitly.
         c.Roles = [{ ID: 'role-rev', Name: 'Revenue' }];
-        c.Accounts = [{ ID: lower, Label: '40000 Sales — Blue Cypress' }];
+        c.Accounts = [{ ID: lower, Label: '40000 Sales — Northstar' }];
         c.OpenEdit({
             ID: 'link-1', RoleID: 'role-rev', AccountID: UPPER,
             RoleName: 'Revenue', AccountCode: '40000', AccountName: 'Sales',
@@ -573,7 +573,7 @@ describe('#113 — editing, and how much of a link may change', () => {
         const c = panel();
         (c as unknown as { Product: unknown }).Product = { ID: 'p1', IsSaved: true };
         c.Roles = [{ ID: 'role-rev', Name: 'Revenue' }];
-        c.Accounts = [{ ID: 'acct-4000', Label: '4000 Sales — Blue Cypress' }];
+        c.Accounts = [{ ID: 'acct-4000', Label: '4000 Sales — Northstar' }];
         return c;
     }
 
@@ -591,7 +591,7 @@ describe('#113 — editing, and how much of a link may change', () => {
 
     it('opens the account the row NAMES, even when another company shares its code (PR #125 review)', () => {
         /**
-         * ── THE BUG ANDREW CAUGHT, AND IT IS A REPEAT OFFENDER ────────────────────────────────
+         * ── THE BUG CAUGHT IN REVIEW, AND IT IS A REPEAT OFFENDER ───────────────────────────────
          *
          * `OpenEdit` used to find the account by scanning the picker for the first label starting
          * with the row's code. GL account codes REPEAT ACROSS COMPANIES by design — every company
@@ -602,17 +602,17 @@ describe('#113 — editing, and how much of a link may change', () => {
          * by code prefix, matched another company's, and made a tie-guard look broken when it was
          * working correctly. Identity is the ID; a code is a label.
          *
-         * Ordering here is deliberate. Blue Cypress sorts FIRST, so a code search would return it —
-         * the row names the Betty account, and only carrying the id gets that right.
+         * Ordering here is deliberate. Northstar sorts FIRST, so a code search would return it —
+         * the row names the Aurora account, and only carrying the id gets that right.
          */
         const c = ready();
         c.Accounts = [
-            { ID: 'acct-bc-40000', Label: '40000 Sales — Blue Cypress' },
-            { ID: 'acct-betty-40000', Label: '40000 Sales — Betty' },
+            { ID: 'acct-ns-40000', Label: '40000 Sales — Northstar' },
+            { ID: 'acct-aurora-40000', Label: '40000 Sales — Aurora' },
         ];
-        c.OpenEdit(row({ AccountCode: '40000', AccountID: 'acct-betty-40000', StartedAt: utcToday() }));
-        expect(c.Editing?.AccountID, 'the row named Betty; a code search would have returned Blue Cypress').toBe(
-            'acct-betty-40000',
+        c.OpenEdit(row({ AccountCode: '40000', AccountID: 'acct-aurora-40000', StartedAt: utcToday() }));
+        expect(c.Editing?.AccountID, 'the row named Aurora; a code search would have returned Northstar').toBe(
+            'acct-aurora-40000',
         );
     });
 
@@ -634,17 +634,17 @@ describe('#113 — editing, and how much of a link may change', () => {
          * an account, which the template itself calls out as the #112 confusion.
          */
         const c = ready();
-        c.Accounts = [{ ID: 'acct-bc-40000', Label: '40000 Sales — Blue Cypress' }];
-        c.OpenEdit(row({ AccountID: 'acct-betty-9999', AccountCode: '9999', AccountName: 'Betty Revenue', StartedAt: utcToday() }));
+        c.Accounts = [{ ID: 'acct-ns-40000', Label: '40000 Sales — Northstar' }];
+        c.OpenEdit(row({ AccountID: 'acct-aurora-9999', AccountCode: '9999', AccountName: 'Aurora Revenue', StartedAt: utcToday() }));
         const ids = c.EditAccounts.map((a) => a.ID);
-        expect(ids, 'the current account must still be selectable, or the picker reads as empty').toContain('acct-betty-9999');
+        expect(ids, 'the current account must still be selectable, or the picker reads as empty').toContain('acct-aurora-9999');
         // LAST and DISABLED, not first and selectable. Re-admitting it as a choosable option at the top
         // of the list would let the repair path write back the very link the scoping exists to prevent —
         // and nothing downstream refuses it, because the tie guard only rejects ties WITHIN a company.
         const readmitted = c.EditAccounts[c.EditAccounts.length - 1];
-        expect(readmitted.ID).toBe('acct-betty-9999');
+        expect(readmitted.ID).toBe('acct-aurora-9999');
         expect(readmitted.Label, 'it names the account, so the reader can see what the link points at').toContain(
-            '9999 Betty Revenue',
+            '9999 Aurora Revenue',
         );
         expect(
             readmitted.Disabled,

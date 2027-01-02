@@ -1,5 +1,5 @@
 /**
- * A refused booking reports each distinct error once (bc-aidp-next-golive#328). One order line at a
+ * A refused booking reports each distinct error once. One order line at a
  * price of zero staged a release per recognition period, and the message repeated the same refusal
  * once per draft.
  *
